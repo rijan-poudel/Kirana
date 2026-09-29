@@ -99,7 +99,7 @@ export default function CustomerPicker({
         aria-label={selected ? `Customer: ${selected.name}` : label}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
+          "flex min-h-[42px] w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
           selected
             ? "border-primary/40 bg-primary/5 text-foreground hover:bg-primary/10"
             : "border-border bg-background text-muted-foreground hover:bg-muted",
@@ -142,7 +142,7 @@ export default function CustomerPicker({
       </button>
 
       {open && (
-        <div className="absolute z-50 mt-1.5 overflow-hidden rounded-xl border-2 border-faded-gray bg-popover text-popover-foreground shadow-lg">
+        <div className="absolute left-0 right-0 sm:right-auto z-50 mt-1.5 min-w-[280px] max-w-[calc(100vw-2rem)] sm:max-w-md overflow-hidden rounded-xl border border-charcoal/20 bg-popover text-popover-foreground shadow-xl">
           <div className="relative border-b border-border p-2">
             <Search size={15} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -154,12 +154,26 @@ export default function CustomerPicker({
               }}
               onKeyDown={handleKey}
               placeholder="Search name, phone or area…"
-              className="h-9 pl-8 [&::-webkit-search-cancel-button]:hidden"
+              className="h-9 pl-8 pr-8 [&::-webkit-search-cancel-button]:hidden"
               role="combobox"
               aria-expanded
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  searchRef.current?.focus();
+                }}
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full hover:bg-muted"
+                title="Clear customer search"
+                aria-label="Clear customer search"
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
-          <ul role="listbox" className="max-h-64 w-[280px] overflow-y-auto p-1.5">
+          <ul role="listbox" className="max-h-64 w-full overflow-y-auto p-1.5">
             {options.length === 0 && (
               <li className="px-3 py-3 text-sm text-muted-foreground">No customer matches “{query}”.</li>
             )}
@@ -191,9 +205,13 @@ export default function CustomerPicker({
                       {c.phone ? ` · ${c.phone}` : ""}
                     </span>
                   </span>
-                  {c.currentBalance > 0 && (
+                  {c.currentBalance > 0 ? (
                     <span className="shrink-0 text-xs font-semibold text-amber-700">{formatNPR(c.currentBalance)}</span>
-                  )}
+                  ) : c.currentBalance < -0.01 ? (
+                    <span className="shrink-0 text-xs font-semibold text-sky-700">
+                      −{formatNPR(-c.currentBalance)}
+                    </span>
+                  ) : null}
                 </button>
               </li>
             ))}

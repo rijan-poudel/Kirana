@@ -7,7 +7,9 @@ import { revalidatePath } from "next/cache";
 import prisma from "@/lib/prisma";
 import { BILL_PHOTOS_DIR, deleteBillPhoto, saveBillPhoto } from "@/lib/bill-photos";
 import { round2 } from "@/lib/format";
+import { padBillNo, parseBillNo, withUniqueBillNo } from "@/lib/bill-number";
 import { fiscalYearForBs } from "@/lib/vat-qr";
+import { parseCalendarDate } from "@/lib/calendar-date";
 import { errorMessage } from "@/lib/utils";
 import type { ActionResult, BillInput, SaveBillResult } from "@/lib/types";
 
@@ -29,23 +31,19 @@ function normalizeBsDate(value?: string | null): string | null {
   return `${y}.${m.padStart(2, "0")}.${d.padStart(2, "0")}`;
 }
 
-function parseAdDate(value?: string | null): Date | null {
-  const trimmed = (value ?? "").trim();
-  if (!trimmed) return null;
-  const parsed = new Date(`${trimmed}T00:00:00`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
 function parseBillInput(input: BillInput) {
   const vendorName = (input.vendorName ?? "").trim();
   if (!vendorName) throw new Error("Vendor name is required.");
-  const billNumber = (input.billNumber ?? "").trim();
-  if (!billNumber) throw new Error("Bill number is required.");
 
   const vendorPan = (input.vendorPan ?? "").trim() || null;
   if (vendorPan && !/^\d{6,12}$/.test(vendorPan)) {
     throw new Error("A PAN is 9 digits — check the number printed on the bill.");
   }
+
+  // The number printed on the vendor's bill is captured when we can read it
+  // (QR) or the shopkeeper types it for a plain bill. It is NOT required — our
+  // own billNumber is what makes a record unique.
+  const vendorBillNo = (input.vendorBillNo ?? "").trim() || null;
 
   const taxableAmount = round2(Number(input.taxableAmount) || 0);
   const vatAmount = round2(Number(input.vatAmount) || 0);
@@ -55,13 +53,13 @@ function parseBillInput(input: BillInput) {
   }
 
   const billDateBs = normalizeBsDate(input.billDateBs);
-  const billDateAd = parseAdDate(input.billDateAd);
+  const billDateAd = parseCalendarDate(input.billDateAd);
   const fiscalYear = billDateBs ? (fiscalYearForBs(billDateBs) ?? null) : null;
 
   return {
     vendorName,
     vendorPan,
-    billNumber,
+    vendorBillNo,
     billDateBs,
     billDateAd,
     fiscalYear,
@@ -77,6 +75,27 @@ function refreshBills() {
   revalidatePath("/bills");
 }
 
+/* ------------------------------------------------------------------ */
+/* Automatic bill numbering                                             */
+/* ------------------------------------------------------------------ */
+
+async function highestBillNumber(): Promise<number> {
+  const last = await prisma.purchaseBill.findFirst({
+    orderBy: { billNumber: "desc" },
+    select: { billNumber: true },
+  });
+  return parseBillNo(last?.billNumber);
+}
+
+/** The number the next saved bill will get — shown in the form as a preview. */
+export async function previewBillNumber(): Promise<ActionResult<string>> {
+  try {
+    return { ok: true, data: padBillNo((await highestBillNumber()) + 1) };
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
+}
+
 function toActionError(error: unknown): string {
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
     return "This vendor + bill number is already recorded — check the list before saving again.";
@@ -84,25 +103,28 @@ function toActionError(error: unknown): string {
   return errorMessage(error);
 }
 
-/** The same physical bill: same vendor PAN + bill number (the CBMS identity),
- *  or — when the PAN was never captured — same vendor name + number. SQLite has
- *  no case-insensitive filter, so name matching happens on the small result set.
- *  The `match` kind decides whether "save anyway" can ever succeed: the DB's
- *  unique index enforces the PAN identity, the name match is advisory only. */
+/** The same physical bill: same vendor PAN + the vendor's own bill number (the
+ *  CBMS identity), or — when the PAN was never captured — same vendor name +
+ *  number. Our own `billNumber` is deliberately not part of this: it is unique
+ *  by construction and would never match. SQLite has no case-insensitive
+ *  filter, so name matching happens on the small result set. The `match` kind
+ *  decides whether "save anyway" can ever succeed: the DB's unique index
+ *  enforces the PAN identity, the name match is advisory only. */
 async function findDuplicate(
-  values: { vendorName: string; vendorPan: string | null; billNumber: string },
+  values: { vendorName: string; vendorPan: string | null; vendorBillNo: string | null },
   ignoreId?: string,
-): Promise<{ bill: { id: string; vendorName: string; billNumber: string; createdAt: Date }; match: "pan" | "name" } | null> {
+): Promise<{ bill: { id: string; vendorName: string; vendorBillNo: string | null; createdAt: Date }; match: "pan" | "name" } | null> {
+  if (!values.vendorBillNo) return null; // nothing to compare against
   const notIgnored = ignoreId ? { id: { not: ignoreId } } : {};
   if (values.vendorPan) {
     const byPan = await prisma.purchaseBill.findFirst({
-      where: { vendorPan: values.vendorPan, billNumber: values.billNumber, ...notIgnored },
+      where: { vendorPan: values.vendorPan, vendorBillNo: values.vendorBillNo, ...notIgnored },
     });
     if (byPan) return { bill: byPan, match: "pan" };
   }
   if (values.vendorName) {
     const candidates = await prisma.purchaseBill.findMany({
-      where: { vendorPan: null, billNumber: values.billNumber, ...notIgnored },
+      where: { vendorPan: null, vendorBillNo: values.vendorBillNo, ...notIgnored },
       take: 20,
     });
     const wanted = values.vendorName.toLowerCase();
@@ -125,21 +147,25 @@ export async function saveBill(input: BillInput, options?: { allowDuplicate?: bo
           existing: {
             id: duplicate.bill.id,
             vendorName: duplicate.bill.vendorName,
-            billNumber: duplicate.bill.billNumber,
+            billNumber: duplicate.bill.vendorBillNo,
             createdAt: duplicate.bill.createdAt.toISOString(),
           },
         },
       };
     }
-    const created = await prisma.purchaseBill.create({
-      data: {
-        ...parsed,
-        source: input.source === "MANUAL" ? "MANUAL" : "QR",
-        rawPayload: (input.rawPayload ?? "").trim() || null,
-      },
-    });
+
+    const payload = {
+      ...parsed,
+      source: input.source === "MANUAL" ? "MANUAL" : "QR",
+      rawPayload: (input.rawPayload ?? "").trim() || null,
+    };
+
+    // The bill number is ours, never the user's, and never repeats.
+    const created = await withUniqueBillNo(highestBillNumber, (billNumber) =>
+      prisma.purchaseBill.create({ data: { ...payload, billNumber } }),
+    );
     refreshBills();
-    return { ok: true, data: { status: "saved", id: created.id } };
+    return { ok: true, data: { status: "saved", id: created.id, billNumber: created.billNumber } };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
   }
@@ -150,8 +176,11 @@ export async function updateBill(id: string, input: BillInput): Promise<ActionRe
     const parsed = parseBillInput(input);
     const duplicate = await findDuplicate(parsed, id);
     if (duplicate) {
-      return { ok: false, error: `Bill ${duplicate.bill.billNumber} from ${duplicate.bill.vendorName} is already recorded.` };
+      const ref = duplicate.bill.vendorBillNo ?? "bill";
+      return { ok: false, error: `${duplicate.bill.vendorName}'s bill ${ref} is already recorded.` };
     }
+    // `parsed` deliberately carries no billNumber — the assigned number is a
+    // permanent filing reference, so editing a bill never renumbers it.
     await prisma.purchaseBill.update({ where: { id }, data: parsed });
     refreshBills();
     return { ok: true, data: { id } };

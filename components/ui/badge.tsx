@@ -24,6 +24,8 @@ const badgeVariants = cva(
         warning: "bg-amber-100 text-amber-800 border-amber-200",
         info: "bg-sky-100 text-sky-700 border-sky-200",
         muted: "bg-muted text-pencil-gray border-muted",
+        wholesale: "bg-indigo-50 text-indigo-700 border-indigo-200 [a]:hover:bg-indigo-100",
+        wholesaleSolid: "bg-indigo-600 text-white border-indigo-600 [a]:hover:bg-indigo-700",
       },
     },
     defaultVariants: {

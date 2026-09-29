@@ -4,6 +4,7 @@ import os from "os";
 import QRCode from "qrcode";
 import type { ReactNode } from "react";
 import { Download } from "lucide-react";
+import { MONEY_IN_TYPE, MONEY_OUT_TYPE, isMoneyOut } from "@/lib/transaction-types";
 import {
   BadgePercent,
   Banknote,
@@ -12,6 +13,7 @@ import {
   HandCoins,
   ReceiptText,
   TrendingUp,
+  Undo2,
   Wallet,
 } from "lucide-react";
 import prisma from "@/lib/prisma";
@@ -43,9 +45,17 @@ const BREAKDOWN_DAY_CAP = 100;
 /** The LAN address phones on the same WiFi should use — not localhost. */
 async function getLanUrl(): Promise<string> {
   const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  // A proxy may append to x-forwarded-host ("a:3000, b:3000"), and an IPv6
+  // literal is full of colons of its own — so let the URL parser find the port
+  // rather than slicing at the first colon, or the QR code points nowhere.
+  const host = (h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000").split(",")[0].trim();
   const proto = h.get("x-forwarded-proto") ?? "http";
-  const port = host.includes(":") ? host.slice(host.indexOf(":") + 1) : "3000";
+  let port = "3000";
+  try {
+    port = new URL(`${proto}://${host}`).port || "3000";
+  } catch {
+    port = "3000";
+  }
 
   let lanIp: string | null = null;
   for (const nets of Object.values(os.networkInterfaces())) {
@@ -76,12 +86,8 @@ export default async function ReportsPage({
     rangeEndExclusive.setTime(rangeStart.getTime() + DAY_MS);
   }
 
-  // The shopkeeper opens Reports at closing time — the natural moment for the
-  // daily safety snapshot. Refresh the list afterwards so it shows the new file.
-  const autoBackup = await autoBackupIfNeeded();
-  const backups = listBackups();
-
-  const [sales, payments, outstanding, products, allCustomers, purchases] = await Promise.all([
+  const [autoBackup, sales, payments, payouts, outstanding, products, allCustomers, purchases] = await Promise.all([
+    autoBackupIfNeeded(),
     prisma.transaction.findMany({
       where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, type: { in: ["RETAIL", "WHOLESALE"] } },
       orderBy: { createdAt: "desc" },
@@ -91,7 +97,14 @@ export default async function ReportsPage({
       },
     }),
     prisma.transaction.findMany({
-      where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, type: "PAYMENT" },
+      where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, type: MONEY_IN_TYPE },
+      orderBy: { createdAt: "desc" },
+      include: { customer: { select: { name: true } } },
+    }),
+    // Cash handed back out to customers who were sitting on an advance. Kept
+    // apart from payments so a refund can never inflate the day's cash-in.
+    prisma.transaction.findMany({
+      where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, type: MONEY_OUT_TYPE },
       orderBy: { createdAt: "desc" },
       include: { customer: { select: { name: true } } },
     }),
@@ -100,6 +113,8 @@ export default async function ReportsPage({
       select: {
         id: true,
         name: true,
+        category: true,
+        barcode: true,
         stockQuantity: true,
         baseUnit: true,
         lowStockAt: true,
@@ -122,6 +137,8 @@ export default async function ReportsPage({
     }),
   ]);
 
+  const backups = listBackups();
+
   // How old is the newest backup? Drives the age badge in the backup section.
   const newestBackup = backups[0] ?? null;
   const backupAgeHours = newestBackup ? (Date.now() - new Date(newestBackup.createdAt).getTime()) / 3600000 : null;
@@ -135,8 +152,8 @@ export default async function ReportsPage({
   const productData: ProductCardData[] = products.map((p) => ({
     id: p.id,
     name: p.name,
-    category: "",
-    barcode: null,
+    category: p.category,
+    barcode: p.barcode,
     retailPrice: p.retailPrice,
     wholesalePrice: p.wholesalePrice,
     costPrice: p.costPrice,
@@ -158,10 +175,13 @@ export default async function ReportsPage({
     isFavorite: c.isFavorite,
   }));
 
-  const cashFromSales = round2(sales.reduce((sum, t) => sum + t.paidAmount, 0));
+  // paidAmount on a sale can include advance that came off the khata, which
+  // never touched the drawer — only real cash counts as cash in.
+  const cashFromSales = round2(sales.reduce((sum, t) => sum + (t.paidAmount - t.advanceApplied), 0));
   const udharoAdded = round2(sales.reduce((sum, t) => sum + Math.max(t.totalAmount - t.paidAmount, 0), 0));
   const creditPayments = round2(payments.reduce((sum, p) => sum + p.totalAmount, 0));
-  const totalCash = round2(cashFromSales + creditPayments);
+  const advanceRefunded = round2(payouts.reduce((sum, p) => sum + p.totalAmount, 0));
+  const totalCash = round2(cashFromSales + creditPayments - advanceRefunded);
   const salesTotal = round2(sales.reduce((sum, t) => sum + t.totalAmount, 0));
   const discountsGiven = round2(sales.reduce((sum, t) => sum + t.discountAmount, 0));
   const cogs = round2(
@@ -184,6 +204,8 @@ export default async function ReportsPage({
   for (const t of sales) {
     rows.push({
       id: t.id,
+      billNumber: t.billNumber,
+      isPanBill: t.isPanBill,
       time: t.createdAt.toISOString(),
       typeLabel: t.type,
       customerName: t.customer?.name ?? null,
@@ -204,18 +226,23 @@ export default async function ReportsPage({
       paymentStatus: t.paymentStatus,
     });
   }
-  for (const p of payments) {
+  for (const p of [...payments, ...payouts]) {
+    const outgoing = isMoneyOut(p.type);
     rows.push({
       id: p.id,
+      billNumber: null,
+      isPanBill: false,
       time: p.createdAt.toISOString(),
-      typeLabel: "PAYMENT",
+      typeLabel: p.type,
       customerName: p.customer?.name ?? null,
       customerId: p.customerId,
       items: [],
       totalAmount: p.totalAmount,
       discountAmount: 0,
-      discountNote: null,
-      paidAmount: p.totalAmount,
+      discountNote: p.discountNote,
+      // A refund is money out, so it is deliberately not "paid" — the table
+      // keys the amount column off this.
+      paidAmount: outgoing ? 0 : p.totalAmount,
       paymentStatus: "PAID",
     });
   }
@@ -236,7 +263,7 @@ export default async function ReportsPage({
       acc.bills += 1;
       acc.sales += t.totalAmount;
       acc.disc += t.discountAmount;
-      acc.cash += t.paidAmount;
+      acc.cash += t.paidAmount - t.advanceApplied;
       acc.udharo += Math.max(t.totalAmount - t.paidAmount, 0);
       byDay.set(dayKey, acc);
     }
@@ -244,6 +271,10 @@ export default async function ReportsPage({
     for (const p of payments) {
       const dayKey = toDateKey(p.createdAt);
       paymentByDay.set(dayKey, (paymentByDay.get(dayKey) ?? 0) + p.totalAmount);
+    }
+    for (const p of payouts) {
+      const dayKey = toDateKey(p.createdAt);
+      paymentByDay.set(dayKey, (paymentByDay.get(dayKey) ?? 0) - p.totalAmount);
     }
     for (let time = rangeStart.getTime(); time < rangeEndExclusive.getTime() && dayRows.length < BREAKDOWN_DAY_CAP; time += DAY_MS) {
       const dayKey = toDateKey(new Date(time));
@@ -375,6 +406,19 @@ export default async function ReportsPage({
       iconClass: "bg-emerald-100 text-emerald-700",
       valueClass: "text-emerald-700",
     },
+    // Only worth a card when money actually left the drawer for an advance.
+    ...(advanceRefunded > 0
+      ? [
+          {
+            label: "Advance Refunded",
+            value: advanceRefunded,
+            sub: `${payouts.length} refund${payouts.length === 1 ? "" : "s"} paid back out`,
+            icon: <Undo2 size={20} />,
+            iconClass: "bg-sky-100 text-sky-700",
+            valueClass: "text-sky-700",
+          },
+        ]
+      : []),
     {
       label: "Discounts Given",
       value: discountsGiven,
@@ -478,12 +522,13 @@ export default async function ReportsPage({
                 {dayRows.map((day) => (
                   <tr key={day.dateKey} className="border-b border-border/40 last:border-0">
                     <td className="px-4 py-2.5 whitespace-nowrap">
-                      <a
+                      <Link
                         href={`/reports?date=${day.dateKey}`}
+                        prefetch={true}
                         className="font-semibold text-foreground underline-offset-4 hover:underline"
                       >
                         {formatQuantity(Number(day.dateKey.slice(8, 10)))} {WEEKDAYS[new Date(day.dateKey + "T00:00:00").getDay()].slice(0, 3)}
-                      </a>
+                      </Link>
                     </td>
                     <td className="px-4 py-2.5 text-right">{day.bills}</td>
                     <td className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">{formatNPR(day.salesTotal)}</td>

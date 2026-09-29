@@ -13,6 +13,7 @@ import {
   RotateCcw,
   ScanBarcode,
   Search,
+  ShoppingBag,
   ShoppingBasket,
   ShoppingCart,
   Trash2,
@@ -28,6 +29,7 @@ import type { CustomerOption, PriceMode, ProductCardData, SellAs } from "@/lib/t
 import { formatDate, formatNPR, formatQuantity, formatTime, round2 } from "@/lib/format";
 import { CountUpNpr, NprFlow } from "@/components/number-flow";
 import { CART_STORAGE_KEY } from "@/lib/constants";
+import { previewSalesBillNumber } from "@/actions/shop-actions";
 import { cn } from "@/lib/utils";
 import CheckoutDialog, { type CheckoutLine } from "./checkout-dialog";
 import ScanDialog from "./scan-dialog";
@@ -41,8 +43,6 @@ type CartLine = {
   unitName: string;
   /** Rate per unitName, exactly as charged — auto-filled from the shelf price, freely editable. */
   rate: number;
-  /** Bhaansi given on this line, in rupees. */
-  discount: number;
 };
 
 /** A bill parked mid-build while the shopkeeper serves the next customer. */
@@ -135,10 +135,82 @@ function categoryTone(category: string): CategoryTone {
   return CATEGORY_TONES[hash % CATEGORY_TONES.length];
 }
 
+let sharedAudioCtx: AudioContext | null = null;
+function getAudioContext(): AudioContext | null {
+  try {
+    if (typeof window === "undefined") return null;
+    const Ctor =
+      window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
+      sharedAudioCtx = new Ctor();
+    }
+    if (sharedAudioCtx.state === "suspended") {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    return sharedAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+/** Web Audio API POS confirmation beep — zero network audio files. */
+function playScanBeep() {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(1400, ctx.currentTime);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.08);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.08);
+  } catch {
+    // Autoplay restrictions or headless environment
+  }
+}
+
+/** Web Audio feedback tone when switching between Retail and Wholesale */
+function playModeSwitchSound(m: PriceMode) {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    if (m === "wholesale") {
+      // Solid resonant mechanical tone for wholesale bulk mode
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(420, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(560, ctx.currentTime + 0.09);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.16);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.16);
+    } else {
+      // Crisp light rising chime for retail mode
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(520, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(680, ctx.currentTime + 0.08);
+      gain.gain.setValueAtTime(0.09, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.14);
+    }
+  } catch {
+    // Autoplay restrictions or headless environment
+  }
+}
+
 /** Column rhythm for the bill sheet — header and every row share it, so the
  *  bill lines up like a real paper bill. */
 const BILL_GRID =
-  "grid grid-cols-[2rem_minmax(0,1fr)_9.5rem_4.75rem_4.25rem_5.5rem_1.5rem] items-center gap-1.5";
+  "grid grid-cols-[1.75rem_minmax(0,1fr)_12rem_4.75rem_5.5rem_1.75rem] items-center gap-2";
 
 export default function CounterClient({
   products,
@@ -163,6 +235,9 @@ export default function CounterClient({
   const [highlight, setHighlight] = useState(0);
   const [category, setCategory] = useState("all");
   const [scanOpen, setScanOpen] = useState(false);
+  // The scan card's camera switch — the card can sit on screen with the lens
+  // parked (drag it wherever) and one tap turns the scanner back on.
+  const [scanActive, setScanActive] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [quickAdd, setQuickAdd] = useState<{ barcode: string } | null>(null);
   const [quickAddResumeScan, setQuickAddResumeScan] = useState(false);
@@ -174,20 +249,31 @@ export default function CounterClient({
   // an input hold intermediate states like "" or "0." without losing the line.
   const [cellDraft, setCellDraft] = useState<{
     key: string;
-    field: "qty" | "rate" | "disc";
+    field: "qty" | "rate";
     value: string;
   } | null>(null);
+  // On mobile/tablet screens (< xl), toggle between bill view and products shelf.
+  const [mobileTab, setMobileTab] = useState<"bill" | "shelf">("bill");
   // Live clock for the masthead and the bill header.
   const [now, setNow] = useState(() => new Date());
   // "Scan accepted" cue at the search box — the counter silently ringed up.
   const [scanFlash, setScanFlash] = useState(false);
+  // The bill line the newest scan landed on, ringed in green so the shopkeeper
+  // sees *which* row just changed and can retype its quantity without hunting.
+  // A repeat scan of an item already on the bill only bumps the qty, so without
+  // this the second scan looks like it did nothing.
+  const [flashLineKey, setFlashLineKey] = useState<string | null>(null);
   // PAN bill: off for everyday sales; switched on, the bill becomes a formal
-  // invoice with a number and the whole sheet turns amber so nobody mistakes it.
+  // invoice — the number is assigned by the server, never typed, so two tax
+  // invoices can never come out the same, and the sheet turns amber.
   const [panMode, setPanMode] = useState(false);
-  const [panNumber, setPanNumber] = useState("");
+  const [nextBillNo, setNextBillNo] = useState<string | null>(null);
+  /** Bumped after each sale so the bill-number preview re-reads itself. */
+  const [salesCount, setSalesCount] = useState(0);
   // Product whose shelf price is being fixed from the counter.
   const [priceEdit, setPriceEdit] = useState<ProductCardData | null>(null);
   const scanFlashTimer = useRef<number | null>(null);
+  const flashLineTimer = useRef<number | null>(null);
   const loadedRef = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
   // Scroll target of the bill's line list + the keys already rendered, so a
@@ -210,6 +296,9 @@ export default function CounterClient({
   const scanRouteRef = useRef((_code: string) => {});
   const scanCueRef = useRef<() => void>(() => {});
   const scanGuardRef = useRef(false);
+  // The last barcode the camera read — seeded into the scan dialog's presence
+  // guard each time it opens, so an item still in frame doesn't double-add.
+  const lastScanCodeRef = useRef<string | null>(null);
 
   // When a product is created from an unknown barcode and server revalidation
   // hasn't landed yet, the local copy keeps the cart rendering correct.
@@ -280,7 +369,6 @@ export default function CounterClient({
             quantity: capped,
             unitName: unit.name,
             rate: Number.isFinite(rate) && rate > 0 ? round2(rate) : defaultRate(product, unit.name, parsedMode),
-            discount: Math.max(0, Number(line?.discount) || 0),
           });
         }
         setCart(restored);
@@ -324,6 +412,22 @@ export default function CounterClient({
     return () => window.clearInterval(id);
   }, []);
 
+  // The number the current bill will be issued under. Only fetched while PAN
+  // mode is on, and re-read after every completed sale so the next one is right.
+  useEffect(() => {
+    if (!panMode) {
+      setNextBillNo(null);
+      return;
+    }
+    let live = true;
+    void previewSalesBillNumber().then((r) => {
+      if (live) setNextBillNo(r.ok ? r.data : null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [panMode, salesCount]);
+
   // Clear any pending scan cue timer when the page unmounts.
   useEffect(
     () => () => {
@@ -332,17 +436,40 @@ export default function CounterClient({
     [],
   );
 
-  // F2 opens checkout from anywhere on the counter.
+  const holdBillRef = useRef<() => void>(() => {});
+
+  // Counter keyboard shortcuts:
+  // - F2: Open checkout
+  // - F4: Hold / Park current bill
+  // - /: Focus search box (when not already typing in an input)
   useEffect(() => {
     function onKey(event: globalThis.KeyboardEvent) {
+      const active = document.activeElement;
+      const isInput =
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        (active instanceof HTMLElement && active.isContentEditable);
+
       if (event.key === "F2" && cart.length > 0) {
         event.preventDefault();
         setCheckoutOpen(true);
+      } else if (event.key === "F4" && cart.length > 0 && !checkoutOpen) {
+        event.preventDefault();
+        holdBillRef.current();
+      } else if ((event.key === "F8" || (event.altKey && (event.key === "w" || event.key === "W"))) && !checkoutOpen) {
+        event.preventDefault();
+        const nextMode: PriceMode = mode === "retail" ? "wholesale" : "retail";
+        playModeSwitchSound(nextMode);
+        setMode(nextMode);
+      } else if (event.key === "/" && !isInput && !checkoutOpen && !scanOpen) {
+        event.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cart.length]);
+  }, [cart.length, checkoutOpen, scanOpen, mode]);
 
   // Hardware barcode scanner: recognises the tell-tale fast burst and routes
   // the code to the bill from wherever focus happens to be. Characters arrive
@@ -407,6 +534,17 @@ export default function CounterClient({
     if (el) el.scrollTop = el.scrollHeight;
   }, [cart]);
 
+  // A re-scan of something already on the bill doesn't add a row, so the
+  // scroll-to-bottom above leaves the eye in the wrong place. Pull the row
+  // that just changed into view instead.
+  useEffect(() => {
+    if (!flashLineKey) return;
+    // CSS.escape because a unit name is shop-entered text and could contain a
+    // quote or bracket, which would make querySelector throw.
+    const row = billLinesRef.current?.querySelector(`[data-line-key="${CSS.escape(flashLineKey)}"]`);
+    row?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [flashLineKey, cart]);
+
   const term = query.trim().toLowerCase();
 
   /** Is this product available in the current retail/wholesale mode? */
@@ -452,8 +590,7 @@ export default function CounterClient({
       if (!product) continue;
       const factor = unitFactor(product, line.unitName);
       const baseQuantity = round2(line.quantity * factor);
-      const gross = round2(line.quantity * line.rate);
-      const lineDiscount = Math.min(Math.max(0, round2(line.discount)), gross);
+      const subtotal = round2(line.quantity * line.rate);
       lines.push({
         productId: product.id,
         name: product.name,
@@ -463,16 +600,14 @@ export default function CounterClient({
         baseUnit: product.baseUnit,
         baseQuantity,
         unitPrice: factor === 1 ? line.rate : round2(line.rate / factor),
-        subtotal: round2(gross - lineDiscount),
+        subtotal,
         rate: line.rate,
-        lineDiscount,
       });
     }
     return lines;
   }, [cart, workingProductMap]);
 
   const cartTotal = round2(cartLines.reduce((sum, line) => sum + line.subtotal, 0));
-  const billDiscountTotal = round2(cartLines.reduce((sum, line) => sum + line.lineDiscount, 0));
 
   function addOne(productId: string, unitName?: string) {
     const product = workingProductMap.get(productId);
@@ -498,7 +633,6 @@ export default function CounterClient({
           quantity: Math.min(1, product.stockQuantity / factor),
           unitName: unit,
           rate: defaultRate(product, unit, mode),
-          discount: 0,
         },
       ];
     });
@@ -519,7 +653,7 @@ export default function CounterClient({
       return capped > 0
         ? [
             ...prev,
-            { productId, quantity: capped, unitName, rate: defaultRate(product, unitName, mode), discount: 0 },
+            { productId, quantity: capped, unitName, rate: defaultRate(product, unitName, mode) },
           ]
         : prev;
     });
@@ -530,14 +664,6 @@ export default function CounterClient({
     const safe = Number.isFinite(rate) && rate >= 0 ? round2(rate) : 0;
     setCart((prev) =>
       prev.map((l) => (l.productId === productId && l.unitName === unitName ? { ...l, rate: safe } : l)),
-    );
-  }
-
-  /** Per-line bhaansi in rupees — never lets a line go negative. */
-  function setLineDiscount(productId: string, unitName: string, discount: number) {
-    const safe = Number.isFinite(discount) && discount >= 0 ? round2(discount) : 0;
-    setCart((prev) =>
-      prev.map((l) => (l.productId === productId && l.unitName === unitName ? { ...l, discount: safe } : l)),
     );
   }
 
@@ -600,13 +726,29 @@ export default function CounterClient({
     browseRefocus();
   }
 
+  // Bring the floating scan card up with the lens live — the one action every
+  // "Scan" entry point (floating button, search field, masthead) funnels into.
+  function openScanCard() {
+    setScanActive(true);
+    setScanOpen(true);
+  }
+
+  // Ring one bill line as "just scanned" for a beat. This is the only feedback
+  // a repeat scan gets — the row already existed, so only its qty moved.
+  function flashLine(lineKey: string) {
+    setFlashLineKey(lineKey);
+    if (flashLineTimer.current) window.clearTimeout(flashLineTimer.current);
+    flashLineTimer.current = window.setTimeout(() => setFlashLineKey(null), 1600);
+  }
+
   function addFromScan(code: string, quiet = false) {
     const normalized = code.trim();
     const product = barcodeMap.get(normalized.toLowerCase());
     if (!product) {
       // Unknown barcode — the customer is holding an item we haven't filed yet.
-      // Pause the camera and collect the essentials now, then resume scanning.
+      // Park the camera and collect the essentials now, then resume scanning.
       setScanOpen(false);
+      setScanActive(false);
       setQuickAddResumeScan(true);
       setQuickAdd({ barcode: normalized });
       return;
@@ -619,7 +761,12 @@ export default function CounterClient({
       );
       return;
     }
+    lastScanCodeRef.current = normalized;
+    playScanBeep();
     addOne(product.id);
+    // Point at the row that changed and scroll it into view, so the eye lands
+    // on the item and its quantity box is right there to correct.
+    flashLine(`${product.id}-${product.baseUnit}`);
     // Quiet in the scanner path — the bill visibly updates, no toast per item.
     if (!quiet) toast.success(`${product.name} added to the bill.`);
   }
@@ -643,6 +790,7 @@ export default function CounterClient({
     }
     if (event.key === "Escape") {
       setSearchOpen(false);
+      setQuery("");
       return;
     }
     if (event.key !== "Enter") return;
@@ -665,7 +813,7 @@ export default function CounterClient({
       return;
     }
     // Otherwise treat as a product-name search.
-    const target = searchResults[0];
+    const target = searchResults[highlight] ?? searchResults[0];
     if (target) addFromSearch(target);
   }
 
@@ -693,6 +841,7 @@ export default function CounterClient({
     setCart([]);
     toast.success(`“${label}” parked — the next customer is up.`);
   }
+  holdBillRef.current = holdBill;
 
   /** Bring a parked bill back. If a new bill is half-built, park it first. */
   function restoreHeld(id: string) {
@@ -722,7 +871,6 @@ export default function CounterClient({
         quantity: capped,
         unitName: unit.name,
         rate: Number.isFinite(rate) && rate > 0 ? round2(rate) : defaultRate(product, unit.name, held.mode),
-        discount: Math.max(0, Number(line.discount) || 0),
       });
     }
     // The parked bill keeps its own rates — don't let the mode-change effect
@@ -743,7 +891,8 @@ export default function CounterClient({
     setCheckoutOpen(false);
     setCart([]);
     setPanMode(false);
-    setPanNumber("");
+    // A sale consumed a bill number, so the next preview must be re-read.
+    setSalesCount((n) => n + 1);
     router.refresh();
     browseRefocus();
   }
@@ -755,12 +904,12 @@ export default function CounterClient({
     if (addToBill && product.stockQuantity > 0) {
       setCart((prev) => [
         ...prev,
-        { productId: product.id, quantity: Math.min(1, product.stockQuantity), unitName: product.baseUnit, rate: defaultRate(product, product.baseUnit, mode), discount: 0 },
+        { productId: product.id, quantity: Math.min(1, product.stockQuantity), unitName: product.baseUnit, rate: defaultRate(product, product.baseUnit, mode) },
       ]);
     }
     // Resume scanning the basket, or return focus to the search box.
     if (quickAddResumeScan) {
-      requestAnimationFrame(() => setScanOpen(true));
+      requestAnimationFrame(() => openScanCard());
     } else {
       browseRefocus();
     }
@@ -770,6 +919,7 @@ export default function CounterClient({
   const cartCount = cartLines.reduce((sum, l) => sum + l.quantity, 0);
   scanRouteRef.current = addFromScan;
   scanCueRef.current = () => {
+    playScanBeep();
     setScanFlash(true);
     if (scanFlashTimer.current) window.clearTimeout(scanFlashTimer.current);
     scanFlashTimer.current = window.setTimeout(() => setScanFlash(false), 450);
@@ -785,7 +935,7 @@ export default function CounterClient({
   }, [cartLines]);
 
   return (
-    <div className="mx-auto max-w-[1500px] px-4 pt-4 pb-28 md:px-6 md:pt-5 lg:pb-10">
+    <div className="mx-auto max-w-[1500px] px-4 pt-4 pb-36 md:px-6 md:pt-5 xl:pb-10">
       {/* Masthead: date + today's pulse · search · quick actions */}
       <header className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -816,7 +966,7 @@ export default function CounterClient({
             onFocus={() => setSearchOpen(true)}
             onBlur={() => window.setTimeout(() => setSearchOpen(false), 120)}
             onKeyDown={handleSearchKey}
-            placeholder="Scan barcode or type item…"
+            placeholder="Scan barcode or type item… (सामान खोज्नुहोस्)"
             aria-label="Search products or scan a barcode"
             autoComplete="off"
             className={cn(
@@ -839,15 +989,20 @@ export default function CounterClient({
               <X size={16} />
             </button>
           ) : (
-            <button
-              type="button"
-              aria-label="Scan with camera"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setScanOpen(true)}
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-pencil-gray hover:text-eager-green"
-            >
-              <ScanBarcode size={17} />
-            </button>
+            <div className="absolute top-1/2 right-3 -translate-y-1/2 flex items-center gap-1.5">
+              <kbd className="pointer-events-none hidden md:inline-flex h-5 select-none items-center rounded border border-border bg-muted/70 px-1.5 font-mono text-[10px] font-bold text-muted-foreground">
+                /
+              </kbd>
+              <button
+                type="button"
+                aria-label="Scan with camera"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={openScanCard}
+                className="text-pencil-gray hover:text-eager-green"
+              >
+                <ScanBarcode size={17} />
+              </button>
+            </div>
           )}
 
           {searchOpen && !!query.trim() && (
@@ -874,6 +1029,9 @@ export default function CounterClient({
                   <button
                     key={p.id}
                     type="button"
+                    ref={(el) => {
+                      if (i === highlight && el) el.scrollIntoView({ block: "nearest" });
+                    }}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => addFromSearch(p)}
                     onMouseEnter={() => setHighlight(i)}
@@ -885,7 +1043,17 @@ export default function CounterClient({
                     <span className={cn("h-2 w-2 shrink-0 rounded-full", categoryTone(p.category).dot)} />
                     <span className="min-w-0 flex-1 truncate text-sm font-bold text-charcoal">{p.name}</span>
                     <UnitChip product={p} unitName={p.baseUnit} />
-                    <span className="shrink-0 text-sm font-bold text-eager-green tabular-nums">
+                    <span
+                      className={cn(
+                        "shrink-0 text-sm font-extrabold tabular-nums flex items-center gap-1",
+                        mode === "wholesale" ? "text-indigo-600" : "text-eager-green",
+                      )}
+                    >
+                      {mode === "wholesale" && (
+                        <span className="rounded bg-indigo-50 px-1 py-0.5 text-[9px] font-black text-indigo-700 border border-indigo-200/60">
+                          थोक
+                        </span>
+                      )}
                       {formatNPR(mode === "wholesale" ? p.wholesalePrice : p.retailPrice)}
                     </span>
                   </button>
@@ -896,82 +1064,216 @@ export default function CounterClient({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <Link href="/inventory" title="Add or fix products">
+          <Link href="/inventory" prefetch={true} title="Add or fix products">
             <Button variant="outline" className="gap-1.5">
               <Boxes /> Products
             </Button>
           </Link>
-          <Button variant="outline" className="gap-1.5" onClick={() => setScanOpen(true)}>
+          <Button variant="outline" className="gap-1.5" onClick={openScanCard}>
             <ScanBarcode /> Scan
           </Button>
         </div>
       </header>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+      {/* Mobile view switcher: toggle between Bill review and Products shelf on tablets/phones */}
+      <div className="mb-3 flex rounded-xl border-2 border-faded-gray bg-muted/40 p-1 xl:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileTab("bill")}
+          className={cn(
+            "flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-extrabold transition-all",
+            mobileTab === "bill"
+              ? "bg-white text-charcoal shadow-sm"
+              : "text-pencil-gray hover:text-charcoal",
+          )}
+        >
+          <ShoppingCart size={15} />
+          <span>Current Bill</span>
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums",
+              totalLines > 0 ? "bg-eager-green text-white" : "bg-muted text-pencil-gray",
+            )}
+          >
+            {totalLines}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileTab("shelf")}
+          className={cn(
+            "flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-extrabold transition-all",
+            mobileTab === "shelf"
+              ? "bg-white text-charcoal shadow-sm"
+              : "text-pencil-gray hover:text-charcoal",
+          )}
+        >
+          <Boxes size={15} />
+          <span>Products Shelf</span>
+        </button>
+      </div>
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(380px,0.85fr)]">
         {/* ── The bill — the star of the counter ── */}
-        <section className="min-w-0">
-          <div className={cn("overflow-hidden rounded-2xl border-2 border-faded-gray bg-white", panMode && "border-amber-300")}>
-            {/* Bill header: PAN toggle left, date right, customer + pricing mode below */}
-            <div className={cn("border-b-2 border-faded-gray/70 p-3.5", panMode && "border-amber-200")}>
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-2">
-                  <Button04
+        <section className={cn("min-w-0", mobileTab !== "bill" && "hidden xl:block")}>
+          <div
+            className={cn(
+              "overflow-hidden rounded-2xl border-2 bg-white transition-all duration-200",
+              // On the counter the total and the two big actions are the whole
+              // point of the page, so from the counter's width up the panel
+              // becomes a viewport-height column: the lines scroll inside it and
+              // the summary stays put instead of drifting below the fold as the
+              // bill grows.
+              "xl:sticky xl:top-4 xl:flex xl:max-h-[calc(100dvh-2rem)] xl:flex-col",
+              panMode
+                ? "border-amber-300 ring-2 ring-amber-400/30"
+                : mode === "wholesale"
+                  ? "border-indigo-400/90 ring-4 ring-indigo-500/10 shadow-lg shadow-indigo-500/5"
+                  : "border-faded-gray shadow-xs hover:border-emerald-300/70",
+            )}
+          >
+            {/* Bill header: Dedicated Top Mode Switcher + PAN Invoice & Date */}
+            <div
+              className={cn(
+                "shrink-0 border-b-2 p-3 transition-colors",
+                panMode
+                  ? "border-amber-200 bg-amber-50/50"
+                  : mode === "wholesale"
+                    ? "border-indigo-200 bg-gradient-to-r from-indigo-50/80 via-white to-indigo-50/40"
+                    : "border-faded-gray/70 bg-white",
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                {/* Dedicated Top Mode Switcher */}
+                <div
+                  className={cn(
+                    "inline-flex items-center rounded-xl p-1 shadow-2xs transition-all",
+                    mode === "wholesale"
+                      ? "bg-indigo-100/90 border-2 border-indigo-200"
+                      : "bg-emerald-50/90 border-2 border-emerald-200/90",
+                  )}
+                  role="tablist"
+                  aria-label="Pricing mode"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === "retail"}
+                    onClick={() => {
+                      if (mode !== "retail") {
+                        playModeSwitchSound("retail");
+                        setMode("retail");
+                      }
+                    }}
+                    className={cn(
+                      "flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-black transition-all cursor-pointer",
+                      mode === "retail"
+                        ? "bg-emerald-600 text-white shadow-sm shadow-emerald-700/25 scale-[1.02]"
+                        : "text-pencil-gray hover:text-charcoal hover:bg-white/60",
+                    )}
+                  >
+                    <ShoppingBag size={14} className={mode === "retail" ? "text-white" : "text-pencil-gray"} />
+                    <span>Retail (खुद्रा)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === "wholesale"}
+                    onClick={() => {
+                      if (mode !== "wholesale") {
+                        playModeSwitchSound("wholesale");
+                        setMode("wholesale");
+                      }
+                    }}
+                    className={cn(
+                      "flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-black transition-all cursor-pointer",
+                      mode === "wholesale"
+                        ? "bg-indigo-600 text-white shadow-sm shadow-indigo-700/30 scale-[1.02] ring-2 ring-indigo-400/40"
+                        : "text-pencil-gray hover:text-charcoal hover:bg-white/60",
+                    )}
+                  >
+                    <Boxes size={14} className={mode === "wholesale" ? "text-white" : "text-pencil-gray"} />
+                    <span>Wholesale (थोक)</span>
+                  </button>
+                </div>
+
+                {/* Right controls: PAN invoice toggle & Live Date */}
+                <div className="flex items-center gap-2">
+                  <button
                     type="button"
                     aria-pressed={panMode}
-                    onClick={() => {
-                      if (panMode) setPanNumber("");
-                      setPanMode(!panMode);
-                    }}
-                    title="Tax invoice for businesses — switch on to add a bill number"
-                    className="h-9 rounded-full px-3 py-0 text-xs font-extrabold [--btn-radius:9999px] [--btn-fill:var(--color-pan-amber)]"
+                    onClick={() => setPanMode(!panMode)}
+                    title="Tax invoice for businesses — the bill number is assigned automatically"
+                    className={cn(
+                      "flex h-9 items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-extrabold transition-all cursor-pointer",
+                      panMode
+                        ? "border-amber-400 bg-amber-400 text-amber-950 shadow-sm"
+                        : "border-faded-gray bg-white text-pencil-gray hover:border-amber-300 hover:text-amber-800",
+                    )}
                   >
-                    <FileText size={16} /> PAN bill
-                  </Button04>
+                    <FileText size={15} /> PAN bill
+                  </button>
                   {panMode && (
-                    <input
-                      value={panNumber}
-                      onChange={(e) => setPanNumber(e.target.value)}
-                      placeholder="Bill no."
-                      aria-label="PAN bill number"
-                      className="h-9 w-28 rounded-xl border-2 border-amber-300 bg-white px-2 text-sm font-bold text-charcoal focus:border-amber-500 focus:outline-none"
-                    />
+                    <span
+                      className="flex h-9 items-center gap-1.5 rounded-xl border-2 border-amber-300 bg-amber-50 px-2.5 text-sm font-extrabold tabular-nums text-amber-900"
+                      title="This bill's number, assigned automatically"
+                    >
+                      <span className="text-[10px] font-bold tracking-wider text-amber-700/80 uppercase">No.</span>
+                      {nextBillNo ?? "…"}
+                    </span>
                   )}
+                  <p className={cn("hidden sm:block text-xs font-bold pl-1", panMode ? "text-amber-900" : "text-pencil-gray")}>
+                    {formatDate(now)}
+                  </p>
                 </div>
-                <p className={cn("text-sm font-extrabold", panMode ? "text-amber-900" : "text-charcoal")}>{formatDate(now)}</p>
               </div>
 
-              <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                <UserRound size={15} className="shrink-0 text-pencil-gray" />
-                <div className="min-w-40 flex-1">
+              {/* Wholesale Mode Active Banner — High-visibility feedback */}
+              {mode === "wholesale" && (
+                <div className="mt-2.5 flex items-center justify-between rounded-xl border border-indigo-200/90 bg-gradient-to-r from-indigo-500/10 via-indigo-500/15 to-indigo-500/5 px-3 py-1.5 text-indigo-950 animate-in fade-in slide-in-from-top-1 duration-200">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-md bg-indigo-600 text-white shadow-2xs">
+                      <Boxes size={12} />
+                    </span>
+                    <span className="text-xs font-black uppercase tracking-wider text-indigo-900">
+                      थोक दर सक्रिय (Wholesale Mode Active)
+                    </span>
+                    <span className="hidden md:inline-block text-[11px] font-medium text-indigo-700/90">
+                      • Bulk & carton rates applied
+                    </span>
+                  </div>
+                  <span className="rounded-full bg-indigo-200/80 px-2 py-0.5 text-[10px] font-black tracking-wide text-indigo-800 uppercase">
+                    WHOLESALE
+                  </span>
+                </div>
+              )}
+
+              {/* Clean full-width customer picker row */}
+              <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-faded-gray/60 bg-muted/30 px-3 py-2">
+                <UserRound size={16} className="shrink-0 text-pencil-gray" />
+                <div className="min-w-0 flex-1">
                   <CustomerPicker
                     customers={customers}
                     selectedId={pinnedCustomerId}
                     onSelect={(id) => setPinnedCustomerId(id)}
                     allowClear
-                    label="Bill to"
+                    label="Bill to (ग्राहक)"
                   />
                 </div>
-                <div className="flex items-center rounded-full border-2 border-faded-gray bg-storybook-green/30 p-0.5" role="group" aria-label="Pricing mode">
-                  {(["retail", "wholesale"] as const).map((m) => (
-                    <Button04
-                      key={m}
-                      type="button"
-                      aria-pressed={mode === m}
-                      onClick={() => setMode(m)}
-                      className={cn(
-                        "h-9 rounded-full px-3.5 py-0 text-xs font-extrabold [--btn-radius:9999px]",
-                        m === "wholesale" && "button-04--ink",
-                      )}
-                    >
-                      {m === "retail" ? "Retail" : "Wholesale"}
-                    </Button04>
-                  ))}
-                </div>
+                {pinnedCustomerId && (
+                  <span className="hidden sm:inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200">
+                    Pinned Regular
+                  </span>
+                )}
               </div>
             </div>
 
             {/* The bill sheet — scrolls vertically, header stays pinned */}
-            <div ref={billLinesRef} className="max-h-[52vh] min-h-[200px] overflow-auto">
+            <div
+              ref={billLinesRef}
+              className="max-h-[52vh] min-h-[200px] overflow-auto xl:max-h-none xl:min-h-0 xl:flex-1"
+            >
               {totalLines === 0 ? (
                 <div className="flex h-[200px] flex-col items-center justify-center gap-2 p-4 text-center">
                   <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-storybook-green text-eager-green">
@@ -983,19 +1285,22 @@ export default function CounterClient({
                   </p>
                 </div>
               ) : (
-                <div className="min-w-[640px] px-3.5">
+                <div className="min-w-[700px] px-3.5">
                   <div
                     className={cn(
                       BILL_GRID,
-                      "sticky top-0 z-10 -mx-3.5 border-b-2 px-3.5 py-2 text-[10px] font-extrabold tracking-wider uppercase",
-                      panMode ? "border-amber-200 bg-amber-50 text-amber-800" : "border-faded-gray bg-white text-pencil-gray",
+                      "sticky top-0 z-10 -mx-3.5 border-b-2 px-3.5 py-2 text-[10px] font-extrabold tracking-wider uppercase transition-colors",
+                      panMode
+                        ? "border-amber-200 bg-amber-50 text-amber-800"
+                        : mode === "wholesale"
+                          ? "border-indigo-200 bg-indigo-50/80 text-indigo-900"
+                          : "border-faded-gray bg-slate-50/80 text-pencil-gray",
                     )}
                   >
                     <span className="text-center">S.No</span>
                     <span>Item</span>
                     <span>Qty</span>
                     <span className="text-right">Rate</span>
-                    <span className="text-right">Disc.</span>
                     <span className="text-right">Total</span>
                     <span />
                   </div>
@@ -1006,15 +1311,24 @@ export default function CounterClient({
                     const lineKey = `${line.productId}-${line.unitName}`;
                     const qtyValue = cellDraft?.key === lineKey && cellDraft.field === "qty" ? cellDraft.value : String(line.quantity);
                     const rateValue = cellDraft?.key === lineKey && cellDraft.field === "rate" ? cellDraft.value : String(line.rate);
-                    const discValue = cellDraft?.key === lineKey && cellDraft.field === "disc" ? cellDraft.value : String(line.lineDiscount);
                     const commit = () => setCellDraft(null);
                     return (
                       <div
                         key={lineKey}
+                        data-line-key={lineKey}
                         className={cn(
                           BILL_GRID,
-                          "border-b border-faded-gray/50 py-2.5 last:border-0",
+                          "border-b border-faded-gray/50 py-2 last:border-0",
                           newLineKeys.has(lineKey) && "animate-in fade-in slide-in-from-bottom-1 duration-200 ease-out",
+                          // The row the last scan touched — a wash that fades,
+                          // so you always know which item just went on the bill.
+                          flashLineKey === lineKey &&
+                            cn(
+                              "-mx-2 rounded-lg px-2 ring-2 transition-colors duration-500",
+                              mode === "wholesale"
+                                ? "bg-indigo-500/10 ring-indigo-500/60"
+                                : "bg-eager-green/10 ring-eager-green/60",
+                            ),
                         )}
                       >
                         <span className="text-center text-sm font-bold text-pencil-gray tabular-nums">{index + 1}</span>
@@ -1022,6 +1336,15 @@ export default function CounterClient({
                           {line.name}
                         </p>
                         <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setQuantity(line.productId, line.unitName, Math.max(0, round2(line.quantity - 1)))}
+                            className="flex h-9 w-6 shrink-0 items-center justify-center rounded border border-faded-gray bg-muted/60 text-xs font-bold text-charcoal hover:bg-muted active:scale-90 transition-transform cursor-pointer"
+                            title="Decrease quantity by 1"
+                            aria-label={`Decrease ${line.name} quantity`}
+                          >
+                            −
+                          </button>
                           <input
                             value={qtyValue}
                             inputMode="decimal"
@@ -1034,13 +1357,25 @@ export default function CounterClient({
                             onFocus={(e) => e.currentTarget.select()}
                             onBlur={commit}
                             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                            className="h-10 w-11 shrink-0 rounded-lg border-2 border-faded-gray bg-white text-center text-sm font-bold text-charcoal tabular-nums focus:border-eager-green focus:outline-none"
+                            className={cn(
+                              "h-9 w-10 shrink-0 rounded border border-faded-gray bg-white text-center text-sm font-bold text-charcoal tabular-nums focus:outline-none",
+                              mode === "wholesale" ? "focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30" : "focus:border-eager-green focus:ring-1 focus:ring-eager-green/30"
+                            )}
                           />
+                          <button
+                            type="button"
+                            onClick={() => setQuantity(line.productId, line.unitName, round2(line.quantity + 1))}
+                            className="flex h-9 w-6 shrink-0 items-center justify-center rounded border border-faded-gray bg-muted/60 text-xs font-bold text-charcoal hover:bg-muted active:scale-90 transition-transform cursor-pointer"
+                            title="Increase quantity by 1"
+                            aria-label={`Increase ${line.name} quantity`}
+                          >
+                            +
+                          </button>
                           <Select value={line.unitName} onValueChange={(v) => v && setLineUnit(line.productId, line.unitName, v)}>
                             <SelectTrigger
                               size="sm"
                               aria-label={`Unit for ${line.name}`}
-                              className={cn("h-10 min-w-0 flex-1 rounded-lg text-xs", UNIT_TONE_CLASSES[unitTone(product.baseUnit, line.unitName)])}
+                              className={cn("h-9 min-w-0 flex-1 rounded text-xs", UNIT_TONE_CLASSES[unitTone(product.baseUnit, line.unitName)])}
                             >
                               <SelectValue />
                             </SelectTrigger>
@@ -1067,23 +1402,10 @@ export default function CounterClient({
                           onFocus={(e) => e.currentTarget.select()}
                           onBlur={commit}
                           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                          className="h-10 w-full rounded-lg border-2 border-faded-gray bg-white px-2 text-right text-sm font-bold text-charcoal tabular-nums focus:border-eager-green focus:outline-none"
-                        />
-                        {/* Per-line bhaansi, in rupees. */}
-                        <input
-                          value={discValue}
-                          inputMode="decimal"
-                          aria-label={`Discount for ${line.name} in rupees`}
-                          placeholder="0"
-                          onChange={(e) => {
-                            setCellDraft({ key: lineKey, field: "disc", value: e.target.value });
-                            const parsed = Number.parseFloat(e.target.value);
-                            if (Number.isFinite(parsed) && parsed >= 0) setLineDiscount(line.productId, line.unitName, parsed);
-                          }}
-                          onFocus={(e) => e.currentTarget.select()}
-                          onBlur={commit}
-                          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                          className="h-10 w-full rounded-lg border-2 border-faded-gray bg-white px-2 text-right text-sm font-bold text-amber-700 tabular-nums focus:border-amber-500 focus:outline-none"
+                          className={cn(
+                            "h-9 w-full rounded border border-faded-gray bg-white px-2 text-right text-sm font-bold text-charcoal tabular-nums focus:outline-none",
+                            mode === "wholesale" ? "focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30" : "focus:border-eager-green focus:ring-1 focus:ring-eager-green/30"
+                          )}
                         />
                         <div className="text-right">
                           <NprFlow value={line.subtotal} className="text-sm font-extrabold text-charcoal" willChange />
@@ -1110,36 +1432,66 @@ export default function CounterClient({
             </div>
 
             {/* Footer: summary · total · actions */}
-            <div className={cn("border-t-2 p-4", panMode ? "border-amber-200" : "border-faded-gray/70")}>
+            <div
+              className={cn(
+                "shrink-0 border-t-2 bg-white p-4 transition-colors",
+                panMode
+                  ? "border-amber-200"
+                  : mode === "wholesale"
+                    ? "border-indigo-200"
+                    : "border-faded-gray/70",
+              )}
+            >
               <div className="mb-2.5 flex items-center justify-between px-1 text-xs font-semibold text-pencil-gray">
-                <span>
-                  {totalLines} line{totalLines === 1 ? "" : "s"} · {formatQuantity(cartCount)} qty
+                <span className="flex items-center gap-1.5">
+                  <span className="font-extrabold text-charcoal">{totalLines}</span> line{totalLines === 1 ? "" : "s"} ·{" "}
+                  <span className="font-extrabold text-charcoal">{formatQuantity(cartCount)}</span> qty
+                  {mode === "wholesale" && (
+                    <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200/60">
+                      Wholesale Rate
+                    </span>
+                  )}
                 </span>
-                {billDiscountTotal > 0 && (
-                  <span className="font-bold text-amber-700">Bhaansi −{formatNPR(billDiscountTotal)}</span>
-                )}
               </div>
               <div
                 className={cn(
-                  "flex items-center justify-between rounded-xl px-4 py-3",
-                  panMode ? "bg-amber-400 text-amber-950" : "bg-eager-green text-white",
+                  "flex items-center justify-between rounded-xl px-4 py-3.5 shadow-sm transition-all",
+                  panMode
+                    ? "bg-amber-400 text-amber-950 shadow-amber-400/20"
+                    : mode === "wholesale"
+                      ? "bg-indigo-600 text-white shadow-indigo-600/25 ring-2 ring-indigo-400/30"
+                      : "bg-emerald-600 text-white shadow-emerald-600/20",
                 )}
               >
-                <span className="text-sm font-extrabold tracking-wider uppercase opacity-90">Total</span>
-                <NprFlow value={cartTotal} className="font-heading text-3xl font-extrabold" willChange />
+                <div className="flex flex-col">
+                  <span className="text-[10px] font-black tracking-wider uppercase opacity-90">
+                    {mode === "wholesale" ? "Wholesale Total (थोक कुल)" : "Total (जम्मा रकम)"}
+                  </span>
+                  <span className="text-xs font-bold opacity-80">
+                    {totalLines} {totalLines === 1 ? "line item" : "line items"}
+                  </span>
+                </div>
+                <NprFlow value={cartTotal} className="font-heading text-3xl font-black" willChange />
               </div>
               <div className="mt-3 flex gap-2">
-                <Button variant="outline" size="lg" className="h-14 flex-1 gap-1.5" onClick={holdBill} disabled={totalLines === 0}>
-                  <Pause /> Hold bill
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="h-14 flex-1 gap-1.5 text-charcoal font-extrabold"
+                  onClick={holdBill}
+                  disabled={totalLines === 0}
+                >
+                  <Pause size={17} /> Hold bill
+                  <kbd className="rounded-md border border-border bg-muted/80 px-1.5 text-[10px] font-extrabold text-muted-foreground">F4</kbd>
                 </Button>
                 <Button
-                  variant="checkout-dark"
+                  variant={mode === "wholesale" ? "checkout-wholesale" : "checkout-retail"}
                   size="lg"
-                  className="h-14 flex-1 gap-1.5"
+                  className="h-14 flex-1 gap-1.5 font-black text-white text-base shadow-md"
                   onClick={() => setCheckoutOpen(true)}
                   disabled={totalLines === 0}
                 >
-                  <Check /> Checkout
+                  <Check size={19} /> {mode === "wholesale" ? "Wholesale Pay" : "Checkout"}
                   <kbd className="rounded-md border border-white/25 px-1.5 text-[10px] font-extrabold">F2</kbd>
                 </Button>
               </div>
@@ -1160,9 +1512,21 @@ export default function CounterClient({
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-charcoal">{held.label}</p>
-                      <p className="text-[11px] font-medium text-pencil-gray">
-                        {formatNPR(held.total)} · {held.mode === "wholesale" ? "Wholesale" : "Retail"} · {formatTime(new Date(held.heldAt))}
-                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-pencil-gray">
+                        <span className="font-extrabold text-charcoal">{formatNPR(held.total)}</span>
+                        <span>·</span>
+                        {held.mode === "wholesale" ? (
+                          <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-700 border border-indigo-200/60">
+                            Wholesale (थोक)
+                          </span>
+                        ) : (
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200/60">
+                            Retail (खुद्रा)
+                          </span>
+                        )}
+                        <span>·</span>
+                        <span>{formatTime(new Date(held.heldAt))}</span>
+                      </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <Button variant="outline" size="sm" className="gap-1" onClick={() => restoreHeld(held.id)}>
@@ -1186,14 +1550,33 @@ export default function CounterClient({
         </section>
 
         {/* ── Products shelf — the right rail ── */}
-        <aside className="min-w-0 space-y-5">
+        <aside className={cn("min-w-0 space-y-4", mobileTab !== "shelf" && "hidden xl:block")}>
+          {mode === "wholesale" && (
+            <div className="flex items-center justify-between rounded-xl border-2 border-indigo-200/90 bg-gradient-to-r from-indigo-50/90 via-indigo-50/40 to-white px-3.5 py-2.5 shadow-2xs animate-in fade-in duration-200">
+              <div className="flex items-center gap-2">
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-2xs">
+                  <Boxes size={13} />
+                </span>
+                <div>
+                  <p className="text-xs font-black text-indigo-950">Wholesale Shelf Rates (थोक दर)</p>
+                  <p className="text-[11px] font-medium text-indigo-700/80">Tiles reflect bulk & carton rates</p>
+                </div>
+              </div>
+              <span className="rounded-full bg-indigo-100 border border-indigo-200 px-2 py-0.5 text-[10px] font-black text-indigo-700 uppercase">
+                थोक
+              </span>
+            </div>
+          )}
+
           {quickProducts.length > 0 && (
             <section aria-label="Daily prices">
               <div className="mb-2 flex items-baseline justify-between px-1">
-                <h2 className="text-xs font-extrabold tracking-wider text-pencil-gray uppercase">Daily prices</h2>
-                <p className="hidden text-[11px] font-medium text-pencil-gray/80 lg:block">Tap name = fix rate · tap tile = add</p>
+                <h2 className="text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
+                  {mode === "wholesale" ? "Wholesale Daily Prices" : "Daily prices"}
+                </h2>
+                <p className="hidden text-[11px] font-medium text-pencil-gray/80 lg:block">Tap tile = add · tap ✏️ = fix rate</p>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3">
                 {quickProducts.map((p) => (
                   <ProductTile key={`quick-${p.id}`} product={p} mode={mode} onAdd={() => addOne(p.id)} onEditPrice={() => setPriceEdit(p)} />
                 ))}
@@ -1224,7 +1607,7 @@ export default function CounterClient({
                   No items in this category yet.
                 </div>
               ) : (
-                <div className="grid max-h-[52vh] grid-cols-2 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-3 xl:grid-cols-2">
+                <div className="grid max-h-[52vh] grid-cols-2 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3">
                   {browseProducts.map((p) => (
                     <ProductTile key={p.id} product={p} mode={mode} onAdd={() => addOne(p.id)} onEditPrice={() => setPriceEdit(p)} />
                   ))}
@@ -1235,11 +1618,34 @@ export default function CounterClient({
         </aside>
       </div>
 
-      {/* Camera scanner */}
+      {/* Floating scan button — parked in the bottom-right corner on every
+          screen; on mobile it rides above the fixed tab bar. */}
+      {!checkoutOpen && !scanOpen && !quickAdd && !priceEdit && (
+        <button
+          type="button"
+          aria-label="Scan a barcode with the camera"
+          title="Scan barcode"
+          onClick={openScanCard}
+          className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] xl:bottom-4 z-40 flex h-12 w-12 items-center justify-center rounded-full border-2 border-eager-green bg-white text-eager-green shadow-xl shadow-charcoal/20 transition hover:scale-105 hover:bg-eager-green hover:text-white active:scale-95 sm:h-14 sm:w-14"
+        >
+          <ScanBarcode size={24} />
+        </button>
+      )}
+
+      {/* Camera scanner — a floating, draggable card, not a modal */}
       <ScanDialog
         open={scanOpen}
-        onOpenChange={setScanOpen}
+        onOpenChange={(v) => {
+          setScanOpen(v);
+          if (!v) setScanActive(false);
+        }}
         onDetected={(code) => addFromScan(code, true)}
+        labelForCode={(code) => barcodeMap.get(code.toLowerCase())?.name ?? null}
+        inline
+        active={scanActive}
+        onActiveChange={setScanActive}
+        onDeactivate={() => setScanOpen(false)}
+        initialPresence={lastScanCodeRef.current}
       />
 
       {/* Checkout — takes exactly the lines on the bill */}
@@ -1250,6 +1656,7 @@ export default function CounterClient({
         lines={cartLines}
         customers={customers}
         presetCustomerId={pinnedCustomerId}
+        isPanBill={panMode}
         onClose={() => {
           setCheckoutOpen(false);
           browseRefocus();
@@ -1267,7 +1674,7 @@ export default function CounterClient({
           onCreated={handleQuickAddCreated}
           onCancel={() => {
             setQuickAdd(null);
-            if (quickAddResumeScan) requestAnimationFrame(() => setScanOpen(true));
+            if (quickAddResumeScan) requestAnimationFrame(() => openScanCard());
             else browseRefocus();
           }}
         />
@@ -1276,11 +1683,39 @@ export default function CounterClient({
       {/* Today's-rate editor, opened from a shelf tile's name */}
       {priceEdit && <PriceEditorDialog product={priceEdit} onClose={() => setPriceEdit(null)} />}
 
-      {/* Mobile action bar */}
-      {totalLines > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-faded-gray bg-white p-3 shadow-[0_-4px_16px_rgba(0,4,55,0.06)] xl:hidden">
-          <div className="mx-auto flex max-w-lg items-center gap-2">
-            <Button variant="outline" size="lg" className="h-12 shrink-0 gap-1.5" onClick={holdBill}>
+      {/* Mobile action bar — always mounted, so the total and the two big
+          actions sit in the same place whether or not the bill has lines yet. */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-faded-gray bg-white/95 shadow-[0_-4px_16px_rgba(0,4,55,0.06)] backdrop-blur-sm xl:hidden">
+        <div className="mx-auto max-w-lg px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))]">
+          <div className="mb-2 flex items-baseline justify-between gap-2 px-0.5">
+            <button
+              type="button"
+              onClick={() => setMobileTab("bill")}
+              className={cn(
+                "flex items-center gap-1.5 truncate text-[11px] font-extrabold tracking-wider uppercase transition-colors hover:text-eager-green",
+                totalLines === 0 ? "text-pencil-gray/70" : "text-pencil-gray",
+              )}
+            >
+              <span>
+                {totalLines === 0
+                  ? "Bill is empty"
+                  : `${totalLines} line${totalLines === 1 ? "" : "s"} · ${formatQuantity(cartCount)} qty`}
+              </span>
+              {mobileTab !== "bill" && totalLines > 0 && (
+                <span className="rounded bg-eager-green/10 px-1.5 py-0.5 text-[9px] font-bold text-eager-green">
+                  View bill
+                </span>
+              )}
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="lg"
+              className="h-12 shrink-0 gap-1.5"
+              onClick={holdBill}
+              disabled={totalLines === 0}
+            >
               <Pause /> Hold
             </Button>
             <Button
@@ -1288,6 +1723,7 @@ export default function CounterClient({
               size="lg"
               className="h-12 flex-1 justify-between gap-2 px-4"
               onClick={() => setCheckoutOpen(true)}
+              disabled={totalLines === 0}
             >
               <span className="flex items-center gap-1.5">
                 <Check /> Checkout
@@ -1296,12 +1732,12 @@ export default function CounterClient({
             </Button>
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
 
-/* ── Shelf tile: tap the name to fix today's rate, tap the tile to add one ── */
+/* ── Shelf tile: tap tile to add one to bill, tap ✏️ to fix today's rate ── */
 function ProductTile({
   product,
   mode,
@@ -1317,35 +1753,70 @@ function ProductTile({
   const price = mode === "wholesale" ? product.wholesalePrice : product.retailPrice;
   return (
     <div
+      onClick={out ? undefined : onAdd}
+      role="button"
+      tabIndex={out ? -1 : 0}
+      onKeyDown={(e) => {
+        if (!out && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          onAdd();
+        }
+      }}
+      aria-label={out ? `${product.name} (Out of stock)` : `Add 1 ${product.name} to bill`}
       className={cn(
-        "group relative flex flex-col gap-1.5 rounded-xl border-2 border-faded-gray bg-white p-2.5 transition-colors",
-        out ? "opacity-55" : "hover:border-eager-green",
+        "group relative flex flex-col justify-between rounded-xl border-2 border-faded-gray bg-white p-2.5 transition-all text-left select-none",
+        out
+          ? "opacity-55 cursor-not-allowed"
+          : mode === "wholesale"
+            ? "hover:border-indigo-500 hover:shadow-md cursor-pointer active:scale-[0.98]"
+            : "hover:border-emerald-500 hover:shadow-sm cursor-pointer active:scale-[0.98]",
       )}
     >
-      <button
-        type="button"
-        onClick={onEditPrice}
-        title={`Fix ${product.name}'s rate`}
-        className="flex items-start gap-1 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-eager-green"
-      >
-        <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-bold text-charcoal">{product.name}</span>
-        <Pencil size={11} className="mt-0.5 shrink-0 opacity-40 transition-opacity group-hover:opacity-90" />
-      </button>
-      <button
-        type="button"
-        onClick={onAdd}
-        disabled={out}
-        title={out ? "Out of stock" : `Add 1 ${product.baseUnit} to the bill`}
-        className="flex items-center justify-between gap-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-eager-green disabled:cursor-not-allowed"
-      >
+      <div className="flex items-start justify-between gap-1">
+        <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-bold text-charcoal">
+          {product.name}
+        </span>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEditPrice();
+          }}
+          title={`Fix ${product.name}'s shelf rate`}
+          aria-label={`Fix ${product.name}'s rate`}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-pencil-gray hover:bg-muted hover:text-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Pencil size={12} className="opacity-60 transition-opacity group-hover:opacity-100" />
+        </button>
+      </div>
+
+      <div className="mt-2 flex items-center justify-between gap-1">
         <UnitChip product={product} unitName={product.baseUnit} />
-        <NprFlow value={price} className="text-xs font-bold text-charcoal" />
-      </button>
-      {out && (
-        <Badge variant="destructive" className="absolute top-1.5 right-1.5 px-1.5 text-[9px]">
+        <div className="flex items-center gap-1">
+          {mode === "wholesale" && (
+            <span className="rounded bg-indigo-50 px-1 py-0.5 text-[9px] font-black text-indigo-700 border border-indigo-200/60">
+              थोक
+            </span>
+          )}
+          <NprFlow
+            value={price}
+            className={cn(
+              "text-xs font-black tabular-nums",
+              mode === "wholesale" ? "text-indigo-600" : "text-charcoal",
+            )}
+          />
+        </div>
+      </div>
+
+      {out ? (
+        <Badge variant="destructive" className="absolute top-2 right-8 px-1.5 text-[9px]">
           Out
         </Badge>
-      )}
+      ) : product.stockQuantity <= product.lowStockAt ? (
+        <Badge variant="warning" className="absolute top-2 right-8 px-1.5 text-[9px]">
+          Low ({product.stockQuantity})
+        </Badge>
+      ) : null}
     </div>
   );
 }

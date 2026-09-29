@@ -116,7 +116,44 @@ verified; ☐ items are next, roughly in priority order within each phase.
     served via `/api/bill-photo/[id]`), auto-pruned by a retention setting
     (default keep 1 year) while records stay forever. Tests:
     `node scripts/test-vat-qr.ts`.
-11b. ✅ **Purchases in range** (2026-09-20): the range view totals vendor bills
+ 11c. ✅ **Automatic bill numbering** (2026-09-27): the shop files every vendor
+     bill under its own number, assigned by the app and never typed — the form
+     shows the number the bill will get before saving and the save toast
+     confirms it. `PurchaseBill.billNumber` is now that reference (zero-padded
+     `00001`, `00002`, … so it sorts numerically and can be read out to an
+     accountant) with a database `UNIQUE` index behind it, so no two bills can
+     ever share a number; editing a bill never renumbers it. Because that number
+     is ours rather than the vendor's, the number printed on the paper bill
+     moved to its own `vendorBillNo` field, still filled automatically from the
+     QR scan and still optional for plain kachcha bills, so the CBMS identity
+     (vendor PAN + that number) — and the duplicate guard built on it — is
+     intact. Different vendors may reuse a printed number; our references still
+     differ. The generator is `MAX(billNumber) + 1` plus, when two saves collide
+     on the same number, a retry above the number just taken with jittered
+     backoff so the retries cannot re-collide in lockstep; the unique index is
+     the actual guarantee, the retries only stop a save being rejected for it.
+ 11d. ✅ **Sales bill numbers + a permanent counter bottom bar** (2026-09-27):
+     the counter's **PAN bill** toggle used to ask the shopkeeper to type a bill
+     number that was then thrown away — it was never saved, never printed and
+     never checked, so two tax invoices could easily come out identical while the
+     paper receipt showed a completely different number derived from the row id.
+     Now `Transaction` carries `billNumber` (automatic, `UNIQUE`, same
+     zero-padded series and shared `lib/bill-number.ts` helper as vendor bills)
+     and `isPanBill`; the toggle shows the number the bill will be issued under
+     instead of an input, the number is assigned inside the sale's own
+     transaction, the 80mm receipt prints "Tax Invoice #00042" or
+     "Receipt #00042" instead of a sliced id, and the day's bill list has a
+     Bill no. column. The sale transaction also gets a 20s timeout instead of
+     Prisma's 5s default, so a second till ringing up at the same moment cannot
+     make a sale fail outright on SQLite's write lock. The counter's bottom
+     actions are now permanent: from the counter's width up the bill panel is a
+     viewport-height sticky column so the lines scroll inside it and the total
+     and Hold/Checkout never drift below the fold, and on phones the bottom bar
+     is always mounted (showing "Bill is empty" with the buttons disabled)
+     instead of popping in and out as the cart fills, with the line/qty count
+     and bhaansi mirrored above the buttons.
+ 11b. ✅ **Purchases in range** (2026-09-20): the range view totals vendor bills
+
     captured in the span (amount, input VAT, count) with a link to `/bills`, and
     the range print sheet gains a "Purchases recorded" totals line. (A fuller
     purchase register from stock-move notes can build on the Bills data if the
@@ -124,13 +161,38 @@ verified; ☐ items are next, roughly in priority order within each phase.
 
 ## Phase 4 — Stock depth
 
-12. ☐ Suppliers + purchase entries (supplier name/bill no. on PURCHASE moves,
-    supplier payables = how much we owe).
+12. ✅ **Suppliers + purchase entries** (2026-09-27): a `Supplier` ledger of
+    the vendors the shop buys from, with `balance` = what the *shop* still owes
+    them (payables, the mirror of a customer's udharo) and a `SupplierPayment`
+    trail for every rupee handed over. The Stock screen's **Receive stock** dialog
+    and the per-product **Stock** dialog both take an optional supplier
+    (searchable picker that can add a vendor inline from an unmatched name) plus
+    the vendor's bill number; each PURCHASE line with a cost grows that supplier's
+    payable and keeps its own cost on the ledger row, while the total cost still
+    feeds the product's weighted-average cost price as before. Uncosted or
+    unattributed purchases move stock but never invent a payable. New
+    **`/suppliers`** screen: total owed across vendors, per-supplier balance
+    (Owes / Advance / Settled), lifetime bought vs paid, a merged
+    purchase-and-payment timeline with bill numbers, a **Record payment** modal
+    (pre-filled to settle in full, with a live "still owed" line), and a
+    delete guard that blocks removal while anything is owed. Removing a supplier
+    keeps the purchase rows in the stock ledger — only the name is dropped.
+    Shortcut `8`; also in the ⌘K menu.
 13. ✅ **Reorder sheet** (shipped with the redesign, `/reorder`): everything at
     or below low stock with suggested order quantities from sales velocity
     (7-day lead time), search, print, and "order via delivery" actions.
-14. ☐ Barcode shelf-label printing (name + price, 50×25mm sheet).
-15. ☐ Fast stock-count screen (walk the shop, type counted qty per shelf).
+14. ✅ **Barcode shelf-label printing**: pick products from stock, print a
+    sheet of name + price + barcode labels on 50×25mm (default), 38×25mm or
+    72×32mm thermal stock. Product names and prices are HTML-escaped before
+    they reach the print window, so a `</script>`-style product name can't
+    inject markup into the label sheet.
+15. ✅ **Fast stock-count screen** (`/count`, shortcut `9`): every product is
+    listed in shelf order with the system figure beside it, so the shopkeeper
+    only types what is physically there. Enter jumps to the next uncounted
+    product (barcode-scanner friendly), "Accept system figures" fills an
+    unmoved shelf in one tap, and live differences show the shelf-value impact
+    before saving. The whole sheet saves in one transaction and only real
+    differences are written to the ledger as COUNT moves.
 16. ✅ **Expiry tracking** (shipped with the redesign): products carry
     manufacturing/expiry dates; the stock list shows Expired / x-days-left
     badges next to stock so near-expiry stock is visible before it becomes a
@@ -149,7 +211,21 @@ verified; ☐ items are next, roughly in priority order within each phase.
 18. ✅ **Payment reminder** (2026-09-20): "Send payment reminder" on each
     customer card's ⋯ menu — opens WhatsApp with a polite pre-filled balance
     nudge (uses the same phone normalization; disabled when no phone).
-19. ☐ Advance (negative balance) flows polish — refund or adjust on next bill.
+19. ✅ **Advance (negative balance) flows** — a customer who overpays now has
+    their credit treated as real money, not a silent negative number:
+    - **Refund** ("Refund Advance" on their khata card) hands cash back, capped
+      server-side to the advance actually held so the shop can never pay out
+      more than it took in. Recorded as a new `PAYOUT` transaction, voidable,
+      and printed on the statement as its own line.
+    - **Adjusts on the next bill automatically** — advance comes off a counter
+      sale or a khata delivery before any new credit is added, so a customer
+      holding Rs. 200 doesn't pay cash for a Rs. 150 bill *and* keep the advance.
+    - Cash-in reports subtract refunds and exclude advance-settled amounts, so
+      a refund never inflates the day's cash. `Transaction.advanceApplied`
+      records how much of each bill was settled from advance.
+    - Statements, reminders and the A4 printout show "ADVANCE WITH YOU" instead
+      of telling an advance holder their khata is clear, and the khata header
+      shows total advance held.
 
 ## Phase 6 — Deployment hardening (publish-ready)
 

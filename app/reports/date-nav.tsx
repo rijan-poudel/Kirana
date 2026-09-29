@@ -55,18 +55,20 @@ export default function DateNav({ view }: { view: ReportsView }) {
   if (view.mode === "day") {
     const picked = new Date(view.dateKey + "T00:00:00");
     const isToday = view.dateKey === key(today);
+    const canGoNext = picked.getTime() < today.getTime();
     return (
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="icon" aria-label="Previous day" onClick={() => goDay(new Date(picked.getTime() - 86400000))}>
           <ChevronLeft />
         </Button>
-        <Button variant="outline" size="icon" aria-label="Next day" onClick={() => goDay(new Date(picked.getTime() + 86400000))}>
+        <Button variant="outline" size="icon" aria-label="Next day" disabled={!canGoNext} onClick={() => goDay(new Date(picked.getTime() + 86400000))}>
           <ChevronRight />
         </Button>
         <div className="relative">
           <CalendarDays size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="date"
+            max={key(today)}
             value={view.dateKey}
             onChange={(e) => e.target.value && goDay(new Date(e.target.value + "T00:00:00"))}
             aria-label="Pick a day"
@@ -136,6 +138,7 @@ export default function DateNav({ view }: { view: ReportsView }) {
           type="date"
           value={view.toKey}
           min={view.fromKey}
+          max={key(today)}
           onChange={(e) => e.target.value && goRange(from, new Date(e.target.value + "T00:00:00"))}
           aria-label="Range end"
           className="w-[150px]"

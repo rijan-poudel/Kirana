@@ -11,6 +11,7 @@ import {
   ScanLine,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -32,7 +33,8 @@ import { PageHeader } from "@/components/page-header";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { deleteBill, pruneBillPhotos } from "@/actions/bill-actions";
-import { formatBytes, formatDate, formatNPR } from "@/lib/format";
+import { formatBytes, formatNPR } from "@/lib/format";
+import { calendarDateKey, formatCalendarDate } from "@/lib/calendar-date";
 import { cn } from "@/lib/utils";
 import { parseVatQr, type VatQrFields } from "@/lib/vat-qr";
 import type { BillData } from "@/lib/types";
@@ -110,7 +112,7 @@ export default function BillsClient({
       if (fyFilter === "none" && bill.fiscalYear !== null) return false;
       if (fyFilter !== "all" && fyFilter !== "none" && bill.fiscalYear !== fyFilter) return false;
       if (!needle) return true;
-      return [bill.vendorName, bill.vendorPan, bill.billNumber, bill.note]
+      return [bill.vendorName, bill.vendorPan, bill.billNumber, bill.vendorBillNo, bill.note]
         .filter(Boolean)
         .some((field) => String(field).toLowerCase().includes(needle));
     });
@@ -159,15 +161,16 @@ export default function BillsClient({
   function exportCsv() {
     const escape = (value: string | number | null | undefined) =>
       `"${String(value ?? "").replace(/"/g, '""')}"`;
-    const header = ["Fiscal Year", "Bill Date (BS)", "Bill Date (AD)", "Vendor", "Vendor PAN", "Bill No", "Taxable", "VAT", "Total", "VAT Bill", "Source", "Note"];
+    const header = ["Fiscal Year", "Bill Date (BS)", "Bill Date (AD)", "Vendor", "Vendor PAN", "Bill No", "Vendor's Bill No", "Taxable", "VAT", "Total", "VAT Bill", "Source", "Note"];
     const rows = filtered.map((b) =>
       [
         b.fiscalYear,
         b.billDateBs,
-        b.billDateAd ? b.billDateAd.slice(0, 10) : "",
+        b.billDateAd ? calendarDateKey(b.billDateAd) : "",
         b.vendorName,
         b.vendorPan,
         b.billNumber,
+        b.vendorBillNo,
         b.taxableAmount.toFixed(2),
         b.vatAmount.toFixed(2),
         b.totalAmount.toFixed(2),
@@ -269,9 +272,19 @@ export default function BillsClient({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search vendor, PAN, bill number…"
-            className="pl-9"
+            className="pr-9 pl-9"
             aria-label="Search bills"
           />
+          {query && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setQuery("")}
+              className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
         <Select
           value={fyFilter}
@@ -328,13 +341,18 @@ export default function BillsClient({
                   <TableRow key={bill.id} className="cursor-pointer" onClick={() => setDetailId(bill.id)}>
                     <TableCell className="font-semibold">
                       {bill.billDateBs ?? <span className="text-muted-foreground">—</span>}
-                      {bill.billDateAd && <span className="block text-[11px] font-normal text-muted-foreground">{formatDate(bill.billDateAd)}</span>}
+                      {bill.billDateAd && <span className="block text-[11px] font-normal text-muted-foreground">{formatCalendarDate(bill.billDateAd)}</span>}
                     </TableCell>
                     <TableCell>
                       <span className="font-semibold">{bill.vendorName}</span>
                       {bill.vendorPan && <span className="block text-[11px] text-muted-foreground">PAN {bill.vendorPan}</span>}
                     </TableCell>
-                    <TableCell className="font-mono text-[13px]">{bill.billNumber}</TableCell>
+                    <TableCell className="font-mono text-[13px]">
+                      {bill.billNumber}
+                      {bill.vendorBillNo && (
+                        <span className="block text-[11px] font-normal text-muted-foreground">vendor: {bill.vendorBillNo}</span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">{bill.isVatBill ? formatNPR(bill.taxableAmount) : "—"}</TableCell>
                     <TableCell className="text-right font-bold tabular-nums text-eager-green">{bill.isVatBill ? formatNPR(bill.vatAmount) : "—"}</TableCell>
                     <TableCell className="text-right font-extrabold tabular-nums">{formatNPR(bill.totalAmount)}</TableCell>
@@ -503,8 +521,9 @@ function BillDetailDialog({
           <div className="grid grid-cols-2 gap-2 text-sm">
             <DetailRow label="Vendor PAN" value={bill.vendorPan ?? "—"} mono />
             <DetailRow label="Bill no." value={bill.billNumber} mono />
+            <DetailRow label="Vendor's bill no." value={bill.vendorBillNo ?? "Not recorded"} mono />
             <DetailRow label="Date (BS)" value={bill.billDateBs ?? "—"} mono />
-            <DetailRow label="Date (AD)" value={bill.billDateAd ? formatDate(bill.billDateAd) : "—"} />
+            <DetailRow label="Date (AD)" value={bill.billDateAd ? formatCalendarDate(bill.billDateAd) : "—"} />
           </div>
 
           <div className="grid grid-cols-3 gap-2 rounded-xl border-2 border-border bg-storybook-green/50 p-3 text-center">
@@ -527,7 +546,7 @@ function BillDetailDialog({
           {bill.hasPhoto ? (
             <a href={`/api/bill-photo/${bill.id}`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border-2 border-border">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/api/bill-photo/${bill.id}`} alt={`Photo of bill ${bill.billNumber}`} className="max-h-64 w-full object-contain" />
+              <img src={`/api/bill-photo/${bill.id}`} alt={`Photo of bill ${bill.vendorBillNo ?? bill.billNumber}`} className="max-h-64 w-full object-contain" />
             </a>
           ) : (
             <p className="flex items-center gap-1.5 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
@@ -547,9 +566,14 @@ function BillDetailDialog({
 
         <DialogFooter className="gap-2 sm:justify-between">
           {confirmDelete ? (
-            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
-              <Trash2 data-icon="inline-start" /> {deleting ? "Deleting…" : "Really delete?"}
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                Cancel
+              </Button>
+              <Button variant="destructive" size="sm" onClick={handleDelete} disabled={deleting}>
+                <Trash2 data-icon="inline-start" /> {deleting ? "Deleting…" : "Really delete?"}
+              </Button>
+            </div>
           ) : (
             <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
               <Trash2 data-icon="inline-start" /> Delete

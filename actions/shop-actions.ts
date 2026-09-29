@@ -5,7 +5,9 @@ import { revalidatePath } from "next/cache";
 import prisma from "@/lib/prisma";
 import { createBackupFile } from "@/lib/backup";
 import { errorMessage } from "@/lib/utils";
-import { round2 } from "@/lib/format";
+import { formatQuantity, round2 } from "@/lib/format";
+import { padBillNo, parseBillNo, receiptLabel } from "@/lib/bill-number";
+import { MONEY_OUT_TYPE, isMoneyMovement, isMoneyOut } from "@/lib/transaction-types";
 import type {
   ActionResult,
   CheckoutInput,
@@ -20,6 +22,12 @@ import type {
   ReceiveStockLineInput,
   StockAdjustInput,
   StockMoveData,
+  SupplierData,
+  SupplierDetailData,
+  SupplierInput,
+  SupplierOption,
+  SupplierPaymentData,
+  SupplierPurchaseData,
 } from "@/lib/types";
 
 /** Friendly messages for the Prisma error codes the shop will actually hit. */
@@ -69,6 +77,19 @@ function parseBatchDate(value?: string | null): Date | null {
   const parsed = new Date(`${trimmed}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed;
+}
+
+/**
+ * A purchase line's total cost is only worth keeping on the ledger row when it
+ * is attributed to a vendor — that is the only figure that feeds a payable.
+ * Costs on unattributed purchases still drive the product's weighted-average
+ * cost price, they just don't claim a place in anybody's ledger.
+ */
+function costTotalFor(supplierId: string | null, costTotal: unknown): number | null {
+  if (!supplierId) return null;
+  const amount = Number(costTotal ?? 0);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return round2(amount);
 }
 
 function parseProductInput(input: ProductInput) {
@@ -246,6 +267,28 @@ export async function updateProductPrices(
 
 export async function deleteProduct(id: string): Promise<ActionResult<null>> {
   try {
+    const product = await prisma.product.findUnique({
+      where: { id },
+      select: {
+        name: true,
+        _count: { select: { stockMoves: true, transactionItems: true, deliveryItems: true } },
+      },
+    });
+    if (!product) throw new Error("Product not found — it may already have been removed.");
+
+    // Deleting a product cascades to its stock moves, and those rows are the
+    // only record of what was bought, from whom and at what cost — which is
+    // what the profit report and the supplier ledger are built from. An off-by-a
+    // few on the shelf is far cheaper to live with than losing that, so only a
+    // product that has never been stocked, sold or delivered can be removed.
+    const { stockMoves, transactionItems, deliveryItems } = product._count;
+    if (stockMoves > 0 || transactionItems > 0 || deliveryItems > 0) {
+      throw new Error(
+        `${product.name} already has stock or sales history, so removing it would erase the purchase record. ` +
+          `Adjust its stock to zero instead, and just stop selling it.`,
+      );
+    }
+
     await prisma.product.delete({ where: { id } });
     refreshShopPaths(["/", "/inventory", "/reports"]);
     return { ok: true, data: null };
@@ -257,6 +300,87 @@ export async function deleteProduct(id: string): Promise<ActionResult<null>> {
 /* ------------------------------------------------------------------ */
 /* Stock ledger (purchases, damage, counts)                            */
 /* ------------------------------------------------------------------ */
+
+export type CountLine = { productId: string; counted: number };
+
+/**
+ * Apply a whole shop walk in one go: the shopkeeper walks the shelves typing
+ * what is physically there, then saves the sheet once.
+ *
+ * Each line becomes the same COUNT move adjustStock would have written, so the
+ * ledger reads identically whether a count was done product-by-product or in one
+ * pass — and a sheet with fifty lines either lands whole or not at all, instead
+ * of leaving the stock half-updated when the connection drops mid-save.
+ *
+ * Lines that match what the system already believes are skipped rather than
+ * written as zero-delta moves, so a re-count of a correct shelf does not fill
+ * the ledger with noise.
+ */
+export async function countStock(
+  lines: CountLine[],
+  note?: string | null,
+): Promise<ActionResult<{ applied: number; unchanged: number }>> {
+  try {
+    if (!Array.isArray(lines) || lines.length === 0) throw new Error("Enter at least one counted quantity.");
+    if (lines.length > 500) throw new Error("Count up to 500 products at a time.");
+
+    const seen = new Set<string>();
+    const cleaned = lines.map((line, index) => {
+      const productId = (line?.productId ?? "").trim();
+      if (!productId) throw new Error(`Line ${index + 1} is missing a product.`);
+      if (seen.has(productId)) throw new Error("The same product was listed twice.");
+      seen.add(productId);
+      const counted = Number(line.counted);
+      if (!Number.isFinite(counted) || counted < 0) {
+        throw new Error("A counted quantity must be zero or more.");
+      }
+      return { productId, counted: round2(counted) };
+    });
+
+    const sharedNote = (note ?? "").trim() || null;
+    const result = await prisma.$transaction(async (tx) => {
+      const products = await tx.product.findMany({
+        where: { id: { in: cleaned.map((l) => l.productId) } },
+        select: { id: true, name: true, baseUnit: true, stockQuantity: true },
+      });
+      const byId = new Map(products.map((p) => [p.id, p]));
+      const missing = cleaned.find((l) => !byId.has(l.productId));
+      if (missing) throw new Error("One of the products no longer exists — reload the sheet.");
+
+      let applied = 0;
+      let unchanged = 0;
+      for (const line of cleaned) {
+        const product = byId.get(line.productId)!;
+        const delta = round2(line.counted - product.stockQuantity);
+        if (delta === 0) {
+          unchanged += 1;
+          continue;
+        }
+        await tx.product.update({
+          where: { id: product.id },
+          data: { stockQuantity: line.counted },
+        });
+        await tx.stockMove.create({
+          data: {
+            productId: product.id,
+            delta,
+            reason: "COUNT",
+            note: sharedNote ?? `Counted ${formatQuantity(line.counted)} ${product.baseUnit} on shelf`,
+            unitName: product.baseUnit,
+            quantity: line.counted,
+          },
+        });
+        applied += 1;
+      }
+      return { applied, unchanged };
+    });
+
+    refreshShopPaths(["/", "/inventory", "/reports", "/reorder"]);
+    return { ok: true, data: result };
+  } catch (error) {
+    return { ok: false, error: toActionError(error) };
+  }
+}
 
 export async function adjustStock(input: StockAdjustInput): Promise<ActionResult<{ newStock: number }>> {
   try {
@@ -304,10 +428,36 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
         moveUnit = unitName;
       }
 
+      // A tiny amount in a small unit (1 gram of a product counted in kg) rounds
+      // to zero base units. The purchase-cost maths below divides by that delta,
+      // so letting it through wrote NaN into costPrice and poisoned every profit
+      // figure the product appears in.
+      if (delta === 0) {
+        throw new Error(
+          `That comes to zero ${product.baseUnit}. Use a larger amount, or a bigger unit than “${moveUnit}”.`,
+        );
+      }
+
       const updated = await tx.product.update({
         where: { id: product.id },
         data: { stockQuantity: { increment: delta } },
       });
+
+      // PURCHASE moves can be attributed to a vendor, so the shop's payable to
+      // that supplier grows by what the lot cost. Resolved before the ledger row
+      // so a deleted supplier fails the whole adjustment instead of orphaning it.
+      let supplierId: string | null = null;
+      let supplierBillNo: string | null = null;
+      if (mode === "PURCHASE") {
+        supplierId = (input.supplierId ?? "").trim() || null;
+        supplierBillNo = (input.supplierBillNo ?? "").trim() || null;
+        if (supplierId) {
+          const supplier = await tx.supplier.findUnique({ where: { id: supplierId }, select: { id: true } });
+          if (!supplier) throw new Error("That supplier no longer exists.");
+        } else {
+          supplierBillNo = null; // a bill number with no vendor is meaningless
+        }
+      }
 
       await tx.stockMove.create({
         data: {
@@ -317,6 +467,9 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
           note: (input.note ?? "").trim() || null,
           unitName: moveUnit,
           quantity: moveQuantity,
+          supplierId,
+          supplierBillNo,
+          costTotal: mode === "PURCHASE" && Number(input.costTotal ?? 0) > 0 ? round2(Number(input.costTotal)) : null,
         },
       });
 
@@ -333,6 +486,15 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
             where: { id: product.id },
             data: { costPrice: newCost },
           });
+
+          // Only a recorded cost tells us what we owe — an uncosted purchase
+          // changes stock but leaves the payable untouched.
+          if (supplierId) {
+            await tx.supplier.update({
+              where: { id: supplierId },
+              data: { balance: { increment: costTotal } },
+            });
+          }
         }
 
         // New batch in → refresh the manufacturing / expiry dates for the product.
@@ -362,10 +524,20 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
  * PURCHASE) or instantly creates a new product from just a typed name and
  * retail price. A shared manufacturing/expiry date (one supplier lot) is
  * applied to every line. All inside a single atomic transaction.
+ *
+ * The whole delivery is attributed to one supplier on one bill number, so the
+ * payable to that vendor grows by the total cost recorded on the lines that
+ * had one.
  */
 export async function receiveStock(
   lines: ReceiveStockLineInput[],
-  batch?: { manufacturingDate?: string | null; expiryDate?: string | null; note?: string | null },
+  batch?: {
+    manufacturingDate?: string | null;
+    expiryDate?: string | null;
+    note?: string | null;
+    supplierId?: string | null;
+    supplierBillNo?: string | null;
+  },
 ): Promise<ActionResult<{ received: number; newProducts: number }>> {
   try {
     const items = Array.isArray(lines) ? lines : [];
@@ -375,10 +547,21 @@ export async function receiveStock(
     const sharedMfg = parseBatchDate(batch?.manufacturingDate);
     const sharedExp = parseBatchDate(batch?.expiryDate);
     const note = (batch?.note ?? "").trim() || null;
+    const supplierId = (batch?.supplierId ?? "").trim() || null;
+    const supplierBillNo = (batch?.supplierBillNo ?? "").trim() || null;
 
     const result = await prisma.$transaction(async (tx) => {
       let received = 0;
       let newProducts = 0;
+      let payableAdded = 0;
+
+      if (supplierId) {
+        const supplier = await tx.supplier.findUnique({ where: { id: supplierId }, select: { id: true } });
+        if (!supplier) throw new Error("That supplier no longer exists.");
+      }
+      // A bill number with no vendor attached is meaningless — don't keep it.
+      const moveSupplierId = supplierId;
+      const moveBillNo = supplierId ? supplierBillNo : null;
 
       for (const raw of items) {
         const displayName = (raw.name ?? "").trim() || "Unknown product";
@@ -395,6 +578,11 @@ export async function receiveStock(
           const delta = round2(quantity * factor);
           if (delta <= 0) throw new Error(`Quantity for “${displayName}” must be greater than zero.`);
 
+          const costTotal = Number(raw.costTotal ?? 0);
+          if (Number.isFinite(costTotal) && costTotal < 0) {
+            throw new Error(`Cost for “${displayName}” must be zero or more.`);
+          }
+
           await tx.product.update({
             where: { id: product.id },
             data: { stockQuantity: { increment: delta } },
@@ -407,16 +595,19 @@ export async function receiveStock(
               note,
               unitName,
               quantity,
+              supplierId: moveSupplierId,
+              supplierBillNo: moveBillNo,
+              costTotal: costTotalFor(moveSupplierId, raw.costTotal),
             },
           });
 
-          const costTotal = Number(raw.costTotal ?? 0);
           if (Number.isFinite(costTotal) && costTotal > 0) {
             const perBaseCost = round2(costTotal / delta);
             const newCost = round2(
               (product.stockQuantity * product.costPrice + delta * perBaseCost) / (product.stockQuantity + delta),
             );
             await tx.product.update({ where: { id: product.id }, data: { costPrice: newCost } });
+            payableAdded += costTotalFor(moveSupplierId, costTotal) ?? 0;
           }
 
           // A new lot came in — refresh the dates (only if this batch has them).
@@ -439,6 +630,15 @@ export async function receiveStock(
             throw new Error(`Expiry cannot be before the manufacturing date for “${name}”.`);
           }
 
+          const newCost = round2(Number(raw.costTotal ?? 0));
+          if (Number.isFinite(newCost) && newCost < 0) {
+            throw new Error(`Cost for “${name}” must be zero or more.`);
+          }
+          // A brand-new product starts with zero stock, so its weighted average is
+          // just what this lot cost per base unit. Without this it kept the
+          // schema default of 0 and every sale of it reported pure profit.
+          const unitCost = Number.isFinite(newCost) && newCost > 0 ? round2(newCost / quantity) : 0;
+
           await tx.product.create({
             data: {
               name,
@@ -447,6 +647,7 @@ export async function receiveStock(
               baseUnit: "pcs",
               retailPrice,
               wholesalePrice: retailPrice,
+              costPrice: unitCost,
               lowStockAt: 10,
               stockQuantity: quantity,
               manufacturingDate: sharedMfg,
@@ -458,19 +659,32 @@ export async function receiveStock(
                   note,
                   unitName: "pcs",
                   quantity,
+                  supplierId: moveSupplierId,
+                  supplierBillNo: moveBillNo,
+                  costTotal: costTotalFor(moveSupplierId, raw.costTotal),
                 },
               },
             },
           });
           received += quantity;
           newProducts += 1;
+          payableAdded += costTotalFor(moveSupplierId, raw.costTotal) ?? 0;
         }
+      }
+
+      // One increment for the whole delivery keeps the payable and the ledger
+      // in step even if a line's cost was entered without a supplier lot date.
+      if (supplierId && payableAdded > 0) {
+        await tx.supplier.update({
+          where: { id: supplierId },
+          data: { balance: { increment: round2(payableAdded) } },
+        });
       }
 
       return { received: round2(received), newProducts };
     });
 
-    refreshShopPaths(["/", "/inventory", "/reports"]);
+    refreshShopPaths(["/", "/inventory", "/reports", "/suppliers"]);
     return { ok: true, data: result };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -486,7 +700,10 @@ export async function listStockMoves(options?: {
       where: options?.productId ? { productId: options.productId } : undefined,
       orderBy: { createdAt: "desc" },
       take: Math.min(options?.take ?? 50, 200),
-      include: { product: { select: { name: true, baseUnit: true } } },
+      include: {
+        product: { select: { name: true, baseUnit: true } },
+        supplier: { select: { name: true } },
+      },
     });
     return {
       ok: true,
@@ -499,8 +716,242 @@ export async function listStockMoves(options?: {
         note: m.note,
         unitName: m.unitName,
         quantity: m.quantity,
+        supplierName: m.supplier?.name ?? null,
+        supplierBillNo: m.supplierBillNo,
         createdAt: m.createdAt.toISOString(),
       })),
+    };
+  } catch (error) {
+    return { ok: false, error: toActionError(error) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Suppliers (what the shop owes its vendors)                           */
+/* ------------------------------------------------------------------ */
+
+function parseSupplierInput(input: SupplierInput) {
+  const name = (input.name ?? "").trim();
+  if (!name) throw new Error("Supplier name is required.");
+  const phone = (input.phone ?? "").trim() || null;
+  const address = (input.address ?? "").trim() || null;
+  return { name, phone, address };
+}
+
+/** Suppliers with what the shop still owes each, highest balance first. */
+export async function getSuppliers(): Promise<ActionResult<SupplierData[]>> {
+  try {
+    const suppliers = await prisma.supplier.findMany({
+      orderBy: [{ balance: "desc" }, { name: "asc" }],
+      include: {
+        stockMoves: {
+          where: { reason: "PURCHASE" },
+          orderBy: { createdAt: "desc" },
+          select: { costTotal: true, createdAt: true },
+        },
+      },
+    });
+
+    return {
+      ok: true,
+      data: suppliers.map((s) => {
+        const bought = s.stockMoves.reduce((sum, m) => sum + (m.costTotal ?? 0), 0);
+        return {
+          id: s.id,
+          name: s.name,
+          phone: s.phone,
+          address: s.address,
+          balance: round2(s.balance),
+          totalBought: round2(bought),
+          lastPurchaseAt: s.stockMoves[0]?.createdAt.toISOString() ?? null,
+          createdAt: s.createdAt.toISOString(),
+        };
+      }),
+    };
+  } catch (error) {
+    return { ok: false, error: toActionError(error) };
+  }
+}
+
+/** Lightweight list for the supplier picker inside "Receive stock". */
+export async function getSupplierOptions(): Promise<ActionResult<SupplierOption[]>> {
+  try {
+    const suppliers = await prisma.supplier.findMany({ orderBy: { name: "asc" } });
+    return {
+      ok: true,
+      data: suppliers.map((s) => ({
+        id: s.id,
+        name: s.name,
+        phone: s.phone,
+        balance: round2(s.balance),
+      })),
+    };
+  } catch (error) {
+    return { ok: false, error: toActionError(error) };
+  }
+}
+
+export async function createSupplier(input: SupplierInput): Promise<ActionResult<{ id: string }>> {
+  try {
+    const data = parseSupplierInput(input);
+    const created = await prisma.supplier.create({ data });
+    refreshShopPaths(["/suppliers"]);
+    return { ok: true, data: { id: created.id } };
+  } catch (error) {
+    return { ok: false, error: toActionError(error) };
+  }
+}
+
+export async function updateSupplier(id: string, input: SupplierInput): Promise<ActionResult<{ id: string }>> {
+  try {
+    const data = parseSupplierInput(input);
+    await prisma.supplier.update({ where: { id }, data });
+    refreshShopPaths(["/suppliers"]);
+    return { ok: true, data: { id } };
+  } catch (error) {
+    return { ok: false, error: toActionError(error) };
+  }
+}
+
+/**
+ * Removes a supplier. Their purchase history is preserved — the StockMove rows
+ * keep the bill number and cost, they just lose the name — so the ledger of
+ * what came in when is never silently rewritten.
+ */
+export async function deleteSupplier(id: string): Promise<ActionResult<{ id: string }>> {
+  try {
+    const supplier = await prisma.supplier.findUnique({
+      where: { id },
+      include: { _count: { select: { stockMoves: true, payments: true } } },
+    });
+    if (!supplier) throw new Error("Supplier not found — they may have already been removed.");
+    if (supplier.balance > 0.01) {
+      throw new Error(
+        `Still owe ${round2(supplier.balance).toFixed(2)} to ${supplier.name}. Settle the balance before removing them.`,
+      );
+    }
+
+    // Removing the contact detaches the payments (and the stock ledger already
+    // does the same) rather than deleting them — a record of cash handed over
+    // has to outlive the vendor's entry in the list.
+    await prisma.supplier.delete({ where: { id } });
+    refreshShopPaths(["/suppliers", "/inventory"]);
+    return { ok: true, data: { id } };
+  } catch (error) {
+    return { ok: false, error: toActionError(error) };
+  }
+}
+
+/**
+ * Records cash handed to a supplier: shrinks what the shop owes them and writes
+ * a SupplierPayment row so the payable has a paper trail. Overpaying is allowed
+ * and drives the balance negative — that reads as an advance the vendor holds,
+ * mirroring how a customer's khata behaves.
+ */
+export async function recordSupplierPayment(input: {
+  supplierId: string;
+  amount: number;
+  note?: string | null;
+}): Promise<ActionResult<{ newBalance: number }>> {
+  try {
+    const amount = round2(Number(input.amount));
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("Payment amount must be greater than zero.");
+
+    const newBalance = await prisma.$transaction(async (tx) => {
+      const supplier = await tx.supplier.findUnique({ where: { id: input.supplierId } });
+      if (!supplier) throw new Error("Supplier not found — they may have already been removed.");
+
+      const updated = await tx.supplier.update({
+        where: { id: supplier.id },
+        data: { balance: { decrement: amount } },
+      });
+      await tx.supplierPayment.create({
+        data: {
+          supplierId: supplier.id,
+          amount,
+          note: (input.note ?? "").trim() || null,
+        },
+      });
+      return updated.balance;
+    });
+
+    refreshShopPaths(["/suppliers"]);
+    return { ok: true, data: { newBalance: round2(newBalance) } };
+  } catch (error) {
+    return { ok: false, error: toActionError(error) };
+  }
+}
+
+/** Purchase + payment timeline for one supplier's detail dialog. */
+export async function getSupplierDetail(supplierId: string): Promise<ActionResult<SupplierDetailData>> {
+  try {
+    const supplier = await prisma.supplier.findUnique({
+      where: { id: supplierId },
+      include: {
+        stockMoves: {
+          where: { reason: "PURCHASE" },
+          orderBy: { createdAt: "desc" },
+          take: 100,
+          include: { product: { select: { name: true, baseUnit: true } } },
+        },
+        payments: { orderBy: { createdAt: "desc" }, take: 100 },
+      },
+    });
+    if (!supplier) throw new Error("Supplier not found — they may have already been removed.");
+
+    const purchases: SupplierPurchaseData[] = supplier.stockMoves.map((m) => ({
+      id: m.id,
+      productName: m.product.name,
+      baseUnit: m.product.baseUnit,
+      quantity: m.quantity,
+      unitName: m.unitName,
+      delta: round2(m.delta),
+      costTotal: m.costTotal,
+      supplierBillNo: m.supplierBillNo,
+      note: m.note,
+      createdAt: m.createdAt.toISOString(),
+    }));
+    const payments: SupplierPaymentData[] = supplier.payments.map((p) => ({
+      id: p.id,
+      amount: round2(p.amount),
+      note: p.note,
+      createdAt: p.createdAt.toISOString(),
+    }));
+
+    // Both lists above are capped at 100 rows for display, so the lifetime
+    // figures have to come from the database — totalling the truncated lists
+    // under-reported what the shop owes any supplier it buys from often.
+    const [boughtAgg, paidAgg] = await Promise.all([
+      prisma.stockMove.aggregate({
+        where: { supplierId, reason: "PURCHASE" },
+        _sum: { costTotal: true },
+      }),
+      prisma.supplierPayment.aggregate({
+        where: { supplierId },
+        _sum: { amount: true },
+      }),
+    ]);
+    const lifetimeBought = round2(boughtAgg._sum.costTotal ?? 0);
+    const lifetimePaid = round2(paidAgg._sum.amount ?? 0);
+
+    return {
+      ok: true,
+      data: {
+        supplier: {
+          id: supplier.id,
+          name: supplier.name,
+          phone: supplier.phone,
+          address: supplier.address,
+          balance: round2(supplier.balance),
+          totalBought: lifetimeBought,
+          lastPurchaseAt: supplier.stockMoves[0]?.createdAt.toISOString() ?? null,
+          createdAt: supplier.createdAt.toISOString(),
+        },
+        purchases,
+        payments,
+        lifetimeBought,
+        lifetimePaid,
+      },
     };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -526,12 +977,18 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
       });
       if (!transaction) throw new Error("This transaction was already removed.");
 
-      if (transaction.type === "PAYMENT") {
-        // Reverse the settlement: the money goes back onto their khata.
+      if (isMoneyMovement(transaction.type)) {
+        // Reverse a settlement or a refund: the money goes back onto their
+        // khata. A refund was money out, so reversing it puts the advance
+        // back — decrement for a payout, increment for a payment received.
         if (transaction.customerId) {
           await tx.customer.update({
             where: { id: transaction.customerId },
-            data: { currentBalance: { increment: transaction.totalAmount } },
+            data: {
+              currentBalance: isMoneyOut(transaction.type)
+                ? { decrement: transaction.totalAmount }
+                : { increment: transaction.totalAmount },
+            },
           });
         }
       } else {
@@ -546,7 +1003,7 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
               productId: item.productId,
               delta: item.quantity,
               reason: "VOID",
-              note: `Voided sale #${transaction.id.slice(-8).toUpperCase()}`,
+              note: `Voided sale #${receiptLabel(transaction.billNumber, transaction.id)}`,
               refType: "TRANSACTION",
               refId: transaction.id,
             },
@@ -594,8 +1051,12 @@ export async function editTransaction(
         include: { items: true },
       });
       if (!original) throw new Error("This bill was already removed.");
-      if (original.type === "PAYMENT") {
-        throw new Error("Khata payments can't be edited — void it and re-record it instead.");
+      if (isMoneyMovement(original.type)) {
+        throw new Error(
+          isMoneyOut(original.type)
+            ? "Refunds can't be edited — void it and record a new refund instead."
+            : "Khata payments can't be edited — void it and re-record it instead.",
+        );
       }
 
       const cartItems = Array.isArray(input.items) ? input.items : [];
@@ -618,7 +1079,7 @@ export async function editTransaction(
             productId: item.productId,
             delta: item.quantity,
             reason: "VOID",
-            note: `Edited bill #${original.id.slice(-8).toUpperCase()}`,
+            note: `Edited bill #${receiptLabel(original.billNumber, original.id)}`,
             refType: "TRANSACTION",
             refId: original.id,
           },
@@ -651,15 +1112,7 @@ export async function editTransaction(
           if (override < 0) throw new Error(`Rate for ${product.name} cannot be negative.`);
           unitPrice = override;
         }
-        // Per-line bhaansi: a flat rupee amount off this line, clamped to its
-        // subtotal so a fat-fingered discount can never make a line negative.
-        const lineGross = round2(unitPrice * baseQuantity);
-        let lineDiscount = 0;
-        if (item.discount != null && Number.isFinite(Number(item.discount))) {
-          lineDiscount = Math.max(0, round2(Number(item.discount)));
-          if (lineDiscount > lineGross) lineDiscount = lineGross;
-        }
-        const subtotal = round2(lineGross - lineDiscount);
+        const subtotal = round2(unitPrice * baseQuantity);
         grossTotal += subtotal;
         lines.push({
           productId: product.id,
@@ -693,12 +1146,26 @@ export async function editTransaction(
 
       // The cash already collected stays; a corrected (smaller) bill just means
       // less was owed, never that the shop owes the customer money back.
-      const newPaid = Math.min(oldPaid, newTotal);
+      //
+      // paidAmount mixes cash with any advance that was spent on this bill, so
+      // the two have to be unpacked before clamping: shrinking the bill must
+      // give back advance before it starts clawing back cash the customer
+      // genuinely handed over, and advanceApplied can never exceed what the
+      // corrected bill actually costs.
+      const oldCash = round2(oldPaid - original.advanceApplied);
+      const newCash = Math.min(oldCash, newTotal);
+      const newAdvanceApplied = round2(Math.min(original.advanceApplied, Math.max(newTotal - newCash, 0)));
+      const newPaid = round2(newCash + newAdvanceApplied);
       const newDue = round2(newTotal - newPaid);
       const paymentStatus = newDue <= 0 ? "PAID" : newPaid > 0 ? "PARTIAL" : "UDHARO";
       if (newDue > 0 && !input.customerId) {
         throw new Error("A bill with an outstanding amount needs a khata customer.");
       }
+
+      // Any advance given back by this correction has to return to the khata as
+      // credit — otherwise a shrunk bill would leave the customer's advance
+      // silently consumed and the shop out of pocket that much cash.
+      const advanceReturned = round2(original.advanceApplied - newAdvanceApplied);
 
       for (const line of lines) {
         const product = productMap.get(line.productId)!;
@@ -709,6 +1176,12 @@ export async function editTransaction(
         }
       }
 
+      // Moving a bill to a different customer has to drop the advance: that
+      // credit belonged to the old customer's khata, and carrying it over would
+      // claim the new customer paid with money they never handed over.
+      const customerChanged = input.customerId !== oldCustomerId;
+      const settledAdvance = customerChanged ? 0 : newAdvanceApplied;
+
       // 3. Rewrite the bill in place — same receipt number.
       await tx.transaction.update({
         where: { id: original.id },
@@ -717,7 +1190,8 @@ export async function editTransaction(
           totalAmount: newTotal,
           discountAmount,
           discountNote,
-          paidAmount: newPaid,
+          paidAmount: customerChanged ? newCash : newPaid,
+          advanceApplied: settledAdvance,
           paymentStatus,
           items: {
             deleteMany: {},
@@ -752,7 +1226,7 @@ export async function editTransaction(
 
       // 4. Khata: the due moves from the old customer to the new one (if any).
       if (input.customerId === oldCustomerId && input.customerId) {
-        const delta = round2(newDue - oldDue);
+        const delta = round2(newDue - oldDue + advanceReturned);
         if (delta !== 0) {
           await tx.customer.update({
             where: { id: input.customerId },
@@ -763,7 +1237,7 @@ export async function editTransaction(
         if (oldCustomerId) {
           await tx.customer.update({
             where: { id: oldCustomerId },
-            data: { currentBalance: { decrement: oldDue } },
+            data: { currentBalance: { decrement: round2(oldDue - advanceReturned) } },
           });
         }
         if (input.customerId) {
@@ -840,9 +1314,14 @@ export async function deleteCustomer(id: string): Promise<ActionResult<null>> {
   try {
     const customer = await prisma.customer.findUnique({ where: { id } });
     if (!customer) throw new Error("Customer not found — they may already have been removed.");
-    if (customer.currentBalance > 0) {
+    // A negative balance is an advance the customer left with the shop. Deleting
+    // them there would silently write that money off, so both directions block.
+    if (Math.abs(customer.currentBalance) > 0.01) {
+      const owed = customer.currentBalance > 0;
       throw new Error(
-        `${customer.name} still owes Rs. ${customer.currentBalance.toFixed(2)}. Record their payment before deleting them.`,
+        owed
+          ? `${customer.name} still owes Rs. ${customer.currentBalance.toFixed(2)}. Record their payment before deleting them.`
+          : `${customer.name} has an advance of Rs. ${Math.abs(customer.currentBalance).toFixed(2)} with the shop. Refund it or keep them on the list.`,
       );
     }
     await prisma.customer.delete({ where: { id } });
@@ -856,6 +1335,34 @@ export async function deleteCustomer(id: string): Promise<ActionResult<null>> {
 /* ------------------------------------------------------------------ */
 /* Billing (Counter)                                                   */
 /* ------------------------------------------------------------------ */
+
+/** The highest sales-bill number issued so far. */
+async function highestSalesBillNo(client: Prisma.TransactionClient | typeof prisma = prisma): Promise<number> {
+  const last = await client.transaction.findFirst({
+    orderBy: { billNumber: "desc" },
+    select: { billNumber: true },
+  });
+  return parseBillNo(last?.billNumber);
+}
+
+/**
+ * The number the next sale will be issued under. Read inside the sale's own
+ * transaction: SQLite serialises writers, so a second till finishing a sale
+ * cannot slip a row in between the read and the write, and the unique index
+ * behind `billNumber` is the backstop if it ever does.
+ */
+async function nextSalesBillNo(tx: Prisma.TransactionClient): Promise<string> {
+  return padBillNo((await highestSalesBillNo(tx)) + 1);
+}
+
+/** Shown on the counter as "the number this bill will get" — never typed. */
+export async function previewSalesBillNumber(): Promise<ActionResult<string>> {
+  try {
+    return { ok: true, data: await nextSalesBillNo(prisma as unknown as Prisma.TransactionClient) };
+  } catch (error) {
+    return { ok: false, error: toActionError(error) };
+  }
+}
 
 /**
  * Atomically: creates the Transaction + TransactionItems, decrements stock
@@ -907,7 +1414,6 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         if (baseQuantity <= 0) throw new Error(`Quantity for ${product.name} must be greater than zero.`);
 
         // Price from the database by default, but honour an explicit per-line
-        // rate override (bhaansi, daily vegetable prices, a long-standing
         // customer's rate…) handed up from the counter. The charged rate is
         // what actually lands on the ledger.
         const defaultUnitPrice = type === "WHOLESALE" ? product.wholesalePrice : product.retailPrice;
@@ -917,15 +1423,7 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
           if (override < 0) throw new Error(`Rate for ${product.name} cannot be negative.`);
           unitPrice = override;
         }
-        // Per-line bhaansi: a flat rupee amount off this line, clamped to its
-        // subtotal so a fat-fingered discount can never make a line negative.
-        const lineGross = round2(unitPrice * baseQuantity);
-        let lineDiscount = 0;
-        if (item.discount != null && Number.isFinite(Number(item.discount))) {
-          lineDiscount = Math.max(0, round2(Number(item.discount)));
-          if (lineDiscount > lineGross) lineDiscount = lineGross;
-        }
-        const subtotal = round2(lineGross - lineDiscount);
+        const subtotal = round2(unitPrice * baseQuantity);
         grossTotal += subtotal;
         lines.push({
           productId: product.id,
@@ -962,7 +1460,23 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
       let paidAmount = round2(Number(input.paidAmount) || 0);
       if (paidAmount < 0) throw new Error("Paid amount cannot be negative.");
       if (paidAmount > totalAmount) paidAmount = totalAmount;
-      const dueAmount = round2(totalAmount - paidAmount);
+      let dueAmount = round2(totalAmount - paidAmount);
+
+      // Money the customer already handed over as advance comes off this bill
+      // before any new credit is added. Without this, a customer holding Rs.
+      // 200 advance buys a Rs. 150 item, pays Rs. 150 in cash, and still has
+      // the Rs. 200 advance sitting on the khata — the shop has effectively
+      // paid them twice for the same shopping.
+      let advanceApplied = 0;
+      if (customerId && dueAmount > 0) {
+        const existing = await tx.customer.findUnique({
+          where: { id: customerId },
+          select: { currentBalance: true },
+        });
+        const advance = round2(Math.max(-(existing?.currentBalance ?? 0), 0));
+        advanceApplied = round2(Math.min(advance, dueAmount));
+        if (advanceApplied > 0) dueAmount = round2(dueAmount - advanceApplied);
+      }
 
       const paymentStatus = dueAmount <= 0 ? "PAID" : paidAmount > 0 ? "PARTIAL" : "UDHARO";
       if (dueAmount > 0 && !customerId) {
@@ -986,8 +1500,16 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
           totalAmount,
           discountAmount,
           discountNote,
-          paidAmount,
+          paidAmount: round2(paidAmount + advanceApplied),
+          // Cash actually received. paidAmount above also counts advance that
+          // came off the khata, so the cash-in reports subtract this back out
+          // rather than counting money the drawer never saw.
+          advanceApplied,
           paymentStatus,
+          isPanBill: input.isPanBill === true,
+          // Automatic and unique — the shopkeeper never types it, and the
+          // printed bill carries this same number.
+          billNumber: await nextSalesBillNo(tx),
           items: {
             create: lines.map((line) => ({
               productId: line.productId,
@@ -1018,26 +1540,36 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         });
       }
 
-      if (dueAmount > 0 && customerId) {
+      // Spending an advance moves the balance toward zero by exactly what was
+      // spent; new credit moves it the other way. A Rs. 200 advance covering a
+      // Rs. 150 bill must leave Rs. 50 of advance behind, not Rs. 200.
+      if (customerId && (advanceApplied > 0 || dueAmount > 0)) {
         await tx.customer.update({
           where: { id: customerId },
-          data: { currentBalance: { increment: dueAmount } },
+          data: { currentBalance: { increment: round2(advanceApplied + dueAmount) } },
         });
       }
 
       return {
         transactionId: transaction.id,
+        billNumber: transaction.billNumber,
+        isPanBill: transaction.isPanBill,
         type,
         grossTotal,
         discountAmount,
         discountNote,
         totalAmount,
-        paidAmount,
+        paidAmount: round2(paidAmount + advanceApplied),
+        advanceApplied,
         dueAmount,
         paymentStatus,
         lines,
       } satisfies CheckoutResult;
-    });
+      // SQLite serialises writers, so a second till checking out at the same
+      // moment makes this transaction wait on the write lock. The default 5s
+      // budget is not enough headroom for a sale to survive that — a sale must
+      // not fail outright because someone else rang one up a second earlier.
+    }, { timeout: 20_000, maxWait: 20_000 });
 
     refreshShopPaths(["/", "/inventory", "/khata", "/reports"]);
     return { ok: true, data: result };
@@ -1091,6 +1623,73 @@ export async function recordPayment(input: {
   }
 }
 
+/**
+ * Hands cash *back* to a customer who is sitting on an advance — they paid more
+ * than they owed and left the difference with the shop.
+ *
+ * Capped to the advance actually held, because the shop cannot hand out money
+ * it never received: refunding more than `-currentBalance` would push the
+ * customer into a fresh udharo and quietly invent credit that was never given.
+ * The whole thing is one transaction so the balance and its ledger row can
+ * never disagree.
+ */
+export async function recordCustomerPayout(input: {
+  customerId: string;
+  amount: number;
+  note?: string | null;
+}): Promise<ActionResult<{ newBalance: number }>> {
+  try {
+    const amount = round2(Number(input.amount));
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("Refund amount must be greater than zero.");
+
+    const note = (input.note ?? "").trim() || null;
+
+    const newBalance = await prisma.$transaction(async (tx) => {
+      const customer = await tx.customer.findUnique({ where: { id: input.customerId } });
+      if (!customer) throw new Error("Customer not found — they may have already been removed.");
+
+      const advance = round2(-customer.currentBalance);
+      if (advance <= 0.01) {
+        throw new Error(
+          customer.currentBalance > 0
+            ? `${customer.name} owes Rs. ${formatQuantity(customer.currentBalance)}. Take a payment first — there is no advance to refund.`
+            : `${customer.name}'s khata is already clear, so there is nothing to refund.`,
+        );
+      }
+      if (amount > advance) {
+        throw new Error(
+          `You can only refund the Rs. ${formatQuantity(advance)} advance they are holding. Refund the rest, or record a payment instead.`,
+        );
+      }
+
+      const updated = await tx.customer.update({
+        where: { id: customer.id },
+        data: { currentBalance: { increment: amount } },
+      });
+
+      await tx.transaction.create({
+        data: {
+          customerId: customer.id,
+          type: MONEY_OUT_TYPE,
+          totalAmount: amount,
+          // Not "paid" — no cash came in. Keeping this at 0 is what stops a
+          // refund being summed into "total paid" on the statement.
+          paidAmount: 0,
+          paymentStatus: "PAID",
+          discountNote: note,
+        },
+      });
+
+      return updated.currentBalance;
+    });
+
+    refreshShopPaths(["/", "/khata", "/reports"]);
+    return { ok: true, data: { newBalance: round2(newBalance) } };
+  } catch (error) {
+    return { ok: false, error: toActionError(error) };
+  }
+}
+
 /** Purchase + payment timeline for one customer's khata detail view. */
 export async function getCustomerHistory(customerId: string): Promise<ActionResult<HistoryEntry[]>> {
   try {
@@ -1108,6 +1707,7 @@ export async function getCustomerHistory(customerId: string): Promise<ActionResu
       discountAmount: t.discountAmount,
       discountNote: t.discountNote,
       paidAmount: t.paidAmount,
+      advanceApplied: t.advanceApplied,
       paymentStatus: t.paymentStatus,
       createdAt: t.createdAt.toISOString(),
       items: t.items.map((item) => ({
@@ -1156,11 +1756,44 @@ export async function createDeliveryLog(
     if (!destinationClient) throw new Error("Destination client / shop name is required.");
     if (!itemsSummary) throw new Error("Describe the items loaded for delivery.");
 
-    const totalValue = round2(Number(input.totalValue));
-    if (!Number.isFinite(totalValue) || totalValue < 0) throw new Error("Total value must be zero or more.");
-
     const items = Array.isArray(input.items) ? input.items : [];
-    if (items.length === 0) throw new Error("Add at least one product to the delivery.");
+
+    // The dispatch form lets the driver write a plain-text summary instead of
+    // picking products, so a delivery with no lines is legitimate — but it does
+    // need the summary that the form would have built the summary from.
+    if (items.length === 0 && !itemsSummary) {
+      throw new Error("Add at least one product, or describe what was loaded.");
+    }
+
+    // Quantities and rates arrive from the browser, and this is the step that
+    // draws stock down. A negative quantity would have subtracted a negative and
+    // quietly put stock back on the shelf.
+    const lines = items.map((item, index) => {
+      const quantity = Number(item.quantity);
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        throw new Error(`Line ${index + 1} needs a quantity greater than zero.`);
+      }
+      const unitPrice = Number(item.unitPrice);
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+        throw new Error(`Line ${index + 1} needs a rate of zero or more.`);
+      }
+      return {
+        productId: item.productId,
+        quantity: round2(quantity),
+        unitName: (item.unitName ?? "").trim(),
+        unitPrice: round2(unitPrice),
+        subtotal: round2(quantity * unitPrice),
+      };
+    });
+
+    // With lines on file the lines are the truth: this is the figure that
+    // becomes the bill at settlement, so deriving it here is what guarantees
+    // the printed bill adds up to the goods on it. Only a text-only delivery
+    // takes the shopkeeper's typed figure.
+    const totalValue = lines.length
+      ? round2(lines.reduce((sum, line) => sum + line.subtotal, 0))
+      : round2(Number(input.totalValue));
+    if (!Number.isFinite(totalValue) || totalValue < 0) throw new Error("Total value must be zero or more.");
 
     const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : null;
 
@@ -1177,12 +1810,12 @@ export async function createDeliveryLog(
           totalValue,
           status: "PENDING",
           items: {
-            create: items.map((item) => ({
-              productId: item.productId,
-              quantity: item.quantity,
-              unitName: item.unitName,
-              unitPrice: item.unitPrice,
-              subtotal: round2(item.quantity * item.unitPrice),
+            create: lines.map((line) => ({
+              productId: line.productId,
+              quantity: line.quantity,
+              unitName: line.unitName,
+              unitPrice: line.unitPrice,
+              subtotal: line.subtotal,
             })),
           },
         },
@@ -1190,7 +1823,7 @@ export async function createDeliveryLog(
       });
 
       // Decrement stock for each item (reserved for delivery)
-      for (const item of items) {
+      for (const item of lines) {
         const product = await tx.product.findUnique({ where: { id: item.productId } });
         if (!product) throw new Error(`Product ${item.productId} not found.`);
         if (product.stockQuantity < item.quantity) {
@@ -1264,10 +1897,13 @@ export async function settleDelivery(
   try {
     const log = await prisma.deliveryLog.findUnique({
       where: { id },
-      include: { customer: true },
+      include: { customer: true, items: true },
     });
     if (!log) throw new Error("Delivery not found.");
     if (log.status !== "DELIVERED") throw new Error("Only delivered orders can be settled.");
+    if (paymentType === "KHATA" && !log.customerId) {
+      throw new Error("Link this delivery to a customer first — there's no khata to add it to.");
+    }
 
     await prisma.$transaction(async (tx) => {
       const notes = `Settled via ${paymentType}. ${settlementNotes?.trim() || ""}`.trim();
@@ -1276,37 +1912,61 @@ export async function settleDelivery(
         data: { status: "SETTLED", settlementNotes: notes },
       });
 
-      // If customer linked and payment is KHATA, add to their balance
-      if (paymentType === "KHATA" && log.customerId) {
-        await tx.customer.update({
-          where: { id: log.customerId },
-          data: { currentBalance: { increment: log.totalValue } },
+      // Settling a delivery is the moment the goods actually become a sale, so
+      // it gets a real numbered bill carrying the delivered lines. Without the
+      // lines the bill landed in Reports as revenue with no cost of goods, which
+      // quietly overstated profit; without a number the customer had nothing to
+      // quote. Stock is NOT touched here — it was already drawn down when the
+      // order was reserved in createDeliveryLog, and the DELIVERY stock move
+      // there is the ledger entry for it.
+      const onCredit = paymentType === "KHATA" && Boolean(log.customerId);
+      const creditFor = onCredit ? log.customerId : null;
+
+      // A khata delivery settles from any advance the customer is already
+      // holding, exactly as a counter sale does — otherwise a customer with
+      // Rs. 500 in advance takes a Rs. 800 delivery on credit, ends up owing
+      // Rs. 800, and still has the Rs. 500 advance stranded on their khata.
+      let advanceApplied = 0;
+      if (creditFor) {
+        const existing = await tx.customer.findUnique({
+          where: { id: creditFor },
+          select: { currentBalance: true },
         });
-        await tx.transaction.create({
-          data: {
-            customerId: log.customerId,
-            type: "WHOLESALE",
-            totalAmount: log.totalValue,
-            paidAmount: 0,
-            paymentStatus: "UDHARO",
-            items: { create: [] },
-          },
-        });
+        const advance = round2(Math.max(-(existing?.currentBalance ?? 0), 0));
+        advanceApplied = round2(Math.min(advance, log.totalValue));
       }
-      // If CASH or ONLINE, record as PAYMENT transaction
-      if ((paymentType === "CASH" || paymentType === "ONLINE") && log.customerId) {
-        await tx.transaction.create({
-          data: {
-            customerId: log.customerId,
-            type: "PAYMENT",
-            totalAmount: log.totalValue,
-            paidAmount: log.totalValue,
-            paymentStatus: "PAID",
+      const dueForBill = onCredit ? round2(log.totalValue - advanceApplied) : 0;
+
+      await tx.transaction.create({
+        data: {
+          customerId: log.customerId ?? undefined,
+          type: "WHOLESALE",
+          totalAmount: log.totalValue,
+          paidAmount: onCredit ? advanceApplied : log.totalValue,
+          advanceApplied,
+          paymentStatus: onCredit ? (dueForBill > 0 ? "UDHARO" : "PAID") : "PAID",
+          billNumber: await nextSalesBillNo(tx),
+          items: {
+            create: log.items.map((item) => ({
+              productId: item.productId,
+              quantity: item.quantity,
+              unitName: item.unitName,
+              unitPrice: item.unitPrice,
+              subtotal: item.subtotal,
+            })),
           },
-        });
+        },
+      });
+
+      // Only the credit case moves the khata. Cash/online was paid on the
+      // doorstep against this very bill, so the balance was never raised and
+      // must not be lowered — doing so used to hand out phantom advance credit.
+      // Spending an advance moves the balance toward zero by what was used, so
+      // net new credit is the shortfall only.
+      if (creditFor && (advanceApplied > 0 || dueForBill > 0)) {
         await tx.customer.update({
-          where: { id: log.customerId },
-          data: { currentBalance: { decrement: log.totalValue } },
+          where: { id: creditFor },
+          data: { currentBalance: { increment: round2(advanceApplied + dueForBill) } },
         });
       }
     });
@@ -1326,6 +1986,15 @@ export async function returnDelivery(id: string, notes: string): Promise<ActionR
     });
     if (!log) throw new Error("Delivery not found.");
     if (log.status === "RETURNED" || log.status === "CANCELLED") throw new Error("Already returned or cancelled.");
+    // Settling raised a numbered sale bill and put the goods on a khata. Putting
+    // the stock back here would undo neither, leaving the shop counting revenue
+    // and an outstanding debt for goods the customer handed back. Voiding the
+    // bill from Reports reverses stock and the balance together.
+    if (log.status === "SETTLED") {
+      throw new Error(
+        "This order is already settled, so returning it would leave the sale and the khata out of step. Void the bill from Reports instead — that puts the stock back and reverses the balance together.",
+      );
+    }
 
     await prisma.$transaction(async (tx) => {
       // Return stock
@@ -1403,6 +2072,15 @@ export async function deleteDeliveryLog(id: string): Promise<ActionResult<null>>
   try {
     const log = await prisma.deliveryLog.findUnique({ where: { id }, include: { items: true } });
     if (!log) throw new Error("Delivery not found.");
+    // A settled order is the paperwork for a real sale: the bill is numbered and
+    // the khata carries the debt. Dropping the log would leave that bill with no
+    // trace of the delivery behind it, and — since settled orders skip the stock
+    // return below — the goods stay written off for good.
+    if (log.status === "SETTLED") {
+      throw new Error(
+        "This order is settled, so its record has to stay. If the sale itself was wrong, void the bill from Reports — that reverses the stock and the balance together.",
+      );
+    }
 
     await prisma.$transaction(async (tx) => {
       // Return stock if not already settled/returned

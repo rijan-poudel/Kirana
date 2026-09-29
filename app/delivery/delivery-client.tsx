@@ -14,9 +14,11 @@ import {
   PackageCheck,
   Plus,
   RotateCcw,
+  Search,
   Trash2,
   Truck,
   UserRound,
+  X,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -137,6 +139,7 @@ export default function DeliveryClient({
 }) {
   const router = useRouter();
   const [filter, setFilter] = useState<StatusFilter>("ALL");
+  const [search, setSearch] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<DeliveryLogData | null>(null);
   const [proofTarget, setProofTarget] = useState<DeliveryLogData | null>(null);
   const [settleTarget, setSettleTarget] = useState<DeliveryLogData | null>(null);
@@ -168,19 +171,37 @@ export default function DeliveryClient({
   }, [logs]);
 
   const visible = useMemo(() => {
+    let list: DeliveryLogData[];
     switch (filter) {
       case "ALL":
-        return logs;
+        list = logs;
+        break;
       case "TODAY":
-        return logs.filter(isToday);
+        list = logs.filter(isToday);
+        break;
       case "OVERDUE":
-        return logs.filter(isOverdue);
+        list = logs.filter(isOverdue);
+        break;
       case "UPCOMING":
-        return logs.filter(isUpcoming);
+        list = logs.filter(isUpcoming);
+        break;
       default:
-        return logs.filter((l) => l.status === filter);
+        list = logs.filter((l) => l.status === filter);
+        break;
     }
-  }, [logs, filter]);
+    const q = search.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (l) =>
+        l.destinationClient.toLowerCase().includes(q) ||
+        (l.customerName ?? "").toLowerCase().includes(q) ||
+        (l.driverName ?? "").toLowerCase().includes(q) ||
+        (l.driverPhone ?? "").toLowerCase().includes(q) ||
+        (l.vehicleNumber ?? "").toLowerCase().includes(q) ||
+        (l.customerAddress ?? "").toLowerCase().includes(q) ||
+        l.itemsSummary.toLowerCase().includes(q),
+    );
+  }, [logs, filter, search]);
 
   async function advance(log: DeliveryLogData, status: string) {
     const response = await updateDeliveryStatus(log.id, status);
@@ -220,8 +241,31 @@ export default function DeliveryClient({
 
         {/* ── List ──────────────────────────────────────── */}
         <section>
-          {/* Filter chips */}
-          <div className="flex flex-wrap gap-2">
+          {/* Quick search input */}
+          <div className="relative mb-3">
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by client, driver, phone, address, vehicle…"
+              className="h-9 pl-9 pr-8 text-sm"
+              aria-label="Search deliveries"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full hover:bg-muted"
+                title="Clear delivery search"
+                aria-label="Clear delivery search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          {/* Filter chips — single-row scrollable ribbon */}
+          <div className="flex gap-1.5 overflow-x-auto pb-1.5 scrollbar-none">
             {(["ALL", "TODAY", "OVERDUE", "UPCOMING", "PENDING", "ASSIGNED", "LOADED", "IN_TRANSIT", "DELIVERED", "SETTLED", "RETURNED", "CANCELLED"] as StatusFilter[]).map((s) => (
               <Button04
                 key={s}
@@ -229,7 +273,7 @@ export default function DeliveryClient({
                 aria-pressed={filter === s}
                 onClick={() => setFilter(s)}
                 className={cn(
-                  "h-9 rounded-full px-3 py-0 text-xs font-extrabold [--btn-radius:9999px]",
+                  "h-8 shrink-0 rounded-full px-3 py-0 text-xs font-extrabold [--btn-radius:9999px]",
                   s === "OVERDUE" &&
                     counts.OVERDUE > 0 &&
                     filter !== "OVERDUE" &&
@@ -256,16 +300,23 @@ export default function DeliveryClient({
               <div className="card flex flex-col items-center gap-2 p-10 text-center">
                 <Bike size={32} className="text-muted-foreground/50" />
                 <p className="text-sm font-medium text-muted-foreground">
-                  {filter === "OVERDUE"
-                    ? "No overdue deliveries."
-                    : filter === "TODAY"
-                      ? "No deliveries scheduled for today."
-                      : filter === "UPCOMING"
-                        ? "No upcoming deliveries this week."
-                        : filter === "ALL"
-                          ? "No dispatches recorded yet. Log one from the form."
-                          : `No deliveries with status "${STATUS_LABEL[filter] ?? filter}".`}
+                  {search
+                    ? `No deliveries matching "${search}".`
+                    : filter === "OVERDUE"
+                      ? "No overdue deliveries."
+                      : filter === "TODAY"
+                        ? "No deliveries scheduled for today."
+                        : filter === "UPCOMING"
+                          ? "No upcoming deliveries this week."
+                          : filter === "ALL"
+                            ? "No dispatches recorded yet. Log one from the form."
+                            : `No deliveries with status "${STATUS_LABEL[filter] ?? filter}".`}
                 </p>
+                {search && (
+                  <Button variant="outline" size="sm" onClick={() => setSearch("")}>
+                    Clear search
+                  </Button>
+                )}
               </div>
             ) : (
               visible.map((log) => {
@@ -399,24 +450,33 @@ export default function DeliveryClient({
 
                     {/* Actions */}
                     <div className="mt-3 flex flex-wrap gap-2">
-                      {next && (
+                      {next && log.status !== "IN_TRANSIT" && (
                         <Button
                           variant={log.status === "PENDING" || log.status === "ASSIGNED" ? "outline" : "default"}
                           className="h-9 text-xs"
                           onClick={() => advance(log, next.status)}
                         >
-                          {log.status === "IN_TRANSIT" ? <CheckCircle2 size={14} /> : <PackageCheck size={14} />}
+                          <PackageCheck size={14} />
                           {next.label}
                         </Button>
                       )}
                       {log.status === "IN_TRANSIT" && (
-                        <Button
-                          variant="default"
-                          className="h-9 text-xs"
-                          onClick={() => setProofTarget(log)}
-                        >
-                          <CheckCircle2 size={14} /> Record Delivery
-                        </Button>
+                        <>
+                          <Button
+                            variant="default"
+                            className="h-9 text-xs"
+                            onClick={() => setProofTarget(log)}
+                          >
+                            <CheckCircle2 size={14} /> Deliver with Proof
+                          </Button>
+                          <Button
+                            variant="outline"
+                            className="h-9 text-xs"
+                            onClick={() => advance(log, "DELIVERED")}
+                          >
+                            <PackageCheck size={14} /> Quick Deliver
+                          </Button>
+                        </>
                       )}
                       {log.status === "DELIVERED" && (
                         <Button variant="default" className="h-9 text-xs" onClick={() => setSettleTarget(log)}>
@@ -1001,9 +1061,22 @@ function SettleDialog({
               ))}
             </div>
           </FormField>
-          {paymentType === "KHATA" && (
-            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-              This will add {formatNPR(log.totalValue)} to {log.customerName ?? "the customer"}&apos;s khata balance.
+          {paymentType === "KHATA" ? (
+            log.customerName ? (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                This will add {formatNPR(log.totalValue)} to {log.customerName}&apos;s khata balance, and raise a
+                numbered sales bill.
+              </p>
+            ) : (
+              <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950 dark:text-red-200">
+                This delivery isn&apos;t linked to a customer, so there&apos;s no khata to add to. Pick Cash or Online,
+                or link the customer to this order.
+              </p>
+            )
+          ) : (
+            <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+              Paid in full on delivery — raised as a numbered sales bill, with no change to{" "}
+              {log.customerName ?? "the customer"}&apos;s khata.
             </p>
           )}
           <FormField label="Notes" hint="Optional">

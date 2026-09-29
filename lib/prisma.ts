@@ -4,6 +4,11 @@ import { PrismaClient } from "@prisma/client";
 // connection pool is never exhausted.
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
+// Whether *this* module evaluation built the client, as opposed to reusing one
+// cached on globalThis by an earlier hot reload. This must be captured BEFORE
+// the client is stashed below, otherwise the guard at the bottom can never fire.
+const isFreshClient = !globalForPrisma.prisma;
+
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
@@ -12,6 +17,21 @@ export const prisma =
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
+}
+
+// Ensure SQLite runs in WAL mode with fast in-memory cache and normal sync.
+// journal_mode is persisted in the database file, but busy_timeout, synchronous,
+// cache_size and temp_store are per-connection — so they have to be re-applied
+// for every new client, not just in production. Skipping them in dev is what
+// caused SQLITE_BUSY errors when a backup ran alongside a sale.
+if (isFreshClient) {
+  prisma
+    .$queryRawUnsafe(`PRAGMA journal_mode = WAL;`)
+    .then(() => prisma.$queryRawUnsafe(`PRAGMA synchronous = NORMAL;`))
+    .then(() => prisma.$queryRawUnsafe(`PRAGMA cache_size = -64000;`))
+    .then(() => prisma.$queryRawUnsafe(`PRAGMA temp_store = MEMORY;`))
+    .then(() => prisma.$queryRawUnsafe(`PRAGMA busy_timeout = 5000;`))
+    .catch(() => {});
 }
 
 export default prisma;

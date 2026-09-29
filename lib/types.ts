@@ -72,8 +72,6 @@ export type CheckoutLineInput = {
   unitName?: string; // omit = product base unit
   /** Per base unit, in rupees. Omit to charge the product's current retail/wholesale price. */
   unitPrice?: number;
-  /** Per-line bhaansi in rupees, taken off this item's subtotal. Optional. */
-  discount?: number;
 };
 
 /** Bhaansi choice applied to a whole bill. `value` is rupees (flat) or a percent. */
@@ -86,6 +84,8 @@ export type CheckoutInput = {
   items: CheckoutLineInput[];
   paidAmount: number;
   discount?: BillDiscount | null;
+  /** Issued as a tax invoice. The bill number itself is assigned by the server. */
+  isPanBill?: boolean;
 };
 
 export type CheckoutLineResult = {
@@ -108,12 +108,15 @@ export type EditTransactionInput = {
 
 export type CheckoutResult = {
   transactionId: string;
+  billNumber: string | null; // automatic, unique
+  isPanBill: boolean;
   type: string;
   grossTotal: number; // before any discount
   discountAmount: number; // bhaansi taken off, in rupees
   discountNote: string | null;
   totalAmount: number; // net of discount — what actually gets paid/keditised
-  paidAmount: number;
+  paidAmount: number; // cash received at the counter
+  advanceApplied: number; // part of the bill settled from the customer's existing advance
   dueAmount: number;
   paymentStatus: string;
   lines: CheckoutLineResult[];
@@ -126,6 +129,7 @@ export type HistoryEntry = {
   discountAmount: number;
   discountNote: string | null;
   paidAmount: number;
+  advanceApplied: number; // part of paidAmount that was the customer's own advance
   paymentStatus: string;
   createdAt: string;
   items: {
@@ -150,6 +154,8 @@ export type StockAdjustInput = {
   costTotal?: number;
   manufacturingDate?: string | null; // batch dates, applied on PURCHASE
   expiryDate?: string | null; // batch dates, applied on PURCHASE
+  supplierId?: string | null; // vendors we buy from, applied on PURCHASE
+  supplierBillNo?: string | null; // the vendor's own bill number for this lot
 };
 
 /** One line of the batch "Receive stock" flow. Existing products are matched by
@@ -174,6 +180,8 @@ export type StockMoveData = {
   note: string | null;
   unitName: string | null;
   quantity: number | null; // as entered, in unitName
+  supplierName: string | null; // set on PURCHASE rows bought from a supplier
+  supplierBillNo: string | null;
   createdAt: string;
 };
 
@@ -239,12 +247,74 @@ export type BackupInfo = {
   createdAt: string;
 };
 
+/* ------------------------------------------------------------------ */
+/* Suppliers (payables — what the shop owes its vendors)                */
+/* ------------------------------------------------------------------ */
+
+/** A vendor the shop buys stock from, as shown on the Suppliers screen. */
+export type SupplierData = {
+  id: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  balance: number; // still owed to this supplier
+  totalBought: number; // lifetime cost of purchases recorded against them
+  lastPurchaseAt: string | null;
+  createdAt: string;
+};
+
+/** Lightweight supplier record for the picker inside "Receive stock". */
+export type SupplierOption = {
+  id: string;
+  name: string;
+  phone: string | null;
+  balance: number;
+};
+
+export type SupplierInput = {
+  name: string;
+  phone?: string | null;
+  address?: string | null;
+};
+
+/** One stock lot received from a supplier, shown in that supplier's history. */
+export type SupplierPurchaseData = {
+  id: string;
+  productName: string;
+  baseUnit: string;
+  quantity: number | null; // as entered, in unitName
+  unitName: string | null;
+  delta: number; // base units added
+  costTotal: number | null; // what this line cost, if recorded
+  supplierBillNo: string | null;
+  note: string | null;
+  createdAt: string;
+};
+
+/** A cash payment made to a supplier to settle what the shop owes. */
+export type SupplierPaymentData = {
+  id: string;
+  amount: number;
+  note: string | null;
+  createdAt: string;
+};
+
+/** Everything the Suppliers screen needs for one supplier's detail dialog. */
+export type SupplierDetailData = {
+  supplier: SupplierData;
+  purchases: SupplierPurchaseData[];
+  payments: SupplierPaymentData[];
+  lifetimeBought: number;
+  lifetimePaid: number;
+};
+
 /** A received (purchase) bill on the Bills screen. */
 export type BillData = {
   id: string;
   vendorName: string;
   vendorPan: string | null;
-  billNumber: string;
+  billNumber: string; // our automatic reference, unique across all bills
+  vendorBillNo: string | null; // the vendor's own number as printed on the bill
   billDateBs: string | null; // as printed on the bill (Bikram Sambat)
   billDateAd: string | null; // ISO date when known
   fiscalYear: string | null; // e.g. "2082/83"
@@ -259,11 +329,12 @@ export type BillData = {
   createdAt: string;
 };
 
-/** Create/edit input for a bill. Amounts come straight from the bill/QR. */
+/** Create/edit input for a bill. Amounts come straight from the bill/QR.
+ *  `billNumber` is absent on purpose — the server assigns it. */
 export type BillInput = {
   vendorName: string;
   vendorPan?: string | null;
-  billNumber: string;
+  vendorBillNo?: string | null; // optional: the number printed on the vendor's bill
   billDateBs?: string | null;
   billDateAd?: string | null; // ISO date string
   taxableAmount: number;
@@ -281,11 +352,11 @@ export type BillInput = {
  *  overridden); `match: "name"` matched only the vendor name, so saving anyway
  *  is allowed (the PAN was simply never captured). */
 export type SaveBillResult =
-  | { status: "saved"; id: string }
+  | { status: "saved"; id: string; billNumber: string }
   | {
       status: "duplicate";
       match: "pan" | "name";
-      existing: { id: string; vendorName: string; billNumber: string; createdAt: string };
+      existing: { id: string; vendorName: string; billNumber: string | null; createdAt: string };
     };
 
 /** One line of a saved transaction, as re-printed on receipts and reports. */
@@ -301,12 +372,15 @@ export type ReceiptLine = {
 /** A saved transaction rendered by the shared receipt + report components. */
 export type ReceiptData = {
   id: string;
+  billNumber?: string | null; // automatic, unique — printed in place of the raw id
+  isPanBill?: boolean; // tax invoice
   createdAt: string; // ISO
   type: string; // RETAIL | WHOLESALE
   totalAmount: number;
   discountAmount?: number; // bhaansi taken off, in rupees
   discountNote?: string | null;
   paidAmount: number;
+  advanceApplied?: number; // part of paidAmount settled from the customer's advance, not cash
   paymentStatus: string;
   customerLabel: string | null;
   items: ReceiptLine[];
@@ -318,6 +392,8 @@ export type ReportLineData = ReceiptLine & { productId: string };
 /** One row of the day report table. */
 export type ReportRowData = {
   id: string;
+  billNumber: string | null; // automatic, unique — printed on the receipt
+  isPanBill: boolean;
   time: string;
   typeLabel: string; // RETAIL | WHOLESALE | PAYMENT
   customerName: string | null;

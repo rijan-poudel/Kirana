@@ -63,18 +63,25 @@ function drawToDataUrl(
 
 export async function compressBillPhoto(file: File): Promise<CompressedPhoto> {
   const source = await loadSource(file);
-  const full = "width" in source ? { w: source.width, h: source.height } : { w: (source as HTMLImageElement).naturalWidth, h: (source as HTMLImageElement).naturalHeight };
-  const scale = Math.min(1, MAX_EDGE / Math.max(full.w, full.h));
-  const width = Math.max(1, Math.round(full.w * scale));
-  const height = Math.max(1, Math.round(full.h * scale));
+  try {
+    const full = "width" in source ? { w: source.width, h: source.height } : { w: (source as HTMLImageElement).naturalWidth, h: (source as HTMLImageElement).naturalHeight };
+    const scale = Math.min(1, MAX_EDGE / Math.max(full.w, full.h));
+    const width = Math.max(1, Math.round(full.w * scale));
+    const height = Math.max(1, Math.round(full.h * scale));
 
-  for (const quality of [0.72, 0.55, 0.4]) {
-    for (const mime of ["image/webp", "image/jpeg"] as const) {
-      const result = await drawToDataUrl(source, width, height, mime, quality);
-      if (result && result.dataUrl.length * 0.75 <= MAX_BYTES) {
-        return { ...result, bytes: Math.round(result.dataUrl.length * 0.75) };
+    for (const quality of [0.72, 0.55, 0.4]) {
+      for (const mime of ["image/webp", "image/jpeg"] as const) {
+        const result = await drawToDataUrl(source, width, height, mime, quality);
+        if (result && result.dataUrl.length * 0.75 <= MAX_BYTES) {
+          return { ...result, bytes: Math.round(result.dataUrl.length * 0.75) };
+        }
       }
     }
+    throw new Error("The photo is too large even after compression — retake it closer to the bill.");
+  } finally {
+    // An ImageBitmap holds its pixels outside the JS heap, so the garbage
+    // collector will not reclaim it. Six draw passes on a 1200px photo is tens
+    // of megabytes; on a phone shooting a run of bill photos that adds up.
+    if ("close" in source) source.close();
   }
-  throw new Error("The photo is too large even after compression — retake it closer to the bill.");
 }

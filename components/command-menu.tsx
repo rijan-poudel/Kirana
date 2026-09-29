@@ -6,6 +6,7 @@ import { Command } from "cmdk";
 import {
   BarChart3,
   BookOpen,
+  ClipboardList,
   Package,
   PackagePlus,
   ReceiptText,
@@ -13,6 +14,7 @@ import {
   ShoppingCart,
   Store,
   Truck,
+  Warehouse,
 } from "lucide-react";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -21,18 +23,20 @@ const GROUPS = [
   {
     label: "Billing",
     items: [
-      { id: "counter", href: "/", label: "Counter", hint: "Scan, search & checkout", icon: ShoppingCart },
+      { id: "counter", href: "/", label: "Counter (काउन्टर)", hint: "Scan, search & checkout [1]", icon: ShoppingCart },
     ],
   },
   {
     label: "Manage",
     items: [
-      { id: "stock", href: "/inventory", label: "Stock", hint: "Products, purchases & levels", icon: Package },
-      { id: "reorder", href: "/reorder", label: "Reorder Sheet", hint: "Low stock with suggested quantities", icon: PackagePlus },
-      { id: "khata", href: "/khata", label: "Udharo Khata", hint: "Credit balances & payments", icon: BookOpen },
-      { id: "delivery", href: "/delivery", label: "Deliveries", hint: "Wholesale dispatches", icon: Truck },
-      { id: "reports", href: "/reports", label: "Reports", hint: "Day & range reports, CSV, backups & phone QR", icon: BarChart3 },
-      { id: "bills", href: "/bills", label: "Bills", hint: "Vendor bills, QR records & VAT", icon: ReceiptText },
+      { id: "stock", href: "/inventory", label: "Stock (स्टक)", hint: "Products, purchases & levels [2]", icon: Package },
+      { id: "khata", href: "/khata", label: "Udharo Khata (खाता)", hint: "Credit balances & payments [3]", icon: BookOpen },
+      { id: "suppliers", href: "/suppliers", label: "Suppliers (सप्लायर)", hint: "Vendors & payables [4]", icon: Warehouse },
+      { id: "delivery", href: "/delivery", label: "Deliveries (डेलिभरी)", hint: "Wholesale dispatches [5]", icon: Truck },
+      { id: "bills", href: "/bills", label: "Bills & VAT (बिलहरू)", hint: "Vendor bills, QR records & input VAT [6]", icon: ReceiptText },
+      { id: "reports", href: "/reports", label: "Reports (रिपोर्ट)", hint: "Day & range reports, CSV, backups & phone QR [7]", icon: BarChart3 },
+      { id: "reorder", href: "/reorder", label: "Reorder Sheet (पुनः अर्डर)", hint: "Low stock with suggested order quantities [8]", icon: PackagePlus },
+      { id: "count", href: "/count", label: "Stock Count (गणना)", hint: "Walk the shelves and count what is there [9]", icon: ClipboardList },
     ],
   },
 ] as const;
@@ -83,13 +87,14 @@ export function CommandMenu() {
               return (
                 <Command.Item
                   key={item.id}
-                  value={item.label}
+                  value={`${item.label} ${item.hint}`}
+                  onMouseEnter={() => router.prefetch(item.href)}
                   onSelect={() => {
                     setOpen(false);
                     router.push(item.href);
                   }}
                   className={cn(
-                    "flex cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
+                    "flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
                   )}
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sidebar text-sidebar-foreground">
@@ -105,12 +110,12 @@ export function CommandMenu() {
           </Command.Group>
         ))}
 
-        <div className="flex items-center justify-between border-t border-border px-3 py-2.5">
+        <div className="flex items-center justify-between border-t border-border px-3.5 py-2.5">
           <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <Store size={12} /> {APP_NAME} · {APP_LOCATION}
           </span>
-          <span className="text-[11px] font-bold text-muted-foreground">
-            Help me find: Counter, Stock, Reorder, Khata, Deliveries, Reports
+          <span className="text-[11px] font-medium text-muted-foreground">
+            Press 1–8 on counter or ↑↓ Enter
           </span>
         </div>
       </Command.List>

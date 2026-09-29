@@ -15,6 +15,7 @@ import {
   Search,
   SlidersHorizontal,
   Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -35,8 +36,10 @@ import { BASE_UNITS, UNIT_PRESETS } from "@/lib/constants";
 import { formatDateTime, formatNPR, formatPercentage, formatQuantity, round2, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { adjustStock, createProduct, deleteProduct, receiveStock, updateProduct } from "@/actions/shop-actions";
-import type { ProductCardData, SellAs, StockMoveData } from "@/lib/types";
+import type { ProductCardData, SellAs, StockMoveData, SupplierOption } from "@/lib/types";
+import QRCode from "qrcode";
 import { PageHeader } from "@/components/page-header";
+import SupplierPicker from "../supplier-picker";
 import ScanDialog from "../scan-dialog";
 
 /** Safe numeric coercion using the parse helper — returns 0 for invalid/empty input. */
@@ -83,12 +86,14 @@ function ExpiryBadge({ product }: { product: ProductCardData }) {
 export default function InventoryClient({
   products,
   moves,
+  suppliers,
   receiveId,
   receiveQty,
   receiveUnit,
 }: {
   products: ProductCardData[];
   moves: StockMoveData[];
+  suppliers: SupplierOption[];
   receiveId: string;
   receiveQty: number;
   receiveUnit: string;
@@ -103,6 +108,13 @@ export default function InventoryClient({
   const [moveFilter, setMoveFilter] = useState("all");
   const [category, setCategory] = useState("all");
   const [stockFilter, setStockFilter] = useState<"all" | "ok" | "low" | "out">("all");
+  // Suppliers created inline by the picker aren't in the server payload yet, so
+  // keep them alongside it until the next refresh swaps them in (deduped by id).
+  const [newSuppliers, setNewSuppliers] = useState<SupplierOption[]>([]);
+  const allSuppliers = useMemo(() => {
+    const known = new Set(suppliers.map((s) => s.id));
+    return [...suppliers, ...newSuppliers.filter((s) => !known.has(s.id))];
+  }, [suppliers, newSuppliers]);
 
   useEffect(() => {
     if (receiveId) {
@@ -187,7 +199,22 @@ export default function InventoryClient({
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
           <Search size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search products…" className="pl-10" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search products…"
+            className="pr-9 pl-10"
+          />
+          {query && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setQuery("")}
+              className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
         <Select value={category} onValueChange={(v) => v && setCategory(v)}>
           <SelectTrigger className="w-[170px]" aria-label="Filter by category">
@@ -202,7 +229,7 @@ export default function InventoryClient({
             ))}
           </SelectContent>
         </Select>
-        <div className="flex gap-1 rounded-lg border border-border p-1">
+        <div className="flex shrink-0 gap-1 rounded-lg border border-border p-1">
           {([
             { value: "all", label: "All" },
             { value: "ok", label: "In stock" },
@@ -291,7 +318,7 @@ export default function InventoryClient({
           <tbody>
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
                   {products.length === 0 ? "No products yet — add the first one." : "No products match the filters."}
                 </td>
               </tr>
@@ -386,50 +413,106 @@ export default function InventoryClient({
         {filteredMoves.length === 0 ? (
           <p className="px-5 py-6 text-sm text-muted-foreground">No stock movements yet.</p>
         ) : (
-          <table className="w-full min-w-[640px] text-left text-sm">
-            <tbody>
+          <>
+            {/* Mobile list for phones (< 768px) */}
+            <div className="divide-y divide-border/40 md:hidden">
               {filteredMoves.map((m) => (
-                <tr key={m.id} className="border-b border-border/40 last:border-0">
-                  <td className="px-5 py-2.5 whitespace-nowrap text-muted-foreground">{formatDateTime(m.createdAt)}</td>
-                  <td className="px-5 py-2.5 font-medium text-foreground">{m.productName}</td>
-                  <td className="px-5 py-2.5">
+                <div key={m.id} className="p-3.5 space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-semibold text-sm text-foreground">{m.productName}</p>
                     <span
                       className={cn(
-                        "inline-flex items-center gap-1 font-bold",
+                        "inline-flex items-center gap-1 font-bold text-xs shrink-0",
                         m.delta >= 0 ? "text-emerald-700" : "text-red-600",
                       )}
                     >
                       {m.delta >= 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
                       {formatQuantity(Math.abs(m.delta))} {m.baseUnit}
                     </span>
-                  </td>
-                  <td className="px-5 py-2.5 text-muted-foreground">
-                    {m.quantity !== null && m.unitName && m.unitName !== m.baseUnit
-                      ? `${formatQuantity(m.quantity)} ${m.unitName}`
-                      : "—"}
-                  </td>
-                  <td className="px-5 py-2.5">
-                    <Badge variant={REASON_VARIANT[m.reason] ?? "muted"}>{m.reason}</Badge>
-                  </td>
-                  <td className="max-w-[200px] truncate px-5 py-2.5 text-muted-foreground">{m.note ?? ""}</td>
-                </tr>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
+                    <span>{formatDateTime(m.createdAt)}</span>
+                    <Badge variant={REASON_VARIANT[m.reason] ?? "muted"} className="text-[10px]">
+                      {m.reason}
+                    </Badge>
+                  </div>
+                  {(m.supplierName || m.note) && (
+                    <p className="text-xs text-muted-foreground pt-0.5 truncate">
+                      {m.supplierName}
+                      {m.supplierBillNo && <span className="font-mono"> · Bill {m.supplierBillNo}</span>}
+                      {m.note && <span> · {m.note}</span>}
+                    </p>
+                  )}
+                </div>
               ))}
-            </tbody>
-          </table>
+            </div>
+
+            {/* Desktop table (>= 768px) */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <tbody>
+                  {filteredMoves.map((m) => (
+                    <tr key={m.id} className="border-b border-border/40 last:border-0 hover:bg-muted/20">
+                      <td className="px-5 py-2.5 whitespace-nowrap text-muted-foreground">{formatDateTime(m.createdAt)}</td>
+                      <td className="px-5 py-2.5 font-medium text-foreground">{m.productName}</td>
+                      <td className="px-5 py-2.5">
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 font-bold",
+                            m.delta >= 0 ? "text-emerald-700" : "text-red-600",
+                          )}
+                        >
+                          {m.delta >= 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
+                          {formatQuantity(Math.abs(m.delta))} {m.baseUnit}
+                        </span>
+                      </td>
+                      <td className="px-5 py-2.5 text-muted-foreground">
+                        {m.quantity !== null && m.unitName && m.unitName !== m.baseUnit
+                          ? `${formatQuantity(m.quantity)} ${m.unitName}`
+                          : "—"}
+                      </td>
+                      <td className="px-5 py-2.5">
+                        <Badge variant={REASON_VARIANT[m.reason] ?? "muted"}>{m.reason}</Badge>
+                      </td>
+                      <td className="max-w-[200px] px-5 py-2.5">
+                        {m.supplierName && (
+                          <span className="block truncate text-xs font-semibold text-foreground">
+                            {m.supplierName}
+                            {m.supplierBillNo && <span className="font-mono font-normal text-muted-foreground"> · {m.supplierBillNo}</span>}
+                          </span>
+                        )}
+                        {m.note && <span className="block truncate text-xs text-muted-foreground">{m.note}</span>}
+                        {!m.supplierName && !m.note && <span className="text-xs text-muted-foreground">—</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
       {formTarget && <ProductFormDialog product={formTarget === "new" ? null : formTarget} onClose={() => setFormTarget(null)} />}
 
-      {stockTarget && <StockDialog product={stockTarget} onClose={() => setStockTarget(null)} />}
+      {stockTarget && (
+        <StockDialog
+          product={stockTarget}
+          suppliers={allSuppliers}
+          onClose={() => setStockTarget(null)}
+          onSupplierCreated={(s) => setNewSuppliers((prev) => [...prev, s])}
+        />
+      )}
 
       {receiveOpen && (
         <ReceiveStockDialog
           products={products}
+          suppliers={allSuppliers}
           onClose={() => setReceiveOpen(false)}
           prefillProductId={receiveId}
           prefillQty={receiveQty}
           prefillUnit={receiveUnit}
+          onSupplierCreated={(s) => setNewSuppliers((prev) => [...prev, s])}
         />
       )}
 
@@ -440,8 +523,8 @@ export default function InventoryClient({
           <DialogHeader>
             <DialogTitle>Delete {deleteTarget?.name}?</DialogTitle>
             <DialogDescription>
-              Products with sales history cannot be deleted — their past bills stay intact. Stock records for this
-              product will be removed with it.
+              Only a product that has never been stocked, sold or delivered can be deleted. Anything with history keeps
+              its purchase record — adjust its stock to zero and stop selling it instead.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -756,7 +839,13 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
                 label={`Cost price / ${baseUnit}`}
                 htmlFor="p-cost"
                 error={errors.cost}
-                hint="What you pay for it — used for the profit report."
+                hint={
+                  num(costPrice) > 0 && num(retailPrice) > 0
+                    ? num(retailPrice) < num(costPrice)
+                      ? `⚠️ Below cost! Loss of ${formatNPR(num(costPrice) - num(retailPrice))}`
+                      : `Margin: +${formatNPR(num(retailPrice) - num(costPrice))} (${Math.round(((num(retailPrice) - num(costPrice)) / num(retailPrice)) * 100)}%)`
+                    : "What you pay for it — used for the profit report."
+                }
               >
                 <Input
                   id="p-cost"
@@ -769,9 +858,9 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
                     setCostPrice(e.target.value);
                     setErrors((prev) => ({ ...prev, cost: "" }));
                   }}
-aria-invalid={!!errors.cost}
-              />
-            </FormField>
+                  aria-invalid={!!errors.cost}
+                />
+              </FormField>
 
               <FormField
                 label="Manufactured on"
@@ -934,13 +1023,25 @@ const STOCK_MODES = [
   { value: "COUNT", label: "Count — set exact stock" },
 ] as const;
 
-function StockDialog({ product, onClose }: { product: ProductCardData; onClose: () => void }) {
+function StockDialog({
+  product,
+  suppliers,
+  onClose,
+  onSupplierCreated,
+}: {
+  product: ProductCardData;
+  suppliers: SupplierOption[];
+  onClose: () => void;
+  onSupplierCreated?: (supplier: SupplierOption) => void;
+}) {
   const router = useRouter();
   const [mode, setMode] = useState<string>("PURCHASE");
   const [unitName, setUnitName] = useState(product.baseUnit);
   const [quantity, setQuantity] = useState("");
   const [note, setNote] = useState("");
   const [costTotal, setCostTotal] = useState("");
+  const [supplierId, setSupplierId] = useState<string | null>(null);
+  const [supplierBillNo, setSupplierBillNo] = useState("");
   const [manufacturingDate, setManufacturingDate] = useState(toDateInputValue(product.manufacturingDate ?? null));
   const [expiryDate, setExpiryDate] = useState(toDateInputValue(product.expiryDate ?? null));
   const [busy, setBusy] = useState(false);
@@ -997,6 +1098,8 @@ function StockDialog({ product, onClose }: { product: ProductCardData; onClose: 
       costTotal: mode === "PURCHASE" ? num(costTotal) : undefined,
       manufacturingDate: mode === "PURCHASE" ? (manufacturingDate || null) : undefined,
       expiryDate: mode === "PURCHASE" ? (expiryDate || null) : undefined,
+      supplierId: mode === "PURCHASE" ? supplierId : undefined,
+      supplierBillNo: mode === "PURCHASE" ? supplierBillNo.trim() : undefined,
     });
     setBusy(false);
     if (response.ok) {
@@ -1112,11 +1215,38 @@ function StockDialog({ product, onClose }: { product: ProductCardData; onClose: 
           )}
 
           {mode === "PURCHASE" && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FormField label="Supplier" hint="Optional — links this lot to what the shop owes them.">
+                <SupplierPicker
+                  suppliers={suppliers}
+                  selectedId={supplierId}
+                  onSelect={setSupplierId}
+                  onSupplierCreated={onSupplierCreated}
+                  label="No supplier"
+                />
+              </FormField>
+              <FormField label="Bill number" htmlFor="s-bill" hint="The vendor's own invoice number.">
+                <Input
+                  id="s-bill"
+                  value={supplierBillNo}
+                  onChange={(e) => setSupplierBillNo(e.target.value)}
+                  placeholder="Optional"
+                  disabled={!supplierId}
+                />
+              </FormField>
+            </div>
+          )}
+
+          {mode === "PURCHASE" && (
             <FormField
               label="Total purchase cost (Rs.)"
               htmlFor="s-cost"
               error={errors.cost}
-              hint="Optional — the total rupees paid for this lot, which sets the new cost price."
+              hint={
+                supplierId
+                  ? "Optional — sets the new cost price and adds to what you owe this supplier."
+                  : "Optional — the total rupees paid for this lot, which sets the new cost price."
+              }
             >
               <Input
                 id="s-cost"
@@ -1199,18 +1329,22 @@ type ReceiveLine = {
  * The fast way to log a whole delivery: type or scan a name, tap it, type the
  * quantity, done — then repeat for the next item. New names can be created in
  * the same breath (just name + retail price + count). One click records
- * everything, and a shared manufacturing/expiry date + supplier note are
- * applied to the whole lot.
+ * everything, and a shared supplier, bill number, manufacturing/expiry date +
+ * note are applied to the whole lot.
  */
 function ReceiveStockDialog({
   products,
+  suppliers,
   onClose,
+  onSupplierCreated,
   prefillProductId,
   prefillQty,
   prefillUnit,
 }: {
   products: ProductCardData[];
+  suppliers: SupplierOption[];
   onClose: () => void;
+  onSupplierCreated?: (supplier: SupplierOption) => void;
   prefillProductId?: string;
   prefillQty?: number;
   prefillUnit?: string;
@@ -1221,6 +1355,8 @@ function ReceiveStockDialog({
   const [lotMfg, setLotMfg] = useState("");
   const [lotExp, setLotExp] = useState("");
   const [note, setNote] = useState("");
+  const [supplierId, setSupplierId] = useState<string | null>(null);
+  const [supplierBillNo, setSupplierBillNo] = useState("");
   const [busy, setBusy] = useState(false);
   const [cueFocus, setCueFocus] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -1348,13 +1484,15 @@ function ReceiveStockDialog({
         unitName: l.productId ? l.unitName : undefined,
         costTotal: l.costTotal.trim() === "" ? undefined : num(l.costTotal),
       })),
-      { manufacturingDate: lotMfg || null, expiryDate: lotExp || null, note: note || null },
+      { manufacturingDate: lotMfg || null, expiryDate: lotExp || null, note: note || null, supplierId, supplierBillNo: supplierBillNo.trim() || null },
     );
     setBusy(false);
     if (response.ok) {
       const newCount = response.data.newProducts;
+      const supplier = suppliers.find((s) => s.id === supplierId);
       toast.success(
         `Logged ${lines.length} item${lines.length === 1 ? "" : "s"} on the shelf` +
+          (supplier ? ` from ${supplier.name}` : "") +
           (newCount > 0 ? ` • ${newCount} new product${newCount === 1 ? "" : "s"} created` : "") +
           ".",
       );
@@ -1366,6 +1504,10 @@ function ReceiveStockDialog({
   }
 
   const totalQty = lines.reduce((sum, l) => sum + num(l.quantity), 0);
+  // What this delivery will add to the supplier's payable — only lines that
+  // actually had a cost typed count toward it.
+  const lotPayable = round2(lines.reduce((sum, l) => sum + num(l.costTotal), 0));
+  const supplier = suppliers.find((s) => s.id === supplierId);
 
   return (
     <div>
@@ -1456,8 +1598,8 @@ function ReceiveStockDialog({
               const error = errors[line.key];
               return (
                 <div key={line.key} className="rounded-lg border border-border bg-card p-2.5">
-                  <div className="flex items-center gap-2">
-                    <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
+                    <div className="min-w-0 w-full sm:w-auto sm:flex-1">
                       <p className="truncate text-sm font-semibold text-foreground">{line.name}</p>
                       {product ? (
                         <p className="text-[11px] text-muted-foreground">
@@ -1478,7 +1620,7 @@ function ReceiveStockDialog({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 ml-auto sm:ml-0">
                       <Input
                         type="number"
                         min={0}
@@ -1508,29 +1650,27 @@ function ReceiveStockDialog({
                           </SelectContent>
                         </Select>
                       )}
+                      <Input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="0.01"
+                        value={line.costTotal}
+                        onChange={(e) => updateLine(line.key, { costTotal: e.target.value })}
+                        placeholder="Cost Rs."
+                        aria-label={`Total cost for ${line.name}`}
+                        className="h-9 w-24 text-right font-mono text-xs"
+                      />
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Remove ${line.name}`}
+                        onClick={() => removeLine(line.key)}
+                        className="hover:text-red-600"
+                      >
+                        <Trash2 />
+                      </Button>
                     </div>
-
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step="0.01"
-                      value={line.costTotal}
-                      onChange={(e) => updateLine(line.key, { costTotal: e.target.value })}
-                      placeholder="Cost Rs."
-                      aria-label={`Total cost for ${line.name}`}
-                      className="h-9 w-24 text-right font-mono text-xs"
-                    />
-
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Remove ${line.name}`}
-                      onClick={() => removeLine(line.key)}
-                      className="hover:text-red-600"
-                    >
-                      <Trash2 />
-                    </Button>
                   </div>
                   {error && <p role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
                 </div>
@@ -1539,7 +1679,37 @@ function ReceiveStockDialog({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-3 border-t border-border pt-3 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 border-t border-border pt-3 sm:grid-cols-2">
+          <FormField
+            label="Supplier"
+            hint={
+              supplier
+                ? lotPayable > 0
+                  ? `Adds ${formatNPR(lotPayable)} to what you owe ${supplier.name}.`
+                  : "Enter a cost on any line to build the payable."
+                : "Optional — who this delivery came from."
+            }
+          >
+            <SupplierPicker
+              suppliers={suppliers}
+              selectedId={supplierId}
+              onSelect={setSupplierId}
+              onSupplierCreated={onSupplierCreated}
+              label="No supplier"
+            />
+          </FormField>
+          <FormField label="Bill number" htmlFor="lot-bill" hint="The vendor's own invoice number for this delivery.">
+            <Input
+              id="lot-bill"
+              value={supplierBillNo}
+              onChange={(e) => setSupplierBillNo(e.target.value)}
+              placeholder="Optional"
+              disabled={!supplierId}
+            />
+          </FormField>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <FormField label="Manufactured on">
             <Input type="date" value={lotMfg} onChange={(e) => setLotMfg(e.target.value)} />
           </FormField>
@@ -1554,7 +1724,7 @@ function ReceiveStockDialog({
               aria-invalid={!!errors.lot}
             />
           </FormField>
-          <FormField label="Note (supplier…)" className="col-span-2 sm:col-span-2">
+          <FormField label="Note" className="col-span-2 sm:col-span-2">
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" />
           </FormField>
         </div>
@@ -1581,10 +1751,35 @@ function ReceiveStockDialog({
 
 /* ------------------------------------------------------------------ */
 
+/**
+ * Shelf-label sheet geometry, in millimetres, for the label stock the shop
+ * actually has on the roll. Type sizes scale with the label so a small label
+ * doesn't end up with the name spilling out of it.
+ */
+type LabelSizeKey = "50x25" | "38x25" | "72x32";
+const LABEL_SIZES: Record<LabelSizeKey, {
+  label: string; w: number; h: number; qr: number;
+  fontSize: number; nameFont: number; priceFont: number; barcodeFont: number;
+}> = {
+  "50x25": { label: "50 × 25 mm (standard shelf labels)", w: 50, h: 25, qr: 15, fontSize: 9, nameFont: 10, priceFont: 9, barcodeFont: 8 },
+  "38x25": { label: "38 × 25 mm (small / price tickets)", w: 38, h: 25, qr: 13, fontSize: 8, nameFont: 9, priceFont: 8, barcodeFont: 7 },
+  "72x32": { label: "72 × 32 mm (wide, with room for a big QR)", w: 72, h: 32, qr: 20, fontSize: 10, nameFont: 11, priceFont: 10, barcodeFont: 9 },
+};
+
+/** Product names and barcodes are typed or scanned, and land in a document we
+ *  write ourselves — so they get escaped rather than trusted as markup. */
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (ch) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] as string
+  ));
+}
+
 /** Printable label sheet for thermal label printers (80mm/58mm). */
 function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[]; onClose: () => void }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<"all" | "no-barcode" | "low-stock">("all");
+  const [sizeKey, setSizeKey] = useState<LabelSizeKey>("50x25");
+  const size = LABEL_SIZES[sizeKey];
 
   const filtered = products.filter((p) => {
     if (filter === "no-barcode") return !p.barcode;
@@ -1608,18 +1803,29 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
     }
   }
 
-  function print() {
+  async function print() {
     if (selected.size === 0) {
       toast.error("Select at least one product.");
       return;
     }
     const printProducts = products.filter((p) => selected.has(p.id));
+    const itemsWithQr = await Promise.all(
+      printProducts.map(async (p) => {
+        const qrData = JSON.stringify({ n: p.name, c: p.category, b: p.barcode, r: p.retailPrice, u: p.baseUnit });
+        try {
+          const dataUrl = await QRCode.toDataURL(qrData, { width: 96, margin: 1 });
+          return { ...p, qrDataUrl: dataUrl };
+        } catch {
+          return { ...p, qrDataUrl: "" };
+        }
+      }),
+    );
+    const html = renderLabels(itemsWithQr);
     const printWindow = window.open("", "_blank");
     if (!printWindow) {
       toast.error("Popup blocked — allow popups for this site.");
       return;
     }
-    const html = renderLabels(printProducts);
     printWindow.document.write(html);
     printWindow.document.close();
     printWindow.focus();
@@ -1633,7 +1839,7 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
         <DialogHeader>
           <DialogTitle>Print labels</DialogTitle>
           <DialogDescription>
-            Select products to print QR labels for. Works on any thermal label printer (80mm or 58mm roll).
+            Select products to print QR labels for, then pick the size of the label stock on your roll.
           </DialogDescription>
         </DialogHeader>
 
@@ -1646,6 +1852,19 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
               <SelectItem value="all">All products</SelectItem>
               <SelectItem value="no-barcode">Missing barcode</SelectItem>
               <SelectItem value="low-stock">Low / out of stock</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select value={sizeKey} onValueChange={(v) => v && setSizeKey(v as LabelSizeKey)}>
+            <SelectTrigger className="w-full" aria-label="Label size">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(LABEL_SIZES) as LabelSizeKey[]).map((key) => (
+                <SelectItem key={key} value={key}>
+                  {LABEL_SIZES[key].label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
 
@@ -1700,44 +1919,35 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
     </Dialog>
   );
 
-  function renderLabels(printProducts: ProductCardData[]) {
+  function renderLabels(items: (ProductCardData & { qrDataUrl: string })[]) {
     return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
   <title>Labels</title>
-  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
     @page { margin: 0; size: auto; }
-    body { margin: 0; padding: 4mm; font-family: monospace; font-size: 10px; }
-    .label { page-break-inside: avoid; width: 72mm; height: 32mm; border: 1px solid #ddd; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
-    .qr { width: 24mm; height: 24mm; }
-    .name { font-weight: bold; font-size: 11px; text-align: center; max-width: 68mm; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .price { font-size: 10px; color: #333; }
-    .barcode { font-family: monospace; font-size: 9px; letter-spacing: 1px; }
+    body { margin: 0; padding: 4mm; font-family: monospace; font-size: ${size.fontSize}px; }
+    .label { page-break-inside: avoid; width: ${size.w}mm; height: ${size.h}mm; border: 1px solid #ddd; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; margin-bottom: 2mm; margin-right: 2mm; }
+    .qr { width: ${size.qr}mm; height: ${size.qr}mm; object-fit: contain; }
+    .name { font-weight: bold; font-size: ${size.nameFont}px; text-align: center; max-width: ${size.w - 4}mm; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .price { font-size: ${size.priceFont}px; color: #333; }
+    .barcode { font-family: monospace; font-size: ${size.barcodeFont}px; letter-spacing: 1px; }
     @media print { .no-print { display: none; } }
   </style>
 </head>
 <body>
-  ${printProducts
-    .map((p) => {
-      const qrData = JSON.stringify({ n: p.name, c: p.category, b: p.barcode, r: p.retailPrice, u: p.baseUnit });
-      return `<div class="label">
-        <div class="qr" id="qr-${p.id}"></div>
-        <div class="name">${p.name}</div>
-        <div class="price">${formatNPR(p.retailPrice)}/${p.baseUnit}</div>
-        ${p.barcode ? `<div class="barcode">${p.barcode}</div>` : ""}
-      </div>`;
-    })
+  ${items
+    .map(
+      (p) => `
+      <div class="label">
+        ${p.qrDataUrl ? `<img class="qr" src="${p.qrDataUrl}" alt="QR" />` : ""}
+        <div class="name">${escapeHtml(p.name)}</div>
+        <div class="price">${escapeHtml(formatNPR(p.retailPrice))}/${escapeHtml(p.baseUnit)}</div>
+        ${p.barcode ? `<div class="barcode">${escapeHtml(p.barcode)}</div>` : ""}
+      </div>`,
+    )
     .join("")}
-  <script>
-    ${printProducts
-      .map((p) => {
-        const qrData = JSON.stringify({ n: p.name, c: p.category, b: p.barcode, r: p.retailPrice, u: p.baseUnit });
-        return `new QRCode(document.getElementById("qr-${p.id}"), { text: ${JSON.stringify(qrData)}, width: 96, height: 96, correctLevel: QRCode.CorrectLevel.M });`;
-      })
-      .join("")}
-  </script>
 </body>
 </html>`;
   }

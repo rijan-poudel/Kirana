@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Nunito, Nunito_Sans } from "next/font/google";
+import { Suspense } from "react";
 import "./globals.css";
 import Sidebar from "@/components/sidebar";
 import { CommandMenu } from "@/components/command-menu";
+import { PageProgress } from "@/components/page-progress";
 import { Toaster } from "@/components/ui/sonner";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 
@@ -31,12 +33,16 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#059669",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${nunito.variable} ${nunitoSans.variable}`}>
       <body className="antialiased">
+        <Suspense fallback={null}>
+          <PageProgress />
+        </Suspense>
         <div className="min-h-screen md:flex">
           <Sidebar />
           <main className="min-w-0 flex-1">{children}</main>

@@ -31,8 +31,14 @@ export function saveBillPhoto(billId: string, dataUrl: string): string {
     throw new Error("The photo is too large even after compression — retake it closer to the bill.");
   }
   ensureBillPhotosDir();
-  // The filename derives only from the cuid bill id — never a path traversal.
-  const filename = `${billId}.${ext}`;
+  // `billId` reaches us from the client, so it is treated as untrusted: basename
+  // strips any "../" a caller could smuggle in and the character filter drops
+  // anything left that has no business in a filename, which together keep the
+  // write inside the photos directory. The UPDATE that follows then fails for a
+  // bogus id, but by then the bytes are already on disk.
+  const safeId = path.basename(billId).replace(/[^A-Za-z0-9_-]/g, "");
+  if (!safeId) throw new Error("That bill reference is not valid.");
+  const filename = `${safeId}.${ext}`;
   fs.writeFileSync(path.join(BILL_PHOTOS_DIR, filename), bytes);
   return filename;
 }

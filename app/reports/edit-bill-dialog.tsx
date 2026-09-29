@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/form-field";
 import type { BillDiscount, CustomerOption, ProductCardData, ReportRowData } from "@/lib/types";
 import { formatNPR, round2 } from "@/lib/format";
+import { receiptLabel } from "@/lib/bill-number";
 import { editTransaction } from "@/actions/shop-actions";
 import CustomerPicker from "../customer-picker";
 
@@ -46,8 +47,6 @@ type LineDraft = {
   rate: number;
   /** Quantity in unitName. */
   quantity: number;
-  /** Per-line bhaansi in rupees (inferred from the saved subtotal). */
-  discount: number;
   soldBase: number; // original base units on the bill — sets the stock ceiling
 };
 
@@ -59,7 +58,7 @@ function unitOptions(product: ProductCardData) {
 
 /**
  * Fixes a wrongly-entered bill IN PLACE (same receipt number): edit the
- * quantities / rates / per-line bhaansi / units / customer / bill discount, and
+ * quantities / rates / units / customer / bill discount, and
  * the action reverses the original lines and re-writes the record, adjusting
  * stock and khata by the exact deltas — a cleaner story than void + re-ring-up,
  * and nothing is lost.
@@ -84,7 +83,7 @@ export default function EditBillDialog({
   const [discountType, setDiscountType] = useState<DiscountKind>("none");
   const [discountText, setDiscountText] = useState("");
   const [discountNote, setDiscountNote] = useState("");
-  const [cellDraft, setCellDraft] = useState<{ key: string; field: "qty" | "rate" | "disc"; value: string } | null>(null);
+  const [cellDraft, setCellDraft] = useState<{ key: string; field: "qty" | "rate"; value: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<{ discount?: string }>({});
 
@@ -92,9 +91,8 @@ export default function EditBillDialog({
 
   /** Numbers a corrected line turns into — shared by the sheet and the save. */
   function lineNumbers(l: LineDraft) {
-    const gross = round2(l.quantity * l.rate);
-    const discount = Math.min(Math.max(0, round2(l.discount)), gross);
-    return { gross, discount, subtotal: round2(gross - discount), baseQty: round2(l.quantity * l.factor) };
+    const subtotal = round2(l.quantity * l.rate);
+    return { subtotal, baseQty: round2(l.quantity * l.factor) };
   }
 
   // Populate the form fresh every time the dialog opens — starting from the
@@ -111,10 +109,6 @@ export default function EditBillDialog({
       // The rate stored on the bill (per base unit) back-converts to what the
       // customer saw per unitName — that's the contract being fixed, not today's price.
       const rate = round2(item.unitPrice * unit.factor);
-      const gross = round2(quantity * rate);
-      // Any per-line bhaansi given at the counter lives between the gross and
-      // the saved subtotal — reconstruct it so editing never silently un-discounts a line.
-      const discount = Math.min(Math.max(0, round2(gross - item.subtotal)), gross);
       draft.push({
         productId: product.id,
         name: product.name,
@@ -123,7 +117,6 @@ export default function EditBillDialog({
         factor: unit.factor,
         rate,
         quantity,
-        discount,
         soldBase: item.quantity,
       });
     }
@@ -175,11 +168,6 @@ export default function EditBillDialog({
   function setLineRate(line: LineDraft, rate: number) {
     const safe = Number.isFinite(rate) && rate >= 0 ? round2(rate) : 0;
     setLines((prev) => prev.map((l) => (l === line ? { ...l, rate: safe } : l)));
-  }
-
-  function setLineDiscount(line: LineDraft, discount: number) {
-    const safe = Number.isFinite(discount) && discount >= 0 ? round2(discount) : 0;
-    setLines((prev) => prev.map((l) => (l === line ? { ...l, discount: safe } : l)));
   }
 
   function setLineUnit(line: LineDraft, unitName: string) {
@@ -242,24 +230,20 @@ export default function EditBillDialog({
           };
     const response = await editTransaction({
       transactionId: bill.id,
-      items: lines.map((l) => {
-        const n = lineNumbers(l);
-        return {
-          productId: l.productId,
-          quantity: l.quantity,
-          unitName: l.unitName,
-          // The corrected rate travels to the ledger exactly as edited.
-          unitPrice: lineUnitPrice(l.rate, l.factor),
-          discount: n.discount > 0 ? n.discount : undefined,
-        };
-      }),
+      items: lines.map((l) => ({
+        productId: l.productId,
+        quantity: l.quantity,
+        unitName: l.unitName,
+        // The corrected rate travels to the ledger exactly as edited.
+        unitPrice: lineUnitPrice(l.rate, l.factor),
+      })),
       customerId: customerId,
       discount,
     });
     setSubmitting(false);
     if (response.ok) {
       toast.success(
-        `Bill #${bill.id.slice(-8).toUpperCase()} corrected — ${formatNPR(response.data.totalAmount)}${newDue > 0 ? `, ${formatNPR(newDue)} on khata` : " settled"}.`,
+        `Bill #${receiptLabel(bill.billNumber, bill.id)} corrected — ${formatNPR(response.data.totalAmount)}${newDue > 0 ? `, ${formatNPR(newDue)} on khata` : " settled"}.`,
       );
       onSaved();
     } else {
@@ -271,10 +255,10 @@ export default function EditBillDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Edit bill #{bill?.id.slice(-8).toUpperCase() ?? ""}</DialogTitle>
+          <DialogTitle>Edit bill #{bill ? receiptLabel(bill.billNumber, bill.id) : ""}</DialogTitle>
           <DialogDescription>
             Fix the lines below — the same receipt number is kept, and stock + khata adjust by exactly the difference.
-            Rates and per-line bhaansi start as they were charged; tap the ↺ next to a rate to use today&apos;s shelf price.
+            Rates start as they were charged; tap the ↺ next to a rate to use today&apos;s shelf price.
           </DialogDescription>
         </DialogHeader>
 
@@ -291,7 +275,6 @@ export default function EditBillDialog({
                   const lineKey = `${line.productId}-${line.unitName}`;
                   const qtyValue = cellDraft?.key === lineKey && cellDraft.field === "qty" ? cellDraft.value : String(line.quantity);
                   const rateValue = cellDraft?.key === lineKey && cellDraft.field === "rate" ? cellDraft.value : String(line.rate);
-                  const discValue = cellDraft?.key === lineKey && cellDraft.field === "disc" ? cellDraft.value : String(line.discount);
                   const commit = () => setCellDraft(null);
                   return (
                     <div key={lineKey} className="rounded-lg border border-border/70 px-3 py-2.5">
@@ -308,8 +291,8 @@ export default function EditBillDialog({
                           <Trash2 size={15} />
                         </Button>
                       </div>
-                      <div className="mt-2 grid grid-cols-[auto_auto_minmax(0,1fr)_4.75rem_6.5rem] items-end gap-2">
-                        <div>
+                      <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-2 sm:grid sm:grid-cols-[auto_auto_minmax(0,1fr)_6.5rem] sm:gap-2">
+                        <div className="shrink-0">
                           <span className="mb-1 block text-[10px] font-extrabold tracking-wider text-pencil-gray uppercase">Qty</span>
                           <div className="flex shrink-0 items-center rounded-lg border-2 border-faded-gray bg-white">
                             <Button
@@ -352,7 +335,7 @@ export default function EditBillDialog({
                             </Button>
                           </div>
                         </div>
-                        <div>
+                        <div className="w-28 shrink-0 sm:w-auto">
                           <span className="mb-1 block text-[10px] font-extrabold tracking-wider text-pencil-gray uppercase">Unit</span>
                           <Select value={line.unitName} onValueChange={(v) => v && setLineUnit(line, v)}>
                             <SelectTrigger size="sm" className="h-9 w-full gap-1 bg-white" aria-label={`Unit for ${line.name}`}>
@@ -361,14 +344,14 @@ export default function EditBillDialog({
                             <SelectContent>
                               {product &&
                                 unitOptions(product).map((u) => (
-                                  <SelectItem key={u.name} value={u.name}>
+                                   <SelectItem key={u.name} value={u.name}>
                                     {u.name}
                                   </SelectItem>
                                 ))}
                             </SelectContent>
                           </Select>
                         </div>
-                        <div className="min-w-0">
+                        <div className="min-w-[120px] flex-1 sm:min-w-0 sm:flex-initial">
                           <span className="mb-1 block truncate text-[10px] font-extrabold tracking-wider text-pencil-gray uppercase">
                             Rate / {line.unitName}
                           </span>
@@ -403,31 +386,11 @@ export default function EditBillDialog({
                           </div>
                           <p className="mt-0.5 truncate text-[10px] text-muted-foreground">shelf {formatNPR(shelfRate)}</p>
                         </div>
-                        <div>
-                          <span className="mb-1 block text-[10px] font-extrabold tracking-wider text-pencil-gray uppercase">Disc (Rs)</span>
-                          <input
-                            value={discValue}
-                            inputMode="decimal"
-                            aria-label={`Discount for ${line.name} in rupees`}
-                            placeholder="0"
-                            onChange={(e) => {
-                              const raw = e.target.value;
-                              setCellDraft({ key: lineKey, field: "disc", value: raw });
-                              const parsed = num(raw);
-                              if (parsed >= 0) setLineDiscount(line, parsed);
-                            }}
-                            onFocus={(e) => e.currentTarget.select()}
-                            onBlur={commit}
-                            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                            className="h-9 w-full rounded-lg border-2 border-faded-gray bg-white px-2 text-right text-sm font-bold text-amber-700 tabular-nums focus:border-amber-500 focus:outline-none"
-                          />
-                        </div>
-                        <div className="min-w-0 text-right">
+                        <div className="min-w-[90px] text-right ml-auto sm:ml-0">
                           <span className="mb-1 block text-[10px] font-extrabold tracking-wider text-pencil-gray uppercase">Total</span>
                           <div className="text-sm font-bold text-foreground">{formatNPR(n.subtotal)}</div>
                           <div className="text-[11px] text-muted-foreground">
                             {line.factor !== 1 ? `= ${n.baseQty} ${line.baseUnit}` : `${line.unitName}`}
-                            {n.discount > 0 && <span className="text-amber-700"> • −{formatNPR(n.discount)}</span>}
                             {overCeiling ? " • exceeds shelf!" : ""}
                           </div>
                         </div>
@@ -454,7 +417,7 @@ export default function EditBillDialog({
               />
             </FormField>
 
-            <FormField label="Discount (bhaansi)" error={errors.discount}>
+            <FormField label="Bhaansi" error={errors.discount}>
               <div className="grid grid-cols-3 gap-2">
                 <Button04
                   type="button"

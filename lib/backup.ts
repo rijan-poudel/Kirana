@@ -63,8 +63,23 @@ const AUTO_BACKUP_KEEP = 30;
  * Runs when the Reports page is opened (the shop's nightly closing stop): if
  * the newest backup is stale, quietly snapshot the database. Best-effort — a
  * failure never blocks the page, the manual button still works.
+ *
+ * Two requests can render Reports at once (a refresh and a prefetch), and each
+ * would see the same stale backup and both start a VACUUM. The in-flight
+ * promise makes the second one wait for the first instead of writing a
+ * duplicate snapshot.
  */
+let inFlightBackup: Promise<BackupInfo | null> | null = null;
+
 export async function autoBackupIfNeeded(): Promise<BackupInfo | null> {
+  if (inFlightBackup) return inFlightBackup;
+  inFlightBackup = runAutoBackup().finally(() => {
+    inFlightBackup = null;
+  });
+  return inFlightBackup;
+}
+
+async function runAutoBackup(): Promise<BackupInfo | null> {
   try {
     const newest = listBackups()[0];
     const fresh = newest && Date.now() - new Date(newest.createdAt).getTime() < AUTO_BACKUP_MIN_INTERVAL_MS;

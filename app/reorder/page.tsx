@@ -19,14 +19,15 @@ export default async function ReorderPage() {
       orderBy: [{ category: "asc" }, { name: "asc" }],
       include: { units: { orderBy: { factor: "desc" } } },
     }),
-    prisma.transactionItem.findMany({
+    prisma.transactionItem.groupBy({
+      by: ["productId"],
       where: {
         transaction: {
           createdAt: { gte: cutoff },
           type: { in: ["RETAIL", "WHOLESALE"] },
         },
       },
-      select: { productId: true, quantity: true },
+      _sum: { quantity: true },
     }),
   ]);
 
@@ -49,7 +50,7 @@ export default async function ReorderPage() {
 
   const velocity = new Map<string, number>();
   for (const item of sales) {
-    velocity.set(item.productId, (velocity.get(item.productId) ?? 0) + item.quantity);
+    velocity.set(item.productId, item._sum.quantity ?? 0);
   }
 
   return <ReorderClient products={productData} velocity={velocity} />;

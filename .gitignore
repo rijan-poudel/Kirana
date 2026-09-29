@@ -25,6 +25,10 @@ yarn-error.log*
 # local database (live data — back it up, never commit it)
 /prisma/*.db
 /prisma/*.db-journal
+# SQLite WAL sidecars and timestamped .bak snapshots of the live shop database
+/prisma/*.db-shm
+/prisma/*.db-wal
+/prisma/*.db.bak-*
 
 # timestamped database backups
 /backups/*.db

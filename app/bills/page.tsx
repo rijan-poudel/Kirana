@@ -19,6 +19,7 @@ export default async function BillsPage() {
     vendorName: bill.vendorName,
     vendorPan: bill.vendorPan,
     billNumber: bill.billNumber,
+    vendorBillNo: bill.vendorBillNo,
     billDateBs: bill.billDateBs,
     billDateAd: bill.billDateAd ? bill.billDateAd.toISOString() : null,
     fiscalYear: bill.fiscalYear,

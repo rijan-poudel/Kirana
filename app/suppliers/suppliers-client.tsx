@@ -1,0 +1,644 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Banknote,
+  History,
+  Loader2,
+  Pencil,
+  Phone,
+  Plus,
+  Search,
+  Trash2,
+  Truck,
+  Wallet,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
+import { FormField, parseOptionalNumber } from "@/components/form-field";
+import { PageHeader } from "@/components/page-header";
+import { formatDate, formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  createSupplier,
+  deleteSupplier,
+  getSupplierDetail,
+  recordSupplierPayment,
+  updateSupplier,
+} from "@/actions/shop-actions";
+import type { SupplierData, SupplierDetailData } from "@/lib/types";
+
+/** A balance badge that reads the way the owner thinks: what we still owe to the vendor. */
+function BalanceBadge({ balance }: { balance: number }) {
+  if (balance > 0.01) return <Badge variant="warning">Payable {formatNPR(balance)} / तिर्न बाँकी</Badge>;
+  if (balance < -0.01) return <Badge variant="info">Advance {formatNPR(-balance)} / अग्रिम</Badge>;
+  return <Badge variant="success">Settled / चुक्ता</Badge>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Add / edit a supplier                                               */
+/* ------------------------------------------------------------------ */
+
+function SupplierFormDialog({
+  supplier,
+  onClose,
+}: {
+  supplier: SupplierData | null;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [name, setName] = useState(supplier?.name ?? "");
+  const [phone, setPhone] = useState(supplier?.phone ?? "");
+  const [address, setAddress] = useState(supplier?.address ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit() {
+    if (!name.trim()) {
+      setError("Supplier name is required.");
+      return;
+    }
+    setBusy(true);
+    const response = supplier
+      ? await updateSupplier(supplier.id, { name, phone, address })
+      : await createSupplier({ name, phone, address });
+    setBusy(false);
+    if (response.ok) {
+      toast.success(supplier ? `${name} updated.` : `${name} added.`);
+      router.refresh();
+      onClose();
+    } else {
+      setError(response.error);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{supplier ? "Edit supplier" : "Add supplier"}</DialogTitle>
+          <DialogDescription>
+            A vendor the shop buys stock from. Their name then becomes available in the supplier picker when
+            receiving stock.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <FormField label="Name" htmlFor="sup-name" error={error}>
+            <Input
+              id="sup-name"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError("");
+              }}
+              placeholder="e.g. Bhandari Grocery Depot"
+              autoFocus
+              aria-invalid={!!error}
+            />
+          </FormField>
+          <FormField label="Phone" htmlFor="sup-phone" hint="Optional — handy for calling about a delivery.">
+            <Input id="sup-phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98XXXXXXXX" />
+          </FormField>
+          <FormField label="Address" htmlFor="sup-address" hint="Optional — where the goods come from.">
+            <Input
+              id="sup-address"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="e.g. Golchour, Gaindakot"
+            />
+          </FormField>
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" /> : null}
+            {supplier ? "Save changes" : "Add supplier"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Record a payment to a supplier                                      */
+/* ------------------------------------------------------------------ */
+
+function PaymentDialog({ supplier, onClose }: { supplier: SupplierData; onClose: () => void }) {
+  const router = useRouter();
+  const [amount, setAmount] = useState(supplier.balance > 0 ? String(round2(supplier.balance)) : "");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const owed = round2(Math.max(supplier.balance, 0));
+  const parsed = parseOptionalNumber(amount);
+  const entered = "error" in parsed ? null : parsed.value;
+  const settleAll = owed > 0 && entered !== null && entered >= owed;
+  const remaining = entered === null ? owed : round2(owed - entered);
+
+  async function submit() {
+    if ("error" in parsed) {
+      setError(parsed.error);
+      return;
+    }
+    if (parsed.value === null || parsed.value <= 0) {
+      setError("Enter an amount greater than zero.");
+      return;
+    }
+    setBusy(true);
+    const response = await recordSupplierPayment({ supplierId: supplier.id, amount: parsed.value, note });
+    setBusy(false);
+    if (response.ok) {
+      const left = response.data.newBalance;
+      toast.success(
+        `Paid ${formatNPR(parsed.value)} to ${supplier.name}.` +
+          (left > 0.01 ? ` ${formatNPR(left)} still owed.` : " Fully settled."),
+      );
+      router.refresh();
+      onClose();
+    } else {
+      setError(response.error);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Record payment — {supplier.name}</DialogTitle>
+          <DialogDescription>
+            {owed > 0
+              ? `The shop currently owes ${formatNPR(owed)}.`
+              : "Nothing is owed right now — recording a payment here leaves the vendor holding an advance."}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <FormField label="Amount paid (Rs.)" htmlFor="pay-amount" error={error}>
+            <Input
+              id="pay-amount"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="0.01"
+              value={amount}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                setError("");
+              }}
+              autoFocus
+              aria-invalid={!!error}
+            />
+          </FormField>
+
+          {owed > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setAmount(String(owed))}
+                className="h-7 border-emerald-400 bg-emerald-50 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+              >
+                Full owed ({formatNPR(owed)})
+              </Button>
+              {[500, 1000, 2000, 5000, 10000].map((preset) => (
+                <Button
+                  key={preset}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setAmount(String(preset))}
+                  className="h-7 text-xs"
+                >
+                  Rs. {preset >= 1000 ? `${preset / 1000}k` : preset}
+                </Button>
+              ))}
+            </div>
+          )}
+
+          {owed > 0 && (
+            <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+              {settleAll
+                ? `Settles the full ${formatNPR(owed)}.`
+                : entered !== null && entered > owed
+                  ? `That is ${formatNPR(entered - owed)} more than owed — the rest becomes an advance.`
+                  : `${formatNPR(remaining)} will still be owed after this.`}
+            </p>
+          )}
+
+          <FormField label="Note" htmlFor="pay-note" hint="Optional — cash, bank transfer, cheque number…">
+            <Input id="pay-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" />
+          </FormField>
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" /> : <Banknote />}
+            Record payment
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* One supplier's history                                              */
+/* ------------------------------------------------------------------ */
+
+function SupplierDetailDialog({ supplier, onClose }: { supplier: SupplierData; onClose: () => void }) {
+  const router = useRouter();
+  const [detail, setDetail] = useState<SupplierDetailData | null>(null);
+  const [error, setError] = useState("");
+  const [editOpen, setEditOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    const response = await getSupplierDetail(supplier.id);
+    if (response.ok) setDetail(response.data);
+    else setError(response.error);
+  }
+
+  useEffect(() => {
+    void load();
+    // The balance is a second trigger on purpose: recording a payment from
+    // inside this dialog refreshes the server data and changes it, and the
+    // timeline has to pick the new entry up without the dialog being reopened.
+  }, [supplier.id, supplier.balance]);
+
+  const rows = useMemo(() => {
+    if (!detail) return [];
+    // Purchases and payments share one timeline — newest first.
+    return [
+      ...detail.purchases.map((p) => ({
+        id: p.id,
+        kind: "purchase" as const,
+        at: p.createdAt,
+        title: `${formatQuantity(p.quantity ?? p.delta)} ${p.unitName || p.baseUnit} ${p.productName}`.trim(),
+        amount: p.costTotal,
+        billNo: p.supplierBillNo,
+        note: p.note,
+      })),
+      ...detail.payments.map((p) => ({
+        id: p.id,
+        kind: "payment" as const,
+        at: p.createdAt,
+        title: p.note?.trim() ? `Payment — ${p.note.trim()}` : "Payment to supplier",
+        amount: p.amount,
+        billNo: null,
+        note: null,
+      })),
+    ].sort((a, b) => (a.at < b.at ? 1 : -1));
+  }, [detail]);
+
+  async function remove() {
+    setBusy(true);
+    const response = await deleteSupplier(supplier.id);
+    setBusy(false);
+    if (response.ok) {
+      toast.success(`${supplier.name} removed.`);
+      router.refresh();
+      onClose();
+    } else {
+      toast.error(response.error);
+      setConfirmDelete(false);
+    }
+  }
+
+  return (
+    <>
+      <Dialog open onOpenChange={(next) => !next && onClose()}>
+        <DialogContent className="flex max-h-[92vh] flex-col overflow-hidden sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Truck size={18} /> {supplier.name}
+            </DialogTitle>
+            <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <BalanceBadge balance={supplier.balance} />
+              {supplier.phone && (
+                <span className="flex items-center gap-1">
+                  <Phone size={12} /> {supplier.phone}
+                </span>
+              )}
+              {supplier.address && <span>{supplier.address}</span>}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="rounded-xl border-2 border-border bg-muted/40 p-3">
+              <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">Still owed</p>
+              <p className="font-heading text-lg font-bold text-amber-700">{formatNPR(Math.max(supplier.balance, 0))}</p>
+            </div>
+            <div className="rounded-xl border-2 border-border bg-muted/40 p-3">
+              <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">Total bought</p>
+              <p className="font-heading text-lg font-bold text-foreground">
+                {formatNPR(detail?.lifetimeBought ?? supplier.totalBought)}
+              </p>
+            </div>
+            <div className="rounded-xl border-2 border-border bg-muted/40 p-3">
+              <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">Total paid</p>
+              <p className="font-heading text-lg font-bold text-foreground">{formatNPR(detail?.lifetimePaid ?? 0)}</p>
+            </div>
+          </div>
+
+          <Separator />
+
+          <div className="scrollbar-none -mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            {!detail && !error && (
+              <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+                <Loader2 size={15} className="animate-spin" /> Loading history…
+              </p>
+            )}
+            {detail && rows.length === 0 && (
+              <p className="py-6 text-sm text-muted-foreground">
+                Nothing recorded yet. Receive stock with this supplier and it will show up here.
+              </p>
+            )}
+            <ul className="space-y-1.5">
+              {rows.map((row) => (
+                <li
+                  key={`${row.kind}-${row.id}`}
+                  className="flex items-start gap-3 rounded-lg border border-border bg-card px-3 py-2"
+                >
+                  <span
+                    className={cn(
+                      "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
+                      row.kind === "payment" ? "bg-storybook-green text-eager-green" : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {row.kind === "payment" ? <Banknote size={13} /> : <PackageGlyph />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-foreground">{row.title}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
+                      <span>{formatDateTime(row.at)}</span>
+                      {row.billNo && <span className="font-mono">Bill {row.billNo}</span>}
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      "shrink-0 text-sm font-bold",
+                      row.kind === "payment" ? "text-eager-green" : "text-foreground",
+                    )}
+                  >
+                    {row.amount !== null
+                      ? `${row.kind === "payment" ? "−" : "+"}${formatNPR(row.amount)}`
+                      : "—"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <DialogFooter className="sm:justify-between">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setConfirmDelete(true)}
+              className="mr-auto text-muted-foreground hover:text-red-600"
+            >
+              <Trash2 /> Remove
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setEditOpen(true)}>
+              <Pencil /> Edit
+            </Button>
+            <Button onClick={() => setPayOpen(true)}>
+              <Wallet /> Record payment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {editOpen && <SupplierFormDialog supplier={supplier} onClose={() => setEditOpen(false)} />}
+      {payOpen && <PaymentDialog supplier={supplier} onClose={() => setPayOpen(false)} />}
+      {confirmDelete && (
+        <Dialog open onOpenChange={(next) => !next && setConfirmDelete(false)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Remove {supplier.name}?</DialogTitle>
+              <DialogDescription>
+                Their purchase history stays in the stock ledger, and payments already recorded are kept for the books.
+                Only the name is removed, so they&apos;re no longer offered in the supplier picker. This cannot be undone.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setConfirmDelete(false)}>
+                Keep them
+              </Button>
+              <Button variant="destructive" onClick={remove} disabled={busy}>
+                {busy ? <Loader2 className="animate-spin" /> : <Trash2 />} Remove supplier
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+/** Tiny inline box glyph for a stock lot in the history timeline. */
+function PackageGlyph() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+      <path d="M21 8v8a2 2 0 0 1-1 1.73l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.73l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8Z" />
+      <path d="m3.3 7 8.7 5 8.7-5" />
+      <path d="M12 22V12" />
+    </svg>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+export default function SuppliersClient({
+  suppliers,
+  totalOwed,
+}: {
+  suppliers: SupplierData[];
+  totalOwed: number;
+}) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "owed" | "settled">("all");
+  const [formOpen, setFormOpen] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [payId, setPayId] = useState<string | null>(null);
+
+  const owedCount = suppliers.filter((s) => s.balance > 0.01).length;
+
+  const filtered = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return suppliers.filter((s) => {
+      if (term && !s.name.toLowerCase().includes(term) && !(s.phone ?? "").toLowerCase().includes(term)) {
+        return false;
+      }
+      if (filter === "owed" && s.balance <= 0.01) return false;
+      if (filter === "settled" && s.balance > 0.01) return false;
+      return true;
+    });
+  }, [suppliers, query, filter]);
+
+  const detailSupplier = detailId ? suppliers.find((s) => s.id === detailId) : null;
+  const paySupplier = payId ? suppliers.find((s) => s.id === payId) : null;
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
+      <PageHeader
+        title="Suppliers"
+        subtitle={
+          suppliers.length === 0
+            ? "Add the vendors the shop buys from, then pick one when receiving stock."
+            : `${suppliers.length} supplier${suppliers.length === 1 ? "" : "s"} • ${formatNPR(totalOwed)} owed in total.`
+        }
+        icon={<Truck size={22} />}
+        actions={
+          <Button onClick={() => setFormOpen(true)}>
+            <Plus /> Add supplier
+          </Button>
+        }
+      />
+
+      {totalOwed > 0 && (
+        <p className="mb-4 flex items-center gap-2 rounded-xl border-2 border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-900">
+          <Wallet size={16} className="shrink-0" />
+          The shop owes {formatNPR(totalOwed)} across {owedCount} supplier{owedCount === 1 ? "" : "s"}.
+        </p>
+      )}
+
+      {suppliers.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[200px] flex-1">
+            <Search size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search suppliers…"
+              className="pr-9 pl-10"
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setQuery("")}
+                className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
+          <Button
+            variant={filter === "owed" ? "secondary" : "outline"}
+            onClick={() => setFilter((f) => (f === "owed" ? "all" : "owed"))}
+            aria-pressed={filter === "owed"}
+          >
+            Owed ({owedCount})
+          </Button>
+          <Button
+            variant={filter === "settled" ? "secondary" : "outline"}
+            onClick={() => setFilter((f) => (f === "settled" ? "all" : "settled"))}
+            aria-pressed={filter === "settled"}
+          >
+            Settled
+          </Button>
+        </div>
+      )}
+
+      {suppliers.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-border px-6 py-14 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+            <Truck size={24} />
+          </span>
+          <div>
+            <p className="font-heading text-lg font-bold text-foreground">No suppliers yet</p>
+            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+              Add the vendors you buy from. When you then receive stock, picking one keeps a running total of what the
+              shop owes them.
+            </p>
+          </div>
+          <Button onClick={() => setFormOpen(true)}>
+            <Plus /> Add your first supplier
+          </Button>
+        </div>
+      ) : filtered.length === 0 ? (
+        <p className="rounded-xl border-2 border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
+          No supplier matches “{query.trim()}”.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {filtered.map((supplier) => (
+            <li key={supplier.id}>
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-border bg-card px-4 py-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sidebar text-sidebar-foreground">
+                  <Truck size={18} />
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => setDetailId(supplier.id)}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <span className="block truncate font-semibold text-foreground">{supplier.name}</span>
+                  <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
+                    {supplier.phone && <span>{supplier.phone}</span>}
+                    {supplier.address && <span className="truncate">{supplier.address}</span>}
+                    {supplier.lastPurchaseAt && (
+                      <span className="flex items-center gap-1">
+                        <History size={11} /> last lot {formatDate(supplier.lastPurchaseAt)}
+                      </span>
+                    )}
+                  </span>
+                </button>
+
+                <div className="flex w-full items-center justify-between gap-2 border-t border-border/40 pt-2 sm:w-auto sm:border-0 sm:pt-0">
+                  <div className="text-left sm:text-right">
+                    <p className="text-sm font-bold text-foreground">{formatNPR(Math.max(supplier.balance, 0))}</p>
+                    <p className="text-[11px] text-muted-foreground">of {formatNPR(supplier.totalBought)} bought</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <BalanceBadge balance={supplier.balance} />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setPayId(supplier.id)}
+                      disabled={supplier.balance <= 0.01}
+                      title={supplier.balance <= 0.01 ? "Nothing owed to this supplier" : undefined}
+                    >
+                      <Banknote /> Pay
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {formOpen && <SupplierFormDialog supplier={null} onClose={() => setFormOpen(false)} />}
+      {detailSupplier && <SupplierDetailDialog supplier={detailSupplier} onClose={() => setDetailId(null)} />}
+      {paySupplier && <PaymentDialog supplier={paySupplier} onClose={() => setPayId(null)} />}
+    </div>
+  );
+}

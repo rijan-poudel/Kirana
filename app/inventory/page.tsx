@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { round2 } from "@/lib/format";
 import InventoryClient from "./inventory-client";
 import type { ProductCardData, StockMoveData } from "@/lib/types";
 
@@ -12,7 +13,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const receiveQty = params.qty ? Number(params.qty) : 0;
   const receiveUnit = params.unit ?? "";
 
-  const [products, moves] = await Promise.all([
+  const [products, moves, suppliers] = await Promise.all([
     prisma.product.findMany({
       orderBy: [{ category: "asc" }, { name: "asc" }],
       include: { units: { orderBy: { factor: "desc" } } },
@@ -20,8 +21,12 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     prisma.stockMove.findMany({
       orderBy: { createdAt: "desc" },
       take: 30,
-      include: { product: { select: { name: true, baseUnit: true } } },
+      include: {
+        product: { select: { name: true, baseUnit: true } },
+        supplier: { select: { name: true } },
+      },
     }),
+    prisma.supplier.findMany({ orderBy: { name: "asc" } }),
   ]);
 
   const productData: ProductCardData[] = products.map((p) => ({
@@ -50,8 +55,24 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     note: m.note,
     unitName: m.unitName,
     quantity: m.quantity,
+    supplierName: m.supplier?.name ?? null,
+    supplierBillNo: m.supplierBillNo,
     createdAt: m.createdAt.toISOString(),
   }));
 
-  return <InventoryClient products={productData} moves={moveData} receiveId={receiveId} receiveQty={receiveQty} receiveUnit={receiveUnit} />;
+  return (
+    <InventoryClient
+      products={productData}
+      moves={moveData}
+      suppliers={suppliers.map((s) => ({
+        id: s.id,
+        name: s.name,
+        phone: s.phone,
+        balance: round2(s.balance),
+      }))}
+      receiveId={receiveId}
+      receiveQty={receiveQty}
+      receiveUnit={receiveUnit}
+    />
+  );
 }

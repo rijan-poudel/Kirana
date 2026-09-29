@@ -41,17 +41,55 @@ model ProductUnit {
 
 /// Append-only stock ledger: every gain or loss of stock gets one row.
 model StockMove {
+  id             String    @id @default(cuid())
+  productId      String
+  product        Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  delta          Float // change in BASE units (+ bought, − sold/damaged)
+  reason         String // PURCHASE, SALE, DAMAGE, RETURN, ADJUST, COUNT, OPENING
+  note           String?
+  unitName       String? // unit the quantity was entered in, for display
+  quantity       Float? // amount as entered in unitName
+  supplierId     String? // who we bought it from, when reason = PURCHASE
+  supplier       Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  supplierBillNo String? // the vendor's own bill/invoice number for this lot
+  costTotal      Float? // what this lot cost in total, when a supplier price was typed
+  refType        String? // TRANSACTION, DELIVERY
+  refId          String?
+  createdAt      DateTime  @default(now())
+
+  @@index([supplierId])
+}
+
+/// A vendor the shop buys stock from. `balance` is what the SHOP still owes
+/// them (payables) — the mirror image of a customer's udharo, so the owner can
+/// see how much money is committed to stock sitting on the shelf.
+model Supplier {
   id        String   @id @default(cuid())
-  productId String
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  delta     Float // change in BASE units (+ bought, − sold/damaged)
-  reason    String // PURCHASE, SALE, DAMAGE, RETURN, ADJUST, COUNT, OPENING
-  note      String?
-  unitName  String? // unit the quantity was entered in, for display
-  quantity  Float? // amount as entered in unitName
-  refType   String? // TRANSACTION, DELIVERY
-  refId     String?
+  name      String
+  phone     String?
+  address   String?
+  balance   Float    @default(0) // how much we still owe this supplier
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  stockMoves StockMove[]
+  payments   SupplierPayment[]
+
+  @@index([name])
+}
+
+/// Cash handed to a supplier to settle what the shop owes them. The link is
+/// optional so removing a supplier never erases the record of money paid — the
+/// same treatment StockMove already gives its supplier.
+model SupplierPayment {
+  id         String   @id @default(cuid())
+  supplierId String?
+  supplier   Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  amount     Float
+  note       String?
+  createdAt  DateTime @default(now())
+
+  @@index([supplierId])
 }
 
 model Customer {
@@ -70,15 +108,20 @@ model Customer {
 model Transaction {
   id             String            @id @default(cuid())
   customerId     String?           // Nullable for cash walk-ins
-  type           String            // 'RETAIL' or 'WHOLESALE'
+  type           String            // 'RETAIL', 'WHOLESALE', 'PAYMENT' (cash in) or 'PAYOUT' (refund out)
   totalAmount    Float             // net of any discount
   discountAmount Float             @default(0) // bhaansi given off this bill, in rupees
-  discountNote   String?           // e.g. "5% bhaansi" or why the discount was given
-  paidAmount     Float
+  discountNote   String?           // e.g. "5% bhaansi"; on a PAYOUT, why the advance was refunded
+  paidAmount     Float             // cash received + advance spent; a PAYOUT leaves this at 0
+  advanceApplied Float             @default(0) // part of paidAmount settled from the customer's advance, not cash
   paymentStatus  String            // 'PAID', 'UDHARO', 'PARTIAL'
+  billNumber     String?           // automatic, unique — the number printed on the bill
+  isPanBill      Boolean           @default(false) // issued as a tax invoice (PAN bill)
   createdAt      DateTime          @default(now())
   customer       Customer?         @relation(fields: [customerId], references: [id])
   items          TransactionItem[]
+
+  @@unique([billNumber]) // no two sales bills ever share a number; NULLs exempt
 }
 
 model TransactionItem {
@@ -139,7 +182,8 @@ model PurchaseBill {
   id            String    @id @default(cuid())
   vendorName    String
   vendorPan     String? // 9-digit PAN of the seller, printed on the bill / in the QR
-  billNumber    String
+  billNumber    String    // OUR reference, assigned automatically — never typed, never repeats
+  vendorBillNo  String? // the vendor's own number as printed on the paper bill / in the QR
   billDateBs    String? // date exactly as printed on the bill, Bikram Sambat, e.g. "2082.05.12"
   billDateAd    DateTime? // Gregorian date when known (printed on the bill or typed by hand)
   fiscalYear    String? // derived from billDateBs, e.g. "2082/83" — how VAT filing is organized
@@ -154,7 +198,8 @@ model PurchaseBill {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  @@unique([vendorPan, billNumber]) // one record per physical bill; NULL PANs are exempt
+  @@unique([vendorPan, vendorBillNo]) // one record per physical bill; NULLs are exempt
+  @@unique([billNumber]) // the shop's own filing reference — no two bills ever share it
   @@index([createdAt])
   @@index([isVatBill])
 }

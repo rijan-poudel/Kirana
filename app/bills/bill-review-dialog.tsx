@@ -16,8 +16,9 @@ import { FormField } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { attachBillPhoto, removeBillPhoto, saveBill, updateBill } from "@/actions/bill-actions";
+import { attachBillPhoto, previewBillNumber, removeBillPhoto, saveBill, updateBill } from "@/actions/bill-actions";
 import { compressBillPhoto } from "@/lib/image-compress";
+import { calendarDateKey } from "@/lib/calendar-date";
 import { formatNPR } from "@/lib/format";
 import { fiscalYearForBs, type VatQrFields } from "@/lib/vat-qr";
 import type { BillData, BillInput } from "@/lib/types";
@@ -25,7 +26,7 @@ import type { BillData, BillInput } from "@/lib/types";
 type FormState = {
   vendorName: string;
   vendorPan: string;
-  billNumber: string;
+  vendorBillNo: string;
   isVatBill: boolean;
   billDateBs: string;
   billDateAd: string; // yyyy-mm-dd for the date input
@@ -64,9 +65,10 @@ export default function BillReviewDialog({
   const [replacePhoto, setReplacePhoto] = useState<File | null>(null);
   const [wantsNewPhoto, setWantsNewPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [duplicate, setDuplicate] = useState<{ match: "pan" | "name"; vendorName: string; billNumber: string } | null>(null);
+  const [duplicate, setDuplicate] = useState<{ match: "pan" | "name"; vendorName: string; billNumber: string | null } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [bsError, setBsError] = useState<string | null>(null);
+  const [assignedNo, setAssignedNo] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -81,10 +83,10 @@ export default function BillReviewDialog({
       setForm({
         vendorName: bill.vendorName,
         vendorPan: bill.vendorPan ?? "",
-        billNumber: bill.billNumber,
+        vendorBillNo: bill.vendorBillNo ?? "",
         isVatBill: bill.isVatBill,
         billDateBs: bill.billDateBs ?? "",
-        billDateAd: bill.billDateAd ? bill.billDateAd.slice(0, 10) : "",
+        billDateAd: bill.billDateAd ? calendarDateKey(bill.billDateAd) : "",
         taxable: bill.isVatBill ? String(bill.taxableAmount) : "",
         vat: bill.isVatBill ? String(bill.vatAmount) : "",
         total: String(bill.totalAmount),
@@ -95,7 +97,7 @@ export default function BillReviewDialog({
         ...emptyForm(),
         vendorName: initialFields.vendorName ?? "",
         vendorPan: initialFields.vendorPan ?? "",
-        billNumber: initialFields.billNumber ?? "",
+        vendorBillNo: initialFields.billNumber ?? "",
         isVatBill: initialFields.vatAmount !== undefined || initialFields.taxableAmount !== undefined,
         billDateBs: initialFields.billDateBs ?? "",
         billDateAd: initialFields.billDateAd ?? "",
@@ -107,6 +109,23 @@ export default function BillReviewDialog({
       setForm(emptyForm());
     }
   }, [open, mode, bill, initialFields]);
+
+  // Show which number this bill will be filed under before it is saved, so the
+  // shopkeeper sees the assignment instead of having to trust it afterwards.
+  useEffect(() => {
+    if (!open || mode !== "create") {
+      setAssignedNo(null);
+      return;
+    }
+    let live = true;
+    void previewBillNumber().then((r) => {
+      if (live && r.ok) setAssignedNo(r.data);
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, mode]);
+
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -143,10 +162,6 @@ export default function BillReviewDialog({
       setFormError("Who is the bill from? Enter the vendor name.");
       return null;
     }
-    if (!form.billNumber.trim()) {
-      setFormError("Enter the bill number printed on the bill.");
-      return null;
-    }
     const pan = form.vendorPan.trim();
     if (pan && !/^\d{6,12}$/.test(pan)) {
       setFormError("A PAN is 9 digits — check the number printed on the bill.");
@@ -176,7 +191,7 @@ export default function BillReviewDialog({
     return {
       vendorName: form.vendorName.trim(),
       vendorPan: pan || null,
-      billNumber: form.billNumber.trim(),
+      vendorBillNo: form.vendorBillNo.trim() || null,
       billDateBs: form.billDateBs.trim() || null,
       billDateAd: form.billDateAd || null,
       taxableAmount: taxable,
@@ -218,7 +233,7 @@ export default function BillReviewDialog({
             toast.warning("Bill saved, but the photo failed.", { description: error instanceof Error ? error.message : undefined });
           }
         }
-        toast.success("Bill recorded.");
+        toast.success(`Bill recorded as no. ${result.data.billNumber}.`);
         onOpenChange(false);
       } else {
         const result = await updateBill(bill!.id, input);
@@ -288,7 +303,8 @@ export default function BillReviewDialog({
               <CircleAlert size={15} /> Already recorded?
             </p>
             <p className="mt-1 text-amber-900/80">
-              Bill {duplicate.billNumber} from {duplicate.vendorName} is in the list.
+              {duplicate.vendorName}
+              {duplicate.billNumber ? `’s bill ${duplicate.billNumber}` : "’s bill"} is already in the list.
               {duplicate.match === "pan"
                 ? " The vendor PAN + bill number pair is recorded once only — this is the same physical bill."
                 : " Saving again would keep two copies."}
@@ -334,13 +350,31 @@ export default function BillReviewDialog({
             />
           </FormField>
 
-          <FormField label="Bill number" htmlFor="bill-number">
+          <FormField
+            label="Bill no. on vendor's bill"
+            htmlFor="vendor-bill-no"
+            hint={mode === "create" ? "Scanned from the QR when possible — optional otherwise." : undefined}
+          >
             <Input
-              id="bill-number"
-              value={form.billNumber}
-              onChange={(e) => set("billNumber", e.target.value)}
+              id="vendor-bill-no"
+              value={form.vendorBillNo}
+              onChange={(e) => set("vendorBillNo", e.target.value)}
               placeholder="e.g. INV-0042"
               className="font-mono"
+            />
+          </FormField>
+
+          <FormField
+            label="Bill number"
+            htmlFor="bill-number"
+            hint="Assigned automatically. Never repeats, even if the vendor's own numbers do."
+          >
+            <Input
+              id="bill-number"
+              readOnly
+              tabIndex={-1}
+              value={mode === "edit" && bill ? bill.billNumber : (assignedNo ?? "…")}
+              className="cursor-not-allowed bg-muted font-mono text-muted-foreground"
             />
           </FormField>
 
@@ -509,5 +543,5 @@ export default function BillReviewDialog({
 }
 
 function emptyForm(): FormState {
-  return { vendorName: "", vendorPan: "", billNumber: "", isVatBill: true, billDateBs: "", billDateAd: "", taxable: "", vat: "", total: "", note: "" };
+  return { vendorName: "", vendorPan: "", vendorBillNo: "", isVatBill: true, billDateBs: "", billDateAd: "", taxable: "", vat: "", total: "", note: "" };
 }

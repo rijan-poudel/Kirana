@@ -1,5 +1,6 @@
 import { APP_NAME } from "@/lib/constants";
 import { formatDate, formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { isMoneyIn, isMoneyOut, isSaleType } from "@/lib/transaction-types";
 import type { CustomerOption, HistoryEntry } from "@/lib/types";
 
 /** Nepal country code prefix for wa.me deep links. */
@@ -31,10 +32,14 @@ export function buildReminderText(customer: CustomerOption): string {
     `Namaste ${customer.name}!`,
     "",
     `This is a friendly reminder from ${APP_NAME}, Gaindakot.`,
-    `Your khata (udharo) balance is: ${formatNPR(Math.max(customer.currentBalance, 0))}`,
-    customer.currentBalance <= 0
-      ? "Your khata is clear — dhanyabad!"
-      : "Please clear it when convenient. Dhanyabad!",
+    customer.currentBalance < 0
+      ? `You are holding advance credit with us of: ${formatNPR(-customer.currentBalance)}`
+      : `Your khata (udharo) balance is: ${formatNPR(customer.currentBalance)}`,
+    customer.currentBalance < 0
+      ? "Ask at the counter whenever you would like this refunded."
+      : customer.currentBalance <= 0
+        ? "Your khata is clear — dhanyabad!"
+        : "Please clear it when convenient. Dhanyabad!",
   ].join("\n");
 }
 
@@ -43,10 +48,20 @@ export function buildReminderText(customer: CustomerOption): string {
  * the paper notebook the shop replaced: entries newest first, then totals.
  */
 export function buildStatementText(customer: CustomerOption, entries: HistoryEntry[]): string {
-  const sales = entries.filter((e) => e.type !== "PAYMENT");
+  const sales = entries.filter((e) => isSaleType(e.type));
   const billed = round2(sales.reduce((sum, e) => sum + e.totalAmount, 0));
-  const paid = round2(entries.reduce((sum, e) => sum + e.paidAmount, 0));
+  // Everything the customer has actually handed over: cash at the counter plus
+  // khata settlements. A bill's paidAmount also counts any advance spent on it,
+  // so that part is backed out — they handed it over earlier, and it is already
+  // reflected in the advance figure. A refund going back out is money leaving,
+  // tracked on its own line and never netted into "paid".
+  const paid = round2(
+    sales.reduce((sum, e) => sum + (e.paidAmount - e.advanceApplied), 0) +
+      entries.filter((e) => isMoneyIn(e.type)).reduce((sum, e) => sum + e.totalAmount, 0),
+  );
+  const refunded = round2(entries.filter((e) => isMoneyOut(e.type)).reduce((sum, e) => sum + e.totalAmount, 0));
   const outstanding = round2(Math.max(customer.currentBalance, 0));
+  const advance = round2(Math.max(-customer.currentBalance, 0));
 
   const lines: string[] = [
     `${APP_NAME} — Gaindakot`,
@@ -61,7 +76,9 @@ export function buildStatementText(customer: CustomerOption, entries: HistoryEnt
   }
   for (const entry of entries.slice(0, 30)) {
     const when = formatDate(entry.createdAt);
-    if (entry.type === "PAYMENT") {
+    if (isMoneyOut(entry.type)) {
+      lines.push(`${when} — ADVANCE REFUNDED to customer ${formatNPR(entry.totalAmount)}`);
+    } else if (isMoneyIn(entry.type)) {
       lines.push(`${when} — PAYMENT received ${formatNPR(entry.totalAmount)}`);
     } else {
       const items = entry.items
@@ -82,14 +99,20 @@ export function buildStatementText(customer: CustomerOption, entries: HistoryEnt
     "------------------------------",
     `Total billed: ${formatNPR(billed)}`,
     `Total paid: ${formatNPR(paid)}`,
-    `OUTSTANDING: ${formatNPR(outstanding)}`,
+    ...(refunded > 0 ? [`Total refunded: ${formatNPR(refunded)}`] : []),
+    ...(advance > 0
+      ? [`ADVANCE WITH YOU: ${formatNPR(advance)}`]
+      : [`OUTSTANDING: ${formatNPR(outstanding)}`]),
     "",
-    outgoingLine(outstanding),
+    outgoingLine(outstanding, advance),
   );
   return lines.join("\n");
 }
 
-function outgoingLine(outstanding: number): string {
+function outgoingLine(outstanding: number, advance: number): string {
+  if (advance > 0) {
+    return `This advance is yours — ask at the counter to have it refunded. Dhanyabad! 🙏`;
+  }
   if (outstanding <= 0) return "Your khata is fully clear. Dhanyabad! 🙏";
   return "Please clear this balance when convenient. Dhanyabad! 🙏";
 }

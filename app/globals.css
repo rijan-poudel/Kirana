@@ -42,20 +42,24 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --color-eager-green: #58cc02;
-  --color-storybook-green: #d7ffb8;
-  --color-spark-blue: #1cb0f6;
-  --color-fresh-leaf: #a5ed6e;
-  --color-night-ink: #000437;
-  --color-charcoal: #4b4b4b;
-  --color-pencil-gray: #777777;
-  --color-faded-gray: #afafaf;
-  --color-pan-amber: #f59e0b;
+  --color-eager-green: #059669;
+  --color-storybook-green: #d1fae5;
+  --color-spark-blue: #0284c7;
+  --color-fresh-leaf: #10b981;
+  --color-wholesale-indigo: #4f46e5;
+  --color-wholesale-soft: #eef2ff;
+  --color-wholesale-border: #c7d2fe;
+  --color-wholesale-dark: #3730a3;
+  --color-night-ink: #0f172a;
+  --color-charcoal: #0f172a;
+  --color-pencil-gray: #64748b;
+  --color-faded-gray: #e2e8f0;
+  --color-pan-amber: #d97706;
   --color-pan-bg: #fffbeb;
-  --color-unit-kg: #58cc02;
-  --color-unit-pcs: #1cb0f6;
-  --color-unit-dozen: #a855f7;
-  --color-unit-liter: #f59e0b;
+  --color-unit-kg: #059669;
+  --color-unit-pcs: #0284c7;
+  --color-unit-dozen: #9333ea;
+  --color-unit-liter: #d97706;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -65,43 +69,43 @@
 :root {
   color-scheme: light;
 
-  --background: #ffffff;
-  --foreground: #4b4b4b;
+  --background: #f8fafc;
+  --foreground: #0f172a;
   --card: #ffffff;
-  --card-foreground: #4b4b4b;
+  --card-foreground: #0f172a;
   --popover: #ffffff;
-  --popover-foreground: #4b4b4b;
+  --popover-foreground: #0f172a;
 
-  --primary: #58cc02;
+  --primary: #059669;
   --primary-foreground: #ffffff;
-  --secondary: #d7ffb8;
-  --secondary-foreground: #4b4b4b;
-  --muted: #f7f7f7;
-  --muted-foreground: #777777;
-  --accent: #d7ffb8;
-  --accent-foreground: #4b4b4b;
+  --secondary: #d1fae5;
+  --secondary-foreground: #065f46;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #ecfdf5;
+  --accent-foreground: #065f46;
 
-  --destructive: #ff4b4b;
-  --border: #afafaf;
-  --input: #afafaf;
-  --ring: #58cc02;
+  --destructive: #dc2626;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #059669;
 
-  --chart-1: #58cc02;
-  --chart-2: #f59e0b;
-  --chart-3: #ff4b4b;
-  --chart-4: #1cb0f6;
-  --chart-5: #a855f7;
+  --chart-1: #059669;
+  --chart-2: #d97706;
+  --chart-3: #dc2626;
+  --chart-4: #0284c7;
+  --chart-5: #4f46e5;
 
   --radius: 0.75rem;
 
-  --sidebar: #1a3a2a;
-  --sidebar-foreground: #e0e0e0;
-  --sidebar-primary: #58cc02;
+  --sidebar: #091e17;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #059669;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #2a5a3a;
+  --sidebar-accent: #133827;
   --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #2a5a3a;
-  --sidebar-ring: #58cc02;
+  --sidebar-border: #1a4732;
+  --sidebar-ring: #059669;
 }
 
 @layer base {
@@ -119,8 +123,8 @@
   }
 
   ::selection {
-    background: #58cc0240;
-    color: #4b4b4b;
+    background: #10b98133;
+    color: #0f172a;
   }
 
   input[type="number"]::-webkit-outer-spin-button,
@@ -317,17 +321,16 @@
     --btn-base: var(--btn-fill);
   }
 
-  /* Solid "ink" variant (Wholesale identity) — stays dark even when active. */
+  /* Solid "ink" / Wholesale variant — active picks up royal indigo */
   .button-04--ink {
-    --btn-base: var(--color-night-ink);
-    --btn-fill: var(--color-night-ink);
+    --btn-base: var(--color-charcoal);
+    --btn-fill: var(--color-wholesale-indigo);
   }
 
   .button-04 .span-wrapper {
     position: relative;
     z-index: 4;
     display: block;
-    overflow: hidden;
     white-space: nowrap;
   }
 
@@ -337,12 +340,11 @@
     align-items: center;
     justify-content: center;
     gap: 0.45em;
-    text-shadow: 0 -2em 0 currentColor;
-    transition: transform 0.3s var(--ease-out-quart);
+    transition: color 0.2s ease, transform 0.2s ease;
   }
 
   .button-04:hover .span-text {
-    transform: translateY(2em);
+    transform: scale(1.02);
   }
 
   .button-04 .span-text svg {
@@ -356,4 +358,11 @@
       transition-duration: 0.01ms;
     }
   }
+}
+
+@keyframes page-progress {
+  0% { transform: scaleX(0.05); }
+  35% { transform: scaleX(0.45); }
+  70% { transform: scaleX(0.82); }
+  100% { transform: scaleX(0.96); }
 }

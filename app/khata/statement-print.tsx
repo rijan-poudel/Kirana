@@ -6,6 +6,7 @@ import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 import { formatDate, formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { isMoneyIn, isMoneyMovement, isMoneyOut, isSaleType } from "@/lib/transaction-types";
 import type { CustomerOption, HistoryEntry } from "@/lib/types";
 
 /**
@@ -38,9 +39,16 @@ export default function StatementPrint({ customer, entries }: { customer: Custom
     };
   }, [printing]);
 
-  const sales = entries.filter((e) => e.type !== "PAYMENT");
+  const sales = entries.filter((e) => isSaleType(e.type));
   const billed = round2(sales.reduce((sum, e) => sum + e.totalAmount, 0));
-  const paid = round2(entries.reduce((sum, e) => sum + e.paidAmount, 0));
+  // Cash in at the counter + khata settlements. Advance spent on a bill is
+  // excluded from both totals here — it was handed over earlier and shows up as
+  // the advance figure instead, so counting it twice would overstate the bill.
+  const paid = round2(
+    sales.reduce((sum, e) => sum + (e.paidAmount - e.advanceApplied), 0) +
+      entries.filter((e) => isMoneyIn(e.type)).reduce((sum, e) => sum + e.totalAmount, 0),
+  );
+  const refunded = round2(entries.filter((e) => isMoneyOut(e.type)).reduce((sum, e) => sum + e.totalAmount, 0));
 
   return (
     <>
@@ -51,7 +59,7 @@ export default function StatementPrint({ customer, entries }: { customer: Custom
       {printing &&
         createPortal(
           <div id="print-sheet">
-            <StatementSheet customer={customer} entries={entries} billed={billed} paid={paid} />
+            <StatementSheet customer={customer} entries={entries} billed={billed} paid={paid} refunded={refunded} />
           </div>,
           document.body,
         )}
@@ -64,13 +72,16 @@ function StatementSheet({
   entries,
   billed,
   paid,
+  refunded,
 }: {
   customer: CustomerOption;
   entries: HistoryEntry[];
   billed: number;
   paid: number;
+  refunded: number;
 }) {
   const outstanding = round2(Math.max(customer.currentBalance, 0));
+  const advance = round2(Math.max(-customer.currentBalance, 0));
   return (
     <div className="font-sans text-black">
       <div className="flex items-baseline justify-between">
@@ -96,14 +107,21 @@ function StatementSheet({
         <tbody>
           {entries.map((entry) => {
             const when = formatDate(entry.createdAt);
-            if (entry.type === "PAYMENT") {
+            if (isMoneyMovement(entry.type)) {
+              const outgoing = isMoneyOut(entry.type);
               return (
                 <tr key={entry.id} className="border-b border-black/20">
                   <td className="py-1 whitespace-nowrap">{when}</td>
-                  <td className="py-1 font-semibold">Payment received — thank you</td>
+                  <td className="py-1 font-semibold">
+                    {outgoing ? "Advance refunded to customer" : "Payment received — thank you"}
+                  </td>
                   <td className="py-1 text-right">—</td>
-                  <td className="py-1 text-right whitespace-nowrap">{formatNPR(entry.totalAmount)}</td>
-                  <td className="py-1 text-right">—</td>
+                  <td className="py-1 text-right whitespace-nowrap">
+                    {outgoing ? "—" : formatNPR(entry.totalAmount)}
+                  </td>
+                  <td className="py-1 text-right whitespace-nowrap">
+                    {outgoing ? formatNPR(entry.totalAmount) : "—"}
+                  </td>
                 </tr>
               );
             }
@@ -116,7 +134,9 @@ function StatementSheet({
                 <td className="py-1 whitespace-nowrap">{when}</td>
                 <td className="py-1">{items}</td>
                 <td className="py-1 text-right whitespace-nowrap">{formatNPR(entry.totalAmount)}</td>
-                <td className="py-1 text-right whitespace-nowrap">{formatNPR(entry.paidAmount)}</td>
+                <td className="py-1 text-right whitespace-nowrap">
+                  {formatNPR(entry.paidAmount - entry.advanceApplied)}
+                </td>
                 <td className={`py-1 text-right whitespace-nowrap ${due > 0 ? "font-bold" : ""}`}>
                   {due > 0 ? formatNPR(due) : "—"}
                 </td>
@@ -143,9 +163,17 @@ function StatementSheet({
             <td className="py-1 font-semibold">Total paid</td>
             <td className="py-1 text-right whitespace-nowrap">{formatNPR(paid)}</td>
           </tr>
+          {refunded > 0 && (
+            <tr className="border-b border-black/20">
+              <td className="py-1 font-semibold">Total refunded</td>
+              <td className="py-1 text-right whitespace-nowrap">{formatNPR(refunded)}</td>
+            </tr>
+          )}
           <tr className="border-t-2 border-black">
-            <td className="py-1 font-bold">Outstanding balance</td>
-            <td className="py-1 text-right font-bold whitespace-nowrap">{formatNPR(outstanding)}</td>
+            <td className="py-1 font-bold">{advance > 0 ? "Advance held with you" : "Outstanding balance"}</td>
+            <td className="py-1 text-right font-bold whitespace-nowrap">
+              {formatNPR(advance > 0 ? advance : outstanding)}
+            </td>
           </tr>
         </tbody>
       </table>

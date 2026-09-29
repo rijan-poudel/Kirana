@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Button04 } from "@/components/button-04";
+import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/form-field";
 import type { CheckoutResult, CustomerOption, PriceMode } from "@/lib/types";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { receiptLabel } from "@/lib/bill-number";
 import { NprFlow } from "@/components/number-flow";
 import { checkout } from "@/actions/shop-actions";
 import Receipt from "./receipt";
@@ -50,14 +52,11 @@ export type CheckoutLine = {
   unitPrice: number; // per base unit (after any counter rate override)
   subtotal: number;
   rate: number; // per chosen unit, exactly as shown on the bill
-  lineDiscount: number; // per-line bhaansi in rupees
 };
 
 type PaymentChoice = "CASH" | "PARTIAL" | "UDHARO";
 type CustomerChoice = "existing" | "new";
 type DiscountKind = "none" | "flat" | "percent";
-
-const CASH_QUICK_FILLS = [500, 1000, 2000, 5000];
 
 export default function CheckoutDialog({
   open,
@@ -66,6 +65,7 @@ export default function CheckoutDialog({
   lines,
   customers,
   presetCustomerId,
+  isPanBill = false,
   onClose,
   onSuccess,
 }: {
@@ -75,6 +75,8 @@ export default function CheckoutDialog({
   lines: CheckoutLine[];
   customers: CustomerOption[];
   presetCustomerId?: string | null;
+  /** Issued as a tax invoice; the server still assigns the number. */
+  isPanBill?: boolean;
   onClose: () => void;
   onSuccess: () => void;
 }) {
@@ -90,6 +92,7 @@ export default function CheckoutDialog({
   const [discountType, setDiscountType] = useState<DiscountKind>("none");
   const [discountText, setDiscountText] = useState("");
   const [discountNote, setDiscountNote] = useState("");
+  const [tenderedText, setTenderedText] = useState("");
   const [errors, setErrors] = useState<{ discount?: string; paid?: string }>({});
 
   // Fresh state every time the modal opens. Gated on the closed→open transition:
@@ -106,6 +109,7 @@ export default function CheckoutDialog({
     wasOpenRef.current = true;
     setChoice("CASH");
     setPaidText(String(total));
+    setTenderedText(String(total));
     setDiscountType("none");
     setDiscountText("");
     setDiscountNote("");
@@ -137,6 +141,11 @@ export default function CheckoutDialog({
     if (value < 0) return 0;
     return Math.min(value, discountedTotal);
   }, [choice, paidText, discountedTotal]);
+
+  const tenderedAmount = useMemo(() => num(tenderedText), [tenderedText]);
+  const changeAmount = useMemo(() => {
+    return choice === "CASH" && tenderedAmount > discountedTotal ? round2(tenderedAmount - discountedTotal) : 0;
+  }, [choice, tenderedAmount, discountedTotal]);
 
   const dueAmount = round2(discountedTotal - paidAmount);
   const needsCustomer = choice === "UDHARO" || (choice === "PARTIAL" && dueAmount > 0);
@@ -183,6 +192,7 @@ export default function CheckoutDialog({
     // sale, so the regular's purchases build up history in the khata.
     const customerAttached = customerChoice === "existing" && customerId !== "" ? customerId : null;
     const response = await checkout({
+      isPanBill,
       type: mode === "wholesale" ? "WHOLESALE" : "RETAIL",
       customerId: customerAttached,
       newCustomer:
@@ -196,7 +206,6 @@ export default function CheckoutDialog({
         // The rate shown on the counter bill is the contract — send it so the
         // ledger charges exactly what the shopkeeper and customer agreed on.
         unitPrice: line.unitPrice,
-        discount: line.lineDiscount > 0 ? line.lineDiscount : undefined,
       })),
       paidAmount,
       discount:
@@ -246,12 +255,15 @@ export default function CheckoutDialog({
               <Receipt
                 data={{
                   id: result.transactionId,
+                  billNumber: result.billNumber,
+                  isPanBill: result.isPanBill,
                   createdAt: new Date().toISOString(),
                   type: mode === "wholesale" ? "WHOLESALE" : "RETAIL",
                   totalAmount: result.totalAmount,
                   discountAmount: result.discountAmount,
                   discountNote: result.discountNote,
                   paidAmount: result.paidAmount,
+                  advanceApplied: result.advanceApplied,
                   paymentStatus: result.paymentStatus,
                   customerLabel: customerLabel,
                   items: result.lines.map((line) => ({
@@ -263,6 +275,8 @@ export default function CheckoutDialog({
                     subtotal: line.subtotal,
                   })),
                 }}
+                tenderedAmount={choice === "CASH" && tenderedAmount > result.totalAmount ? tenderedAmount : undefined}
+                changeAmount={choice === "CASH" && tenderedAmount > result.totalAmount ? round2(tenderedAmount - result.totalAmount) : undefined}
               />
             </div>
             <div className="text-center">
@@ -271,7 +285,7 @@ export default function CheckoutDialog({
               </span>
               <h2 className="mt-3 text-2xl font-bold text-foreground">Sale complete!</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Receipt #{result.transactionId.slice(-8).toUpperCase()}
+                Receipt #{receiptLabel(result.billNumber, result.transactionId)}
               </p>
 
               <div className="mt-4 rounded-2xl border-2 border-faded-gray bg-card p-4 text-left">
@@ -300,8 +314,32 @@ export default function CheckoutDialog({
                   </div>
                   <div className="flex justify-between text-emerald-700">
                     <span>Paid now ({mode === "wholesale" ? "Wholesale" : "Retail"})</span>
-                    <span>{formatNPR(result.paidAmount)}</span>
+                    <span>{formatNPR(result.paidAmount - result.advanceApplied)}</span>
                   </div>
+                  {result.advanceApplied > 0 && (
+                    <div className="flex justify-between text-sky-700">
+                      <span>Advance applied from khata</span>
+                      <span>{formatNPR(result.advanceApplied)}</span>
+                    </div>
+                  )}
+                  {choice === "CASH" && tenderedAmount > result.totalAmount && (
+                    <>
+                      <div className="flex justify-between text-xs text-muted-foreground pt-1">
+                        <span>Cash tendered (दिएको रकम)</span>
+                        <span>{formatNPR(tenderedAmount)}</span>
+                      </div>
+                      <div className="flex justify-between text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md">
+                        <span>Change returned (फिर्ता रकम)</span>
+                        <span>{formatNPR(tenderedAmount - result.totalAmount)}</span>
+                      </div>
+                    </>
+                  )}
+                  {result.advanceApplied > 0 && (
+                    <div className="flex justify-between font-semibold text-sky-700">
+                      <span>Advance used from khata</span>
+                      <span>−{formatNPR(result.advanceApplied)}</span>
+                    </div>
+                  )}
                   {result.dueAmount > 0 && (
                     <div className="flex justify-between font-semibold text-red-600">
                       <span>Added to {customerLabel}&apos;s khata</span>
@@ -328,29 +366,35 @@ export default function CheckoutDialog({
             }}
           >
             <DialogHeader>
-              <DialogTitle>Checkout</DialogTitle>
+              <div className="flex items-center justify-between">
+                <DialogTitle>Checkout</DialogTitle>
+                <Badge variant={mode === "wholesale" ? "wholesale" : "secondary"}>
+                  {mode === "wholesale" ? "Wholesale (थोक दर)" : "Retail (खुद्रा)"}
+                </Badge>
+              </div>
               <DialogDescription>
-                {lines.length} item{lines.length === 1 ? "" : "s"} • {mode === "wholesale" ? "Wholesale" : "Retail"} rate
+                {lines.length} item{lines.length === 1 ? "" : "s"}
               </DialogDescription>
             </DialogHeader>
 
-            <div className="mt-4 overflow-hidden rounded-2xl bg-gradient-to-br from-primary to-[#46a302] p-4 text-primary-foreground shadow-lg shadow-primary/25">
-              {discountAmount > 0 && (
-                <div className="flex items-baseline justify-between text-sm opacity-75">
-                  <span>Bill total</span>
-                  <span className="line-through">{formatNPR(total)}</span>
-                </div>
+            <div
+              className={cn(
+                "mt-4 overflow-hidden rounded-2xl p-4 text-white shadow-lg transition-all",
+                mode === "wholesale"
+                  ? "bg-gradient-to-br from-indigo-600 to-indigo-800 shadow-indigo-600/25"
+                  : "bg-gradient-to-br from-emerald-600 to-emerald-700 shadow-emerald-600/25",
               )}
-              <div className="mt-0.5 flex items-baseline justify-between">
+            >
+              <div className="flex items-baseline justify-between">
                 <span className="text-sm font-semibold opacity-80">
-                  {discountAmount > 0 ? "With discount" : "Bill total"}
+                  {discountAmount > 0 ? "With discount" : "Total"}
                 </span>
                 <NprFlow value={discountedTotal} className="font-heading text-3xl font-bold tracking-tight" willChange />
               </div>
             </div>
 
             <div className="mt-4">
-              <FormField label="Discount (bhaansi)">
+              <FormField label="Bhaansi">
                 <div className="grid grid-cols-3 gap-2">
                   <Button04
                     type="button"
@@ -415,7 +459,7 @@ export default function CheckoutDialog({
                     <Input
                       value={discountNote}
                       onChange={(e) => setDiscountNote(e.target.value)}
-                      placeholder="Note (optional) — regular customer, damaged pack…"
+                      placeholder="Note (optional)"
                       aria-label="Discount note"
                     />
                   </div>
@@ -433,7 +477,7 @@ export default function CheckoutDialog({
                     aria-pressed={choice === "CASH"}
                     onClick={() => setChoice("CASH")}
                     className={cn(
-                      "relative h-16 flex-col gap-1 text-sm font-bold",
+                      "relative h-16 flex-col gap-0.5 text-sm font-bold",
                       choice === "CASH"
                         ? "border-emerald-600 bg-emerald-50 text-emerald-800 shadow-md shadow-emerald-600/15 hover:bg-emerald-50"
                         : "text-muted-foreground",
@@ -442,7 +486,8 @@ export default function CheckoutDialog({
                     {choice === "CASH" && (
                       <CheckCircle2 size={15} className="absolute top-1.5 right-1.5 text-emerald-600" />
                     )}
-                    <Banknote size={18} /> Cash
+                    <span className="flex items-center gap-1.5"><Banknote size={17} /> Cash</span>
+                    <span className="text-[11px] font-normal opacity-75">नगद</span>
                   </Button>
                   <Button
                     type="button"
@@ -451,7 +496,7 @@ export default function CheckoutDialog({
                     aria-pressed={choice === "PARTIAL"}
                     onClick={() => setChoice("PARTIAL")}
                     className={cn(
-                      "relative h-16 flex-col gap-1 text-sm font-bold",
+                      "relative h-16 flex-col gap-0.5 text-sm font-bold",
                       choice === "PARTIAL"
                         ? "border-amber-500 bg-amber-50 text-amber-800 shadow-md shadow-amber-500/15 hover:bg-amber-50"
                         : "text-muted-foreground",
@@ -460,7 +505,8 @@ export default function CheckoutDialog({
                     {choice === "PARTIAL" && (
                       <CheckCircle2 size={15} className="absolute top-1.5 right-1.5 text-amber-600" />
                     )}
-                    <HandCoins size={18} /> Partial
+                    <span className="flex items-center gap-1.5"><HandCoins size={17} /> Partial</span>
+                    <span className="text-[11px] font-normal opacity-75">आंशिक</span>
                   </Button>
                   <Button
                     type="button"
@@ -469,7 +515,7 @@ export default function CheckoutDialog({
                     aria-pressed={choice === "UDHARO"}
                     onClick={() => setChoice("UDHARO")}
                     className={cn(
-                      "relative h-16 flex-col gap-1 text-sm font-bold",
+                      "relative h-16 flex-col gap-0.5 text-sm font-bold",
                       choice === "UDHARO"
                         ? "border-red-500 bg-red-50 text-red-700 shadow-md shadow-red-500/15 hover:bg-red-50"
                         : "text-muted-foreground",
@@ -478,39 +524,90 @@ export default function CheckoutDialog({
                     {choice === "UDHARO" && (
                       <CheckCircle2 size={15} className="absolute top-1.5 right-1.5 text-red-600" />
                     )}
-                    <AlertTriangle size={18} /> Udharo
+                    <span className="flex items-center gap-1.5"><AlertTriangle size={17} /> Udharo</span>
+                    <span className="text-[11px] font-normal opacity-75">उधारो</span>
                   </Button>
                 </div>
               </FormField>
             </div>
 
             {choice === "CASH" && (
-              <div className="mt-3">
-                <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
-                  Collect <strong>{formatNPR(discountedTotal)}</strong> cash at the counter and hand over the goods.
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {CASH_QUICK_FILLS.filter((v) => v < discountedTotal).map((v) => (
+              <div className="mt-3.5 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label htmlFor="tendered-cash" className="text-xs font-bold text-foreground">
+                      Cash received
+                    </label>
+                    <span className="text-xs text-muted-foreground">
+                      Bill: <strong className="text-foreground">{formatNPR(discountedTotal)}</strong>
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="tendered-cash"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      autoFocus
+                      value={tenderedText}
+                      onChange={(e) => setTenderedText(e.target.value)}
+                      onFocus={(e) => e.target.select()}
+                      className="text-lg font-bold tabular-nums bg-white"
+                      placeholder={String(discountedTotal)}
+                      aria-label="Cash tendered by customer"
+                    />
                     <Button
-                      key={v}
                       type="button"
-                      variant="outline"
+                      variant={tenderedAmount === discountedTotal ? "default" : "outline"}
                       size="sm"
+                      onClick={() => setTenderedText(String(discountedTotal))}
+                      className="shrink-0 font-bold"
+                    >
+                      Exact (ठ्याक्कै)
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Change return calculation display */}
+                {tenderedAmount > discountedTotal ? (
+                  <div className="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-3 text-center shadow-sm">
+                    <p className="text-xs font-bold text-emerald-800 uppercase tracking-wide">
+                      Change to return
+                    </p>
+                    <p className="font-heading text-3xl font-extrabold text-emerald-700">
+                      {formatNPR(changeAmount)}
+                    </p>
+                  </div>
+                ) : tenderedAmount === discountedTotal ? (
+                  <div className="rounded-lg border border-emerald-300 bg-emerald-100/60 py-2 px-3 text-center text-xs font-bold text-emerald-800">
+                    ✓ No change (ठ्याक्कै भयो)
+                  </div>
+                ) : tenderedAmount > 0 ? (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs">
+                    <span className="font-bold text-amber-800">
+                      Short by {formatNPR(discountedTotal - tenderedAmount)}
+                    </span>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      className="border-amber-400 bg-white text-amber-900 hover:bg-amber-100 shrink-0 font-bold"
                       onClick={() => {
                         setChoice("PARTIAL");
-                        setPaidText(String(v));
+                        setPaidText(String(tenderedAmount));
                       }}
                     >
-                      {formatNPR(v)}
+                      Put on khata
                     </Button>
-                  ))}
-                </div>
+                  </div>
+                ) : null}
               </div>
             )}
 
             {choice === "PARTIAL" && (
               <div className="mt-3">
-                <FormField label="Cash received now (rest goes on khata)" htmlFor="paid-now" error={errors.paid}>
+                <FormField label="Cash received now" htmlFor="paid-now" error={errors.paid}>
                   <Input
                     id="paid-now"
                     type="number"
@@ -536,13 +633,13 @@ export default function CheckoutDialog({
 
             {choice === "UDHARO" && (
               <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
-                The full {formatNPR(discountedTotal)} goes on {customerLabel}&apos;s khata. Pick the customer below.
+                The full {formatNPR(discountedTotal)} goes on {customerLabel}&apos;s khata.
               </p>
             )}
 
             {needsCustomer && (
               <div className="mt-4 rounded-xl border border-red-200 bg-red-50/50 p-3">
-                <FormField label={`Khata customer (${formatNPR(dueAmount)} on credit)`}>
+                <FormField label="Khata customer">
                   <div className="grid grid-cols-2 gap-2">
                     <Button04
                       type="button"
@@ -612,12 +709,15 @@ export default function CheckoutDialog({
                 </div>
                 {selectedCustomer?.currentBalance != null && selectedCustomer.currentBalance > 0 && (
                   <p className="mt-1 text-xs font-medium text-amber-700">
-                    They already owe {formatNPR(selectedCustomer.currentBalance)} on khata — remind at pick-up.
+                    They already owe {formatNPR(selectedCustomer.currentBalance)} on khata.
                   </p>
                 )}
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  This sale will be recorded in {selectedCustomer?.name ?? "their"} khata history.
-                </p>
+                {selectedCustomer?.currentBalance != null && selectedCustomer.currentBalance < -0.01 && (
+                  <p className="mt-1 text-xs font-medium text-sky-700">
+                    They are holding {formatNPR(-selectedCustomer.currentBalance)} in advance — it will come off
+                    this bill automatically, so only pay the difference in cash.
+                  </p>
+                )}
                 <div className="mt-2">
                   <CustomerPicker
                     customers={customers}
@@ -630,7 +730,16 @@ export default function CheckoutDialog({
               </div>
             )}
 
-            <Button type="submit" disabled={submitting} className="mt-5 h-14 w-full text-lg">
+            <Button
+              type="submit"
+              disabled={submitting}
+              className={cn(
+                "mt-5 h-14 w-full text-lg font-black text-white shadow-md cursor-pointer",
+                mode === "wholesale"
+                  ? "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/25 border-indigo-600"
+                  : "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/25 border-emerald-600",
+              )}
+            >
               {submitting ? <Loader2 className="animate-spin" /> : null}
               {submitting
                 ? "Saving…"

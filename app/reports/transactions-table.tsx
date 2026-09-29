@@ -22,9 +22,18 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { voidTransaction } from "@/actions/shop-actions";
 import { formatNPR, formatQuantity, formatTime } from "@/lib/format";
+import { receiptLabel } from "@/lib/bill-number";
 import type { CustomerOption, ProductCardData, ReportRowData } from "@/lib/types";
+import { isMoneyIn, isMoneyMovement, isMoneyOut, isSaleType } from "@/lib/transaction-types";
 import Receipt from "../receipt";
 import EditBillDialog from "./edit-bill-dialog";
+
+const moneyBadgeVariant = (typeLabel: string) =>
+  isMoneyOut(typeLabel) ? "info" : isMoneyIn(typeLabel) ? "success" : typeLabel === "WHOLESALE" ? "wholesale" : "muted";
+
+/** "this payment" / "this refund" / "this bill" — has to read right in a sentence. */
+const moneyRowNoun = (typeLabel: string) =>
+  isMoneyOut(typeLabel) ? "refund" : isMoneyIn(typeLabel) ? "payment" : "bill";
 
 /**
  * The day's transactions with per-row fixes: print the receipt again, or void
@@ -65,11 +74,84 @@ export default function TransactionsTable({
 
   return (
     <>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[680px] text-left text-sm">
+      {/* Mobile list for phones (< 768px) */}
+      <div className="divide-y divide-border/40 md:hidden">
+        {rows.map((row) => (
+          <div key={row.id} className="p-3.5 space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-semibold text-muted-foreground">{formatTime(row.time)}</span>
+                {row.billNumber && (
+                  <span className="font-mono text-xs font-bold text-foreground">#{row.billNumber}</span>
+                )}
+                <Badge variant={moneyBadgeVariant(row.typeLabel)} className="text-[10px]">
+                  {row.typeLabel}
+                </Badge>
+              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button variant="ghost" size="icon-sm" aria-label={`Actions for bill at ${row.time}`}>
+                      <MoreHorizontal />
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end">
+                  {isSaleType(row.typeLabel) && (
+                    <DropdownMenuItem onClick={() => setEditTarget(row)}>
+                      <Pencil /> Edit bill (fix lines)
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onClick={() => setPrintTarget(row)}>
+                    <Printer /> Print receipt again
+                  </DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" onClick={() => setVoidTarget(row)}>
+                    <Undo2 /> Void bill (fix mistake)
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+
+            <div className="text-xs">
+              <p className="font-bold text-foreground text-sm">
+                {row.customerName ?? <span className="text-muted-foreground font-normal">Cash walk-in</span>}
+              </p>
+              {row.items.length > 0 && (
+                <p className="text-muted-foreground truncate mt-0.5">
+                  {row.items.map((item) => `${formatQuantity(item.quantity)} ${item.name}`).join(", ")}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between pt-1 border-t border-border/30">
+              <div className="flex items-center gap-2">
+                <Badge
+                  variant={
+                    row.paymentStatus === "PAID" ? "success" : row.paymentStatus === "PARTIAL" ? "warning" : "destructive"
+                  }
+                  className="text-[10px]"
+                >
+                  {row.paymentStatus}
+                </Badge>
+                {row.discountAmount > 0 && (
+                  <span className="text-[11px] font-semibold text-rose-600">
+                    Disc −{formatNPR(row.discountAmount)}
+                  </span>
+                )}
+              </div>
+              <span className="text-sm font-extrabold text-foreground">{formatNPR(row.totalAmount)}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop table (>= 768px) */}
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full min-w-[740px] text-left text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/50 text-xs tracking-wide text-muted-foreground uppercase">
               <th className="px-4 py-2.5 font-semibold">Time</th>
+              <th className="px-4 py-2.5 font-semibold">Bill no.</th>
               <th className="px-4 py-2.5 font-semibold">Type</th>
               <th className="px-4 py-2.5 font-semibold">Customer</th>
               <th className="px-4 py-2.5 font-semibold">Details</th>
@@ -84,10 +166,13 @@ export default function TransactionsTable({
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.id} className="border-b border-border/40 last:border-0">
+              <tr key={row.id} className="border-b border-border/40 last:border-0 hover:bg-muted/20">
                 <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">{formatTime(row.time)}</td>
+                <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap text-muted-foreground">
+                  {row.billNumber ?? <span className="text-muted-foreground/60">—</span>}
+                </td>
                 <td className="px-4 py-2.5">
-                  <Badge variant={row.typeLabel === "PAYMENT" ? "success" : row.typeLabel === "WHOLESALE" ? "info" : "muted"}>
+                  <Badge variant={moneyBadgeVariant(row.typeLabel)}>
                     {row.typeLabel}
                   </Badge>
                 </td>
@@ -128,7 +213,7 @@ export default function TransactionsTable({
                       }
                     />
                     <DropdownMenuContent align="end">
-                      {row.typeLabel !== "PAYMENT" && (
+                      {isSaleType(row.typeLabel) && (
                         <DropdownMenuItem onClick={() => setEditTarget(row)}>
                           <Pencil /> Edit bill (fix lines)
                         </DropdownMenuItem>
@@ -165,10 +250,12 @@ export default function TransactionsTable({
       <Dialog open={!!voidTarget} onOpenChange={(next) => !next && setVoidTarget(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Void this {voidTarget?.typeLabel === "PAYMENT" ? "payment" : "bill"}?</DialogTitle>
+            <DialogTitle>Void this {voidTarget ? moneyRowNoun(voidTarget.typeLabel) : "bill"}?</DialogTitle>
             <DialogDescription>
-              {voidTarget?.typeLabel === "PAYMENT"
-                ? "The payment amount goes back onto the customer's khata and the record is removed."
+              {voidTarget && isMoneyMovement(voidTarget.typeLabel)
+                ? isMoneyOut(voidTarget.typeLabel)
+                  ? "The refunded amount goes back onto the customer's advance and the record is removed."
+                  : "The payment amount goes back onto the customer's khata and the record is removed."
                 : "Everything is rolled back: items return to the shelf, any udharo amount leaves the customer's khata, and the record is removed. Use this for wrong bills."}
             </DialogDescription>
           </DialogHeader>
@@ -203,7 +290,9 @@ export default function TransactionsTable({
       <Dialog open={!!printTarget} onOpenChange={(next) => !next && setPrintTarget(null)}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Receipt #{printTarget?.id.slice(-8).toUpperCase()}</DialogTitle>
+            <DialogTitle>
+              {printTarget ? `Receipt #${receiptLabel(printTarget.billNumber, printTarget.id)}` : ""}
+            </DialogTitle>
             <DialogDescription>Print this saved bill again on the receipt printer.</DialogDescription>
           </DialogHeader>
           {printTarget && (
@@ -213,6 +302,8 @@ export default function TransactionsTable({
                   <Receipt
                     data={{
                       id: printTarget.id,
+                      billNumber: printTarget.billNumber,
+                      isPanBill: printTarget.isPanBill,
                       createdAt: printTarget.time,
                       type: printTarget.typeLabel,
                       totalAmount: printTarget.totalAmount,

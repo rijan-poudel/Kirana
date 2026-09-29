@@ -126,9 +126,46 @@ export default function PriceEditorDialog({
           </label>
 
           {Number.isFinite(retailValue) && (
-            <p className="rounded-xl bg-storybook-green/50 px-3 py-2 text-xs font-semibold text-charcoal">
-              New shelf price: {formatNPR(retailValue)} / {product.baseUnit}
-            </p>
+            <div className="rounded-xl border border-charcoal/10 bg-storybook-green/30 px-3 py-2.5 text-xs space-y-1.5">
+              <div className="flex items-center justify-between font-bold text-charcoal">
+                <span>New shelf price:</span>
+                <span className="text-sm font-black text-eager-green">{formatNPR(retailValue)} / {product.baseUnit}</span>
+              </div>
+              {product.costPrice > 0 && (
+                <>
+                  <div className="flex items-center justify-between text-pencil-gray text-[11px] pt-1 border-t border-charcoal/10">
+                    <span>Purchase cost:</span>
+                    <span className="font-semibold text-charcoal">{formatNPR(product.costPrice)} / {product.baseUnit}</span>
+                  </div>
+                  <div className="flex items-center justify-between font-bold text-[11px]">
+                    <span>Retail margin:</span>
+                    {retailValue < product.costPrice ? (
+                      <span className="text-destructive font-extrabold flex items-center gap-1">
+                        ⚠️ Loss {formatNPR(product.costPrice - retailValue)} ({Math.round(((retailValue - product.costPrice) / product.costPrice) * 100)}%)
+                      </span>
+                    ) : (
+                      <span className="text-emerald-700">
+                        +{formatNPR(retailValue - product.costPrice)} ({Math.round(((retailValue - product.costPrice) / (retailValue || 1)) * 100)}% margin)
+                      </span>
+                    )}
+                  </div>
+                  {Number.isFinite(wholesale) && wholesale > 0 && wholesale !== retailValue && (
+                    <div className="flex items-center justify-between text-[11px] font-bold">
+                      <span className="text-pencil-gray">Wholesale margin:</span>
+                      {wholesale < product.costPrice ? (
+                        <span className="text-destructive font-extrabold">
+                          ⚠️ Loss {formatNPR(product.costPrice - wholesale)}
+                        </span>
+                      ) : (
+                        <span className="text-emerald-700">
+                          +{formatNPR(wholesale - product.costPrice)} ({Math.round(((wholesale - product.costPrice) / (wholesale || 1)) * 100)}% margin)
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           )}
           {(retailInvalid || wholesaleInvalid) && (
             <p role="alert" className="text-xs font-bold text-destructive">

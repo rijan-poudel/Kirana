@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 /**
  * Hover-fill + text-slide toggle button (pure CSS — see the `.button-04`

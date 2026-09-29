@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 import prisma from "@/lib/prisma";
+import { receiptLabel } from "@/lib/bill-number";
+import { MONEY_IN_TYPE, MONEY_OUT_TYPE, isMoneyOut } from "@/lib/transaction-types";
 import { formatQuantity, round2 } from "@/lib/format";
 import { startOfDay } from "@/lib/utils";
 
@@ -50,7 +52,7 @@ export async function GET(request: NextRequest) {
         },
       }),
       prisma.transaction.findMany({
-        where: { createdAt: { gte: from, lt: rangeEnd }, type: "PAYMENT" },
+        where: { createdAt: { gte: from, lt: rangeEnd }, type: { in: [MONEY_IN_TYPE, MONEY_OUT_TYPE] } },
         orderBy: { createdAt: "asc" },
         include: { customer: { select: { name: true } } },
       }),
@@ -83,7 +85,7 @@ export async function GET(request: NextRequest) {
         [
           `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
           `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`,
-          `#${t.id.slice(-8).toUpperCase()}`,
+          `#${receiptLabel(t.billNumber, t.id)}`,
           t.type,
           t.customer?.name ?? "Cash walk-in",
           itemsText,
@@ -91,7 +93,7 @@ export async function GET(request: NextRequest) {
           t.discountAmount.toFixed(2),
           t.discountNote ?? "",
           t.totalAmount.toFixed(2),
-          t.paidAmount.toFixed(2),
+          round2(t.paidAmount - t.advanceApplied).toFixed(2),
           round2(t.totalAmount - t.paidAmount).toFixed(2),
           t.paymentStatus,
         ]
@@ -105,14 +107,16 @@ export async function GET(request: NextRequest) {
         [
           `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
           `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`,
-          `#${p.id.slice(-8).toUpperCase()}`,
-          "PAYMENT",
+          `#${receiptLabel(p.billNumber, p.id)}`,
+          p.type,
           p.customer?.name ?? "",
-          "Khata settlement",
+          isMoneyOut(p.type) ? "Advance refunded to customer" : "Khata settlement",
           "",
           "",
           "",
           p.totalAmount.toFixed(2),
+          // Money out belongs in the paid column too, so the day's cash in the
+          // spreadsheet nets correctly against what the shop actually took.
           p.totalAmount.toFixed(2),
           "0.00",
           "PAID",
