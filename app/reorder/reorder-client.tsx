@@ -7,6 +7,9 @@ import { Boxes, PackagePlus, Printer, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Segmented, SegmentedItem } from "@/components/ui/chip";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 import { formatDate, formatDateTime, formatQuantity, round2 } from "@/lib/format";
 import type { ProductCardData } from "@/lib/types";
@@ -96,188 +99,158 @@ export default function ReorderClient({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <Boxes size={24} /> Reorder Sheet (स्टक पुनः अर्डर)
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Products below their low-stock threshold with suggested order quantities (7-day lead time).
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title="Reorder Sheet"
+        subtitle="Products below their low-stock threshold with suggested order quantities (7-day lead time)."
+        icon={<Boxes size={20} />}
+        actions={
           <Button variant="outline" onClick={() => setPrinting(true)}>
-            <Printer size={18} /> Print Sheet
+            <Printer /> Print Sheet
           </Button>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 mb-4">
-        <div className="relative min-w-[200px] flex-1">
-          <Search size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search products to reorder…"
-            className="pr-9 pl-10"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => setQuery("")}
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant={reorderOnly ? "default" : "outline"}
-            size="sm"
-            onClick={() => setReorderOnly(true)}
-            className="font-bold"
-          >
-            Needs Reorder ({reorderList.length})
-          </Button>
-          <Button
-            type="button"
-            variant={!reorderOnly ? "default" : "outline"}
-            size="sm"
-            onClick={() => setReorderOnly(false)}
-          >
-            All Products ({filtered.length})
-          </Button>
-          <Badge variant={outCount > 0 ? "destructive" : "muted"} className="px-2.5 py-1">
-            Out: {outCount}
-          </Badge>
-          <Badge variant={lowCount > 0 ? "warning" : "muted"} className="px-2.5 py-1">
-            Low: {lowCount}
-          </Badge>
-        </div>
-      </div>
+        }
+        filter={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[200px] flex-1">
+              <Search size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search products to reorder…"
+                className="pr-9 pl-10"
+              />
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setQuery("")}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+            <Segmented aria-label="Reorder view" className="shrink-0">
+              <SegmentedItem
+                type="button"
+                checked={reorderOnly}
+                onClick={() => setReorderOnly(true)}
+                className="text-xs"
+              >
+                Needs Reorder ({reorderList.length})
+              </SegmentedItem>
+              <SegmentedItem
+                type="button"
+                checked={!reorderOnly}
+                onClick={() => setReorderOnly(false)}
+                className="text-xs"
+              >
+                All Products ({filtered.length})
+              </SegmentedItem>
+            </Segmented>
+            <Badge variant={outCount > 0 ? "destructive" : "muted"} className="px-2.5 py-1">
+              Out: {outCount}
+            </Badge>
+            <Badge variant={lowCount > 0 ? "warning" : "muted"} className="px-2.5 py-1">
+              Low: {lowCount}
+            </Badge>
+          </div>
+        }
+      />
 
       {itemsToDisplay.length === 0 ? (
-        <div className="card p-8 text-center text-sm text-muted-foreground">
-          {reorderOnly
-            ? "All products are well stocked. No reorder needed right now. राम्रो!"
-            : products.length === 0
-              ? "No products in inventory."
-              : "No products match the search."}
-        </div>
+        <EmptyState
+          icon={<Boxes size={26} />}
+          title={
+            reorderOnly
+              ? "All products are well stocked"
+              : products.length === 0
+                ? "No products in inventory"
+                : "No products match the search"
+          }
+          description={
+            reorderOnly
+              ? "Nothing is below its low-stock threshold right now. Check back after a busy day or two. राम्रो!"
+              : products.length === 0
+                ? "Add products in Stock and they'll be watched for reordering automatically."
+                : "Try a different product name, category or barcode."
+          }
+          className="mt-4"
+        />
       ) : (
-        <>
-          {/* Mobile view (< 768px): Card list */}
-          <div className="space-y-3 md:hidden">
+        <div className="card mt-4 overflow-hidden">
+          <div className="hidden border-b-2 border-border bg-muted/50 text-[11px] font-extrabold tracking-wider text-pencil-gray uppercase md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_auto] md:items-center md:gap-3 md:px-4 md:py-2.5">
+            <span>Product</span>
+            <span>Category</span>
+            <span className="text-right">On hand</span>
+            <span className="text-right">Alert</span>
+            <span className="text-right">Daily avg</span>
+            <span className="text-right">Suggested order</span>
+            <span className="text-right">Action</span>
+          </div>
+          <ul className="divide-y divide-border/60">
             {itemsToDisplay.map(({ p, daily, suggest }) => {
               const out = p.stockQuantity <= 0;
               const low = !out && p.stockQuantity <= p.lowStockAt;
               return (
-                <div key={p.id} className="card p-4 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-foreground text-sm">{p.name}</p>
-                      <p className="text-xs text-muted-foreground">{p.category}</p>
-                    </div>
+                <li
+                  key={p.id}
+                  className="space-y-2 p-4 transition-colors hover:bg-storybook-green/20 md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_auto] md:items-center md:gap-3 md:space-y-0 md:px-4 md:py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-foreground">{p.name}</p>
+                    {p.barcode && <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{p.barcode}</p>}
+                  </div>
+                  <div className="min-w-0 truncate text-sm text-muted-foreground">
+                    <span className="md:hidden">{p.category}</span>
+                    <span className="hidden md:inline">{p.category}</span>
+                  </div>
+                  <div className="flex items-center justify-between md:justify-end">
+                    <span className="text-xs text-muted-foreground md:hidden">On hand</span>
                     <Badge variant={out ? "destructive" : low ? "warning" : "success"}>
                       {formatQuantity(p.stockQuantity)} {p.baseUnit}
                     </Badge>
                   </div>
-
-                  <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 border-t border-border/40">
-                    <span>Low threshold: {formatQuantity(p.lowStockAt)} {p.baseUnit}</span>
-                    {daily > 0 && <span>Avg: {formatQuantity(round2(daily))}/day</span>}
+                  <div className="flex items-center justify-between text-sm text-muted-foreground md:justify-end">
+                    <span className="text-xs md:hidden">Alert</span>
+                    <span className="whitespace-nowrap">
+                      {formatQuantity(p.lowStockAt)} {p.baseUnit}
+                    </span>
                   </div>
-
-                  {suggest > 0 && (
-                    <div className="flex items-center justify-between pt-2">
-                      <span className="font-extrabold text-emerald-700 bg-emerald-50 px-2 py-1 rounded text-xs border border-emerald-200">
-                        Suggested: {formatQuantity(suggest)} {p.baseUnit}
+                  <div className="flex items-center justify-between text-xs text-muted-foreground md:block md:text-right">
+                    <span className="md:hidden">Avg</span>
+                    <span className="whitespace-nowrap">
+                      {daily > 0 ? `${formatQuantity(round2(daily))} ${p.baseUnit}/day` : "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between md:justify-end">
+                    <span className="text-xs text-muted-foreground md:hidden">Suggested</span>
+                    {suggest > 0 ? (
+                      <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-sm font-extrabold whitespace-nowrap text-emerald-700">
+                        {formatQuantity(suggest)} {p.baseUnit}
                       </span>
-                      <Button
-                        size="sm"
-                        className="gap-1.5"
-                        onClick={() => {
-                          router.push(`/inventory?receive=${p.id}&qty=${suggest}&unit=${p.baseUnit}`);
-                        }}
-                      >
-                        <PackagePlus size={14} /> Receive
-                      </Button>
-                    </div>
-                  )}
-                </div>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </div>
+                  <div className="md:justify-self-end">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 md:w-full"
+                      disabled={suggest <= 0}
+                      title={suggest <= 0 ? "Stock covers the alert level — nothing to order yet" : undefined}
+                      onClick={() => {
+                        router.push(`/inventory?receive=${p.id}&qty=${suggest}&unit=${p.baseUnit}`);
+                      }}
+                    >
+                      <PackagePlus /> Receive
+                    </Button>
+                  </div>
+                </li>
               );
             })}
-          </div>
-
-          {/* Desktop view (>= 768px): full table with horizontal scroll support */}
-          <div className="card hidden overflow-x-auto md:block">
-            <table className="w-full text-left text-sm md:min-w-[900px]">
-              <thead>
-                <tr className="border-b border-border bg-muted/50 text-xs tracking-wide text-muted-foreground uppercase">
-                  <th className="px-4 py-3 font-semibold">Product</th>
-                  <th className="px-4 py-3 font-semibold">Category</th>
-                  <th className="px-4 py-3 text-right font-semibold">On hand</th>
-                  <th className="px-4 py-3 text-right font-semibold">Alert</th>
-                  <th className="px-4 py-3 text-right font-semibold">Daily avg</th>
-                  <th className="px-4 py-3 text-right font-semibold">Suggested order</th>
-                  <th className="px-4 py-3 font-semibold">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {itemsToDisplay.map(({ p, daily, suggest }) => {
-                  const out = p.stockQuantity <= 0;
-                  const low = !out && p.stockQuantity <= p.lowStockAt;
-                  return (
-                    <tr key={p.id} className="border-b border-border/40 last:border-0 hover:bg-muted/30">
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-foreground">{p.name}</p>
-                        {p.barcode && <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{p.barcode}</p>}
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground">{p.category}</td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <Badge variant={out ? "destructive" : low ? "warning" : "success"}>
-                          {formatQuantity(p.stockQuantity)} {p.baseUnit}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap text-muted-foreground">
-                        {formatQuantity(p.lowStockAt)} {p.baseUnit}
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap text-sm font-mono text-muted-foreground">
-                        {daily > 0 ? `${formatQuantity(round2(daily))} ${p.baseUnit}/day` : "—"}
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        {suggest > 0 ? (
-                          <span className="font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                            {formatQuantity(suggest)} {p.baseUnit}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-1.5"
-                          disabled={suggest <= 0}
-                          title={suggest <= 0 ? "Stock covers the alert level — nothing to order yet" : undefined}
-                          onClick={() => {
-                            router.push(`/inventory?receive=${p.id}&qty=${suggest}&unit=${p.baseUnit}`);
-                          }}
-                        >
-                          <PackagePlus /> Receive
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </>
+          </ul>
+        </div>
       )}
 
       {/* ── Portalled A4 print sheet ─────────────────────────────────── */}

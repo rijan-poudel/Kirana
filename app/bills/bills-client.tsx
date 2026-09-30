@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { deleteBill, pruneBillPhotos } from "@/actions/bill-actions";
@@ -309,8 +310,9 @@ export default function BillsClient({
           size="sm"
           aria-pressed={vatOnly}
           onClick={() => setVatOnly((v) => !v)}
+          className="gap-1.5"
         >
-          VAT bills only
+          <ScanLine size={13} /> VAT bills only
         </Button>
         <Button variant="ghost" size="sm" onClick={exportCsv} disabled={filtered.length === 0}>
           <Download data-icon="inline-start" /> Export CSV
@@ -319,7 +321,30 @@ export default function BillsClient({
 
       {/* ── List ────────────────────────────────────────────────────────── */}
       {filtered.length === 0 ? (
-        <EmptyState hasBills={bills.length > 0} onScan={() => setScanOpen(true)} onManual={() => setReview({ mode: "create", fields: null, raw: null, photoFile: null })} />
+        <EmptyState
+          icon={<ReceiptText size={26} />}
+          title={bills.length > 0 ? "Nothing matches this filter" : "No bills recorded yet"}
+          description={
+            bills.length > 0
+              ? "Try clearing the search or the fiscal-year filter."
+              : "Point the camera at the QR printed on a vendor's VAT bill — the details fill themselves and the record is ~300 bytes. Photos are optional and compressed; the data stays forever."
+          }
+          className="mt-4"
+        >
+          {bills.length === 0 && (
+            <>
+              <Button onClick={() => setScanOpen(true)}>
+                <Camera data-icon="inline-start" /> Scan your first bill
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => setReview({ mode: "create", fields: null, raw: null, photoFile: null })}
+              >
+                Type it manually
+              </Button>
+            </>
+          )}
+        </EmptyState>
       ) : (
         <>
           {/* Desktop table */}
@@ -338,7 +363,19 @@ export default function BillsClient({
               </TableHeader>
               <TableBody>
                 {filtered.map((bill) => (
-                  <TableRow key={bill.id} className="cursor-pointer" onClick={() => setDetailId(bill.id)}>
+                  <TableRow
+                    key={bill.id}
+                    className="cursor-pointer outline-none focus-visible:bg-storybook-green/40"
+                    tabIndex={0}
+                    aria-label={`Bill from ${bill.vendorName}, total ${formatNPR(bill.totalAmount)}`}
+                    onClick={() => setDetailId(bill.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setDetailId(bill.id);
+                      }
+                    }}
+                  >
                     <TableCell className="font-semibold">
                       {bill.billDateBs ?? <span className="text-muted-foreground">—</span>}
                       {bill.billDateAd && <span className="block text-[11px] font-normal text-muted-foreground">{formatCalendarDate(bill.billDateAd)}</span>}
@@ -442,34 +479,6 @@ function BillBadges({ bill }: { bill: BillData }) {
         </span>
       )}
     </>
-  );
-}
-
-function EmptyState({ hasBills, onScan, onManual }: { hasBills: boolean; onScan: () => void; onManual: () => void }) {
-  return (
-    <div className="mt-4 flex flex-col items-center gap-4 rounded-2xl border-2 border-dashed border-border bg-card px-6 py-14 text-center">
-      <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-storybook-green text-eager-green">
-        <ReceiptText size={26} />
-      </span>
-      <div className="max-w-md">
-        <p className="text-lg font-extrabold">{hasBills ? "Nothing matches this filter" : "No bills recorded yet"}</p>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-          {hasBills
-            ? "Try clearing the search or the fiscal-year filter."
-            : "Point the camera at the QR printed on a vendor's VAT bill — the details fill themselves and the record is ~300 bytes. Photos are optional and compressed; the data stays forever."}
-        </p>
-      </div>
-      {!hasBills && (
-        <div className="flex gap-2">
-          <Button onClick={onScan}>
-            <Camera data-icon="inline-start" /> Scan your first bill
-          </Button>
-          <Button variant="outline" onClick={onManual}>
-            Type it manually
-          </Button>
-        </div>
-      )}
-    </div>
   );
 }
 

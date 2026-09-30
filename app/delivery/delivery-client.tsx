@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Dialog,
   DialogContent,
@@ -290,27 +291,33 @@ export default function DeliveryClient({
           {/* Delivery cards */}
           <div className="mt-4 space-y-3">
             {visible.length === 0 ? (
-              <div className="card flex flex-col items-center gap-2 p-10 text-center">
-                <Bike size={32} className="text-muted-foreground/50" />
-                <p className="text-sm font-medium text-muted-foreground">
-                  {search
-                    ? `No deliveries matching "${search}".`
+              <EmptyState
+                icon={<Bike size={26} />}
+                title={
+                  search
+                    ? `No deliveries matching "${search}"`
                     : filter === "OVERDUE"
-                      ? "No overdue deliveries."
+                      ? "No overdue deliveries"
                       : filter === "TODAY"
-                        ? "No deliveries scheduled for today."
+                        ? "Nothing scheduled for today"
                         : filter === "UPCOMING"
-                          ? "No upcoming deliveries this week."
+                          ? "No upcoming deliveries this week"
                           : filter === "ALL"
-                            ? "No dispatches recorded yet. Log one from the form."
-                            : `No deliveries with status "${STATUS_LABEL[filter] ?? filter}".`}
-                </p>
+                            ? "No dispatches recorded yet"
+                            : `No deliveries with status "${STATUS_LABEL[filter] ?? filter}"`
+                }
+                description={
+                  filter === "ALL" && !search
+                    ? "Log a dispatch with the New Delivery form — track it from the shop door to settled cash."
+                    : undefined
+                }
+              >
                 {search && (
                   <Button variant="outline" size="sm" onClick={() => setSearch("")}>
                     Clear search
                   </Button>
                 )}
-              </div>
+              </EmptyState>
             ) : (
               visible.map((log) => {
                 const next = NEXT_ACTION[log.status];

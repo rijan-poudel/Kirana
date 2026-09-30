@@ -24,6 +24,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Dialog,
   DialogContent,
@@ -172,14 +173,22 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
       </div>
 
       {filtered.length === 0 ? (
-        <div className="card mt-4 flex flex-col items-center gap-2 p-10 text-center">
-          <BookOpen size={32} className="text-muted-foreground/50" />
-          <p className="text-sm font-medium text-muted-foreground">
-            {customers.length === 0
-              ? "No customers on the khata yet. Add one, or record a credit sale from the Counter."
-              : "No customers match your search."}
-          </p>
-        </div>
+        <EmptyState
+          icon={<BookOpen size={26} />}
+          title={customers.length === 0 ? "The khata is empty" : "No customers match your search"}
+          description={
+            customers.length === 0
+              ? "Add a customer, or pick an existing one at the counter when a credit sale needs a name."
+              : "Try a different name, phone or ward."
+          }
+          className="mt-4"
+        >
+          {customers.length === 0 && (
+            <Button onClick={() => setFormTarget({ mode: "new" })}>
+              <UserPlus /> Add Customer
+            </Button>
+          )}
+        </EmptyState>
       ) : (
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((customer) => (
@@ -240,9 +249,25 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
                   </DropdownMenu>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/40 pt-2.5">
-                  <span className="text-xs font-semibold text-muted-foreground">Balance:</span>
-                  <BalanceBadge balance={customer.currentBalance} />
+                <div className="mt-3 flex items-end justify-between gap-2 border-t border-border/40 pt-2.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    {customer.currentBalance > 0
+                      ? "Owes on khata (उधारो)"
+                      : customer.currentBalance < -0.01
+                        ? "Advance with you (अग्रिम)"
+                        : "Khata settled (चुक्ता)"}
+                  </span>
+                  <CountUpNpr
+                    value={Math.abs(customer.currentBalance)}
+                    className={cn(
+                      "text-xl font-extrabold tabular-nums",
+                      customer.currentBalance > 0
+                        ? "text-red-600"
+                        : customer.currentBalance < -0.01
+                          ? "text-sky-600"
+                          : "text-eager-green",
+                    )}
+                  />
                 </div>
               </div>
 
