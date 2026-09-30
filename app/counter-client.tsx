@@ -1630,7 +1630,7 @@ export default function CounterClient({
           aria-label="Scan a barcode with the camera"
           title="Scan barcode"
           onClick={openScanCard}
-          className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] xl:bottom-4 z-40 flex h-12 w-12 items-center justify-center rounded-full border-2 border-eager-green bg-white text-eager-green shadow-xl shadow-charcoal/20 transition hover:scale-105 hover:bg-eager-green hover:text-white active:scale-95 sm:h-14 sm:w-14"
+          className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] xl:right-6 xl:bottom-6 z-40 flex h-12 w-12 items-center justify-center rounded-full border-2 border-eager-green bg-white text-eager-green shadow-xl shadow-charcoal/20 transition hover:scale-105 hover:bg-eager-green hover:text-white active:scale-95 sm:h-14 sm:w-14"
         >
           <ScanBarcode size={24} />
         </button>

@@ -135,8 +135,8 @@ export default function Sidebar() {
         </nav>
       </header>
 
-      {/* ── Desktop: deep-pine rail ──────────────────────────────────────── */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r-2 border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
+      {/* ── Desktop: deep-pine rail (the frame the page floats on) ──────── */}
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
         <div className="flex items-center gap-3 px-4 pt-6 pb-5">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-eager-green text-white shadow-lg shadow-eager-green/30">
             <ShoppingBasket size={22} />
