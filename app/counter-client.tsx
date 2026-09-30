@@ -1281,7 +1281,7 @@ export default function CounterClient({
                   </p>
                 </div>
               ) : (
-                <div className="min-w-[700px] px-3.5">
+                <div className="min-w-[30rem] px-3.5">
                   <div
                     className={cn(
                       BILL_GRID,

@@ -331,7 +331,7 @@ export default function EditBillDialog({
                               onFocus={(e) => e.currentTarget.select()}
                               onBlur={commit}
                               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                              className="h-9 w-14 border-x-2 border-faded-gray text-center text-sm font-semibold text-foreground focus:outline-none"
+                              className="h-9 w-14 border-x-2 border-faded-gray text-center text-sm font-semibold text-foreground focus:outline-none focus-visible:border-eager-green focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30"
                             />
                             <Button
                               type="button"

@@ -32,24 +32,24 @@ export function ReportsTabs({
     <Tabs defaultValue="overview">
       <TabsList
         variant="line"
-        className="w-full justify-start gap-1 overflow-x-auto rounded-none border-b border-border scrollbar-none"
+        className="group-data-horizontal/tabs:h-10 w-full justify-start gap-1 overflow-x-auto rounded-none border-b border-border scrollbar-none"
       >
-        <TabsTrigger value="overview" className="gap-1.5 px-3 py-2 text-sm font-bold">
+        <TabsTrigger value="overview" className="gap-1.5 px-3 py-1.5 text-sm font-bold">
           <TrendingUp size={15} /> Overview
         </TabsTrigger>
-        <TabsTrigger value="transactions" className="gap-1.5 px-3 py-2 text-sm font-bold">
+        <TabsTrigger value="transactions" className="gap-1.5 px-3 py-1.5 text-sm font-bold">
           <ReceiptText size={15} /> Transactions
         </TabsTrigger>
-        <TabsTrigger value="closing" className="gap-1.5 px-3 py-2 text-sm font-bold">
+        <TabsTrigger value="closing" className="gap-1.5 px-3 py-1.5 text-sm font-bold">
           <CalendarClock size={15} /> Closing &amp; Summaries
         </TabsTrigger>
-        <TabsTrigger value="backup" className="gap-1.5 px-3 py-2 text-sm font-bold">
+        <TabsTrigger value="backup" className="gap-1.5 px-3 py-1.5 text-sm font-bold">
           <HardDrive size={15} /> Backup {backupBadge}
         </TabsTrigger>
-        <TabsTrigger value="security" className="gap-1.5 px-3 py-2 text-sm font-bold">
+        <TabsTrigger value="security" className="gap-1.5 px-3 py-1.5 text-sm font-bold">
           <ShieldCheck size={15} /> Security
         </TabsTrigger>
-        <TabsTrigger value="device" className="gap-1.5 px-3 py-2 text-sm font-bold">
+        <TabsTrigger value="device" className="gap-1.5 px-3 py-1.5 text-sm font-bold">
           <Smartphone size={15} /> Open on Phone
         </TabsTrigger>
       </TabsList>
