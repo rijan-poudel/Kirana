@@ -127,6 +127,11 @@
     @apply border-border outline-ring/50;
   }
 
+  /* Lighter stroke = the quiet premium difference. */
+  .lucide {
+    stroke-width: 1.75;
+  }
+
   html {
     -webkit-text-size-adjust: 100%;
     @apply font-sans;

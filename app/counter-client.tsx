@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
   Boxes,
   Check,
@@ -31,6 +30,7 @@ import { CountUpNpr, NprFlow } from "@/components/number-flow";
 import { CART_STORAGE_KEY } from "@/lib/constants";
 import { previewSalesBillNumber } from "@/actions/shop-actions";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 import CheckoutDialog, { type CheckoutLine } from "./checkout-dialog";
 import ScanDialog from "./scan-dialog";
 import CustomerPicker from "./customer-picker";
@@ -224,6 +224,7 @@ export default function CounterClient({
   todayStats: { bills: number; salesValue: number; cashCollected: number };
 }) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [mode, setMode] = useState<PriceMode>("retail");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [heldBills, setHeldBills] = useState<HeldBill[]>([]);
@@ -956,7 +957,7 @@ export default function CounterClient({
   }, [cartLines]);
 
   return (
-    <div className="mx-auto max-w-[1500px] px-4 pt-4 pb-36 md:px-6 md:pt-5 xl:pb-10">
+    <div className="mx-auto max-w-[1500px] px-4 pt-4 pb-36 md:px-6 md:pt-5 xl:pb-9">
       {/* Masthead: date + today's pulse · search · quick actions */}
       <header className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -987,7 +988,7 @@ export default function CounterClient({
             onFocus={() => setSearchOpen(true)}
             onBlur={() => window.setTimeout(() => setSearchOpen(false), 120)}
             onKeyDown={handleSearchKey}
-            placeholder="Scan barcode or type item… (सामान खोज्नुहोस्)"
+            placeholder={t("Scan barcode or type item…", "सामान खोज्नुहोस् वा स्क्यान गर्नुहोस्…")}
             aria-label="Search products or scan a barcode"
             autoComplete="off"
             className={cn(
@@ -1070,11 +1071,6 @@ export default function CounterClient({
                         mode === "wholesale" ? "text-indigo-600" : "text-eager-green",
                       )}
                     >
-                      {mode === "wholesale" && (
-                        <span className="rounded bg-indigo-50 px-1 py-0.5 text-[9px] font-black text-indigo-700 border border-indigo-200/60">
-                          थोक
-                        </span>
-                      )}
                       {formatNPR(mode === "wholesale" ? p.wholesalePrice : p.retailPrice)}
                     </span>
                   </button>
@@ -1084,16 +1080,6 @@ export default function CounterClient({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <Link href="/inventory" prefetch={true} title="Add or fix products">
-            <Button variant="outline" className="gap-1.5">
-              <Boxes /> Products
-            </Button>
-          </Link>
-          <Button variant="outline" className="gap-1.5" onClick={openScanCard}>
-            <ScanBarcode /> Scan
-          </Button>
-        </div>
       </header>
 
       {/* Mobile view switcher: toggle between Bill review and Products shelf on tablets/phones */}
@@ -1128,7 +1114,7 @@ export default function CounterClient({
               // the summary stays put instead of drifting below the fold as the
               // bill grows. (12.5rem = frame inset + page padding + the two-row
               // masthead above the panel.)
-              "xl:sticky xl:top-4 xl:flex xl:max-h-[calc(100dvh-12.5rem)] xl:flex-col",
+              "xl:sticky xl:top-4 xl:flex xl:max-h-[calc(100dvh-9.5rem)] xl:flex-col",
               panMode
                 ? "border-amber-300 ring-2 ring-amber-400/30"
                 : mode === "wholesale"
@@ -1177,7 +1163,7 @@ export default function CounterClient({
                     )}
                   >
                     <ShoppingBag size={14} className={mode === "retail" ? "text-white" : "text-pencil-gray"} />
-                    <span>Retail (खुद्रा)</span>
+                    <span>{t("Retail", "खुद्रा")}</span>
                   </button>
 
                   <button
@@ -1198,7 +1184,7 @@ export default function CounterClient({
                     )}
                   >
                     <Boxes size={14} className={mode === "wholesale" ? "text-white" : "text-pencil-gray"} />
-                    <span>Wholesale (थोक)</span>
+                    <span>{t("Wholesale", "थोक")}</span>
                   </button>
                 </div>
 
@@ -1240,16 +1226,10 @@ export default function CounterClient({
                     <span className="flex h-5 w-5 items-center justify-center rounded-md bg-indigo-600 text-white shadow-2xs">
                       <Boxes size={12} />
                     </span>
-                    <span className="text-xs font-black uppercase tracking-wider text-indigo-900">
-                      थोक दर सक्रिय (Wholesale Mode Active)
-                    </span>
-                    <span className="hidden md:inline-block text-[11px] font-medium text-indigo-700/90">
-                      • Bulk & carton rates applied
+                    <span className="text-xs font-bold tracking-wide text-indigo-900">
+                      {t("Wholesale mode active — bulk & carton rates", "थोक दर सक्रिय — थोक/कार्टन दर")}
                     </span>
                   </div>
-                  <span className="rounded-full bg-indigo-200/80 px-2 py-0.5 text-[10px] font-black tracking-wide text-indigo-800 uppercase">
-                    WHOLESALE
-                  </span>
                 </div>
               )}
 
@@ -1262,7 +1242,7 @@ export default function CounterClient({
                     selectedId={pinnedCustomerId}
                     onSelect={(id) => setPinnedCustomerId(id)}
                     allowClear
-                    label="Bill to (ग्राहक)"
+                    label={t("Bill to", "ग्राहक")}
                   />
                 </div>
                 {pinnedCustomerId && (
@@ -1446,17 +1426,6 @@ export default function CounterClient({
                     : "border-faded-gray/70",
               )}
             >
-              <div className="mb-2.5 flex items-center justify-between px-1 text-xs font-semibold text-pencil-gray">
-                <span className="flex items-center gap-1.5">
-                  <span className="font-extrabold text-charcoal">{totalLines}</span> line{totalLines === 1 ? "" : "s"} ·{" "}
-                  <span className="font-extrabold text-charcoal">{formatQuantity(cartCount)}</span> qty
-                  {mode === "wholesale" && (
-                    <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200/60">
-                      Wholesale Rate
-                    </span>
-                  )}
-                </span>
-              </div>
               <div
                 className={cn(
                   "flex items-center justify-between rounded-xl bg-gradient-to-br px-4 py-3.5 shadow-sm transition-all",
@@ -1468,11 +1437,8 @@ export default function CounterClient({
                 )}
               >
                 <div className="flex flex-col">
-                  <span className="text-[10px] font-black tracking-wider uppercase opacity-90">
-                    {mode === "wholesale" ? "Wholesale Total (थोक कुल)" : "Total (जम्मा रकम)"}
-                  </span>
-                  <span className="text-xs font-bold opacity-80">
-                    {totalLines} {totalLines === 1 ? "line item" : "line items"}
+                  <span className="text-[10px] font-bold tracking-wider uppercase opacity-90">
+                    {mode === "wholesale" ? t("Wholesale Total", "थोक जम्मा") : t("Total", "जम्मा")}
                   </span>
                 </div>
                 <NprFlow value={cartTotal} className="font-heading text-3xl font-black" willChange />
@@ -1520,12 +1486,12 @@ export default function CounterClient({
                         <span className="font-extrabold text-charcoal">{formatNPR(held.total)}</span>
                         <span>·</span>
                         {held.mode === "wholesale" ? (
-                          <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-700 border border-indigo-200/60">
-                            Wholesale (थोक)
+                          <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 border border-indigo-200/60">
+                            {t("Wholesale", "थोक")}
                           </span>
                         ) : (
-                          <span className="rounded bg-green-50 px-1.5 py-0.5 text-[10px] font-bold text-green-800 border border-green-200/60">
-                            Retail (खुद्रा)
+                          <span className="rounded bg-green-50 px-1.5 py-0.5 text-[10px] font-semibold text-green-800 border border-green-200/60">
+                            {t("Retail", "खुद्रा")}
                           </span>
                         )}
                         <span>·</span>
@@ -1560,30 +1526,12 @@ export default function CounterClient({
             mobileTab !== "shelf" && "hidden xl:block",
           )}
         >
-          {mode === "wholesale" && (
-            <div className="flex items-center justify-between rounded-xl border border-indigo-200/90 bg-gradient-to-r from-indigo-50/90 via-indigo-50/40 to-white px-3.5 py-2.5 shadow-2xs animate-in fade-in duration-200">
-              <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-2xs">
-                  <Boxes size={13} />
-                </span>
-                <div>
-                  <p className="text-xs font-black text-indigo-950">Wholesale Shelf Rates (थोक दर)</p>
-                  <p className="text-[11px] font-medium text-indigo-700/80">Tiles reflect bulk & carton rates</p>
-                </div>
-              </div>
-              <span className="rounded-full bg-indigo-100 border border-indigo-200 px-2 py-0.5 text-[10px] font-black text-indigo-700 uppercase">
-                थोक
-              </span>
-            </div>
-          )}
-
           {quickProducts.length > 0 && (
             <section aria-label="Daily prices">
               <div className="mb-2 flex items-baseline justify-between px-1">
                 <h2 className="text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
                   {mode === "wholesale" ? "Wholesale Daily Prices" : "Daily prices"}
                 </h2>
-                <p className="hidden text-[11px] font-medium text-pencil-gray/80 lg:block">Tap a tile to add · tap the pencil to fix its rate</p>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3">
                 {quickProducts.map((p) => (
@@ -1813,11 +1761,6 @@ function ProductTile({
       <div className="mt-2 flex items-center justify-between gap-1">
         <UnitChip product={product} unitName={product.baseUnit} />
         <div className="flex items-center gap-1">
-          {mode === "wholesale" && (
-            <span className="rounded bg-indigo-50 px-1 py-0.5 text-[9px] font-black text-indigo-700 border border-indigo-200/60">
-              थोक
-            </span>
-          )}
           <NprFlow
             value={price}
             className={cn(

@@ -45,6 +45,7 @@ import type { CustomerOption, HistoryEntry } from "@/lib/types";
 import { formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { CountUpNpr } from "@/components/number-flow";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 import {
   createCustomer,
   deleteCustomer,
@@ -63,6 +64,7 @@ import { useBooksAction, type BooksAction } from "@/components/use-books-action"
 export default function KhataClient({ customers }: { customers: CustomerOption[] }) {
   const books = useBooksAction();
   const router = useRouter();
+  const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const [formTarget, setFormTarget] = useState<{ mode: "new" } | { mode: "edit"; customer: CustomerOption } | null>(null);
   const [historyFor, setHistoryFor] = useState<CustomerOption | null>(null);
@@ -252,10 +254,10 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
                 <div className="mt-3 flex items-end justify-between gap-2 border-t border-border/40 pt-2.5">
                   <span className="text-[11px] font-semibold text-muted-foreground">
                     {customer.currentBalance > 0
-                      ? "Owes on khata (उधारो)"
+                      ? t("Owes on khata", "उधारो बाँकी")
                       : customer.currentBalance < -0.01
-                        ? "Advance with you (अग्रिम)"
-                        : "Khata settled (चुक्ता)"}
+                        ? t("Advance with you", "अग्रिम")
+                        : t("Khata settled", "चुक्ता")}
                   </span>
                   <CountUpNpr
                     value={Math.abs(customer.currentBalance)}
@@ -331,9 +333,10 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
 }
 
 function BalanceBadge({ balance }: { balance: number }) {
-  if (balance > 0) return <Badge variant="destructive">उधारो Due {formatNPR(balance)}</Badge>;
-  if (balance < 0) return <Badge variant="info">अग्रिम Adv {formatNPR(-balance)}</Badge>;
-  return <Badge variant="success">चुक्ता Settled</Badge>;
+  const { t } = useLanguage();
+  if (balance > 0) return <Badge variant="destructive">{t("Due", "उधारो")} {formatNPR(balance)}</Badge>;
+  if (balance < 0) return <Badge variant="info">{t("Advance", "अग्रिम")} {formatNPR(-balance)}</Badge>;
+  return <Badge variant="success">{t("Settled", "चुक्ता")}</Badge>;
 }
 
 /** Lifetime per-person summary shown above the transaction timeline. */

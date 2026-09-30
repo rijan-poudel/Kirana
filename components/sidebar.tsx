@@ -5,20 +5,21 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
-  BookOpen,
+  BookUser,
   ChevronRight,
   ClipboardList,
   Package,
   PackagePlus,
   ReceiptText,
-  ShoppingBasket,
   ShoppingCart,
+  Sprout,
   Truck,
   Warehouse,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { LanguageToggle, useLanguage } from "@/components/language";
 
 type NavItem = { href: string; label: string; subLabel?: string; icon: LucideIcon; shortcut: string; exact: boolean };
 
@@ -33,7 +34,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Manage",
     items: [
       { href: "/inventory", label: "Stock", subLabel: "स्टक", icon: Package, shortcut: "2", exact: false },
-      { href: "/khata", label: "Udharo Khata", subLabel: "खाता", icon: BookOpen, shortcut: "3", exact: false },
+      { href: "/khata", label: "Udharo Khata", subLabel: "खाता", icon: BookUser, shortcut: "3", exact: false },
       { href: "/suppliers", label: "Suppliers", subLabel: "सप्लायर", icon: Warehouse, shortcut: "4", exact: false },
       { href: "/delivery", label: "Deliveries", subLabel: "डेलिभरी", icon: Truck, shortcut: "5", exact: false },
       { href: "/bills", label: "Bills & VAT", subLabel: "बिलहरू", icon: ReceiptText, shortcut: "6", exact: false },
@@ -51,6 +52,7 @@ function isActive(item: NavItem, pathname: string) {
 export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { lang } = useLanguage();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   // Clear optimistic active state once navigation completes
@@ -95,15 +97,13 @@ export default function Sidebar() {
       <header className="sticky top-0 z-40 border-b border-sidebar-border bg-sidebar text-sidebar-foreground md:hidden">
         <div className="flex items-center gap-2.5 px-4 pt-3.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-fresh-leaf to-eager-green text-white shadow-md shadow-eager-green/30">
-            <ShoppingBasket size={18} />
+            <Sprout size={18} strokeWidth={2} />
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-base leading-tight font-extrabold">{APP_NAME}</p>
             <p className="truncate text-[11px] leading-tight text-sidebar-foreground/60">{APP_LOCATION}</p>
           </div>
-          <span className="rounded-lg border border-green-200 bg-green-100 px-2 py-0.5 text-[10px] font-bold text-green-800">
-            OFFLINE
-          </span>
+          <LanguageToggle compact />
         </div>
         <nav className="flex gap-1.5 overflow-x-auto px-3 py-2 scrollbar-none">
           {NAV_GROUPS.flatMap((g) => g.items).map((item) => {
@@ -139,7 +139,7 @@ export default function Sidebar() {
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
         <div className="flex items-center gap-3 px-4 pt-6 pb-5">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-fresh-leaf to-eager-green text-white shadow-lg shadow-eager-green/30">
-            <ShoppingBasket size={22} />
+            <Sprout size={22} strokeWidth={2} />
           </span>
           <div className="min-w-0">
             <p className="truncate font-heading text-lg leading-tight font-extrabold tracking-tight">{APP_NAME}</p>
@@ -184,7 +184,7 @@ export default function Sidebar() {
                       />
                       <div className="min-w-0 flex-1">
                         <span className="block truncate leading-tight">{item.label}</span>
-                        {item.subLabel && (
+                        {lang === "ne" && item.subLabel && (
                           <span
                             className={cn(
                               "block text-[10px] leading-none opacity-60 font-normal",
@@ -214,18 +214,9 @@ export default function Sidebar() {
           ))}
         </nav>
 
-        <div className="border-t border-sidebar-border px-4 py-3.5">
-          {/* The rail's little glow card — the shop's version of a promo tile */}
-          <div className="flex items-center gap-2.5 rounded-xl border border-sidebar-border bg-gradient-to-br from-storybook-green to-white px-3 py-2.5">
-            <span className="relative flex h-2 w-2 shrink-0">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-fresh-leaf opacity-60 motion-reduce:animate-none" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-eager-green" />
-            </span>
-            <div className="min-w-0 leading-tight">
-              <p className="text-[11px] font-extrabold">Offline-first</p>
-              <p className="truncate text-[10px] text-sidebar-foreground/55">Data lives on this PC</p>
-            </div>
-          </div>
+        <div className="flex items-center justify-between border-t border-sidebar-border px-4 py-3">
+          <p className="text-[11px] font-semibold text-sidebar-foreground/45">Language / भाषा</p>
+          <LanguageToggle />
         </div>
       </aside>
     </>

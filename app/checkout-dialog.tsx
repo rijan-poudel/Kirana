@@ -34,6 +34,7 @@ import { checkout } from "@/actions/shop-actions";
 import Receipt from "./receipt";
 import CustomerPicker from "./customer-picker";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 
 /** Safe numeric coercion using the parse helper — 0 for invalid/empty input. */
 function num(s: string): number {
@@ -80,6 +81,7 @@ export default function CheckoutDialog({
   onClose: () => void;
   onSuccess: () => void;
 }) {
+  const { t } = useLanguage();
   const [choice, setChoice] = useState<PaymentChoice>("CASH");
   const [paidText, setPaidText] = useState("");
   const [customerChoice, setCustomerChoice] = useState<CustomerChoice>("existing");
@@ -325,11 +327,11 @@ export default function CheckoutDialog({
                   {choice === "CASH" && tenderedAmount > result.totalAmount && (
                     <>
                       <div className="flex justify-between text-xs text-muted-foreground pt-1">
-                        <span>Cash tendered (दिएको रकम)</span>
+                        <span>{t("Cash tendered", "दिएको रकम")}</span>
                         <span>{formatNPR(tenderedAmount)}</span>
                       </div>
                       <div className="flex justify-between text-xs font-bold text-green-700 bg-green-50 px-2 py-1 rounded-md">
-                        <span>Change returned (फिर्ता रकम)</span>
+                        <span>{t("Change returned", "फिर्ता रकम")}</span>
                         <span>{formatNPR(tenderedAmount - result.totalAmount)}</span>
                       </div>
                     </>
@@ -369,7 +371,7 @@ export default function CheckoutDialog({
               <div className="flex items-center justify-between">
                 <DialogTitle>Checkout</DialogTitle>
                 <Badge variant={mode === "wholesale" ? "wholesale" : "secondary"}>
-                  {mode === "wholesale" ? "Wholesale (थोक दर)" : "Retail (खुद्रा)"}
+                  {mode === "wholesale" ? t("Wholesale rate", "थोक दर") : t("Retail", "खुद्रा")}
                 </Badge>
               </div>
               <DialogDescription>
@@ -387,7 +389,7 @@ export default function CheckoutDialog({
             >
               <div className="flex items-baseline justify-between">
                 <span className="text-sm font-semibold opacity-80">
-                  {discountAmount > 0 ? "With discount" : "Total"}
+                  {discountAmount > 0 ? t("With discount", "छूटसहित") : t("Total", "जम्मा")}
                 </span>
                 <NprFlow value={discountedTotal} className="font-heading text-3xl font-bold tracking-tight" willChange />
               </div>
@@ -483,8 +485,7 @@ export default function CheckoutDialog({
                     {choice === "CASH" && (
                       <CheckCircle2 size={15} className="absolute top-1.5 right-1.5 text-green-600" />
                     )}
-                    <span className="flex items-center gap-1.5"><Banknote size={17} /> Cash</span>
-                    <span className="text-[11px] font-normal opacity-75">नगद</span>
+                    <span className="flex items-center gap-1.5"><Banknote size={17} /> {t("Cash", "नगद")}</span>
                   </Button>
                   <Button
                     type="button"
@@ -502,8 +503,7 @@ export default function CheckoutDialog({
                     {choice === "PARTIAL" && (
                       <CheckCircle2 size={15} className="absolute top-1.5 right-1.5 text-amber-600" />
                     )}
-                    <span className="flex items-center gap-1.5"><HandCoins size={17} /> Partial</span>
-                    <span className="text-[11px] font-normal opacity-75">आंशिक</span>
+                    <span className="flex items-center gap-1.5"><HandCoins size={17} /> {t("Partial", "आंशिक")}</span>
                   </Button>
                   <Button
                     type="button"
@@ -521,8 +521,7 @@ export default function CheckoutDialog({
                     {choice === "UDHARO" && (
                       <CheckCircle2 size={15} className="absolute top-1.5 right-1.5 text-red-600" />
                     )}
-                    <span className="flex items-center gap-1.5"><AlertTriangle size={17} /> Udharo</span>
-                    <span className="text-[11px] font-normal opacity-75">उधारो</span>
+                    <span className="flex items-center gap-1.5"><AlertTriangle size={17} /> {t("Udharo", "उधारो")}</span>
                   </Button>
                 </div>
               </FormField>
@@ -561,7 +560,7 @@ export default function CheckoutDialog({
                       onClick={() => setTenderedText(String(discountedTotal))}
                       className="shrink-0 font-bold"
                     >
-                      Exact (ठ्याक्कै)
+                      {t("Exact", "ठ्याक्कै")}
                     </Button>
                   </div>
                 </div>
@@ -578,7 +577,7 @@ export default function CheckoutDialog({
                   </div>
                 ) : tenderedAmount === discountedTotal ? (
                   <div className="rounded-lg border border-green-300 bg-green-100/60 py-2 px-3 text-center text-xs font-bold text-green-800">
-                    ✓ No change (ठ्याक्कै भयो)
+                    ✓ {t("No change", "ठ्याक्कै भयो")}
                   </div>
                 ) : tenderedAmount > 0 ? (
                   <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs">

@@ -1,0 +1,82 @@
+"use client";
+
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
+
+/* ── Language ──────────────────────────────────────────────────────────────
+   One language on screen at a time — English by default, Nepali on toggle.
+   Bilingual labels stop being clutter; `t(en, ne)` picks the string. */
+export type Lang = "en" | "ne";
+
+const STORAGE_KEY = "milan-lang";
+
+const LanguageContext = createContext<{
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+  t: (en: string, ne: string) => string;
+}>({
+  lang: "en",
+  setLang: () => {},
+  t: (en) => en,
+});
+
+export function LanguageProvider({ children }: { children: ReactNode }) {
+  const [lang, setLangState] = useState<Lang>("en");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved === "ne" || saved === "en") setLangState(saved);
+    } catch {
+      // No storage — English stays.
+    }
+  }, []);
+
+  const setLang = (next: Lang) => {
+    setLangState(next);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // Storage unavailable — toggle works for this session only.
+    }
+  };
+
+  const t = (en: string, ne: string) => (lang === "ne" ? ne : en);
+
+  return <LanguageContext.Provider value={{ lang, setLang, t }}>{children}</LanguageContext.Provider>;
+}
+
+export function useLanguage() {
+  return useContext(LanguageContext);
+}
+
+/** The EN ⇄ ने switch. */
+export function LanguageToggle({ compact = false }: { compact?: boolean }) {
+  const { lang, setLang } = useLanguage();
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Language / भाषा"
+      className={cn(
+        "inline-flex shrink-0 items-center rounded-lg border border-sidebar-border bg-muted/70 p-0.5",
+        compact ? "text-[10px]" : "text-xs",
+      )}
+    >
+      {(["en", "ne"] as const).map((option) => (
+        <button
+          key={option}
+          type="button"
+          role="radio"
+          aria-checked={lang === option}
+          onClick={() => setLang(option)}
+          className={cn(
+            "rounded-md px-2 py-0.5 font-bold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            lang === option ? "bg-eager-green text-white" : "text-pencil-gray hover:text-foreground",
+          )}
+        >
+          {option === "en" ? "EN" : "ने"}
+        </button>
+      ))}
+    </div>
+  );
+}
