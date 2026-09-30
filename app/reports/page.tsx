@@ -17,6 +17,7 @@ import {
   Wallet,
 } from "lucide-react";
 import prisma from "@/lib/prisma";
+import { getPinStatus } from "@/lib/pin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
@@ -27,7 +28,9 @@ import { describeRange, startOfDay, startOfToday, toDateKey } from "@/lib/utils"
 import BackupPanel from "./backup-panel";
 import DateNav, { type ReportsView } from "./date-nav";
 import DaySummaryPrint, { type DaySummaryData } from "./day-summary-print";
+import PinLockScreen from "./pin-lock-screen";
 import RangeSummaryPrint, { type RangeSummaryData } from "./range-summary-print";
+import SecurityCard from "./security-card";
 import TransactionsTable from "./transactions-table";
 import type { ProductSalesRow, RangeDayRow, ReportRowData, ProductCardData, CustomerOption } from "@/lib/types";
 
@@ -77,6 +80,13 @@ export default async function ReportsPage({
     params.from && params.to && dateRe.test(params.from) && dateRe.test(params.to)
       ? { mode: "range", fromKey: params.from <= params.to ? params.from : params.to, toKey: params.from <= params.to ? params.to : params.from }
       : { mode: "day", dateKey: params.date && dateRe.test(params.date) ? params.date : toDateKey(startOfToday()) };
+
+  // The PIN gate comes before any numbers are fetched or rendered — a locked
+  // visitor gets the wall, not the day's cash.
+  const pinStatus = await getPinStatus();
+  if (pinStatus.pinSet && !pinStatus.unlocked) {
+    return <PinLockScreen />;
+  }
 
   const rangeStart = view.mode === "range" ? startOfDay(view.fromKey) : startOfDay(view.dateKey);
   const rangeEndExclusive = new Date(rangeStart);
@@ -728,6 +738,8 @@ export default async function ReportsPage({
         </p>
         <BackupPanel backups={backups} />
       </section>
+
+      <SecurityCard pinSet={pinStatus.pinSet} />
     </div>
   );
 }

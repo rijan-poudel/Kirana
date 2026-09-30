@@ -1,0 +1,76 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Loader2, LockKeyhole, ShieldCheck, Store } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { unlockOwnerPin } from "@/actions/security-actions";
+
+/**
+ * The wall the owner sees on the books while the PIN lock is on — Reports
+ * shows no numbers, exports are refused, and the counter keeps working.
+ */
+export default function PinLockScreen() {
+  const router = useRouter();
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    const result = await unlockOwnerPin(pin.trim());
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(result.error);
+      setPin("");
+      return;
+    }
+    toast.success("The books are open.");
+    router.refresh();
+  }
+
+  return (
+    <div className="flex min-h-[70vh] items-center justify-center px-4 py-10">
+      <div className="w-full max-w-sm text-center">
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+          <LockKeyhole size={26} />
+        </span>
+        <h1 className="mt-4 font-heading text-xl font-bold text-foreground">The books are locked</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Reports, CSV exports and database backups open with the owner&apos;s PIN. Billing from the Counter keeps
+          working for everyone.
+        </p>
+        <form onSubmit={submit} className="mt-5 flex flex-col items-center gap-3">
+          <Input
+            value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, "").slice(0, 8))}
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="Owner PIN"
+            aria-label="Owner PIN"
+            className="h-12 max-w-[200px] text-center text-lg font-bold tracking-[0.4em]"
+            autoFocus
+          />
+          <Button type="submit" className="w-40" disabled={busy || pin.length < 4}>
+            {busy ? <Loader2 className="animate-spin" /> : <ShieldCheck />}
+            Unlock
+          </Button>
+        </form>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-6 text-muted-foreground"
+          nativeButton={false}
+          render={<Link href="/" />}
+        >
+          <Store /> Go to Counter
+        </Button>
+      </div>
+    </div>
+  );
+}

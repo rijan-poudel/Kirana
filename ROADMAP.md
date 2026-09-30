@@ -238,8 +238,16 @@ verified; ☐ items are next, roughly in priority order within each phase.
     keeping the newest 30 files (2026-09-13). ☐ still missing: a visible
     "last backup: when" age badge and backups that survive the PC being off
     at closing time (systemd timer).
-22. ☐ **PIN lock** — app-level PIN for sensitive actions (Reports, khata edits,
-    voids) so helpers can bill but not fiddle the books.
+22. ◐ **PIN lock** — ✅ a single 4–8 digit owner PIN (no user accounts: one
+    shop, one owner) locks the books — scrypt hash + salt in a new `AppSetting`
+    table, unlocked by an HMAC-signed HttpOnly cookie that expires after an
+    hour (2026-09-30). `/reports` shows a lock screen with no numbers on it,
+    `GET /api/export` and `GET /api/backup` return 403 while locked, and
+    Reports gains an Owner PIN card (set / change / Lock now / remove). The
+    Counter keeps billing for everyone, which is the point. Forgot PIN →
+    `npm run pin:reset`. ☐ still to do: wire `assertBooksUnlocked()` into the
+    actions that rewrite the books — khata edits and voids — which the lock is
+    meant to cover but doesn't yet.
 23. ☐ **Audit trail** — record who/when/why for voids, price edits, stock
     corrections (single-user today, still worth writing down).
 24. ☐ Restore-from-backup button (upload a .db → verify → swap with automatic

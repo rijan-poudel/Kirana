@@ -4,6 +4,7 @@ import { receiptLabel } from "@/lib/bill-number";
 import { MONEY_IN_TYPE, MONEY_OUT_TYPE, isMoneyOut } from "@/lib/transaction-types";
 import { formatQuantity, round2 } from "@/lib/format";
 import { startOfDay } from "@/lib/utils";
+import { getPinStatus } from "@/lib/pin";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,8 @@ export const dynamic = "force-dynamic";
  *   /api/export?from=2026-09-01&to=2026-09-30            → transaction rows
  *   /api/export?from=…&to=…&kind=products                 → what-sold rows
  *
- * No auth by design: the app runs on the shop's own LAN, like the rest of it.
+ * Open on the shop's LAN like the rest of the app — but when the owner PIN is
+ * set, the export is part of the locked books and demands the unlock cookie.
  */
 
 function parseDateKey(value: string | null): Date | null {
@@ -29,6 +31,10 @@ function csvCell(value: string | number | null): string {
 }
 
 export async function GET(request: NextRequest) {
+  const { pinSet, unlocked } = await getPinStatus();
+  if (pinSet && !unlocked) {
+    return new Response("The books are locked — unlock Reports with the owner PIN first.", { status: 403 });
+  }
   const params = request.nextUrl.searchParams;
   const from = parseDateKey(params.get("from"));
   const to = parseDateKey(params.get("to"));

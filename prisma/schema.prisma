@@ -203,3 +203,12 @@ model PurchaseBill {
   @@index([createdAt])
   @@index([isVatBill])
 }
+
+/// App-level key/value settings that must survive on the books' own storage —
+/// the owner PIN hash lives here so it rides the same backups as everything
+/// it protects. Not a place for display preferences; those stay client-side.
+model AppSetting {
+  key       String   @id // "pinHash" | "pinSalt" | "pinSecret"
+  value     String
+  updatedAt DateTime @updatedAt
+}
