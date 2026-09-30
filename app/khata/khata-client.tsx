@@ -186,14 +186,17 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
                       {customer.isFavorite && <Star size={14} className="shrink-0 fill-amber-400 text-amber-500" aria-hidden />}
                       <span className="truncate">{customer.name}</span>
                     </p>
-                    <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-                      <Phone size={12} className="shrink-0" /> <span>{customer.phone ?? "No phone"}</span>
+                    <p className="mt-1 truncate text-xs text-muted-foreground">
+                      <Phone size={12} className="mr-1 inline shrink-0 align-[-2px]" />
+                      {customer.phone ?? "No phone"}
+                      {customer.address && (
+                        <>
+                          <span className="mx-1.5 opacity-40">·</span>
+                          <MapPin size={12} className="mr-1 inline shrink-0 align-[-2px]" />
+                          {customer.address}
+                        </>
+                      )}
                     </p>
-                    {customer.address && (
-                      <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
-                        <MapPin size={12} className="shrink-0" /> <span className="truncate">{customer.address}</span>
-                      </p>
-                    )}
                   </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger
@@ -247,7 +250,12 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
                     <Undo2 /> Refund Advance
                   </Button>
                 ) : (
-                  <Button className="flex-1" onClick={() => setPaymentFor(customer)}>
+                  <Button
+                    variant={customer.currentBalance > 0 ? "default" : "outline"}
+                    className="flex-1"
+                    onClick={() => setPaymentFor(customer)}
+                    title={customer.currentBalance <= 0 ? "Nothing owed — records an advance" : undefined}
+                  >
                     <Wallet /> Record Payment
                   </Button>
                 )}

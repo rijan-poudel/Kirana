@@ -674,7 +674,7 @@ export default function CheckoutDialog({
                   </div>
                 ) : (
                   <div className="mt-3 space-y-2">
-                    <FormField label="Customer name *" error={newName.trim() ? undefined : undefined}>
+                    <FormField label="Customer name *">
                       <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Customer name *" />
                     </FormField>
                     <div className="grid grid-cols-2 gap-2">

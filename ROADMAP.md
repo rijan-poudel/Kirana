@@ -244,8 +244,11 @@ verified; ☐ items are next, roughly in priority order within each phase.
     corrections (single-user today, still worth writing down).
 24. ☐ Restore-from-backup button (upload a .db → verify → swap with automatic
     safety copy), instead of the manual file copy.
-25. ☐ Friendly error pages (500/offline) + a global error boundary that keeps
-    the cart safe.
+25. ✅ **Friendly error pages** (2026-09-30): a crashed route shows the
+    "This screen hit a snag" boundary with Try again / Go to Counter and the
+    cart untouched (2026-09-20), and a lost URL now gets the shop's own 404
+    (`app/not-found.tsx`, same shell and voice). Before a service worker
+    exists, "server unreachable" stays the browser's own offline page.
 26. ☐ Optional mkcert flow for warning-free phone TLS.
 
 ## Phase 7 — Long-term quality

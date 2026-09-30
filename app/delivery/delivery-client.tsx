@@ -3,7 +3,9 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Banknote,
   Bike,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -15,6 +17,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Smartphone,
   Trash2,
   Truck,
   UserRound,
@@ -144,7 +147,8 @@ export default function DeliveryClient({
   const [proofTarget, setProofTarget] = useState<DeliveryLogData | null>(null);
   const [settleTarget, setSettleTarget] = useState<DeliveryLogData | null>(null);
   const [returnTarget, setReturnTarget] = useState<DeliveryLogData | null>(null);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  // Per-card item-table override; unset cards default to expanded for short lists.
+  const [itemsExpanded, setItemsExpanded] = useState<Record<string, boolean>>({});
 
   const counts = useMemo(() => {
     const c: Record<StatusFilter, number> = {
@@ -231,16 +235,8 @@ export default function DeliveryClient({
       />
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[380px_1fr]">
-        {/* ── Form ──────────────────────────────────────── */}
-        <section className="card self-start p-5">
-          <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
-            <Truck size={18} /> New Dispatch
-          </h2>
-          <DispatchForm customers={customers} products={products} />
-        </section>
-
         {/* ── List ──────────────────────────────────────── */}
-        <section>
+        <section className="min-w-0 lg:col-start-2 lg:row-start-1">
           {/* Quick search input */}
           <div className="relative mb-3">
             <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -264,9 +260,11 @@ export default function DeliveryClient({
             )}
           </div>
 
-          {/* Filter chips — single-row scrollable ribbon */}
+          {/* Filter chips — status chips with nothing to show stay hidden until active */}
           <div className="flex gap-1.5 overflow-x-auto pb-1.5 scrollbar-none">
-            {(["ALL", "TODAY", "OVERDUE", "UPCOMING", "PENDING", "ASSIGNED", "LOADED", "IN_TRANSIT", "DELIVERED", "SETTLED", "RETURNED", "CANCELLED"] as StatusFilter[]).map((s) => (
+            {(["ALL", "TODAY", "OVERDUE", "UPCOMING", "PENDING", "ASSIGNED", "LOADED", "IN_TRANSIT", "DELIVERED", "SETTLED", "RETURNED", "CANCELLED"] as StatusFilter[])
+              .filter((s) => s === "ALL" || counts[s] > 0 || filter === s)
+              .map((s) => (
               <Button04
                 key={s}
                 type="button"
@@ -321,7 +319,7 @@ export default function DeliveryClient({
             ) : (
               visible.map((log) => {
                 const next = NEXT_ACTION[log.status];
-                const expanded = expandedId === log.id;
+                const expanded = itemsExpanded[log.id] ?? log.items.length <= 3;
                 const overdue = isOverdue(log);
                 return (
                   <div
@@ -353,8 +351,8 @@ export default function DeliveryClient({
                           Driver: {log.driverName}
                           {log.driverPhone ? ` (${log.driverPhone})` : ""}
                           {log.vehicleNumber ? ` · ${log.vehicleNumber}` : ""}
-                          {log.scheduledAt ? ` · Due: ${formatDate(log.scheduledAt)}` : ""}
-                          {` · ${formatDateTime(log.createdAt)}`}
+                          {log.scheduledAt ? ` · Due ${formatDate(log.scheduledAt)}` : ""}
+                          {` · Logged ${formatTime(log.createdAt)}`}
                         </p>
                         {/* Customer info if linked */}
                         {log.customerName && (
@@ -379,7 +377,7 @@ export default function DeliveryClient({
                       <button
                         type="button"
                         className="mt-2 flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-                        onClick={() => setExpandedId(expanded ? null : log.id)}
+                        onClick={() => setItemsExpanded((prev) => ({ ...prev, [log.id]: !expanded }))}
                       >
                         {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                         {expanded ? "Hide" : "Show"} {log.items.length} item{log.items.length !== 1 ? "s" : ""}
@@ -431,7 +429,8 @@ export default function DeliveryClient({
                     {/* Settlement notes */}
                     {log.settlementNotes && (
                       <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-                        💰 {log.settlementNotes}
+                        <Banknote size={12} className="mr-1 inline align-[-2px]" />
+                        {log.settlementNotes}
                       </p>
                     )}
 
@@ -445,7 +444,9 @@ export default function DeliveryClient({
 
                     {/* Proof of delivery indicator */}
                     {log.proofOfDelivery && (
-                      <p className="mt-2 text-[11px] text-emerald-600 font-medium">✓ Proof recorded</p>
+                      <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-emerald-600">
+                        <CheckCircle2 size={12} /> Proof recorded
+                      </p>
                     )}
 
                     {/* Actions */}
@@ -480,7 +481,7 @@ export default function DeliveryClient({
                       )}
                       {log.status === "DELIVERED" && (
                         <Button variant="default" className="h-9 text-xs" onClick={() => setSettleTarget(log)}>
-                          💰 Settle Payment
+                          <Banknote size={14} /> Settle Payment
                         </Button>
                       )}
                       {!["SETTLED", "RETURNED", "CANCELLED"].includes(log.status) && (
@@ -507,6 +508,14 @@ export default function DeliveryClient({
               })
             )}
           </div>
+        </section>
+
+        {/* ── Form ──────────────────────────────────────── */}
+        <section className="card h-fit self-start p-5 lg:col-start-1 lg:row-start-1">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
+            <Truck size={18} /> New Dispatch
+          </h2>
+          <DispatchForm customers={customers} products={products} />
         </section>
       </div>
 
@@ -1056,7 +1065,8 @@ function SettleDialog({
                   onClick={() => setPaymentType(t)}
                   className="flex-1"
                 >
-                  {t === "CASH" ? "💵 Cash" : t === "KHATA" ? "📒 Khata (Credit)" : "📱 Online"}
+                  {t === "CASH" ? <Banknote size={15} /> : t === "KHATA" ? <BookOpen size={15} /> : <Smartphone size={15} />}
+                  {t === "CASH" ? "Cash" : t === "KHATA" ? "Khata (Credit)" : "Online"}
                 </Button>
               ))}
             </div>

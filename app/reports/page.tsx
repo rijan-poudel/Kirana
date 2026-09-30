@@ -453,10 +453,10 @@ export default async function ReportsPage({
         actions={<DateNav view={view} />}
       />
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
         {metrics.map((m) => (
           <div key={m.label} className="card p-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-start justify-between gap-2">
               <p className="text-sm font-semibold text-muted-foreground">{m.label}</p>
               <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${m.iconClass}`}>
                 {m.icon}
@@ -639,11 +639,11 @@ export default async function ReportsPage({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" render={<a href={csvHref} download />}>
+            <Button variant="outline" nativeButton={false} render={<a href={csvHref} download />}>
               <Download /> Transactions CSV
             </Button>
             {isRange && (
-              <Button variant="outline" render={<a href={csvProductsHref} download />}>
+              <Button variant="outline" nativeButton={false} render={<a href={csvProductsHref} download />}>
                 <Download /> Products CSV
               </Button>
             )}

@@ -180,7 +180,9 @@ export default function TransactionsTable({
                   {row.customerName ?? <span className="text-muted-foreground">Cash walk-in</span>}
                 </td>
                 <td className="max-w-[240px] truncate px-4 py-2.5 text-muted-foreground">
-                  {row.items.map((item) => `${formatQuantity(item.quantity)} ${item.name}`).join(", ") || "—"}
+                  {row.typeLabel === "PAYMENT"
+                    ? `Credit payment${row.customerName ? ` from ${row.customerName}` : ""}`
+                    : row.items.map((item) => `${formatQuantity(item.quantity)} ${item.name}`).join(", ") || "—"}
                 </td>
                 <td className="px-4 py-2.5 text-right font-bold whitespace-nowrap text-foreground">
                   {formatNPR(row.totalAmount)}

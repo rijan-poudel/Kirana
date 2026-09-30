@@ -42,11 +42,16 @@ export default function ReorderClient({
   const outCount = products.filter((p) => p.stockQuantity <= 0).length;
   const lowCount = products.filter((p) => p.stockQuantity > 0 && p.stockQuantity <= p.lowStockAt).length;
 
+  /**
+   * How much to order: with sales history, cover a 7-day lead time past what's
+   * on the shelf. Without any, fall back to refilling up to the alert level —
+   * a quiet product still needs enough on the shelf to survive the next delivery.
+   */
   function suggestedOrder(product: ProductCardData): number {
     const daily = (velocity.get(product.id) ?? 0) / 30;
-    const needed = Math.ceil(daily * LEAD_TIME_DAYS);
-    const shortfall = needed - product.stockQuantity;
-    return Math.max(0, round2(shortfall));
+    const byVelocity = Math.ceil(daily * LEAD_TIME_DAYS) - product.stockQuantity;
+    const refillToAlert = Math.ceil(product.lowStockAt) - product.stockQuantity;
+    return Math.max(0, round2(Math.max(byVelocity, refillToAlert)));
   }
 
   useEffect(() => {
@@ -253,18 +258,18 @@ export default function ReorderClient({
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        {suggest > 0 && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="gap-1.5"
-                            onClick={() => {
-                              router.push(`/inventory?receive=${p.id}&qty=${suggest}&unit=${p.baseUnit}`);
-                            }}
-                          >
-                            <PackagePlus /> Receive
-                          </Button>
-                        )}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                          disabled={suggest <= 0}
+                          title={suggest <= 0 ? "Stock covers the alert level — nothing to order yet" : undefined}
+                          onClick={() => {
+                            router.push(`/inventory?receive=${p.id}&qty=${suggest}&unit=${p.baseUnit}`);
+                          }}
+                        >
+                          <PackagePlus /> Receive
+                        </Button>
                       </td>
                     </tr>
                   );

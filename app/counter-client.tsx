@@ -1588,7 +1588,7 @@ export default function CounterClient({
             <section aria-label="All items">
               <h2 className="mb-2 px-1 text-xs font-extrabold tracking-wider text-pencil-gray uppercase">All items</h2>
               {categories.length > 1 && (
-                <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
+                <div className="mb-2 flex flex-wrap gap-1.5">
                   {["all", ...categories].map((c) => (
                     <Button04
                       key={c}
@@ -1737,7 +1737,7 @@ export default function CounterClient({
   );
 }
 
-/* ── Shelf tile: tap tile to add one to bill, tap ✏️ to fix today's rate ── */
+/* ── Shelf tile: tap the tile to add one, tap the pencil to fix today's rate ── */
 function ProductTile({
   product,
   mode,

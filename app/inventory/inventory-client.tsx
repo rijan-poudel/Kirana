@@ -273,7 +273,7 @@ export default function InventoryClient({
               <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-xs text-muted-foreground">
                 <span className="truncate">
                   {p.category}
-                  {p.costPrice > 0 && <span className="ml-1.5 font-mono text-[11px]">cost {formatNPR(p.costPrice)}</span>}
+                  {p.costPrice > 0 && <span className="ml-1.5 font-mono text-[11px]">· cost {formatNPR(p.costPrice)}</span>}
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   <ExpiryBadge product={p} />
