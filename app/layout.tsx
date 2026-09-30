@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#059669",
+  themeColor: "#16a34a",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -43,12 +43,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Suspense fallback={null}>
           <PageProgress />
         </Suspense>
-        {/* The deep-pine rail reads as a frame: from md up the page itself is
-            an inset, rounded panel floating on it. No overflow-hidden here —
-            the counter's sticky bill panel needs the viewport scroll. */}
-        <div className="min-h-screen md:flex md:bg-sidebar">
+        {/* The rail reads as a frame: from md up the page itself is an inset,
+            rounded panel floating on the tinted canvas. No overflow-hidden
+            here — the counter's sticky bill panel needs the viewport scroll. */}
+        <div className="min-h-screen md:flex md:bg-canvas">
           <Sidebar />
-          <main className="min-w-0 flex-1 md:my-3 md:mr-3 md:rounded-2xl md:bg-background md:ring-1 md:ring-sidebar-border md:shadow-lg md:shadow-black/15">
+          <main className="min-w-0 flex-1 md:my-3 md:mr-3 md:rounded-2xl md:bg-background md:ring-1 md:ring-sidebar-border md:shadow-lg md:shadow-black/10">
             {children}
           </main>
         </div>

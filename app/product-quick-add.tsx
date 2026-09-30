@@ -260,7 +260,7 @@ export default function ProductQuickAddDialog({
             <span
               className={cn(
                 "inline-block h-1.5 w-1.5 rounded-full",
-                step === 1 ? "bg-primary" : "bg-emerald-500",
+                step === 1 ? "bg-primary" : "bg-green-500",
               )}
             />
             <span className="text-xs text-muted-foreground">{step === 1 ? "Details" : "Review"}</span>
@@ -549,7 +549,7 @@ function DetailsStep({
               <span className="inline-flex items-center gap-1.5">
                 Retail price / {unitLabel}
                 {!retailTouched && autoPrice !== null && (
-                  <span className="text-[10px] font-normal text-emerald-600 italic">auto</span>
+                  <span className="text-[10px] font-normal text-green-600 italic">auto</span>
                 )}
               </span>
             }
@@ -580,7 +580,7 @@ function DetailsStep({
               <span className="inline-flex items-center gap-1.5">
                 Wholesale price / {unitLabel}
                 {!wholesaleTouched && autoPrice !== null && (
-                  <span className="text-[10px] font-normal text-emerald-600 italic">auto</span>
+                  <span className="text-[10px] font-normal text-green-600 italic">auto</span>
                 )}
               </span>
             }

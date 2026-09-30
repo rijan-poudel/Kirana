@@ -333,7 +333,7 @@ export default function ScanBillDialog({
 
                   {status === "scanning" && (
                     <>
-                      <div className="pointer-events-none absolute inset-10 rounded-lg border-2 border-white/70" />
+                      <div className="pointer-events-none absolute inset-10 rounded-lg border border-white/70" />
                       <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/50 py-1.5 text-center text-xs font-semibold text-white">
                         Hold the QR steady — it captures by itself
                       </p>
@@ -359,7 +359,7 @@ export default function ScanBillDialog({
           <TabsContent value="photo" className="mt-3">
             <label
               className={cn(
-                "flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border bg-storybook-green/40 px-6 py-8 text-center transition-colors hover:border-eager-green/60",
+                "flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-storybook-green/40 px-6 py-8 text-center transition-colors hover:border-eager-green/60",
                 photoBusy && "pointer-events-none opacity-60",
               )}
             >
@@ -378,7 +378,7 @@ export default function ScanBillDialog({
               <span className="text-xs text-muted-foreground">The QR must be square-on and fully visible</span>
             </label>
             {photoError && (
-              <p className="mt-2 rounded-xl border-2 border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">{photoError}</p>
+              <p className="mt-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">{photoError}</p>
             )}
             <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
               <input

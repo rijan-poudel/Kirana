@@ -552,7 +552,7 @@ function HistoryDialog({ customer, onClose }: { customer: CustomerOption; onClos
 
                   {isPayment ? (
                     <>
-                      <p className={`mt-2 text-sm font-semibold ${isRefund ? "text-sky-700" : "text-emerald-700"}`}>
+                      <p className={`mt-2 text-sm font-semibold ${isRefund ? "text-sky-700" : "text-green-700"}`}>
                         {isRefund ? "−" : "+"} {formatNPR(entry.totalAmount)}{" "}
                         {isRefund ? "refunded back to customer" : "paid towards khata"}
                       </p>
@@ -732,7 +732,7 @@ function PaymentDialog({
                     variant="outline"
                     size="sm"
                     onClick={() => setAmount(String(outstanding))}
-                    className="h-7 border-emerald-400 bg-emerald-50 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+                    className="h-7 border-green-400 bg-green-50 text-xs font-semibold text-green-800 hover:bg-green-100 dark:bg-green-950/40 dark:text-green-300"
                   >
                     Full due ({formatNPR(outstanding)})
                   </Button>
@@ -762,7 +762,7 @@ function PaymentDialog({
                       diff > 0
                         ? "border border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200"
                         : diff === 0
-                          ? "border border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200"
+                          ? "border border-green-200 bg-green-50 text-green-900 dark:border-green-900/50 dark:bg-green-950/40 dark:text-green-200"
                           : "border border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-200",
                     )}
                   >
@@ -787,7 +787,7 @@ function PaymentDialog({
           </>
         ) : (
           <div className="py-4 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-700">
               <Wallet size={28} />
             </div>
             <h2 className="mt-3 text-xl font-bold text-foreground">Payment Recorded</h2>
@@ -796,7 +796,7 @@ function PaymentDialog({
             </p>
             <p className="mt-3 text-lg text-foreground">
               New balance:{" "}
-              <strong className={newBalance > 0 ? "text-red-600" : "text-emerald-700"}>
+              <strong className={newBalance > 0 ? "text-red-600" : "text-green-700"}>
                 {newBalance > 0 ? formatNPR(newBalance) : newBalance < 0 ? `Advance ${formatNPR(-newBalance)}` : "Clear — no dues"}
               </strong>
             </p>
@@ -892,7 +892,7 @@ function PayoutDialog({
             <p className="text-muted-foreground">Advance before</p>
             <p className="font-mono font-semibold text-foreground">{formatNPR(advance)}</p>
             <p className="mt-2 text-muted-foreground">Advance left with them</p>
-            <p className={`font-mono text-lg font-bold ${remaining > 0.01 ? "text-sky-700" : "text-emerald-700"}`}>
+            <p className={`font-mono text-lg font-bold ${remaining > 0.01 ? "text-sky-700" : "text-green-700"}`}>
               {remaining > 0.01 ? formatNPR(remaining) : "None — khata clear"}
             </p>
           </div>

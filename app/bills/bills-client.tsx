@@ -348,7 +348,7 @@ export default function BillsClient({
       ) : (
         <>
           {/* Desktop table */}
-          <div className="mt-4 hidden overflow-hidden rounded-2xl border-2 border-border bg-card md:block">
+          <div className="mt-4 hidden overflow-hidden rounded-2xl border border-border bg-card md:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -410,7 +410,7 @@ export default function BillsClient({
               <button
                 key={bill.id}
                 onClick={() => setDetailId(bill.id)}
-                className="w-full rounded-2xl border-2 border-border bg-card p-3.5 text-left transition-colors active:bg-accent"
+                className="w-full rounded-2xl border border-border bg-card p-3.5 text-left transition-colors active:bg-accent"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -535,7 +535,7 @@ function BillDetailDialog({
             <DetailRow label="Date (AD)" value={bill.billDateAd ? formatCalendarDate(bill.billDateAd) : "—"} />
           </div>
 
-          <div className="grid grid-cols-3 gap-2 rounded-xl border-2 border-border bg-storybook-green/50 p-3 text-center">
+          <div className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-storybook-green/50 p-3 text-center">
             <div>
               <p className="text-[10px] font-bold text-muted-foreground uppercase">Taxable</p>
               <p className="text-sm font-bold tabular-nums">{bill.isVatBill ? formatNPR(bill.taxableAmount) : "—"}</p>
@@ -553,7 +553,7 @@ function BillDetailDialog({
           {bill.note && <p className="text-sm text-muted-foreground">📝 {bill.note}</p>}
 
           {bill.hasPhoto ? (
-            <a href={`/api/bill-photo/${bill.id}`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border-2 border-border">
+            <a href={`/api/bill-photo/${bill.id}`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-border">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/api/bill-photo/${bill.id}`} alt={`Photo of bill ${bill.vendorBillNo ?? bill.billNumber}`} className="max-h-64 w-full object-contain" />
             </a>
@@ -564,7 +564,7 @@ function BillDetailDialog({
           )}
 
           {bill.rawPayload && (
-            <details className="rounded-xl border-2 border-border">
+            <details className="rounded-xl border border-border">
               <summary className="cursor-pointer px-3 py-2 text-xs font-bold text-muted-foreground select-none">
                 Raw QR data
               </summary>

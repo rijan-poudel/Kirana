@@ -464,13 +464,13 @@ export default function ScanDialog({
           // Un-mirror the preview so it matches the real world — moving the
           // phone right moves the barcode right on screen too. Cosmetic only:
           // BarcodeDetector reads the raw frames, not the CSS transform.
-          className={cn("aspect-[4/3] w-full object-cover -scale-x-100", justAdded && "ring-4 ring-inset ring-emerald-400")}
+          className={cn("aspect-[4/3] w-full object-cover -scale-x-100", justAdded && "ring-4 ring-inset ring-green-400")}
         />
       ) : (
         <div
           id="scan-region"
           // Same un-mirror for the fallback engine (applies to its inner <video>).
-          className={cn("min-h-[200px] w-full [&_video]:w-full [&_video]:-scale-x-100", justAdded && "ring-4 ring-inset ring-emerald-400")}
+          className={cn("min-h-[200px] w-full [&_video]:w-full [&_video]:-scale-x-100", justAdded && "ring-4 ring-inset ring-green-400")}
         />
       )}
 
@@ -498,7 +498,7 @@ export default function ScanDialog({
       {camOn && status === "scanning" && (
         <>
           {/* Aim hint — the whole frame decodes; the band is just a guide. */}
-          <div className="pointer-events-none absolute inset-x-6 top-1/2 h-24 -translate-y-1/2 rounded-lg border-2 border-white/50" />
+          <div className="pointer-events-none absolute inset-x-6 top-1/2 h-24 -translate-y-1/2 rounded-lg border border-white/50" />
           {!frameCode && (
             <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center">
               <span className="rounded-full bg-black/55 px-3 py-1 text-xs font-semibold text-white/90 backdrop-blur-sm">
@@ -520,7 +520,7 @@ export default function ScanDialog({
           )}
           {/* Live "what's in frame" strip — proves the scanner is looking. */}
           <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-1.5 bg-black/55 px-3 py-1.5 text-xs text-white/90 backdrop-blur-sm">
-            <span className={cn("size-2 shrink-0 rounded-full", frameCode ? "animate-pulse bg-emerald-400" : "bg-white/50")} />
+            <span className={cn("size-2 shrink-0 rounded-full", frameCode ? "animate-pulse bg-green-400" : "bg-white/50")} />
             <span className="font-semibold">{frameCode ? "Reading" : "Scanning"}</span>
             {frameCode && (
               <span className="min-w-0 flex-1 truncate font-mono tabular-nums">{labelForCode?.(frameCode) ?? frameCode}</span>
@@ -529,7 +529,7 @@ export default function ScanDialog({
           {/* Just-added confirmation banner. */}
           <div
             className={cn(
-              "absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-emerald-600/90 px-3 py-1.5 text-sm font-semibold text-white transition-opacity",
+              "absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-green-600/90 px-3 py-1.5 text-sm font-semibold text-white transition-opacity",
               justAdded ? "opacity-100" : "opacity-0",
             )}
           >
@@ -601,7 +601,7 @@ export default function ScanDialog({
       aria-label="Barcode scanner"
       style={style}
       className={cn(
-        "fixed z-40 flex w-[min(20rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border-2 bg-white shadow-xl shadow-charcoal/25",
+        "fixed z-40 flex w-[min(20rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-white shadow-xl shadow-charcoal/25",
         // Pulsing edge while live so it's obvious at a glance the scanner is on.
         camOn && status === "scanning"
           ? "border-eager-green"

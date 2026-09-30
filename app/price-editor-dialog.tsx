@@ -144,7 +144,7 @@ export default function PriceEditorDialog({
                         ⚠️ Loss {formatNPR(product.costPrice - retailValue)} ({Math.round(((retailValue - product.costPrice) / product.costPrice) * 100)}%)
                       </span>
                     ) : (
-                      <span className="text-emerald-700">
+                      <span className="text-green-700">
                         +{formatNPR(retailValue - product.costPrice)} ({Math.round(((retailValue - product.costPrice) / (retailValue || 1)) * 100)}% margin)
                       </span>
                     )}
@@ -157,7 +157,7 @@ export default function PriceEditorDialog({
                           ⚠️ Loss {formatNPR(product.costPrice - wholesale)}
                         </span>
                       ) : (
-                        <span className="text-emerald-700">
+                        <span className="text-green-700">
                           +{formatNPR(wholesale - product.costPrice)} ({Math.round(((wholesale - product.costPrice) / (wholesale || 1)) * 100)}% margin)
                         </span>
                       )}

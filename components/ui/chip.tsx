@@ -11,13 +11,13 @@ import { cn } from "cn";
    pressed chips fill with brand green. `tone="danger"` keeps a filter
    legible when it means "something needs attention" (e.g. Overdue). */
 const chipVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-2 font-extrabold transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border font-semibold transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
   {
     variants: {
       pressed: {
         true: "border-eager-green bg-eager-green text-white hover:bg-eager-green/90",
         false:
-          "border-faded-gray bg-white text-charcoal hover:border-eager-green/50 hover:bg-storybook-green/30",
+          "border-border bg-white text-foreground/80 hover:border-eager-green/40 hover:bg-storybook-green/40 hover:text-foreground",
       },
       tone: {
         brand: "",
@@ -103,9 +103,9 @@ function SegmentedItem({
       role="radio"
       aria-checked={checked}
       className={cn(
-        "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-extrabold whitespace-nowrap transition-all outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+        "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
         checked
-          ? "bg-eager-green text-white shadow-sm"
+          ? "bg-eager-green text-white"
           : "text-pencil-gray hover:bg-white hover:text-charcoal",
         className,
       )}

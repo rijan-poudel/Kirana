@@ -298,7 +298,7 @@ export default function BillReviewDialog({
         </DialogHeader>
 
         {duplicate && (
-          <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-3 text-sm">
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
             <p className="flex items-center gap-1.5 font-bold text-amber-900">
               <CircleAlert size={15} /> Already recorded?
             </p>
@@ -465,7 +465,7 @@ export default function BillReviewDialog({
         </div>
 
         {vatCheck?.ok && totalCheck?.ok && (
-          <p className="flex items-center gap-1.5 rounded-xl border-2 border-eager-green/30 bg-storybook-green/60 px-3 py-2 text-xs font-bold text-eager-green">
+          <p className="flex items-center gap-1.5 rounded-xl border border-eager-green/30 bg-storybook-green/60 px-3 py-2 text-xs font-bold text-eager-green">
             <CircleCheck size={14} /> The amounts agree with 13% VAT arithmetic.
           </p>
         )}
@@ -479,14 +479,14 @@ export default function BillReviewDialog({
             </label>
           )
         ) : (
-          <div className="rounded-xl border-2 border-border p-3">
+          <div className="rounded-xl border border-border p-3">
             <p className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground uppercase">
               <ImageIcon size={13} /> Photo
             </p>
             {bill?.hasPhoto && !replacePhoto ? (
               <div className="mt-2 flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/bill-photo/${bill.id}`} alt="Bill photo" className="h-16 w-24 rounded-lg border-2 border-border object-cover" />
+                <img src={`/api/bill-photo/${bill.id}`} alt="Bill photo" className="h-16 w-24 rounded-lg border border-border object-cover" />
                 <Button variant="ghost" size="sm" onClick={() => void handleRemovePhoto()}>
                   <Trash2 data-icon="inline-start" /> Remove photo
                 </Button>
@@ -518,14 +518,14 @@ export default function BillReviewDialog({
         )}
 
         {rawPayload && (
-          <details className="rounded-xl border-2 border-border">
+          <details className="rounded-xl border border-border">
             <summary className="cursor-pointer px-3 py-2 text-xs font-bold text-muted-foreground select-none">Raw QR data (kept with the record)</summary>
             <pre className="overflow-x-auto border-t-2 border-border px-3 py-2 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">{rawPayload}</pre>
           </details>
         )}
 
         {formError && (
-          <p className="rounded-xl border-2 border-destructive/30 bg-destructive/5 px-3 py-2 text-sm font-semibold text-destructive">{formError}</p>
+          <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm font-semibold text-destructive">{formError}</p>
         )}
 
         <DialogFooter>

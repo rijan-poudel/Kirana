@@ -304,7 +304,7 @@ export default function EditBillDialog({
                       <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-2 sm:grid sm:grid-cols-[auto_auto_minmax(0,1fr)_6.5rem] sm:gap-2">
                         <div className="shrink-0">
                           <span className="mb-1 block text-[10px] font-extrabold tracking-wider text-pencil-gray uppercase">Qty</span>
-                          <div className="flex shrink-0 items-center rounded-lg border-2 border-faded-gray bg-white">
+                          <div className="flex shrink-0 items-center rounded-lg border border-faded-gray bg-white">
                             <Button
                               type="button"
                               variant="ghost"
@@ -380,7 +380,7 @@ export default function EditBillDialog({
                               onFocus={(e) => e.currentTarget.select()}
                               onBlur={commit}
                               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                              className="h-9 w-full rounded-lg border-2 border-faded-gray bg-white px-2 text-right text-sm font-bold text-charcoal tabular-nums focus:border-eager-green focus:outline-none"
+                              className="h-9 w-full rounded-lg border border-faded-gray bg-white px-2 text-right text-sm font-bold text-charcoal tabular-nums focus:border-eager-green focus:outline-none"
                             />
                             <Button
                               type="button"

@@ -216,7 +216,7 @@ function PaymentDialog({ supplier, onClose }: { supplier: SupplierData; onClose:
                 variant="outline"
                 size="sm"
                 onClick={() => setAmount(String(owed))}
-                className="h-7 border-emerald-400 bg-emerald-50 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+                className="h-7 border-green-400 bg-green-50 text-xs font-semibold text-green-800 hover:bg-green-100 dark:bg-green-950/40 dark:text-green-300"
               >
                 Full owed ({formatNPR(owed)})
               </Button>
@@ -349,17 +349,17 @@ function SupplierDetailDialog({ supplier, onClose }: { supplier: SupplierData; o
           </DialogHeader>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div className="rounded-xl border-2 border-border bg-muted/40 p-3">
+            <div className="rounded-xl border border-border bg-muted/40 p-3">
               <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">Still owed</p>
               <p className="font-heading text-lg font-bold text-amber-700">{formatNPR(Math.max(supplier.balance, 0))}</p>
             </div>
-            <div className="rounded-xl border-2 border-border bg-muted/40 p-3">
+            <div className="rounded-xl border border-border bg-muted/40 p-3">
               <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">Total bought</p>
               <p className="font-heading text-lg font-bold text-foreground">
                 {formatNPR(detail?.lifetimeBought ?? supplier.totalBought)}
               </p>
             </div>
-            <div className="rounded-xl border-2 border-border bg-muted/40 p-3">
+            <div className="rounded-xl border border-border bg-muted/40 p-3">
               <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">Total paid</p>
               <p className="font-heading text-lg font-bold text-foreground">{formatNPR(detail?.lifetimePaid ?? 0)}</p>
             </div>
@@ -522,7 +522,7 @@ export default function SuppliersClient({
       />
 
       {totalOwed > 0 && (
-        <p className="mb-4 flex items-center gap-2 rounded-xl border-2 border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-900">
+        <p className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-900">
           <Wallet size={16} className="shrink-0" />
           The shop owes {formatNPR(totalOwed)} across {owedCount} supplier{owedCount === 1 ? "" : "s"}.
         </p>
@@ -567,7 +567,7 @@ export default function SuppliersClient({
       )}
 
       {suppliers.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-border px-6 py-14 text-center">
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
             <Truck size={24} />
           </span>
@@ -583,14 +583,14 @@ export default function SuppliersClient({
           </Button>
         </div>
       ) : filtered.length === 0 ? (
-        <p className="rounded-xl border-2 border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
+        <p className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
           No supplier matches “{query.trim()}”.
         </p>
       ) : (
         <ul className="space-y-2">
           {filtered.map((supplier) => (
             <li key={supplier.id}>
-              <div className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-border bg-card px-4 py-3">
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sidebar text-sidebar-foreground">
                   <Truck size={18} />
                 </span>

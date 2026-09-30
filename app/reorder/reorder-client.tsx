@@ -225,7 +225,7 @@ export default function ReorderClient({
                   <div className="flex items-center justify-between md:justify-end">
                     <span className="text-xs text-muted-foreground md:hidden">Suggested</span>
                     {suggest > 0 ? (
-                      <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-sm font-extrabold whitespace-nowrap text-emerald-700">
+                      <span className="rounded border border-green-200 bg-green-50 px-2 py-0.5 text-sm font-extrabold whitespace-nowrap text-green-700">
                         {formatQuantity(suggest)} {p.baseUnit}
                       </span>
                     ) : (

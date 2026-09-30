@@ -91,8 +91,8 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* ── Mobile: green top bar with horizontally scrolling nav ─────────── */}
-      <header className="sticky top-0 z-40 border-b-2 border-sidebar-border bg-gradient-to-b from-sidebar-accent to-sidebar text-sidebar-foreground md:hidden">
+      {/* ── Mobile: white top bar with horizontally scrolling nav ────────── */}
+      <header className="sticky top-0 z-40 border-b border-sidebar-border bg-sidebar text-sidebar-foreground md:hidden">
         <div className="flex items-center gap-2.5 px-4 pt-3.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-fresh-leaf to-eager-green text-white shadow-md shadow-eager-green/30">
             <ShoppingBasket size={18} />
@@ -101,7 +101,7 @@ export default function Sidebar() {
             <p className="truncate text-base leading-tight font-extrabold">{APP_NAME}</p>
             <p className="truncate text-[11px] leading-tight text-sidebar-foreground/60">{APP_LOCATION}</p>
           </div>
-          <span className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+          <span className="rounded-lg border border-green-200 bg-green-100 px-2 py-0.5 text-[10px] font-bold text-green-800">
             OFFLINE
           </span>
         </div>
@@ -123,8 +123,8 @@ export default function Sidebar() {
                 className={cn(
                   "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
                   active
-                    ? "bg-eager-green text-white shadow-md shadow-eager-green/25"
-                    : "bg-sidebar-accent/70 text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-white",
+                    ? "bg-eager-green text-white shadow-sm shadow-eager-green/25"
+                    : "bg-sidebar-accent text-sidebar-foreground/80 hover:bg-sidebar-accent/70 hover:text-foreground",
                 )}
               >
                 <Icon size={14} className={active ? "text-white" : "text-sidebar-foreground/60"} />
@@ -135,8 +135,8 @@ export default function Sidebar() {
         </nav>
       </header>
 
-      {/* ── Desktop: deep-pine rail (the frame the page floats on) ──────── */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-gradient-to-b from-sidebar-accent via-sidebar to-[#071711] text-sidebar-foreground md:flex">
+      {/* ── Desktop: light rail (the frame the page floats on) ──────────── */}
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
         <div className="flex items-center gap-3 px-4 pt-6 pb-5">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-fresh-leaf to-eager-green text-white shadow-lg shadow-eager-green/30">
             <ShoppingBasket size={22} />
@@ -171,15 +171,15 @@ export default function Sidebar() {
                       className={cn(
                         "group relative flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-bold transition-all outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
                         active
-                          ? "bg-eager-green font-extrabold text-white shadow-lg shadow-eager-green/25"
-                          : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-white",
+                          ? "bg-eager-green font-extrabold text-white shadow-md shadow-eager-green/25"
+                          : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-foreground",
                       )}
                     >
                       <Icon
                         size={19}
                         className={cn(
                           "shrink-0 transition-transform group-hover:scale-105",
-                          active ? "text-white" : "text-sidebar-foreground/60 group-hover:text-white",
+                          active ? "text-white" : "text-sidebar-foreground/60 group-hover:text-foreground",
                         )}
                       />
                       <div className="min-w-0 flex-1">
@@ -214,12 +214,12 @@ export default function Sidebar() {
           ))}
         </nav>
 
-        <div className="border-t border-sidebar-border/60 px-4 py-3.5">
+        <div className="border-t border-sidebar-border px-4 py-3.5">
           {/* The rail's little glow card — the shop's version of a promo tile */}
-          <div className="flex items-center gap-2.5 rounded-xl border border-sidebar-border/70 bg-gradient-to-br from-eager-green/30 via-sidebar-accent/50 to-sidebar-accent px-3 py-2.5">
+          <div className="flex items-center gap-2.5 rounded-xl border border-sidebar-border bg-gradient-to-br from-storybook-green to-white px-3 py-2.5">
             <span className="relative flex h-2 w-2 shrink-0">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-fresh-leaf opacity-60 motion-reduce:animate-none" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-fresh-leaf" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-eager-green" />
             </span>
             <div className="min-w-0 leading-tight">
               <p className="text-[11px] font-extrabold">Offline-first</p>

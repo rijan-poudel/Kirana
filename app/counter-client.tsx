@@ -119,7 +119,7 @@ function defaultRate(product: ProductCardData, unitName: string, mode: PriceMode
 type CategoryTone = { dot: string; chip: string };
 
 const CATEGORY_TONES: CategoryTone[] = [
-  { dot: "bg-emerald-500", chip: "border-emerald-200 bg-emerald-50 text-emerald-800" },
+  { dot: "bg-green-500", chip: "border-green-200 bg-green-50 text-green-800" },
   { dot: "bg-amber-500", chip: "border-amber-200 bg-amber-50 text-amber-800" },
   { dot: "bg-sky-500", chip: "border-sky-200 bg-sky-50 text-sky-800" },
   { dot: "bg-violet-500", chip: "border-violet-200 bg-violet-50 text-violet-800" },
@@ -227,6 +227,10 @@ export default function CounterClient({
   const [mode, setMode] = useState<PriceMode>("retail");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [heldBills, setHeldBills] = useState<HeldBill[]>([]);
+  // False until the saved bill has been read back from localStorage. The
+  // persist effect below must not run before that, or a refresh landing in the
+  // first render's flush writes an EMPTY cart over the one being restored.
+  const [cartHydrated, setCartHydrated] = useState(false);
   // A regular customer pinned on the counter: every bill is charged to them and
   // checkout skips the "who is this?" step. Stays until explicitly cleared.
   const [pinnedCustomerId, setPinnedCustomerId] = useState<string | null>(null);
@@ -391,11 +395,14 @@ export default function CounterClient({
       }
     } catch {
       // Corrupted saved cart — start with a clean basket instead of crashing.
+    } finally {
+      setCartHydrated(true);
     }
   }, [workingProductMap, customers]);
 
   // Persist every cart change so the bill (and any parked bills) survive refreshes.
   useEffect(() => {
+    if (!cartHydrated) return;
     try {
       window.localStorage.setItem(
         CART_STORAGE_KEY,
@@ -404,7 +411,7 @@ export default function CounterClient({
     } catch {
       // Storage unavailable — billing still works, it just won't survive a refresh.
     }
-  }, [mode, cart, heldBills, pinnedCustomerId]);
+  }, [cartHydrated, mode, cart, heldBills, pinnedCustomerId]);
 
   // Keep the counter clock fresh — receipts and held-bill timing depend on it.
   useEffect(() => {
@@ -984,7 +991,7 @@ export default function CounterClient({
             aria-label="Search products or scan a barcode"
             autoComplete="off"
             className={cn(
-              "h-12 w-full rounded-xl border-2 border-faded-gray bg-white pr-11 pl-11 text-sm font-semibold text-charcoal placeholder:font-medium placeholder:text-pencil-gray/60 focus:border-eager-green focus:ring-3 focus:ring-eager-green/20 focus:outline-none",
+              "h-12 w-full rounded-xl border border-faded-gray bg-white pr-11 pl-11 text-sm font-semibold text-charcoal placeholder:font-medium placeholder:text-pencil-gray/60 focus:border-eager-green focus:ring-3 focus:ring-eager-green/20 focus:outline-none",
               scanFlash && "border-eager-green ring-3 ring-eager-green/30",
             )}
           />
@@ -1020,7 +1027,7 @@ export default function CounterClient({
           )}
 
           {searchOpen && !!query.trim() && (
-            <div className="absolute top-full right-0 left-0 z-50 mt-2 max-h-80 overflow-y-auto rounded-xl border-2 border-faded-gray bg-white p-1.5 shadow-lg">
+            <div className="absolute top-full right-0 left-0 z-50 mt-2 max-h-80 overflow-y-auto rounded-xl border border-faded-gray bg-white p-1.5 shadow-lg">
               {searchResults.length === 0 ? (
                 <div className="px-3 py-3 text-center">
                   <p className="text-sm font-semibold text-charcoal">Nothing matches “{query.trim()}”.</p>
@@ -1114,18 +1121,19 @@ export default function CounterClient({
         <section className={cn("min-w-0", mobileTab !== "bill" && "hidden xl:block")}>
           <div
             className={cn(
-              "overflow-hidden rounded-2xl border-2 bg-white transition-all duration-200",
+              "overflow-hidden rounded-2xl border bg-white transition-all duration-200",
               // On the counter the total and the two big actions are the whole
               // point of the page, so from the counter's width up the panel
               // becomes a viewport-height column: the lines scroll inside it and
               // the summary stays put instead of drifting below the fold as the
-              // bill grows.
-              "xl:sticky xl:top-4 xl:flex xl:max-h-[calc(100dvh-2rem)] xl:flex-col",
+              // bill grows. (12.5rem = frame inset + page padding + the two-row
+              // masthead above the panel.)
+              "xl:sticky xl:top-4 xl:flex xl:max-h-[calc(100dvh-12.5rem)] xl:flex-col",
               panMode
                 ? "border-amber-300 ring-2 ring-amber-400/30"
                 : mode === "wholesale"
                   ? "border-indigo-400/90 ring-4 ring-indigo-500/10 shadow-lg shadow-indigo-500/5"
-                  : "border-faded-gray shadow-xs hover:border-emerald-300/70",
+                  : "border-faded-gray shadow-xs hover:border-green-300/70",
             )}
           >
             {/* Bill header: Dedicated Top Mode Switcher + PAN Invoice & Date */}
@@ -1145,8 +1153,8 @@ export default function CounterClient({
                   className={cn(
                     "inline-flex items-center rounded-xl p-1 shadow-2xs transition-all",
                     mode === "wholesale"
-                      ? "bg-indigo-100/90 border-2 border-indigo-200"
-                      : "bg-emerald-50/90 border-2 border-emerald-200/90",
+                      ? "bg-indigo-100/90 border border-indigo-200"
+                      : "bg-green-50/90 border border-green-200/90",
                   )}
                   role="tablist"
                   aria-label="Pricing mode"
@@ -1164,7 +1172,7 @@ export default function CounterClient({
                     className={cn(
                       "flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-black transition-all cursor-pointer",
                       mode === "retail"
-                        ? "bg-emerald-600 text-white shadow-sm shadow-emerald-700/25 scale-[1.02]"
+                        ? "bg-green-600 text-white shadow-sm shadow-green-700/25 scale-[1.02]"
                         : "text-pencil-gray hover:text-charcoal hover:bg-white/60",
                     )}
                   >
@@ -1202,7 +1210,7 @@ export default function CounterClient({
                     onClick={() => setPanMode(!panMode)}
                     title="Tax invoice for businesses — the bill number is assigned automatically"
                     className={cn(
-                      "flex h-9 items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-extrabold transition-all cursor-pointer",
+                      "flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold transition-all cursor-pointer",
                       panMode
                         ? "border-amber-400 bg-amber-400 text-amber-950 shadow-sm"
                         : "border-faded-gray bg-white text-pencil-gray hover:border-amber-300 hover:text-amber-800",
@@ -1212,7 +1220,7 @@ export default function CounterClient({
                   </button>
                   {panMode && (
                     <span
-                      className="flex h-9 items-center gap-1.5 rounded-xl border-2 border-amber-300 bg-amber-50 px-2.5 text-sm font-extrabold tabular-nums text-amber-900"
+                      className="flex h-9 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-sm font-extrabold tabular-nums text-amber-900"
                       title="This bill's number, assigned automatically"
                     >
                       <span className="text-[10px] font-bold tracking-wider text-amber-700/80 uppercase">No.</span>
@@ -1258,7 +1266,7 @@ export default function CounterClient({
                   />
                 </div>
                 {pinnedCustomerId && (
-                  <span className="hidden sm:inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200">
+                  <span className="hidden sm:inline-flex items-center rounded-md bg-green-50 px-2 py-0.5 text-[10px] font-bold text-green-800 border border-green-200">
                     Pinned Regular
                   </span>
                 )}
@@ -1456,7 +1464,7 @@ export default function CounterClient({
                     ? "from-amber-300 to-amber-500 text-amber-950 shadow-amber-400/25"
                     : mode === "wholesale"
                       ? "from-indigo-600 to-indigo-800 text-white shadow-indigo-600/25 ring-2 ring-indigo-400/30"
-                      : "from-emerald-600 to-emerald-700 text-white shadow-emerald-600/25",
+                      : "from-green-600 to-green-700 text-white shadow-green-600/25",
                 )}
               >
                 <div className="flex flex-col">
@@ -1504,7 +1512,7 @@ export default function CounterClient({
                 {heldBills.map((held) => (
                   <div
                     key={held.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border-2 border-faded-gray bg-white px-3 py-2"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-faded-gray bg-white px-3 py-2"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-charcoal">{held.label}</p>
@@ -1516,7 +1524,7 @@ export default function CounterClient({
                             Wholesale (थोक)
                           </span>
                         ) : (
-                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200/60">
+                          <span className="rounded bg-green-50 px-1.5 py-0.5 text-[10px] font-bold text-green-800 border border-green-200/60">
                             Retail (खुद्रा)
                           </span>
                         )}
@@ -1546,9 +1554,14 @@ export default function CounterClient({
         </section>
 
         {/* ── Products shelf — the right rail ── */}
-        <aside className={cn("min-w-0 space-y-4", mobileTab !== "shelf" && "hidden xl:block")}>
+        <aside
+          className={cn(
+            "min-w-0 space-y-4 xl:max-h-[calc(100dvh-12.5rem)] xl:overflow-y-auto xl:pr-1 xl:scrollbar-none",
+            mobileTab !== "shelf" && "hidden xl:block",
+          )}
+        >
           {mode === "wholesale" && (
-            <div className="flex items-center justify-between rounded-xl border-2 border-indigo-200/90 bg-gradient-to-r from-indigo-50/90 via-indigo-50/40 to-white px-3.5 py-2.5 shadow-2xs animate-in fade-in duration-200">
+            <div className="flex items-center justify-between rounded-xl border border-indigo-200/90 bg-gradient-to-r from-indigo-50/90 via-indigo-50/40 to-white px-3.5 py-2.5 shadow-2xs animate-in fade-in duration-200">
               <div className="flex items-center gap-2">
                 <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-2xs">
                   <Boxes size={13} />
@@ -1607,11 +1620,11 @@ export default function CounterClient({
                 </div>
               )}
               {browseProducts.length === 0 ? (
-                <div className="rounded-xl border-2 border-dashed border-faded-gray p-6 text-center text-xs font-semibold text-pencil-gray">
+                <div className="rounded-xl border border-dashed border-faded-gray p-6 text-center text-xs font-semibold text-pencil-gray">
                   No items in this category yet.
                 </div>
               ) : (
-                <div className="grid max-h-[52vh] grid-cols-2 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3">
+                <div className="grid max-h-[52vh] grid-cols-2 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-3 xl:max-h-none xl:overflow-visible 2xl:grid-cols-3">
                   {browseProducts.map((p) => (
                     <ProductTile key={p.id} product={p} mode={mode} onAdd={() => addOne(p.id)} onEditPrice={() => setPriceEdit(p)} />
                   ))}
@@ -1630,7 +1643,7 @@ export default function CounterClient({
           aria-label="Scan a barcode with the camera"
           title="Scan barcode"
           onClick={openScanCard}
-          className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] xl:right-6 xl:bottom-6 z-40 flex h-12 w-12 items-center justify-center rounded-full border-2 border-eager-green bg-white text-eager-green shadow-xl shadow-charcoal/20 transition hover:scale-105 hover:bg-eager-green hover:text-white active:scale-95 sm:h-14 sm:w-14"
+          className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] xl:right-6 xl:bottom-6 z-40 flex h-12 w-12 items-center justify-center rounded-full border border-eager-green bg-white text-eager-green shadow-xl shadow-charcoal/20 transition hover:scale-105 hover:bg-eager-green hover:text-white active:scale-95 sm:h-14 sm:w-14"
         >
           <ScanBarcode size={24} />
         </button>
@@ -1768,7 +1781,7 @@ function ProductTile({
       }}
       aria-label={out ? `${product.name} (Out of stock)` : `Add 1 ${product.name} to bill`}
       className={cn(
-        "group relative flex flex-col justify-between rounded-xl border-2 border-faded-gray bg-white p-2.5 transition-all text-left select-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        "group relative flex flex-col justify-between rounded-xl border border-faded-gray bg-white p-2.5 transition-all text-left select-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         out
           ? "opacity-55 cursor-not-allowed"
           : mode === "wholesale"

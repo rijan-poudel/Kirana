@@ -333,7 +333,7 @@ function Stat({
       <div
         className={cn(
           "mt-0.5 font-heading text-lg font-bold tabular-nums",
-          tone === "ok" && "text-emerald-600",
+          tone === "ok" && "text-green-600",
           tone === "warn" && "text-amber-600",
           tone === "info" && "text-foreground",
           tone === "plain" && muted && "text-amber-600",

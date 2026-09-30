@@ -328,7 +328,7 @@ export default function InventoryClient({
                   {p.costPrice > 0 ? (
                     <>
                       {formatNPR(p.costPrice)}
-                      <span className="ml-1 text-[11px] text-emerald-700">
+                      <span className="ml-1 text-[11px] text-green-700">
                         ↗{formatPercentage((p.retailPrice - p.costPrice) / p.costPrice)}
                       </span>
                     </>
@@ -411,7 +411,7 @@ export default function InventoryClient({
                 <span
                   className={cn(
                     "inline-flex shrink-0 items-center gap-1 text-xs font-bold tabular-nums md:text-sm",
-                    m.delta >= 0 ? "text-emerald-700" : "text-red-600",
+                    m.delta >= 0 ? "text-green-700" : "text-red-600",
                   )}
                 >
                   {m.delta >= 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}

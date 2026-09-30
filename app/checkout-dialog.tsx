@@ -280,15 +280,15 @@ export default function CheckoutDialog({
               />
             </div>
             <div className="text-center">
-              <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-100 shadow-lg shadow-emerald-600/15">
-                <CheckCircle2 size={44} className="text-emerald-600" />
+              <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-100 shadow-lg shadow-green-600/15">
+                <CheckCircle2 size={44} className="text-green-600" />
               </span>
               <h2 className="mt-3 text-2xl font-bold text-foreground">Sale complete!</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Receipt #{receiptLabel(result.billNumber, result.transactionId)}
               </p>
 
-              <div className="mt-4 rounded-2xl border-2 border-faded-gray bg-card p-4 text-left">
+              <div className="mt-4 rounded-2xl border border-faded-gray bg-card p-4 text-left">
                 {result.lines.map((line) => (
                   <div key={`${line.productId}-${line.unitName}`} className="flex items-baseline justify-between py-1 text-sm">
                     <span className="min-w-0 text-muted-foreground">
@@ -312,7 +312,7 @@ export default function CheckoutDialog({
                     <span>Total</span>
                     <span>{formatNPR(result.totalAmount)}</span>
                   </div>
-                  <div className="flex justify-between text-emerald-700">
+                  <div className="flex justify-between text-green-700">
                     <span>Paid now ({mode === "wholesale" ? "Wholesale" : "Retail"})</span>
                     <span>{formatNPR(result.paidAmount - result.advanceApplied)}</span>
                   </div>
@@ -328,7 +328,7 @@ export default function CheckoutDialog({
                         <span>Cash tendered (दिएको रकम)</span>
                         <span>{formatNPR(tenderedAmount)}</span>
                       </div>
-                      <div className="flex justify-between text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md">
+                      <div className="flex justify-between text-xs font-bold text-green-700 bg-green-50 px-2 py-1 rounded-md">
                         <span>Change returned (फिर्ता रकम)</span>
                         <span>{formatNPR(tenderedAmount - result.totalAmount)}</span>
                       </div>
@@ -382,7 +382,7 @@ export default function CheckoutDialog({
                 "mt-4 overflow-hidden rounded-2xl p-4 text-white shadow-lg transition-all",
                 mode === "wholesale"
                   ? "bg-gradient-to-br from-indigo-600 to-indigo-800 shadow-indigo-600/25"
-                  : "bg-gradient-to-br from-emerald-600 to-emerald-700 shadow-emerald-600/25",
+                  : "bg-gradient-to-br from-green-600 to-green-700 shadow-green-600/25",
               )}
             >
               <div className="flex items-baseline justify-between">
@@ -476,12 +476,12 @@ export default function CheckoutDialog({
                     className={cn(
                       "relative h-16 flex-col gap-0.5 text-sm font-bold",
                       choice === "CASH"
-                        ? "border-emerald-600 bg-emerald-50 text-emerald-800 shadow-md shadow-emerald-600/15 hover:bg-emerald-50"
+                        ? "border-green-600 bg-green-50 text-green-800 shadow-md shadow-green-600/15 hover:bg-green-50"
                         : "text-muted-foreground",
                     )}
                   >
                     {choice === "CASH" && (
-                      <CheckCircle2 size={15} className="absolute top-1.5 right-1.5 text-emerald-600" />
+                      <CheckCircle2 size={15} className="absolute top-1.5 right-1.5 text-green-600" />
                     )}
                     <span className="flex items-center gap-1.5"><Banknote size={17} /> Cash</span>
                     <span className="text-[11px] font-normal opacity-75">नगद</span>
@@ -529,7 +529,7 @@ export default function CheckoutDialog({
             </div>
 
             {choice === "CASH" && (
-              <div className="mt-3.5 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5">
+              <div className="mt-3.5 space-y-3 rounded-xl border border-green-200 bg-green-50/40 p-3.5">
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label htmlFor="tendered-cash" className="text-xs font-bold text-foreground">
@@ -568,16 +568,16 @@ export default function CheckoutDialog({
 
                 {/* Change return calculation display */}
                 {tenderedAmount > discountedTotal ? (
-                  <div className="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-3 text-center shadow-sm">
-                    <p className="text-xs font-bold text-emerald-800 uppercase tracking-wide">
+                  <div className="rounded-xl border border-green-500 bg-green-50 p-3 text-center shadow-sm">
+                    <p className="text-xs font-bold text-green-800 uppercase tracking-wide">
                       Change to return
                     </p>
-                    <p className="font-heading text-3xl font-extrabold text-emerald-700">
+                    <p className="font-heading text-3xl font-extrabold text-green-700">
                       {formatNPR(changeAmount)}
                     </p>
                   </div>
                 ) : tenderedAmount === discountedTotal ? (
-                  <div className="rounded-lg border border-emerald-300 bg-emerald-100/60 py-2 px-3 text-center text-xs font-bold text-emerald-800">
+                  <div className="rounded-lg border border-green-300 bg-green-100/60 py-2 px-3 text-center text-xs font-bold text-green-800">
                     ✓ No change (ठ्याक्कै भयो)
                   </div>
                 ) : tenderedAmount > 0 ? (
@@ -732,7 +732,7 @@ export default function CheckoutDialog({
                 "mt-5 h-14 w-full text-lg font-black text-white shadow-md cursor-pointer",
                 mode === "wholesale"
                   ? "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/25 border-indigo-600"
-                  : "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/25 border-emerald-600",
+                  : "bg-green-600 hover:bg-green-700 shadow-green-600/25 border-green-600",
               )}
             >
               {submitting ? <Loader2 className="animate-spin" /> : null}

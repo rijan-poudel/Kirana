@@ -158,7 +158,7 @@ export default function SupplierPicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 z-50 mt-1.5 min-w-[280px] overflow-hidden rounded-xl border-2 border-faded-gray bg-popover text-popover-foreground shadow-lg">
+        <div className="absolute left-0 right-0 z-50 mt-1.5 min-w-[280px] overflow-hidden rounded-xl border border-faded-gray bg-popover text-popover-foreground shadow-lg">
           <div className="relative border-b border-border p-2">
             <Search size={15} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -205,7 +205,7 @@ export default function SupplierPicker({
                     <span className="shrink-0 text-xs font-semibold text-amber-700">Due {formatNPR(s.balance)}</span>
                   )}
                   {s.balance < -0.01 && (
-                    <span className="shrink-0 text-xs font-semibold text-emerald-700">Adv {formatNPR(-s.balance)}</span>
+                    <span className="shrink-0 text-xs font-semibold text-green-700">Adv {formatNPR(-s.balance)}</span>
                   )}
                 </button>
               </li>

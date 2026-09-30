@@ -385,7 +385,7 @@ export default async function ReportsPage({
       value: cashFromSales,
       sub: `${sales.length} bill${sales.length === 1 ? "" : "s"}`,
       icon: <Banknote size={20} />,
-      iconClass: "bg-emerald-100 text-emerald-700",
+      iconClass: "bg-green-100 text-green-700",
       valueClass: "text-foreground",
     },
     {
@@ -398,8 +398,8 @@ export default async function ReportsPage({
             ? `≈ ${profitMargin} margin, after COGS`
             : "no sales to report",
       icon: <TrendingUp size={20} />,
-      iconClass: "bg-emerald-100 text-emerald-700",
-      valueClass: "text-emerald-700",
+      iconClass: "bg-green-100 text-green-700",
+      valueClass: "text-green-700",
     },
     {
       label: "Udharo Added",
@@ -414,8 +414,8 @@ export default async function ReportsPage({
       value: creditPayments,
       sub: `${payments.length} khata settlement${payments.length === 1 ? "" : "s"}`,
       icon: <Wallet size={20} />,
-      iconClass: "bg-emerald-100 text-emerald-700",
-      valueClass: "text-emerald-700",
+      iconClass: "bg-green-100 text-green-700",
+      valueClass: "text-green-700",
     },
     // Only worth a card when money actually left the drawer for an advance.
     ...(advanceRefunded > 0
@@ -532,7 +532,7 @@ export default async function ReportsPage({
                     <td className="px-3 py-2.5 text-muted-foreground">{p.category}</td>
                     <td className="px-3 py-2.5 text-right whitespace-nowrap">{formatQuantity(p.quantitySold)}</td>
                     <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">{formatNPR(p.revenue)}</td>
-                    <td className="px-3 py-2.5 text-right whitespace-nowrap text-emerald-700">
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap text-green-700">
                       {p.cogs > 0 ? formatNPR(round2(p.revenue - p.cogs)) : <span className="text-muted-foreground">—</span>}
                     </td>
                   </tr>
@@ -572,7 +572,7 @@ export default async function ReportsPage({
           <p className="text-sm font-semibold text-foreground">Low stock ({lowStock.length})</p>
           <div className="mt-2 space-y-1.5">
             {lowStock.length === 0 ? (
-              <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
+              <p className="rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-700">
                 All products are well stocked. राम्रो!
               </p>
             ) : (
@@ -665,7 +665,7 @@ export default async function ReportsPage({
                     <td className="px-4 py-2.5 text-right whitespace-nowrap text-amber-600">
                       {day.udharoAdded > 0 ? formatNPR(day.udharoAdded) : "—"}
                     </td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap text-emerald-700">
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap text-green-700">
                       {day.creditPayments > 0 ? formatNPR(day.creditPayments) : "—"}
                     </td>
                   </tr>
@@ -679,7 +679,7 @@ export default async function ReportsPage({
                   <td className="px-4 py-2.5 text-right whitespace-nowrap text-rose-600">{formatNPR(discountsGiven)}</td>
                   <td className="px-4 py-2.5 text-right whitespace-nowrap">{formatNPR(cashFromSales)}</td>
                   <td className="px-4 py-2.5 text-right whitespace-nowrap text-amber-600">{formatNPR(udharoAdded)}</td>
-                  <td className="px-4 py-2.5 text-right whitespace-nowrap text-emerald-700">{formatNPR(creditPayments)}</td>
+                  <td className="px-4 py-2.5 text-right whitespace-nowrap text-green-700">{formatNPR(creditPayments)}</td>
                 </tr>
               </tfoot>
             </table>

@@ -100,8 +100,8 @@ const STATUS_COLORS: Record<string, string> = {
   ASSIGNED: "border-l-blue-400",
   LOADED: "border-l-indigo-400",
   IN_TRANSIT: "border-l-amber-400",
-  DELIVERED: "border-l-emerald-400",
-  SETTLED: "border-l-emerald-600",
+  DELIVERED: "border-l-green-400",
+  SETTLED: "border-l-green-600",
   RETURNED: "border-l-red-400",
   CANCELLED: "border-l-gray-500",
 };
@@ -430,7 +430,7 @@ export default function DeliveryClient({
 
                     {/* Settlement notes */}
                     {log.settlementNotes && (
-                      <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+                      <p className="mt-2 rounded-lg bg-green-50 px-3 py-2 text-xs text-green-800 dark:bg-green-950 dark:text-green-200">
                         <Banknote size={12} className="mr-1 inline align-[-2px]" />
                         {log.settlementNotes}
                       </p>
@@ -446,7 +446,7 @@ export default function DeliveryClient({
 
                     {/* Proof of delivery indicator */}
                     {log.proofOfDelivery && (
-                      <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-emerald-600">
+                      <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-green-600">
                         <CheckCircle2 size={12} /> Proof recorded
                       </p>
                     )}
@@ -1086,7 +1086,7 @@ function SettleDialog({
               </p>
             )
           ) : (
-            <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+            <p className="rounded-lg bg-green-50 px-3 py-2 text-xs text-green-800 dark:bg-green-950 dark:text-green-200">
               Paid in full on delivery — raised as a numbered sales bill, with no change to{" "}
               {log.customerName ?? "the customer"}&apos;s khata.
             </p>
