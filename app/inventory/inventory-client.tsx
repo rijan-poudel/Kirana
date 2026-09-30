@@ -204,6 +204,7 @@ export default function InventoryClient({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search products…"
+            aria-label="Search products"
             className="pr-9 pl-10"
           />
           {query && (
@@ -1832,7 +1833,7 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
                       type="checkbox"
                       checked={selected.has(p.id)}
                       onChange={() => toggle(p.id)}
-                      className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                      className="h-4 w-4 rounded border-border accent-eager-green"
                     />
                     <div>
                       <p className="font-medium text-sm">{p.name}</p>

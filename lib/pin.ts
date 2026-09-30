@@ -72,19 +72,52 @@ export async function verifyPin(pin: string): Promise<boolean> {
   return pinMatches(pin, hash, salt);
 }
 
+/** Brute-force guard: 5 wrong attempts lock the unlock form for 5 minutes.
+ *  A 4-digit PIN is minutes of scripted guesses on the shop LAN, and this lock
+ *  is the only barrier in front of the books. State rides AppSetting. */
+const PIN_MAX_ATTEMPTS = 5;
+const PIN_LOCKOUT_MS = 5 * 60 * 1000;
+
+export async function pinLockRemainingMs(): Promise<number> {
+  const until = Number(await getSetting("pinLockUntil")) || 0;
+  return Math.max(0, until - Date.now());
+}
+
+export async function registerPinFailure(): Promise<number> {
+  const attempts = (Number(await getSetting("pinFailCount")) || 0) + 1;
+  if (attempts >= PIN_MAX_ATTEMPTS) {
+    await putSetting("pinLockUntil", String(Date.now() + PIN_LOCKOUT_MS));
+    await putSetting("pinFailCount", "0");
+  } else {
+    await putSetting("pinFailCount", String(attempts));
+  }
+  return attempts;
+}
+
+export async function clearPinFailures(): Promise<void> {
+  await putSetting("pinFailCount", "0");
+}
+
 /** Store a new PIN (or replace the old one), minting its salt + cookie secret. */
 export async function storePin(pin: string): Promise<void> {
   const salt = randomBytes(16).toString("hex");
-  await Promise.all([
-    putSetting("pinHash", hashPin(pin, salt)),
-    putSetting("pinSalt", salt),
-    putSetting("pinSecret", randomBytes(32).toString("hex")),
-  ]);
+  const entries = [
+    { key: "pinHash", value: hashPin(pin, salt) },
+    { key: "pinSalt", value: salt },
+    { key: "pinSecret", value: randomBytes(32).toString("hex") },
+  ];
+  // One atomic write — a power cut between separate upserts could pair the new
+  // hash with the old salt and lock the owner out until pin:reset.
+  await prisma.$transaction(
+    entries.map((entry) =>
+      prisma.appSetting.upsert({ where: { key: entry.key }, update: { value: entry.value }, create: entry }),
+    ),
+  );
 }
 
 /** Remove the PIN entirely — the lock and its cookie go with it. */
 export async function deletePin(): Promise<void> {
-  await prisma.appSetting.deleteMany({ where: { key: { in: [...PIN_KEYS] } } });
+  await prisma.appSetting.deleteMany({ where: { key: { in: [...PIN_KEYS, "pinFailCount", "pinLockUntil"] } } });
 }
 
 /** The cookie secret only exists while a PIN is set — callers verify first. */

@@ -5,6 +5,7 @@ import path from "path";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import prisma from "@/lib/prisma";
+import { assertBooksUnlocked } from "@/lib/pin";
 import { BILL_PHOTOS_DIR, deleteBillPhoto, saveBillPhoto } from "@/lib/bill-photos";
 import { round2 } from "@/lib/format";
 import { padBillNo, parseBillNo, withUniqueBillNo } from "@/lib/bill-number";
@@ -27,7 +28,7 @@ function normalizeBsDate(value?: string | null): string | null {
   const year = Number(y);
   const month = Number(m);
   const day = Number(d);
-  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 32) return null;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return null;
   return `${y}.${m.padStart(2, "0")}.${d.padStart(2, "0")}`;
 }
 
@@ -190,6 +191,9 @@ export async function updateBill(id: string, input: BillInput): Promise<ActionRe
 }
 
 export async function deleteBill(id: string): Promise<ActionResult<null>> {
+  // Deleting a bill destroys the VAT paper trail (and its photo) — owner only.
+  const guard = await assertBooksUnlocked();
+  if (!guard.ok) return guard;
   try {
     const bill = await prisma.purchaseBill.delete({ where: { id } });
     deleteBillPhoto(bill.photoPath);
@@ -203,6 +207,10 @@ export async function deleteBill(id: string): Promise<ActionResult<null>> {
 /** Attach a compressed photo (client-side WebP/JPEG data URL) to a saved bill. */
 export async function attachBillPhoto(id: string, dataUrl: string): Promise<ActionResult<{ photoPath: string }>> {
   try {
+    // Validate the bill before the file write — a bogus id would strand an
+    // orphan photo on disk.
+    const exists = await prisma.purchaseBill.findUnique({ where: { id }, select: { id: true } });
+    if (!exists) throw new Error("Bill not found.");
     const filename = saveBillPhoto(id, dataUrl);
     await prisma.purchaseBill.update({ where: { id }, data: { photoPath: filename } });
     refreshBills();

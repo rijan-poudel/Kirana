@@ -443,6 +443,13 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
         where: { id: product.id },
         data: { stockQuantity: { increment: delta } },
       });
+      // Damage/return/adjust never drive the shelf negative — a negative stock
+      // poisons every average-cost and profit figure downstream.
+      if (mode !== "PURCHASE" && updated.stockQuantity < 0) {
+        throw new Error(
+          `${product.name} would go to ${updated.stockQuantity} ${product.baseUnit} — stock can't go below zero.`,
+        );
+      }
 
       // PURCHASE moves can be attributed to a vendor, so the shop's payable to
       // that supplier grows by what the lot cost. Resolved before the ledger row
@@ -479,10 +486,13 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
         if (!Number.isFinite(costTotal) || costTotal < 0) throw new Error("Purchase cost must be zero or more.");
         if (costTotal > 0) {
           const perBaseCost = round2(costTotal / Math.abs(delta));
-          const newCost = round2(
-            (product.stockQuantity * product.costPrice + Math.abs(delta) * perBaseCost) /
-              (product.stockQuantity + Math.abs(delta)),
-          );
+          const avgDenominator = product.stockQuantity + Math.abs(delta);
+          const newCost =
+            avgDenominator > 0
+              ? round2(
+                  (product.stockQuantity * product.costPrice + Math.abs(delta) * perBaseCost) / avgDenominator,
+                )
+              : product.costPrice;
           await tx.product.update({
             where: { id: product.id },
             data: { costPrice: newCost },
@@ -604,9 +614,11 @@ export async function receiveStock(
 
           if (Number.isFinite(costTotal) && costTotal > 0) {
             const perBaseCost = round2(costTotal / delta);
-            const newCost = round2(
-              (product.stockQuantity * product.costPrice + delta * perBaseCost) / (product.stockQuantity + delta),
-            );
+            const avgDenominator = product.stockQuantity + delta;
+            const newCost =
+              avgDenominator > 0
+                ? round2((product.stockQuantity * product.costPrice + delta * perBaseCost) / avgDenominator)
+                : product.costPrice;
             await tx.product.update({ where: { id: product.id }, data: { costPrice: newCost } });
             payableAdded += costTotalFor(moveSupplierId, costTotal) ?? 0;
           }
@@ -820,15 +832,19 @@ export async function updateSupplier(id: string, input: SupplierInput): Promise<
  * what came in when is never silently rewritten.
  */
 export async function deleteSupplier(id: string): Promise<ActionResult<{ id: string }>> {
+  // Supplier payables are the shop's real money — the lock covers them exactly
+  // like a customer's khata.
+  const guard = await assertBooksUnlocked();
+  if (!guard.ok) return guard;
   try {
     const supplier = await prisma.supplier.findUnique({
       where: { id },
       include: { _count: { select: { stockMoves: true, payments: true } } },
     });
     if (!supplier) throw new Error("Supplier not found — they may have already been removed.");
-    if (supplier.balance > 0.01) {
+    if (Math.abs(supplier.balance) > 0.01) {
       throw new Error(
-        `Still owe ${round2(supplier.balance).toFixed(2)} to ${supplier.name}. Settle the balance before removing them.`,
+        `${supplier.name}'s balance is ${round2(supplier.balance).toFixed(2)} — settle or adjust it before removing them.`,
       );
     }
 
@@ -854,6 +870,10 @@ export async function recordSupplierPayment(input: {
   amount: number;
   note?: string | null;
 }): Promise<ActionResult<{ newBalance: number }>> {
+  // Paying a vendor shrinks real money the shop owes — owner PIN, like the
+  // customer khata's Record Payment.
+  const guard = await assertBooksUnlocked();
+  if (!guard.ok) return guard;
   try {
     const amount = round2(Number(input.amount));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("Payment amount must be greater than zero.");
@@ -1013,11 +1033,15 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
             },
           });
         }
+        // Checkout charged the khata with advanceApplied + due (the part of the
+        // bill not covered by fresh cash). The void takes back exactly that —
+        // reversing only the due used to confiscate the advance the bill spent.
         const dueAmount = round2(transaction.totalAmount - transaction.paidAmount);
-        if (dueAmount > 0 && transaction.customerId) {
+        const khataCharge = round2(transaction.advanceApplied + Math.max(dueAmount, 0));
+        if (khataCharge > 0 && transaction.customerId) {
           await tx.customer.update({
             where: { id: transaction.customerId },
-            data: { currentBalance: { decrement: dueAmount } },
+            data: { currentBalance: { decrement: khataCharge } },
           });
         }
       }
@@ -1174,9 +1198,14 @@ export async function editTransaction(
       // silently consumed and the shop out of pocket that much cash.
       const advanceReturned = round2(original.advanceApplied - newAdvanceApplied);
 
+      // Same-product lines in different units share one shelf — aggregate.
+      const stockNeeded = new Map<string, number>();
       for (const line of lines) {
-        const product = productMap.get(line.productId)!;
-        if (product.stockQuantity < line.baseQuantity) {
+        stockNeeded.set(line.productId, round2((stockNeeded.get(line.productId) ?? 0) + line.baseQuantity));
+      }
+      for (const [productId, needed] of stockNeeded) {
+        const product = productMap.get(productId)!;
+        if (product.stockQuantity < needed) {
           throw new Error(
             `Not enough stock for ${product.name}. Available: ${product.stockQuantity} ${product.baseUnit}.`,
           );
@@ -1233,7 +1262,11 @@ export async function editTransaction(
 
       // 4. Khata: the due moves from the old customer to the new one (if any).
       if (input.customerId === oldCustomerId && input.customerId) {
-        const delta = round2(newDue - oldDue + advanceReturned);
+        // The bill's khata charge is what checkout added: advanceApplied + due
+        // (= total − cash collected). The delta is new charge − old charge.
+        // (The old formula added the released advance back as debt, double-
+        // charging it; and it dropped the cash released by a smaller bill.)
+        const delta = round2(newTotal - newCash - original.advanceApplied - oldDue);
         if (delta !== 0) {
           await tx.customer.update({
             where: { id: input.customerId },
@@ -1244,7 +1277,7 @@ export async function editTransaction(
         if (oldCustomerId) {
           await tx.customer.update({
             where: { id: oldCustomerId },
-            data: { currentBalance: { decrement: round2(oldDue - advanceReturned) } },
+            data: { currentBalance: { decrement: round2(original.advanceApplied + oldDue) } },
           });
         }
         if (input.customerId) {
@@ -1253,6 +1286,17 @@ export async function editTransaction(
             data: { currentBalance: { increment: newDue } },
           });
         }
+      }
+
+      // A correction that shrinks the bill below the cash already collected
+      // leaves that difference as the customer's money in the drawer — book it
+      // as khata credit so drawer cash and the books still agree.
+      const excessCash = round2(oldCash - newCash);
+      if (excessCash > 0 && input.customerId && input.customerId === oldCustomerId) {
+        await tx.customer.update({
+          where: { id: input.customerId },
+          data: { currentBalance: { decrement: excessCash } },
+        });
       }
 
       return {
@@ -1333,6 +1377,17 @@ export async function deleteCustomer(id: string): Promise<ActionResult<null>> {
         owed
           ? `${customer.name} still owes Rs. ${customer.currentBalance.toFixed(2)}. Record their payment before deleting them.`
           : `${customer.name} has an advance of Rs. ${Math.abs(customer.currentBalance).toFixed(2)} with the shop. Refund it or keep them on the list.`,
+      );
+    }
+    // Their history is part of the shop's permanent record — a settled regular
+    // with years of bills keeps their khata line (mirrors deleteProduct).
+    const [billCount, deliveryCount] = await Promise.all([
+      prisma.transaction.count({ where: { customerId: id } }),
+      prisma.deliveryLog.count({ where: { customerId: id } }),
+    ]);
+    if (billCount > 0 || deliveryCount > 0) {
+      throw new Error(
+        `${customer.name} has sales or deliveries on file — their history stays in the books, so the khata line stays too.`,
       );
     }
     await prisma.customer.delete({ where: { id } });
@@ -1494,12 +1549,18 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         throw new Error("Udharo (credit) sales need a customer on the khata. Select or create one to continue.");
       }
 
-      // Guard stock before writing anything.
+      // Guard stock before writing anything. Lines for the same product in
+      // different units (3 kg + 1 Bora) draw from one shelf, so the check is
+      // per product across lines, not line by line.
+      const stockNeeded = new Map<string, number>();
       for (const line of lines) {
-        const product = productMap.get(line.productId)!;
-        if (product.stockQuantity < line.baseQuantity) {
+        stockNeeded.set(line.productId, round2((stockNeeded.get(line.productId) ?? 0) + line.baseQuantity));
+      }
+      for (const [productId, needed] of stockNeeded) {
+        const product = productMap.get(productId)!;
+        if (product.stockQuantity < needed) {
           throw new Error(
-            `Not enough stock for ${product.name}. Available: ${product.stockQuantity} ${product.baseUnit}, requested: ${line.baseQuantity} ${product.baseUnit}.`,
+            `Not enough stock for ${product.name}. Available: ${product.stockQuantity} ${product.baseUnit}, requested: ${needed} ${product.baseUnit}.`,
           );
         }
       }
@@ -1787,6 +1848,17 @@ export async function createDeliveryLog(
     // Quantities and rates arrive from the browser, and this is the step that
     // draws stock down. A negative quantity would have subtracted a negative and
     // quietly put stock back on the shelf.
+    //
+    // Units are resolved against the product's real sell units — the server
+    // never trusts the browser's idea of what a "Carton" is. Today the form
+    // sends base units, so this is a no-op; the day a pack unit is sent the
+    // stock draw-down and the settled bill still come out right.
+    const deliveryProductIds = [...new Set(items.map((item) => item.productId).filter(Boolean))];
+    const deliveryProducts = await prisma.product.findMany({
+      where: { id: { in: deliveryProductIds } },
+      include: { units: true },
+    });
+    const deliveryProductMap = new Map(deliveryProducts.map((p) => [p.id, p]));
     const lines = items.map((item, index) => {
       const quantity = Number(item.quantity);
       if (!Number.isFinite(quantity) || quantity <= 0) {
@@ -1796,10 +1868,13 @@ export async function createDeliveryLog(
       if (!Number.isFinite(unitPrice) || unitPrice < 0) {
         throw new Error(`Line ${index + 1} needs a rate of zero or more.`);
       }
+      const product = deliveryProductMap.get(item.productId);
+      if (!product) throw new Error(`Line ${index + 1} references a product that isn't in the catalogue.`);
+      const unit = resolveUnit(product, item.unitName);
       return {
         productId: item.productId,
-        quantity: round2(quantity),
-        unitName: (item.unitName ?? "").trim(),
+        quantity: round2(quantity * unit.factor),
+        unitName: unit.unitName,
         unitPrice: round2(unitPrice),
         subtotal: round2(quantity * unitPrice),
       };
@@ -1879,6 +1954,21 @@ export async function createDeliveryLog(
 export async function updateDeliveryStatus(id: string, status: string): Promise<ActionResult<null>> {
   try {
     if (!validateStatus(status)) throw new Error("Invalid delivery status.");
+    // Only the driver-path steps go through here, one at a time. SETTLED is
+    // deliberately unreachable — only settleDelivery may set it, because
+    // settlement is what creates the numbered bill; RETURNED and CANCELLED
+    // restock the shelf through their own actions.
+    const FORWARD_STEPS: Record<string, string> = {
+      PENDING: "ASSIGNED",
+      ASSIGNED: "LOADED",
+      LOADED: "IN_TRANSIT",
+      IN_TRANSIT: "DELIVERED",
+    };
+    const existing = await prisma.deliveryLog.findUnique({ where: { id }, select: { status: true } });
+    if (!existing) throw new Error("Delivery not found.");
+    if (FORWARD_STEPS[existing.status] !== status) {
+      throw new Error(`A ${existing.status.toLowerCase()} delivery can't move straight to ${status.toLowerCase()}.`);
+    }
     const updateData: { status: string; startedAt?: Date; deliveredAt?: Date } = { status };
     if (status === "LOADED" || status === "IN_TRANSIT") updateData.startedAt = new Date();
     if (status === "DELIVERED") updateData.deliveredAt = new Date();
@@ -1920,6 +2010,9 @@ export async function settleDelivery(
     });
     if (!log) throw new Error("Delivery not found.");
     if (log.status !== "DELIVERED") throw new Error("Only delivered orders can be settled.");
+    if (paymentType !== "CASH" && paymentType !== "KHATA" && paymentType !== "ONLINE") {
+      throw new Error("Settlement must be cash, khata or online.");
+    }
     if (paymentType === "KHATA" && !log.customerId) {
       throw new Error("Link this delivery to a customer first — there's no khata to add it to.");
     }

@@ -134,6 +134,13 @@ export default function CustomerPicker({
               e.stopPropagation();
               onSelect(null);
             }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                e.stopPropagation();
+                onSelect(null);
+              }
+            }}
           >
             <X size={13} />
           </span>
@@ -154,6 +161,7 @@ export default function CustomerPicker({
               }}
               onKeyDown={handleKey}
               placeholder="Search name, phone or area…"
+          aria-label="Search name, phone or area"
               className="h-9 pl-8 pr-8 [&::-webkit-search-cancel-button]:hidden"
               role="combobox"
               aria-expanded

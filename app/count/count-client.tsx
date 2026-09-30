@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
@@ -223,9 +224,15 @@ export default function CountClient({ products }: { products: CountRow[] }) {
       </div>
 
       {visible.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-          {products.length === 0 ? "No products yet — receive stock first." : "Nothing matches that search."}
-        </p>
+        <EmptyState
+          icon={<ClipboardList size={26} />}
+          title={products.length === 0 ? "Nothing to count yet" : "Nothing matches that search"}
+          description={
+            products.length === 0
+              ? "Receive stock first — the count sheet lists whatever is on the shelf."
+              : "Try a different product name or barcode."
+          }
+        />
       ) : (
         <ul className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/60 bg-card">
           {visible.map((p) => {

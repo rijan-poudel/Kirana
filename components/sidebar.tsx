@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
   BookUser,
-  ChevronRight,
   ClipboardList,
   Package,
   PackagePlus,
@@ -52,7 +51,7 @@ function isActive(item: NavItem, pathname: string) {
 export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   // Clear optimistic active state once navigation completes
@@ -151,7 +150,7 @@ export default function Sidebar() {
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
               <p className="px-3 pb-1.5 text-[11px] font-extrabold tracking-widest text-sidebar-foreground/45 uppercase">
-                {group.label}
+                {group.label === "Billing" ? t("Billing", "बिलिङ") : t("Manage", "व्यवस्थापन")}
               </p>
               <div className="space-y-1">
                 {group.items.map((item) => {
@@ -183,7 +182,7 @@ export default function Sidebar() {
                         )}
                       />
                       <div className="min-w-0 flex-1">
-                        <span className="block truncate leading-tight">{item.label}</span>
+                        <span className="block truncate leading-tight">{lang === "ne" && item.subLabel ? item.subLabel : item.label}</span>
                         {lang === "ne" && item.subLabel && (
                           <span
                             className={cn(
@@ -215,7 +214,7 @@ export default function Sidebar() {
         </nav>
 
         <div className="flex items-center justify-between border-t border-sidebar-border px-4 py-3">
-          <p className="text-[11px] font-semibold text-sidebar-foreground/45">Language / भाषा</p>
+          <p className="text-[11px] font-semibold text-sidebar-foreground/45">{t("Language", "भाषा")}</p>
           <LanguageToggle />
         </div>
       </aside>

@@ -53,7 +53,7 @@ async function getLanUrl(): Promise<string> {
   // literal is full of colons of its own — so let the URL parser find the port
   // rather than slicing at the first colon, or the QR code points nowhere.
   const host = (h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000").split(",")[0].trim();
-  const proto = h.get("x-forwarded-proto") ?? "http";
+  const proto = (h.get("x-forwarded-proto") ?? "http").split(",")[0].trim();
   let port = "3000";
   try {
     port = new URL(`${proto}://${host}`).port || "3000";
@@ -573,7 +573,7 @@ export default async function ReportsPage({
           <div className="mt-2 space-y-1.5">
             {lowStock.length === 0 ? (
               <p className="rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-700">
-                All products are well stocked. राम्रो!
+                All products are well stocked.
               </p>
             ) : (
               lowStock.slice(0, 6).map((p) => (

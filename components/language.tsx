@@ -32,6 +32,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Screen readers pronounce from this — keep it in step with the toggle.
+  useEffect(() => {
+    document.documentElement.lang = lang === "ne" ? "ne" : "en";
+  }, [lang]);
+
   const setLang = (next: Lang) => {
     setLangState(next);
     try {
@@ -56,7 +61,7 @@ export function LanguageToggle({ compact = false }: { compact?: boolean }) {
   return (
     <div
       role="radiogroup"
-      aria-label="Language / भाषा"
+      aria-label="Language"
       className={cn(
         "inline-flex shrink-0 items-center rounded-lg border border-sidebar-border bg-muted/70 p-0.5",
         compact ? "text-[10px]" : "text-xs",

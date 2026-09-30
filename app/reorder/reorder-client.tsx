@@ -116,6 +116,7 @@ export default function ReorderClient({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search products to reorder…"
+                aria-label="Search products to reorder"
                 className="pr-9 pl-10"
               />
               {query && (
@@ -169,7 +170,7 @@ export default function ReorderClient({
           }
           description={
             reorderOnly
-              ? "Nothing is below its low-stock threshold right now. Check back after a busy day or two. राम्रो!"
+              ? "Nothing is below its low-stock threshold right now. Check back after a busy day or two."
               : products.length === 0
                 ? "Add products in Stock and they'll be watched for reordering automatically."
                 : "Try a different product name, category or barcode."

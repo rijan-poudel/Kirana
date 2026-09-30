@@ -285,7 +285,9 @@ export default function CheckoutDialog({
               <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-100 shadow-lg shadow-green-600/15">
                 <CheckCircle2 size={44} className="text-green-600" />
               </span>
-              <h2 className="mt-3 text-2xl font-bold text-foreground">Sale complete!</h2>
+              <DialogTitle render={<h2 className="mt-3 text-2xl font-bold text-foreground" />}>
+                Sale complete!
+              </DialogTitle>
               <p className="mt-1 text-sm text-muted-foreground">
                 Receipt #{receiptLabel(result.billNumber, result.transactionId)}
               </p>

@@ -5,11 +5,14 @@ import type { ActionResult } from "@/lib/types";
 import {
   PIN_COOKIE,
   PIN_TTL_MS,
+  clearPinFailures,
   deletePin,
   getPinSecret,
   getPinStatus,
   isValidPin,
   makeUnlockCookieValue,
+  pinLockRemainingMs,
+  registerPinFailure,
   storePin,
   verifyPin,
 } from "@/lib/pin";
@@ -33,6 +36,7 @@ export async function setOwnerPin(pin: string, confirm: string): Promise<ActionR
     return { ok: false, error: "Unlock with the current PIN before changing it." };
   }
   await storePin(pin);
+  await clearPinFailures();
   // Mint a fresh unlock so the owner isn't locked out the moment they set it.
   const secret = await getPinSecret();
   if (secret) {
@@ -50,9 +54,28 @@ export async function setOwnerPin(pin: string, confirm: string): Promise<ActionR
 export async function unlockOwnerPin(pin: string): Promise<ActionResult<null>> {
   const secret = await getPinSecret();
   if (!secret) return { ok: false, error: "No PIN is set — nothing to unlock." };
-  if (!(await verifyPin(pin))) {
-    return { ok: false, error: "Wrong PIN — try again." };
+  // Brute-force guard: without it, a 4-digit PIN falls to minutes of scripted
+  // guesses from any browser on the shop WiFi.
+  const lockRemaining = await pinLockRemainingMs();
+  if (lockRemaining > 0) {
+    const minutes = Math.ceil(lockRemaining / 60000);
+    return {
+      ok: false,
+      error: `Too many wrong attempts — wait ${minutes} minute${minutes === 1 ? "" : "s"} and try again.`,
+    };
   }
+  if (!(await verifyPin(pin))) {
+    const attempts = await registerPinFailure();
+    const left = 5 - attempts;
+    return {
+      ok: false,
+      error:
+        left > 0
+          ? `Wrong PIN — ${left} attempt${left === 1 ? "" : "s"} left before a 5-minute lock.`
+          : "Wrong PIN — the lock refuses attempts for 5 minutes.",
+    };
+  }
+  await clearPinFailures();
   (await cookies()).set(PIN_COOKIE, makeUnlockCookieValue(secret), {
     httpOnly: true,
     sameSite: "lax",

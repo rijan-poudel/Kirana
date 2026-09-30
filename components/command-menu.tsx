@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import {
   BarChart3,
-  BookOpen,
+  BookUser,
   ClipboardList,
   Package,
   PackagePlus,
@@ -18,31 +18,33 @@ import {
 } from "lucide-react";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 
 const GROUPS = [
   {
     label: "Billing",
     items: [
-      { id: "counter", href: "/", label: "Counter (काउन्टर)", hint: "Scan, search & checkout [1]", icon: ShoppingCart },
+      { id: "counter", href: "/", en: "Counter", ne: "काउन्टर", hint: "Scan, search & checkout [1]", icon: ShoppingCart },
     ],
   },
   {
     label: "Manage",
     items: [
-      { id: "stock", href: "/inventory", label: "Stock (स्टक)", hint: "Products, purchases & levels [2]", icon: Package },
-      { id: "khata", href: "/khata", label: "Udharo Khata (खाता)", hint: "Credit balances & payments [3]", icon: BookOpen },
-      { id: "suppliers", href: "/suppliers", label: "Suppliers (सप्लायर)", hint: "Vendors & payables [4]", icon: Warehouse },
-      { id: "delivery", href: "/delivery", label: "Deliveries (डेलिभरी)", hint: "Wholesale dispatches [5]", icon: Truck },
-      { id: "bills", href: "/bills", label: "Bills & VAT (बिलहरू)", hint: "Vendor bills, QR records & input VAT [6]", icon: ReceiptText },
-      { id: "reports", href: "/reports", label: "Reports (रिपोर्ट)", hint: "Day & range reports, CSV, backups & phone QR [7]", icon: BarChart3 },
-      { id: "reorder", href: "/reorder", label: "Reorder Sheet (पुनः अर्डर)", hint: "Low stock with suggested order quantities [8]", icon: PackagePlus },
-      { id: "count", href: "/count", label: "Stock Count (गणना)", hint: "Walk the shelves and count what is there [9]", icon: ClipboardList },
+      { id: "stock", href: "/inventory", en: "Stock", ne: "स्टक", hint: "Products, purchases & levels [2]", icon: Package },
+      { id: "khata", href: "/khata", en: "Udharo Khata", ne: "खाता", hint: "Credit balances & payments [3]", icon: BookUser },
+      { id: "suppliers", href: "/suppliers", en: "Suppliers", ne: "सप्लायर", hint: "Vendors & payables [4]", icon: Warehouse },
+      { id: "delivery", href: "/delivery", en: "Deliveries", ne: "डेलिभरी", hint: "Wholesale dispatches [5]", icon: Truck },
+      { id: "bills", href: "/bills", en: "Bills & VAT", ne: "बिलहरू", hint: "Vendor bills, QR records & input VAT [6]", icon: ReceiptText },
+      { id: "reports", href: "/reports", en: "Reports", ne: "रिपोर्ट", hint: "Day & range reports, CSV, backups & phone QR [7]", icon: BarChart3 },
+      { id: "reorder", href: "/reorder", en: "Reorder Sheet", ne: "पुनः अर्डर", hint: "Low stock with suggested order quantities [8]", icon: PackagePlus },
+      { id: "count", href: "/count", en: "Stock Count", ne: "गणना", hint: "Walk the shelves and count what is there [9]", icon: ClipboardList },
     ],
   },
 ] as const;
 
 export function CommandMenu() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -87,7 +89,7 @@ export function CommandMenu() {
               return (
                 <Command.Item
                   key={item.id}
-                  value={`${item.label} ${item.hint}`}
+                  value={`${t(item.en, item.ne)} ${item.hint}`}
                   onMouseEnter={() => router.prefetch(item.href)}
                   onSelect={() => {
                     setOpen(false);
@@ -101,7 +103,7 @@ export function CommandMenu() {
                     <Icon size={17} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold">{item.label}</span>
+                    <span className="block text-sm font-semibold">{t(item.en, item.ne)}</span>
                     <span className="block text-xs text-muted-foreground">{item.hint}</span>
                   </span>
                 </Command.Item>
@@ -115,7 +117,7 @@ export function CommandMenu() {
             <Store size={12} /> {APP_NAME} · {APP_LOCATION}
           </span>
           <span className="text-[11px] font-medium text-muted-foreground">
-            Press 1–8 on counter or ↑↓ Enter
+            Press 1–9 anywhere, or ↑↓ Enter
           </span>
         </div>
       </Command.List>

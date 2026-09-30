@@ -658,6 +658,7 @@ function PaymentDialog({
   run: BooksAction;
 }) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -708,7 +709,7 @@ function PaymentDialog({
             </DialogHeader>
 
             <form onSubmit={handleSubmit} className="space-y-3">
-              <FormField label="Cash received / प्राप्त रकम (Rs.) *" htmlFor="pay-amount" error={error ?? undefined}>
+              <FormField label={t("Cash received (Rs.) *", "प्राप्त रकम (Rs.) *")} htmlFor="pay-amount" error={error ?? undefined}>
                 <Input
                   id="pay-amount"
                   type="number"
@@ -770,10 +771,10 @@ function PaymentDialog({
                     )}
                   >
                     {diff > 0
-                      ? `Remaining due / बाँकी रहने: ${formatNPR(diff)}`
+                      ? t(`Remaining due: ${formatNPR(diff)}`, `बाँकी रहने: ${formatNPR(diff)}`)
                       : diff === 0
-                        ? "Full settlement / पूरा खाता चुक्ता हुनेछ ✓"
-                        : `Advance credit / अग्रिम रहने: ${formatNPR(Math.abs(diff))}`}
+                        ? t("Full settlement — the khata clears ✓", "पूरा खाता चुक्ता हुनेछ ✓")
+                        : t(`Advance credit: ${formatNPR(Math.abs(diff))}`, `अग्रिम रहने: ${formatNPR(Math.abs(diff))}`)}
                   </div>
                 );
               })()}
@@ -793,7 +794,9 @@ function PaymentDialog({
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-700">
               <Wallet size={28} />
             </div>
-            <h2 className="mt-3 text-xl font-bold text-foreground">Payment Recorded</h2>
+            <DialogTitle render={<h2 className="mt-3 text-xl font-bold text-foreground" />}>
+              Payment Recorded
+            </DialogTitle>
             <p className="mt-1 text-sm text-muted-foreground">
               {formatNPR(recordedAmount)} received from {customer.name}.
             </p>

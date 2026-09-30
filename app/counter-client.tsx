@@ -31,6 +31,7 @@ import { CART_STORAGE_KEY } from "@/lib/constants";
 import { previewSalesBillNumber } from "@/actions/shop-actions";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
+import { EmptyState } from "@/components/ui/empty-state";
 import CheckoutDialog, { type CheckoutLine } from "./checkout-dialog";
 import ScanDialog from "./scan-dialog";
 import CustomerPicker from "./customer-picker";
@@ -1086,7 +1087,7 @@ export default function CounterClient({
       <Segmented aria-label="Counter view" className="mb-3 flex h-11 w-full xl:hidden">
         <SegmentedItem type="button" checked={mobileTab === "bill"} onClick={() => setMobileTab("bill")}>
           <ShoppingCart size={15} />
-          <span>Current Bill</span>
+          <span>{t("Current Bill", "चालु बिल")}</span>
           <span
             className={cn(
               "rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums",
@@ -1098,7 +1099,7 @@ export default function CounterClient({
         </SegmentedItem>
         <SegmentedItem type="button" checked={mobileTab === "shelf"} onClick={() => setMobileTab("shelf")}>
           <Boxes size={15} />
-          <span>Products Shelf</span>
+          <span>{t("Products Shelf", "सामान ताक")}</span>
         </SegmentedItem>
       </Segmented>
 
@@ -1134,59 +1135,35 @@ export default function CounterClient({
               )}
             >
               <div className="flex flex-wrap items-center justify-between gap-2.5">
-                {/* Dedicated Top Mode Switcher */}
-                <div
-                  className={cn(
-                    "inline-flex items-center rounded-xl p-1 shadow-2xs transition-all",
-                    mode === "wholesale"
-                      ? "bg-indigo-100/90 border border-indigo-200"
-                      : "bg-green-50/90 border border-green-200/90",
-                  )}
-                  role="tablist"
-                  aria-label="Pricing mode"
-                >
-                  <button
+                {/* Pricing mode — the kit's radio-group idiom; wholesale lights indigo */}
+                <Segmented aria-label="Pricing mode" className="border-sidebar-border bg-white/70">
+                  <SegmentedItem
                     type="button"
-                    role="tab"
-                    aria-selected={mode === "retail"}
+                    checked={mode === "retail"}
                     onClick={() => {
                       if (mode !== "retail") {
                         playModeSwitchSound("retail");
                         setMode("retail");
                       }
                     }}
-                    className={cn(
-                      "flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-black transition-all cursor-pointer",
-                      mode === "retail"
-                        ? "bg-green-600 text-white shadow-sm shadow-green-700/25 scale-[1.02]"
-                        : "text-pencil-gray hover:text-charcoal hover:bg-white/60",
-                    )}
+                    className="px-3.5"
                   >
-                    <ShoppingBag size={14} className={mode === "retail" ? "text-white" : "text-pencil-gray"} />
-                    <span>{t("Retail", "खुद्रा")}</span>
-                  </button>
-
-                  <button
+                    <ShoppingBag size={14} /> {t("Retail", "खुद्रा")}
+                  </SegmentedItem>
+                  <SegmentedItem
                     type="button"
-                    role="tab"
-                    aria-selected={mode === "wholesale"}
+                    checked={mode === "wholesale"}
                     onClick={() => {
                       if (mode !== "wholesale") {
                         playModeSwitchSound("wholesale");
                         setMode("wholesale");
                       }
                     }}
-                    className={cn(
-                      "flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-black transition-all cursor-pointer",
-                      mode === "wholesale"
-                        ? "bg-indigo-600 text-white shadow-sm shadow-indigo-700/30 scale-[1.02] ring-2 ring-indigo-400/40"
-                        : "text-pencil-gray hover:text-charcoal hover:bg-white/60",
-                    )}
+                    className={cn("px-3.5", mode === "wholesale" && "bg-indigo-600 hover:bg-indigo-600/90")}
                   >
-                    <Boxes size={14} className={mode === "wholesale" ? "text-white" : "text-pencil-gray"} />
-                    <span>{t("Wholesale", "थोक")}</span>
-                  </button>
-                </div>
+                    <Boxes size={14} /> {t("Wholesale", "थोक")}
+                  </SegmentedItem>
+                </Segmented>
 
                 {/* Right controls: PAN invoice toggle & Live Date */}
                 <div className="flex items-center gap-2">
@@ -1202,7 +1179,7 @@ export default function CounterClient({
                         : "border-faded-gray bg-white text-pencil-gray hover:border-amber-300 hover:text-amber-800",
                     )}
                   >
-                    <FileText size={15} /> PAN bill
+                    <FileText size={15} /> {t("PAN bill", "PAN बिल")}
                   </button>
                   {panMode && (
                     <span
@@ -1278,14 +1255,14 @@ export default function CounterClient({
                         ? "border-amber-200 bg-amber-50 text-amber-800"
                         : mode === "wholesale"
                           ? "border-indigo-200 bg-indigo-50/80 text-indigo-900"
-                          : "border-faded-gray bg-slate-50/80 text-pencil-gray",
+                          : "border-faded-gray bg-muted/80 text-pencil-gray",
                     )}
                   >
-                    <span className="text-center">S.No</span>
-                    <span>Item</span>
-                    <span>Qty</span>
-                    <span className="text-right">Rate</span>
-                    <span className="text-right">Total</span>
+                    <span className="text-center">{t("S.No", "क्र.स")}</span>
+                    <span>{t("Item", "सामान")}</span>
+                    <span>{t("Qty", "परिमाण")}</span>
+                    <span className="text-right">{t("Rate", "दर")}</span>
+                    <span className="text-right">{t("Total", "जम्मा")}</span>
                     <span />
                   </div>
 
@@ -1451,7 +1428,7 @@ export default function CounterClient({
                   onClick={holdBill}
                   disabled={totalLines === 0}
                 >
-                  <Pause size={17} /> Hold bill
+                  <Pause size={17} /> {t("Hold bill", "बिल होल्ड")}
                   <kbd className="rounded-md border border-border bg-muted/80 px-1.5 text-[10px] font-extrabold text-muted-foreground">F4</kbd>
                 </Button>
                 <Button
@@ -1461,7 +1438,7 @@ export default function CounterClient({
                   onClick={() => setCheckoutOpen(true)}
                   disabled={totalLines === 0}
                 >
-                  <Check size={19} /> {mode === "wholesale" ? "Wholesale Pay" : "Checkout"}
+                  <Check size={19} /> {mode === "wholesale" ? t("Wholesale Pay", "थोक भुक्तानी") : t("Checkout", "भुक्तानी")}
                   <kbd className="rounded-md border border-white/25 px-1.5 text-[10px] font-extrabold">F2</kbd>
                 </Button>
               </div>
@@ -1472,7 +1449,7 @@ export default function CounterClient({
           {heldBills.length > 0 && (
             <section className="mt-5" aria-label="Parked customers">
               <h2 className="mb-2 flex items-center gap-1.5 px-1 text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
-                <Pause size={13} /> Parked customers ({heldBills.length})
+                <Pause size={13} /> {t("Parked customers", "रोकिएका ग्राहक")} ({heldBills.length})
               </h2>
               <div className="space-y-2">
                 {heldBills.map((held) => (
@@ -1500,7 +1477,7 @@ export default function CounterClient({
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <Button variant="outline" size="sm" className="gap-1" onClick={() => restoreHeld(held.id)}>
-                        <RotateCcw /> Bring back
+                        <RotateCcw /> {t("Bring back", "फिर्ता ल्याउनुहोस्")}
                       </Button>
                       <Button
                         variant="ghost"
@@ -1530,7 +1507,7 @@ export default function CounterClient({
             <section aria-label="Daily prices">
               <div className="mb-2 flex items-baseline justify-between px-1">
                 <h2 className="text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
-                  {mode === "wholesale" ? "Wholesale Daily Prices" : "Daily prices"}
+                  {mode === "wholesale" ? t("Wholesale Daily Prices", "थोक दैनिक दर") : t("Daily prices", "दैनिक दर")}
                 </h2>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3">
@@ -1543,7 +1520,7 @@ export default function CounterClient({
 
           {categories.length > 0 && (
             <section aria-label="All items">
-              <h2 className="mb-2 px-1 text-xs font-extrabold tracking-wider text-pencil-gray uppercase">All items</h2>
+              <h2 className="mb-2 px-1 text-xs font-extrabold tracking-wider text-pencil-gray uppercase">{t("All items", "सबै सामान")}</h2>
               {categories.length > 1 && (
                 <div className="mb-2 flex flex-wrap gap-1.5">
                   {["all", ...categories].map((c) => (
@@ -1568,9 +1545,12 @@ export default function CounterClient({
                 </div>
               )}
               {browseProducts.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-faded-gray p-6 text-center text-xs font-semibold text-pencil-gray">
-                  No items in this category yet.
-                </div>
+                <EmptyState
+                  icon={<Boxes size={22} />}
+                  title="Nothing on this shelf yet"
+                  description="No items in this category — add one from Stock, or pick another category."
+                  className="py-8"
+                />
               ) : (
                 <div className="grid max-h-[52vh] grid-cols-2 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-3 xl:max-h-none xl:overflow-visible 2xl:grid-cols-3">
                   {browseProducts.map((p) => (

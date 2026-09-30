@@ -150,6 +150,13 @@ export default function SupplierPicker({
               e.stopPropagation();
               onSelect(null);
             }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                e.stopPropagation();
+                onSelect(null);
+              }
+            }}
           >
             <X size={13} />
           </span>
@@ -170,6 +177,7 @@ export default function SupplierPicker({
               }}
               onKeyDown={handleKey}
               placeholder="Search a supplier, or type a new name…"
+          aria-label="Search a supplier, or type a new name"
               className="h-9 pl-8 [&::-webkit-search-cancel-button]:hidden"
               role="combobox"
               aria-expanded

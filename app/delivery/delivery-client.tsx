@@ -740,7 +740,7 @@ function DispatchForm({
         <FormField label="Driver phone" htmlFor="d-phone">
           <Input id="d-phone" value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} placeholder="Optional" />
         </FormField>
-        <FormField label="Vehicle # " htmlFor="d-vehicle">
+        <FormField label="Vehicle #" htmlFor="d-vehicle">
           <Input id="d-vehicle" value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} placeholder="e.g., Ba 12 Pa 3456" />
         </FormField>
       </div>
@@ -836,6 +836,7 @@ function DispatchForm({
           value={productSearch}
           onChange={(e) => setProductSearch(e.target.value)}
           placeholder="Search products..."
+                        aria-label="Search products to add"
         />
         {filteredProducts.length > 0 && (
           <div className="mt-1 rounded-lg border border-border bg-popover max-h-40 overflow-y-auto">
@@ -887,9 +888,16 @@ function DispatchForm({
                   </td>
                   <td className="px-2 py-1.5 text-right">{formatNPR(item.price)}</td>
                   <td className="px-2 py-1.5 text-center">
-                    <button type="button" onClick={() => removeItem(idx)} className="text-red-500 hover:text-red-700">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Remove line ${idx + 1}`}
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => removeItem(idx)}
+                    >
                       <XCircle size={14} />
-                    </button>
+                    </Button>
                   </td>
                 </tr>
               ))}

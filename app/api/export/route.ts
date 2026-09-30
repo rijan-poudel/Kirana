@@ -26,8 +26,11 @@ function parseDateKey(value: string | null): Date | null {
 
 function csvCell(value: string | number | null): string {
   const text = value === null ? "" : String(value);
+  // Guard spreadsheet formula injection: a leading = + - @ tab would execute
+  // as a formula when the accountant opens the file. Prefix with a quote.
+  const guarded = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
   // Quote anything with a comma, quote or newline; double the quotes inside.
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  return /[",\n]/.test(guarded) ? `"${guarded.replace(/"/g, '""')}"` : guarded;
 }
 
 export async function GET(request: NextRequest) {

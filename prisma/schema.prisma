@@ -8,25 +8,25 @@ generator client {
 }
 
 model Product {
-  id               String            @id @default(cuid())
-  name             String
-  category         String
-  barcode          String?           @unique
-  retailPrice      Float             // price per base unit
-  wholesalePrice   Float             // price per base unit
-  costPrice        Float             @default(0) // purchase cost per base unit, for profit reports
-  sellAs           String            @default("BOTH") // RETAIL | WHOLESALE | BOTH — who this item is sold to
-  stockQuantity    Float             // always tracked in base units
-  baseUnit         String            @default("pcs") // pcs, kg, liter — the unit stock is counted in
-  lowStockAt       Float             @default(10) // per-product low-stock threshold (base units)
-  manufacturingDate DateTime?       // when this batch was manufactured
-  expiryDate        DateTime?       // when this batch expires
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
-  units            ProductUnit[]
-  transactionItems TransactionItem[]
-  stockMoves       StockMove[]
-  deliveryItems    DeliveryItem[]
+  id                String            @id @default(cuid())
+  name              String
+  category          String
+  barcode           String?           @unique
+  retailPrice       Float // price per base unit
+  wholesalePrice    Float // price per base unit
+  costPrice         Float             @default(0) // purchase cost per base unit, for profit reports
+  sellAs            String            @default("BOTH") // RETAIL | WHOLESALE | BOTH — who this item is sold to
+  stockQuantity     Float // always tracked in base units
+  baseUnit          String            @default("pcs") // pcs, kg, liter — the unit stock is counted in
+  lowStockAt        Float             @default(10) // per-product low-stock threshold (base units)
+  manufacturingDate DateTime? // when this batch was manufactured
+  expiryDate        DateTime? // when this batch expires
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  units             ProductUnit[]
+  transactionItems  TransactionItem[]
+  stockMoves        StockMove[]
+  deliveryItems     DeliveryItem[]
 }
 
 /// A sellable pack size above/below the base unit: "Carton" ×30 pcs, "Dozen" ×12, "gram" ×0.001…
@@ -36,6 +36,7 @@ model ProductUnit {
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   name      String // Carton, Pack, Dozen, Bora, gram…
   factor    Float // base units contained in 1 of this unit
+
   @@unique([productId, name])
 }
 
@@ -58,6 +59,8 @@ model StockMove {
   createdAt      DateTime  @default(now())
 
   @@index([supplierId])
+  @@index([productId]) // the inventory screen reads the ledger per product
+  @@index([createdAt]) // recent-movements lists slice on time
 }
 
 /// A vendor the shop buys stock from. `balance` is what the SHOP still owes
@@ -82,12 +85,12 @@ model Supplier {
 /// optional so removing a supplier never erases the record of money paid — the
 /// same treatment StockMove already gives its supplier.
 model SupplierPayment {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   supplierId String?
   supplier   Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   amount     Float
   note       String?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
 
   @@index([supplierId])
 }
@@ -96,7 +99,7 @@ model Customer {
   id             String        @id @default(cuid())
   name           String
   phone          String?
-  address        String        // e.g., Gaindakot Ward No...
+  address        String // e.g., Gaindakot Ward No...
   currentBalance Float         @default(0.0) // Total active udharo/credit owed
   isFavorite     Boolean       @default(false) // regulars the shopkeeper wants one tap away
   createdAt      DateTime      @default(now())
@@ -107,54 +110,59 @@ model Customer {
 
 model Transaction {
   id             String            @id @default(cuid())
-  customerId     String?           // Nullable for cash walk-ins
-  type           String            // 'RETAIL', 'WHOLESALE', 'PAYMENT' (cash in) or 'PAYOUT' (refund out)
-  totalAmount    Float             // net of any discount
+  customerId     String? // Nullable for cash walk-ins
+  type           String // 'RETAIL', 'WHOLESALE', 'PAYMENT' (cash in) or 'PAYOUT' (refund out)
+  totalAmount    Float // net of any discount
   discountAmount Float             @default(0) // bhaansi given off this bill, in rupees
-  discountNote   String?           // e.g. "5% bhaansi"; on a PAYOUT, why the advance was refunded
-  paidAmount     Float             // cash received + advance spent; a PAYOUT leaves this at 0
+  discountNote   String? // e.g. "5% bhaansi"; on a PAYOUT, why the advance was refunded
+  paidAmount     Float // cash received + advance spent; a PAYOUT leaves this at 0
   advanceApplied Float             @default(0) // part of paidAmount settled from the customer's advance, not cash
-  paymentStatus  String            // 'PAID', 'UDHARO', 'PARTIAL'
-  billNumber     String?           // automatic, unique — the number printed on the bill
+  paymentStatus  String // 'PAID', 'UDHARO', 'PARTIAL'
+  billNumber     String? // automatic, unique — the number printed on the bill
   isPanBill      Boolean           @default(false) // issued as a tax invoice (PAN bill)
   createdAt      DateTime          @default(now())
-  customer       Customer?         @relation(fields: [customerId], references: [id])
+  customer       Customer?         @relation(fields: [customerId], references: [id], onDelete: Restrict)
   items          TransactionItem[]
 
   @@unique([billNumber]) // no two sales bills ever share a number; NULLs exempt
+  @@index([createdAt]) // every reports load and CSV export slices on this
+  @@index([customerId]) // khata history timeline
 }
 
 model TransactionItem {
   id            String      @id @default(cuid())
   transactionId String
   productId     String
-  quantity      Float       // in BASE units
+  quantity      Float // in BASE units
   unitName      String      @default("") // unit the customer was billed in (display); "" = product base unit
-  unitPrice     Float       // price per base unit at sale time
+  unitPrice     Float // price per base unit at sale time
   subtotal      Float
   transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   product       Product     @relation(fields: [productId], references: [id])
+
+  @@index([transactionId]) // bill rewrites and deletes scan by bill
+  @@index([productId]) // "what sold" aggregates by product
 }
 
 model DeliveryLog {
-  id                String        @id @default(cuid())
+  id                String         @id @default(cuid())
   driverName        String
   driverPhone       String?
   vehicleNumber     String?
   destinationClient String
   customerId        String?
-  customer          Customer?     @relation(fields: [customerId], references: [id])
+  customer          Customer?      @relation(fields: [customerId], references: [id], onDelete: Restrict)
   scheduledAt       DateTime?
   startedAt         DateTime?
   deliveredAt       DateTime?
   itemsSummary      String
   totalValue        Float
-  status            String        // 'PENDING', 'ASSIGNED', 'LOADED', 'IN_TRANSIT', 'DELIVERED', 'SETTLED', 'RETURNED', 'CANCELLED'
+  status            String // 'PENDING', 'ASSIGNED', 'LOADED', 'IN_TRANSIT', 'DELIVERED', 'SETTLED', 'RETURNED', 'CANCELLED'
   proofOfDelivery   String?
   deliveryNotes     String?
   settlementNotes   String?
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
   items             DeliveryItem[]
 
   @@index([customerId])
@@ -163,14 +171,14 @@ model DeliveryLog {
 }
 
 model DeliveryItem {
-  id            String       @id @default(cuid())
+  id            String      @id @default(cuid())
   deliveryLogId String
-  deliveryLog   DeliveryLog  @relation(fields: [deliveryLogId], references: [id], onDelete: Cascade)
+  deliveryLog   DeliveryLog @relation(fields: [deliveryLogId], references: [id], onDelete: Cascade)
   productId     String
-  product       Product      @relation(fields: [productId], references: [id])
-  quantity      Float        // in base units
-  unitName      String       // unit billed in
-  unitPrice     Float        // price at delivery time
+  product       Product     @relation(fields: [productId], references: [id])
+  quantity      Float // in base units
+  unitName      String // unit billed in
+  unitPrice     Float // price at delivery time
   subtotal      Float
 }
 
@@ -182,7 +190,7 @@ model PurchaseBill {
   id            String    @id @default(cuid())
   vendorName    String
   vendorPan     String? // 9-digit PAN of the seller, printed on the bill / in the QR
-  billNumber    String    // OUR reference, assigned automatically — never typed, never repeats
+  billNumber    String // OUR reference, assigned automatically — never typed, never repeats
   vendorBillNo  String? // the vendor's own number as printed on the paper bill / in the QR
   billDateBs    String? // date exactly as printed on the bill, Bikram Sambat, e.g. "2082.05.12"
   billDateAd    DateTime? // Gregorian date when known (printed on the bill or typed by hand)

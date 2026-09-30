@@ -30,6 +30,8 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { FormField, parseOptionalNumber } from "@/components/form-field";
 import { PageHeader } from "@/components/page-header";
+import { useLanguage } from "@/components/language";
+import { EmptyState } from "@/components/ui/empty-state";
 import { formatDate, formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -43,9 +45,10 @@ import type { SupplierData, SupplierDetailData } from "@/lib/types";
 
 /** A balance badge that reads the way the owner thinks: what we still owe to the vendor. */
 function BalanceBadge({ balance }: { balance: number }) {
-  if (balance > 0.01) return <Badge variant="warning">Payable {formatNPR(balance)} / तिर्न बाँकी</Badge>;
-  if (balance < -0.01) return <Badge variant="info">Advance {formatNPR(-balance)} / अग्रिम</Badge>;
-  return <Badge variant="success">Settled / चुक्ता</Badge>;
+  const { t } = useLanguage();
+  if (balance > 0.01) return <Badge variant="warning">{t("Payable", "तिर्न बाँकी")} {formatNPR(balance)}</Badge>;
+  if (balance < -0.01) return <Badge variant="info">{t("Advance", "अग्रिम")} {formatNPR(-balance)}</Badge>;
+  return <Badge variant="success">{t("Settled", "चुक्ता")}</Badge>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -536,6 +539,7 @@ export default function SuppliersClient({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search suppliers…"
+            aria-label="Search suppliers"
               className="pr-9 pl-10"
             />
             {query && (
@@ -567,25 +571,22 @@ export default function SuppliersClient({
       )}
 
       {suppliers.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-            <Truck size={24} />
-          </span>
-          <div>
-            <p className="font-heading text-lg font-bold text-foreground">No suppliers yet</p>
-            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              Add the vendors you buy from. When you then receive stock, picking one keeps a running total of what the
-              shop owes them.
-            </p>
-          </div>
+        <EmptyState
+          icon={<Truck size={26} />}
+          title="No suppliers yet"
+          description="Add the vendors you buy from. When you then receive stock, picking one keeps a running total of what the shop owes them."
+        >
           <Button onClick={() => setFormOpen(true)}>
             <Plus /> Add your first supplier
           </Button>
-        </div>
+        </EmptyState>
       ) : filtered.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
-          No supplier matches “{query.trim()}”.
-        </p>
+        <EmptyState
+          icon={<Truck size={26} />}
+          title="No supplier matches your search"
+          description={`Nothing named “${query.trim()}” on the list.`}
+          className="py-10"
+        />
       ) : (
         <ul className="space-y-2">
           {filtered.map((supplier) => (
