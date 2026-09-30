@@ -14,15 +14,15 @@ const badgeVariants = cva(
         secondary:
           "bg-storybook-green text-charcoal border-storybook-green [a]:hover:bg-storybook-green/80",
         destructive:
-          "bg-red-100 text-red-600 border-red-200 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-red-200",
+          "bg-red-50 text-red-700 border-red-200 focus-visible:ring-destructive/20 [a]:hover:bg-red-100",
         outline:
           "border-faded-gray text-charcoal [a]:hover:bg-storybook-green [a]:hover:text-charcoal",
         ghost:
           "hover:bg-storybook-green/40 hover:text-charcoal dark:hover:bg-muted/50",
         link: "text-spark-blue underline-offset-4 hover:underline",
-        success: "bg-storybook-green text-eager-green border-storybook-green",
-        warning: "bg-amber-100 text-amber-800 border-amber-200",
-        info: "bg-sky-100 text-sky-700 border-sky-200",
+        success: "bg-success-soft text-success-strong border-success/30",
+        warning: "bg-warning-soft text-warning-strong border-warning/30",
+        info: "bg-info-soft text-info-strong border-info/30",
         muted: "bg-muted text-pencil-gray border-muted",
         wholesale: "bg-indigo-50 text-indigo-700 border-indigo-200 [a]:hover:bg-indigo-100",
         wholesaleSolid: "bg-indigo-600 text-white border-indigo-600 [a]:hover:bg-indigo-700",

@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Button04 } from "@/components/button-04";
+import { Chip } from "@/components/ui/chip";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { CustomerOption, PriceMode, ProductCardData, SellAs } from "@/lib/types";
@@ -1485,7 +1485,7 @@ export default function CounterClient({
                   <kbd className="rounded-md border border-border bg-muted/80 px-1.5 text-[10px] font-extrabold text-muted-foreground">F4</kbd>
                 </Button>
                 <Button
-                  variant={mode === "wholesale" ? "checkout-wholesale" : "checkout-retail"}
+                  variant={mode === "wholesale" ? "wholesale" : "default"}
                   size="lg"
                   className="h-14 flex-1 gap-1.5 font-black text-white text-base shadow-md"
                   onClick={() => setCheckoutOpen(true)}
@@ -1590,15 +1590,15 @@ export default function CounterClient({
               {categories.length > 1 && (
                 <div className="mb-2 flex flex-wrap gap-1.5">
                   {["all", ...categories].map((c) => (
-                    <Button04
+                    <Chip
                       key={c}
                       type="button"
-                      aria-pressed={category === c}
+                      pressed={category === c}
                       onClick={() => setCategory(c)}
-                      className="shrink-0 rounded-full px-3 py-1 text-xs font-extrabold [--btn-radius:9999px]"
+                      className="shrink-0"
                     >
                       {c === "all" ? "All" : c}
-                    </Button04>
+                    </Chip>
                   ))}
                 </div>
               )}

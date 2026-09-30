@@ -27,7 +27,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Button04 } from "@/components/button-04";
+import { Chip } from "@/components/ui/chip";
 import {
   Dialog,
   DialogContent,
@@ -265,18 +265,13 @@ export default function DeliveryClient({
             {(["ALL", "TODAY", "OVERDUE", "UPCOMING", "PENDING", "ASSIGNED", "LOADED", "IN_TRANSIT", "DELIVERED", "SETTLED", "RETURNED", "CANCELLED"] as StatusFilter[])
               .filter((s) => s === "ALL" || counts[s] > 0 || filter === s)
               .map((s) => (
-              <Button04
+              <Chip
                 key={s}
                 type="button"
-                aria-pressed={filter === s}
+                pressed={filter === s}
+                tone={s === "OVERDUE" && counts.OVERDUE > 0 ? "danger" : "brand"}
                 onClick={() => setFilter(s)}
-                className={cn(
-                  "h-8 shrink-0 rounded-full px-3 py-0 text-xs font-extrabold [--btn-radius:9999px]",
-                  s === "OVERDUE" &&
-                    counts.OVERDUE > 0 &&
-                    filter !== "OVERDUE" &&
-                    "[--btn-base:var(--color-destructive)] [--btn-fill:var(--color-destructive)]",
-                )}
+                className="shrink-0"
               >
                 {s === "ALL"
                   ? "All"
@@ -288,7 +283,7 @@ export default function DeliveryClient({
                         ? "Upcoming"
                         : STATUS_LABEL[s] ?? s}{" "}
                 ({counts[s]})
-              </Button04>
+              </Chip>
             ))}
           </div>
 

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, ChevronLeft, Loader2, ScanBarcode } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Button04 } from "@/components/button-04";
+import { Segmented, SegmentedItem } from "@/components/ui/chip";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -480,29 +480,24 @@ function DetailsStep({
 
       {/* ── Sold to (key business rule — must be quick) ──────────── */}
       <FormField label="Sold to" hint="Who is this product for?">
-        <div
-          role="radiogroup"
-          aria-label="Sold to"
-          className="flex rounded-lg border border-border bg-muted/40 p-0.5"
-        >
+        <Segmented aria-label="Sold to" className="flex">
           {([
             { value: "RETAIL", label: "Retail only", short: "Retail" },
             { value: "BOTH", label: "Both", short: "Both" },
             { value: "WHOLESALE", label: "Wholesale only", short: "Wholesale" },
           ] as const).map((opt) => (
-            <Button04
+            <SegmentedItem
               key={opt.value}
               type="button"
-              role="radio"
-              aria-checked={sellAs === opt.value}
+              checked={sellAs === opt.value}
               onClick={() => setSellAs(opt.value)}
-              className="flex-1 rounded-md px-2 py-0 text-sm font-extrabold [--btn-radius:8px] h-9"
+              className="h-9"
             >
               <span className="hidden sm:inline">{opt.label}</span>
               <span className="sm:hidden">{opt.short}</span>
-            </Button04>
+            </SegmentedItem>
           ))}
-        </div>
+        </Segmented>
       </FormField>
 
       {/* ── Pricing: cost → margin → price ──────────────────────── */}

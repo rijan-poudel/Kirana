@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BadgePercent, IndianRupee, Loader2, Minus, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Button04 } from "@/components/button-04";
+import { Segmented, SegmentedItem } from "@/components/ui/chip";
 import {
   Dialog,
   DialogContent,
@@ -428,42 +428,39 @@ export default function EditBillDialog({
             </FormField>
 
             <FormField label="Bhaansi" error={errors.discount}>
-              <div className="grid grid-cols-3 gap-2">
-                <Button04
+              <Segmented aria-label="Discount type" className="grid h-11 grid-cols-3">
+                <SegmentedItem
                   type="button"
-                  aria-pressed={discountType === "none"}
+                  checked={discountType === "none"}
                   onClick={() => {
                     setDiscountType("none");
                     setDiscountText("");
                     setErrors({});
                   }}
-                  className="h-11 rounded-lg text-sm font-extrabold [--btn-radius:8px]"
                 >
                   None
-                </Button04>
-                <Button04
+                </SegmentedItem>
+                <SegmentedItem
                   type="button"
-                  aria-pressed={discountType === "flat"}
+                  checked={discountType === "flat"}
                   onClick={() => {
                     setDiscountType("flat");
                     setErrors({});
                   }}
-                  className="h-11 rounded-lg text-sm font-extrabold [--btn-radius:8px]"
                 >
                   <IndianRupee size={15} /> Rs.
-                </Button04>
-                <Button04
+                </SegmentedItem>
+                <SegmentedItem
                   type="button"
-                  aria-pressed={discountType === "percent"}
+                  checked={discountType === "percent"}
                   onClick={() => {
                     setDiscountType("percent");
                     setErrors({});
                   }}
-                  className="h-11 rounded-lg text-sm font-extrabold [--btn-radius:8px]"
                 >
                   <BadgePercent size={15} /> %
-                </Button04>
-              </div>
+                </SegmentedItem>
+              </Segmented>
               {discountType !== "none" && (
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">

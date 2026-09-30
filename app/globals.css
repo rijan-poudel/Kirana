@@ -60,6 +60,19 @@
   --color-unit-pcs: #0284c7;
   --color-unit-dozen: #9333ea;
   --color-unit-liter: #d97706;
+  /* Semantic families — base (borders/icons), soft (fills), strong (text on soft) */
+  --color-success: #059669;
+  --color-success-soft: #d1fae5;
+  --color-success-strong: #065f46;
+  --color-warning: #d97706;
+  --color-warning-soft: #fef3c7;
+  --color-warning-strong: #92400e;
+  --color-info: #0284c7;
+  --color-info-soft: #e0f2fe;
+  --color-info-strong: #075985;
+  --color-danger-soft: #fee2e2;
+  --color-danger-strong: #b91c1c;
+  --color-unity-purple: #9333ea;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -202,162 +215,33 @@
 }
 
 @utility unit-kg {
-  color: #58cc02;
-  background: #58cc0215;
-  border-color: #58cc0240;
+  color: var(--color-success-strong);
+  background: color-mix(in oklab, var(--color-success) 12%, transparent);
+  border-color: color-mix(in oklab, var(--color-success) 35%, transparent);
 }
 
 @utility unit-pcs {
-  color: #1cb0f6;
-  background: #1cb0f615;
-  border-color: #1cb0f640;
+  color: var(--color-info-strong);
+  background: color-mix(in oklab, var(--color-info) 12%, transparent);
+  border-color: color-mix(in oklab, var(--color-info) 35%, transparent);
 }
 
 @utility unit-dozen {
-  color: #a855f7;
-  background: #a855f715;
-  border-color: #a855f740;
+  color: #6b21a8;
+  background: color-mix(in oklab, var(--color-unity-purple) 12%, transparent);
+  border-color: color-mix(in oklab, var(--color-unity-purple) 35%, transparent);
 }
 
 @utility unit-liter {
-  color: #f59e0b;
-  background: #f59e0b15;
-  border-color: #f59e0b40;
+  color: var(--color-warning-strong);
+  background: color-mix(in oklab, var(--color-warning) 12%, transparent);
+  border-color: color-mix(in oklab, var(--color-warning) 35%, transparent);
 }
 
 @utility unit-default {
-  color: #777777;
-  background: #77777715;
-  border-color: #77777740;
-}
-
-@layer components {
-  /* ── Button 04 — hover color-fill reveal + text slide ──────────────────
-     ::before is the dark base, ::after the accent fill that slides up from
-     the bottom while the base shrinks towards its bottom edge. The label is
-     duplicated 2em above via text-shadow and slides down into view.
-     Colors are custom-property driven so any element can override them
-     (e.g. a red alert chip via [--btn-fill:var(--color-destructive)]).    */
-  .button-04 {
-    --btn-base: var(--color-night-ink);
-    --btn-fill: var(--color-eager-green);
-    --btn-radius: 6px;
-
-    position: relative;
-    z-index: 3;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 10px 28px;
-    overflow: hidden;
-    border: none;
-    border-radius: 4px;
-    font-size: 15px;
-    font-weight: 700;
-    line-height: 1;
-    white-space: nowrap;
-    color: #ffffff;
-    background: transparent;
-    text-decoration: none;
-    cursor: pointer;
-    touch-action: manipulation;
-    user-select: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .button-04::before,
-  .button-04::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: var(--btn-radius);
-    pointer-events: none;
-  }
-
-  .button-04::before {
-    background-color: var(--btn-base);
-    transform-origin: 50% 90%;
-    transition:
-      transform 0.5s var(--ease-out-quart),
-      background-color 0.5s var(--ease-out-quart);
-    z-index: 1;
-  }
-
-  .button-04::after {
-    background-color: var(--btn-fill);
-    transition:
-      transform 0.5s var(--ease-out-quart),
-      background-color 0.5s var(--ease-out-quart);
-    z-index: 2;
-    transform: translateY(100%);
-  }
-
-  .button-04:hover::before {
-    scale: 0.9;
-  }
-
-  .button-04:hover::after {
-    transform: translateY(0);
-  }
-
-  .button-04:active {
-    scale: 0.99;
-  }
-
-  .button-04:disabled {
-    opacity: 0.5;
-    pointer-events: none;
-  }
-
-  .button-04:focus-visible {
-    outline: 3px solid var(--color-ring);
-    outline-offset: 2px;
-  }
-
-  /* Selected/active state — the base picks up the accent fill. */
-  .button-04[aria-pressed="true"],
-  .button-04[aria-current="page"],
-  .button-04[aria-checked="true"] {
-    --btn-base: var(--btn-fill);
-  }
-
-  /* Solid "ink" / Wholesale variant — active picks up royal indigo */
-  .button-04--ink {
-    --btn-base: var(--color-charcoal);
-    --btn-fill: var(--color-wholesale-indigo);
-  }
-
-  .button-04 .span-wrapper {
-    position: relative;
-    z-index: 4;
-    display: block;
-    white-space: nowrap;
-  }
-
-  .button-04 .span-text {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45em;
-    transition: color 0.2s ease, transform 0.2s ease;
-  }
-
-  .button-04:hover .span-text {
-    transform: scale(1.02);
-  }
-
-  .button-04 .span-text svg {
-    vertical-align: -0.125em;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .button-04::before,
-    .button-04::after,
-    .button-04 .span-text {
-      transition-duration: 0.01ms;
-    }
-  }
+  color: var(--color-pencil-gray);
+  background: color-mix(in oklab, var(--color-pencil-gray) 12%, transparent);
+  border-color: color-mix(in oklab, var(--color-pencil-gray) 35%, transparent);
 }
 
 @keyframes page-progress {

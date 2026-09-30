@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Button04 } from "@/components/button-04";
+import { Segmented, SegmentedItem } from "@/components/ui/chip";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -229,24 +229,24 @@ export default function InventoryClient({
             ))}
           </SelectContent>
         </Select>
-        <div className="flex shrink-0 gap-1 rounded-lg border border-border p-1">
+        <Segmented aria-label="Stock filter" className="shrink-0">
           {([
             { value: "all", label: "All" },
             { value: "ok", label: "In stock" },
             { value: "low", label: "Low" },
             { value: "out", label: "Out" },
           ] as const).map((opt) => (
-            <Button04
+            <SegmentedItem
               key={opt.value}
               type="button"
-              aria-pressed={stockFilter === opt.value}
+              checked={stockFilter === opt.value}
               onClick={() => setStockFilter(opt.value)}
-              className="h-8 rounded-md px-2.5 py-0 text-xs font-extrabold [--btn-radius:8px]"
+              className="text-xs"
             >
               {opt.label}
-            </Button04>
+            </SegmentedItem>
           ))}
-        </div>
+        </Segmented>
       </div>
 
       {/* Phones: card list — a 6-column table can't fit a 390px screen. */}
@@ -777,24 +777,23 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
                 hint="Who is this product for? Prices only show for the places you sell it."
                 className="col-span-2"
               >
-                <div role="radiogroup" aria-label="Sold to" className="flex rounded-lg border border-border bg-muted/40 p-0.5">
+                <Segmented aria-label="Sold to">
                   {([
                     { value: "RETAIL", label: "Retail only" },
                     { value: "BOTH", label: "Both" },
                     { value: "WHOLESALE", label: "Wholesale only" },
                   ] as const).map((opt) => (
-                    <Button04
+                    <SegmentedItem
                       key={opt.value}
                       type="button"
-                      role="radio"
-                      aria-checked={sellAs === opt.value}
+                      checked={sellAs === opt.value}
                       onClick={() => setSellAs(opt.value)}
-                      className="h-9 flex-1 rounded-md px-2 py-0 text-sm font-extrabold [--btn-radius:8px]"
+                      className="h-9"
                     >
                       {opt.label}
-                    </Button04>
+                    </SegmentedItem>
                   ))}
-                </div>
+                </Segmented>
               </FormField>
 
               {sellAs !== "WHOLESALE" && (

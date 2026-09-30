@@ -9,6 +9,11 @@ const buttonVariants = cva(
       variant: {
         default:
           "bg-eager-green text-white border-eager-green hover:bg-eager-green/90 shadow-[0_3px_0_0_#065f46] active:shadow-none active:translate-y-[2px]",
+        /* Dark ink CTA — the "money moment" (Checkout). Spared for one per view. */
+        dark: "bg-night-ink text-white border-night-ink hover:bg-night-ink/90 shadow-[0_3px_0_0_#000226] active:shadow-none active:translate-y-[2px]",
+        /* Wholesale mode CTA — same shape as primary, royal indigo. */
+        wholesale:
+          "bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700 shadow-[0_3px_0_0_#3730a3] active:shadow-none active:translate-y-[2px]",
         outline:
           "border-faded-gray bg-white text-charcoal hover:bg-storybook-green/40 hover:border-eager-green/50 aria-expanded:bg-storybook-green aria-expanded:text-charcoal",
         secondary:
@@ -17,15 +22,10 @@ const buttonVariants = cva(
           "hover:bg-storybook-green/40 hover:text-charcoal aria-expanded:bg-storybook-green aria-expanded:text-charcoal",
         destructive:
           "bg-destructive/10 text-destructive border-destructive/20 hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20",
+        /* Solid danger — reserved for confirmations that really delete money/data. */
+        "destructive-solid":
+          "bg-destructive text-white border-destructive hover:bg-destructive/90 shadow-[0_3px_0_0_#991b1b] active:shadow-none active:translate-y-[2px]",
         link: "text-spark-blue underline-offset-4 hover:underline border-transparent",
-        wholesale:
-          "bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700 shadow-[0_3px_0_0_#3730a3] active:shadow-none active:translate-y-[2px]",
-        "checkout-wholesale":
-          "bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700 shadow-[0_3px_0_0_#3730a3] active:shadow-none active:translate-y-[2px]",
-        "checkout-retail":
-          "bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700 shadow-[0_3px_0_0_#065f46] active:shadow-none active:translate-y-[2px]",
-        "checkout-dark":
-          "bg-night-ink text-white border-night-ink hover:bg-night-ink/90 shadow-[0_3px_0_0_#000226] active:shadow-none active:translate-y-[2px]",
       },
       size: {
         default:

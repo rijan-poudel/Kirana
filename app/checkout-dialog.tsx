@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Button04 } from "@/components/button-04";
+import { Segmented, SegmentedItem } from "@/components/ui/chip";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -395,42 +395,39 @@ export default function CheckoutDialog({
 
             <div className="mt-4">
               <FormField label="Bhaansi">
-                <div className="grid grid-cols-3 gap-2">
-                  <Button04
+                <Segmented aria-label="Discount type" className="grid h-11 grid-cols-3">
+                  <SegmentedItem
                     type="button"
-                    aria-pressed={discountType === "none"}
+                    checked={discountType === "none"}
                     onClick={() => {
                       setDiscountType("none");
                       setDiscountText("");
                       setErrors((prev) => ({ ...prev, discount: "" }));
                     }}
-                    className="h-11 rounded-lg text-sm font-extrabold [--btn-radius:8px]"
                   >
                     None
-                  </Button04>
-                  <Button04
+                  </SegmentedItem>
+                  <SegmentedItem
                     type="button"
-                    aria-pressed={discountType === "flat"}
+                    checked={discountType === "flat"}
                     onClick={() => {
                       setDiscountType("flat");
                       setErrors((prev) => ({ ...prev, discount: "" }));
                     }}
-                    className="h-11 rounded-lg text-sm font-extrabold [--btn-radius:8px]"
                   >
                     <IndianRupee size={15} /> Rs. off
-                  </Button04>
-                  <Button04
+                  </SegmentedItem>
+                  <SegmentedItem
                     type="button"
-                    aria-pressed={discountType === "percent"}
+                    checked={discountType === "percent"}
                     onClick={() => {
                       setDiscountType("percent");
                       setErrors((prev) => ({ ...prev, discount: "" }));
                     }}
-                    className="h-11 rounded-lg text-sm font-extrabold [--btn-radius:8px]"
                   >
                     <BadgePercent size={15} /> % off
-                  </Button04>
-                </div>
+                  </SegmentedItem>
+                </Segmented>
 
                 {discountType !== "none" && (
                   <div className="mt-2 space-y-2">
@@ -640,25 +637,23 @@ export default function CheckoutDialog({
             {needsCustomer && (
               <div className="mt-4 rounded-xl border border-red-200 bg-red-50/50 p-3">
                 <FormField label="Khata customer">
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button04
+                  <Segmented aria-label="Khata customer" className="grid h-11 grid-cols-2">
+                    <SegmentedItem
                       type="button"
                       disabled={customers.length === 0}
-                      aria-pressed={customerChoice === "existing"}
+                      checked={customerChoice === "existing"}
                       onClick={() => setCustomerChoice("existing")}
-                      className="h-11 rounded-lg text-sm font-extrabold [--btn-radius:8px]"
                     >
                       Existing customer
-                    </Button04>
-                    <Button04
+                    </SegmentedItem>
+                    <SegmentedItem
                       type="button"
-                      aria-pressed={customerChoice === "new"}
+                      checked={customerChoice === "new"}
                       onClick={() => setCustomerChoice("new")}
-                      className="h-11 rounded-lg text-sm font-extrabold [--btn-radius:8px]"
                     >
                       <UserPlus size={15} /> New customer
-                    </Button04>
-                  </div>
+                    </SegmentedItem>
+                  </Segmented>
                 </FormField>
 
                 {customerChoice === "existing" ? (
