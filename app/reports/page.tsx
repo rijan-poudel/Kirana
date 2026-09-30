@@ -30,6 +30,7 @@ import DateNav, { type ReportsView } from "./date-nav";
 import DaySummaryPrint, { type DaySummaryData } from "./day-summary-print";
 import PinLockScreen from "./pin-lock-screen";
 import RangeSummaryPrint, { type RangeSummaryData } from "./range-summary-print";
+import { ReportsTabs } from "./reports-tabs";
 import SecurityCard from "./security-card";
 import TransactionsTable from "./transactions-table";
 import type { ProductSalesRow, RangeDayRow, ReportRowData, ProductCardData, CustomerOption } from "@/lib/types";
@@ -450,19 +451,11 @@ export default async function ReportsPage({
   const lanUrl = await getLanUrl();
   const qrDataUrl = await QRCode.toDataURL(lanUrl, { margin: 1, width: 180 });
 
-  return (
-    <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
-      <PageHeader
-        title={isRange ? "Range Report" : "Reports"}
-        subtitle={
-          isRange
-            ? "Weeks, months or any custom span — totals, the day-by-day closing sheet, and CSV export."
-            : "Day-by-day record of everything the shop did — match the cash numbers against the drawer."
-        }
-        icon={<BarChart3 size={22} />}
-        actions={<DateNav view={view} />}
-      />
-
+  // The page's concerns, one tab each — same content the page always had,
+  // grouped so the money, the ledger, the printouts and the machine setup
+  // don't share one endless scroll.
+  const overview = (
+    <div className="space-y-6">
       <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
         {metrics.map((m) => (
           <div key={m.label} className="card p-4">
@@ -481,7 +474,7 @@ export default async function ReportsPage({
       </section>
 
       {isRange && (
-        <section className="card mt-6 flex flex-wrap items-center justify-between gap-3 p-4">
+        <section className="card flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
               <ReceiptText size={18} />
@@ -504,8 +497,131 @@ export default async function ReportsPage({
         </section>
       )}
 
-      {isRange && dayRows.length > 0 && (
-        <section className="card mt-6 overflow-hidden">
+      {isRange && productSales.length > 0 && (
+        <section className="card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold text-foreground">What sold</h2>
+              <p className="text-xs text-muted-foreground">
+                {productSales.length} product{productSales.length === 1 ? "" : "s"} moved in {rangeSummary.label} — sorted by revenue, to see what actually sells.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {categorySales.map((c) => (
+                <Badge key={c.category} variant="muted">
+                  {c.category}: {formatNPR(c.revenue)}
+                </Badge>
+              ))}
+            </div>
+          </div>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-sm md:min-w-[560px]">
+              <thead>
+                <tr className="border-b-2 border-border bg-muted/50 text-[11px] font-extrabold tracking-wider text-pencil-gray uppercase">
+                  <th className="px-3 py-2.5 text-left font-extrabold">Product</th>
+                  <th className="px-3 py-2.5 text-left font-extrabold">Category</th>
+                  <th className="px-3 py-2.5 text-right font-extrabold">Qty sold</th>
+                  <th className="px-3 py-2.5 text-right font-extrabold">Revenue</th>
+                  <th className="px-3 py-2.5 text-right font-extrabold">Gross profit*</th>
+                </tr>
+              </thead>
+              <tbody>
+                {productSales.slice(0, 25).map((p) => (
+                  <tr key={p.productId} className="border-b border-border/40 last:border-0 hover:bg-storybook-green/20">
+                    <td className="px-3 py-2.5 font-semibold text-foreground">{p.name}</td>
+                    <td className="px-3 py-2.5 text-muted-foreground">{p.category}</td>
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap">{formatQuantity(p.quantitySold)}</td>
+                    <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">{formatNPR(p.revenue)}</td>
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap text-emerald-700">
+                      {p.cogs > 0 ? formatNPR(round2(p.revenue - p.cogs)) : <span className="text-muted-foreground">—</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {productSales.length > 25 && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Showing the top 25 by revenue — {productSales.length - 25} more in the CSV export.
+              </p>
+            )}
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              *Gross profit needs cost prices set on products (Stock → Edit); "—" means the cost is unknown.
+            </p>
+          </div>
+        </section>
+      )}
+
+      <section className="card p-5">
+        <h2 className="text-lg font-bold text-foreground">Stock health</h2>
+        <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
+          <div className="rounded-lg border border-border px-3 py-2.5">
+            <p className="text-xs text-muted-foreground">Outstanding khata</p>
+            <p className="mt-0.5 text-lg font-bold text-red-600">
+              <CountUpNpr value={outstandingTotal} />
+            </p>
+          </div>
+          <div className="rounded-lg border border-border px-3 py-2.5">
+            <p className="text-xs text-muted-foreground">Stock value</p>
+            <p className="mt-0.5 text-lg font-bold">
+              <CountUpNpr value={stockValue} />
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">retail • cost {formatNPR(stockValueCost)}</p>
+          </div>
+        </div>
+        <div className="mt-3">
+          <p className="text-sm font-semibold text-foreground">Low stock ({lowStock.length})</p>
+          <div className="mt-2 space-y-1.5">
+            {lowStock.length === 0 ? (
+              <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
+                All products are well stocked. राम्रो!
+              </p>
+            ) : (
+              lowStock.slice(0, 6).map((p) => (
+                <div key={p.id} className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2">
+                  <span className="text-sm font-semibold text-foreground">{p.name}</span>
+                  <Badge variant={p.stockQuantity <= 0 ? "destructive" : "warning"}>
+                    {formatQuantity(p.stockQuantity)} {p.baseUnit} left
+                  </Badge>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+
+  const transactions = (
+    <section className="card overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
+        <div>
+          <h2 className="text-lg font-bold text-foreground">{isRange ? "Transactions in the range" : "Transactions of the day"}</h2>
+          <p className="text-xs text-muted-foreground">
+            {rows.length} record{rows.length === 1 ? "" : "s"} • sales worth {formatNPR(salesTotal)}
+            {discountsGiven > 0 ? ` • ${formatNPR(discountsGiven)} bhaansi given` : ""} • use the ⋯ menu to edit a
+            bill&apos;s lines, print a receipt again, or void a wrong bill.
+            {isRange && rows.length > visibleRows.length ? ` Showing the newest ${RANGE_ROW_CAP} — the CSV export has all ${rows.length}.` : ""}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" nativeButton={false} render={<a href={csvHref} download />}>
+            <Download /> Transactions CSV
+          </Button>
+          {isRange && (
+            <Button variant="outline" nativeButton={false} render={<a href={csvProductsHref} download />}>
+              <Download /> Products CSV
+            </Button>
+          )}
+        </div>
+      </div>
+      <TransactionsTable rows={visibleRows} products={productData} customers={customerData} />
+    </section>
+  );
+
+  const closing = isRange ? (
+    <>
+      {dayRows.length > 0 && (
+        <section className="card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
             <div>
               <h2 className="text-lg font-bold text-foreground">Day-by-day</h2>
@@ -518,19 +634,19 @@ export default async function ReportsPage({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm md:min-w-[640px]">
               <thead>
-                <tr className="border-b border-border bg-muted/50 text-xs tracking-wide text-muted-foreground uppercase">
-                  <th className="px-4 py-2.5 font-semibold">Date</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Bills</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Sales</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Bhaansi</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Cash in</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Udharo added</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Credit payments</th>
+                <tr className="border-b-2 border-border bg-muted/50 text-[11px] font-extrabold tracking-wider text-pencil-gray uppercase">
+                  <th className="px-4 py-2.5 font-extrabold">Date</th>
+                  <th className="px-4 py-2.5 text-right font-extrabold">Bills</th>
+                  <th className="px-4 py-2.5 text-right font-extrabold">Sales</th>
+                  <th className="px-4 py-2.5 text-right font-extrabold">Bhaansi</th>
+                  <th className="px-4 py-2.5 text-right font-extrabold">Cash in</th>
+                  <th className="px-4 py-2.5 text-right font-extrabold">Udharo added</th>
+                  <th className="px-4 py-2.5 text-right font-extrabold">Credit payments</th>
                 </tr>
               </thead>
               <tbody>
                 {dayRows.map((day) => (
-                  <tr key={day.dateKey} className="border-b border-border/40 last:border-0">
+                  <tr key={day.dateKey} className="border-b border-border/40 last:border-0 hover:bg-storybook-green/20">
                     <td className="px-4 py-2.5 whitespace-nowrap">
                       <Link
                         href={`/reports?date=${day.dateKey}`}
@@ -570,9 +686,8 @@ export default async function ReportsPage({
           </div>
         </section>
       )}
-
-      {isRange && dayRows.length === 0 && (
-        <section className="card mt-6 p-5">
+      {dayRows.length === 0 && (
+        <section className="card p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-bold text-foreground">Day-by-day</h2>
@@ -582,164 +697,97 @@ export default async function ReportsPage({
           </div>
         </section>
       )}
-
-      {isRange && productSales.length > 0 && (
-        <section className="card mt-6 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-bold text-foreground">What sold</h2>
-              <p className="text-xs text-muted-foreground">
-                {productSales.length} product{productSales.length === 1 ? "" : "s"} moved in {rangeSummary.label} — sorted by revenue, to see what actually sells.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {categorySales.map((c) => (
-                <Badge key={c.category} variant="muted">
-                  {c.category}: {formatNPR(c.revenue)}
-                </Badge>
-              ))}
-            </div>
-          </div>
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left text-sm md:min-w-[560px]">
-              <thead>
-                <tr className="border-b border-border text-xs tracking-wide text-muted-foreground uppercase">
-                  <th className="py-2 pr-4 font-semibold">Product</th>
-                  <th className="py-2 pr-4 font-semibold">Category</th>
-                  <th className="py-2 pr-4 text-right font-semibold">Qty sold</th>
-                  <th className="py-2 pr-4 text-right font-semibold">Revenue</th>
-                  <th className="py-2 text-right font-semibold">Gross profit*</th>
-                </tr>
-              </thead>
-              <tbody>
-                {productSales.slice(0, 25).map((p) => (
-                  <tr key={p.productId} className="border-b border-border/40 last:border-0">
-                    <td className="py-2 pr-4 font-semibold text-foreground">{p.name}</td>
-                    <td className="py-2 pr-4 text-muted-foreground">{p.category}</td>
-                    <td className="py-2 pr-4 text-right whitespace-nowrap">{formatQuantity(p.quantitySold)}</td>
-                    <td className="py-2 pr-4 text-right font-semibold whitespace-nowrap">{formatNPR(p.revenue)}</td>
-                    <td className="py-2 text-right whitespace-nowrap text-emerald-700">
-                      {p.cogs > 0 ? formatNPR(round2(p.revenue - p.cogs)) : <span className="text-muted-foreground">—</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {productSales.length > 25 && (
-              <p className="mt-2 text-xs text-muted-foreground">
-                Showing the top 25 by revenue — {productSales.length - 25} more in the CSV export.
-              </p>
-            )}
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              *Gross profit needs cost prices set on products (Stock → Edit); “—” means the cost is unknown.
-            </p>
-          </div>
-        </section>
-      )}
-
-      <section className="card mt-6 overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
-          <div>
-            <h2 className="text-lg font-bold text-foreground">{isRange ? "Transactions in the range" : "Transactions of the day"}</h2>
-            <p className="text-xs text-muted-foreground">
-              {rows.length} record{rows.length === 1 ? "" : "s"} • sales worth {formatNPR(salesTotal)}
-              {discountsGiven > 0 ? ` • ${formatNPR(discountsGiven)} bhaansi given` : ""} • use the ⋯ menu to edit a
-              bill&apos;s lines, print a receipt again, or void a wrong bill.
-              {isRange && rows.length > visibleRows.length ? ` Showing the newest ${RANGE_ROW_CAP} — the CSV export has all ${rows.length}.` : ""}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" nativeButton={false} render={<a href={csvHref} download />}>
-              <Download /> Transactions CSV
-            </Button>
-            {isRange && (
-              <Button variant="outline" nativeButton={false} render={<a href={csvProductsHref} download />}>
-                <Download /> Products CSV
-              </Button>
-            )}
-            {isRange ? <RangeSummaryPrint summary={rangeSummary} /> : <DaySummaryPrint summary={daySummary} rows={visibleRows} />}
-          </div>
-        </div>
-        <TransactionsTable rows={visibleRows} products={productData} customers={customerData} />
-      </section>
-
-      <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="card p-5">
-          <h2 className="text-lg font-bold text-foreground">Stock health</h2>
-          <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-            <div className="rounded-lg border border-border px-3 py-2.5">
-              <p className="text-xs text-muted-foreground">Outstanding khata</p>
-              <p className="mt-0.5 text-lg font-bold text-red-600">
-                <CountUpNpr value={outstandingTotal} />
-              </p>
-            </div>
-            <div className="rounded-lg border border-border px-3 py-2.5">
-              <p className="text-xs text-muted-foreground">Stock value</p>
-              <p className="mt-0.5 text-lg font-bold">
-                <CountUpNpr value={stockValue} />
-              </p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">retail • cost {formatNPR(stockValueCost)}</p>
-            </div>
-          </div>
-          <div className="mt-3">
-            <p className="text-sm font-semibold text-foreground">Low stock ({lowStock.length})</p>
-            <div className="mt-2 space-y-1.5">
-              {lowStock.length === 0 ? (
-                <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
-                  All products are well stocked. राम्रो!
-                </p>
-              ) : (
-                lowStock.slice(0, 6).map((p) => (
-                  <div key={p.id} className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2">
-                    <span className="text-sm font-semibold text-foreground">{p.name}</span>
-                    <Badge variant={p.stockQuantity <= 0 ? "destructive" : "warning"}>
-                      {formatQuantity(p.stockQuantity)} {p.baseUnit} left
-                    </Badge>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="card p-5">
-          <h2 className="text-lg font-bold text-foreground">Open on phone</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Scan this with the shop phone (same WiFi). For <strong>camera barcode scanning</strong>, run{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">npm run phone</code> on the computer and
-            open the <strong>https://</strong> address it prints — browsers hide the camera on http:// addresses.
+    </>
+  ) : (
+    <section className="card p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-bold text-foreground">Close the day</h2>
+          <p className="text-xs text-muted-foreground">
+            Count the drawer, match it against these numbers, then file the printed closing sheet.
           </p>
-          <div className="mt-3 flex items-center gap-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={qrDataUrl} alt="QR code with the app address" className="h-36 w-36 rounded-lg border border-border bg-white p-1" />
-            <code className="min-w-0 break-all rounded-lg bg-muted px-3 py-2 text-sm">{lanUrl}</code>
-          </div>
         </div>
-      </section>
+        <DaySummaryPrint summary={daySummary} rows={visibleRows} />
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: "Cash in hand", value: formatNPR(totalCash) },
+          { label: "Udharo added", value: formatNPR(udharoAdded) },
+          { label: "Credit payments", value: formatNPR(creditPayments) },
+          { label: "Bhaansi given", value: formatNPR(discountsGiven) },
+        ].map((s) => (
+          <div key={s.label} className="rounded-lg border border-border px-3 py-2.5">
+            <p className="text-xs text-muted-foreground">{s.label}</p>
+            <p className="mt-0.5 text-lg font-bold whitespace-nowrap">{s.value}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
 
-      <section className="card mt-6 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold text-foreground">Database backup</h2>
+  const backup = (
+    <section className="card p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold text-foreground">Database backup</h2>
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {autoBackup
+          ? "An automatic safety copy was saved just now when you opened this page. "
+          : "A safety copy is taken automatically at least once a day when this page is opened. "}
+        Copies land in the{" "}
+        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">backups/</code> folder next to the app —
+        copy that folder to a pen drive weekly.
+      </p>
+      <BackupPanel backups={backups} />
+    </section>
+  );
+
+  const device = (
+    <section className="card p-5">
+      <h2 className="text-lg font-bold text-foreground">Open on phone</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Scan this with the shop phone (same WiFi). For <strong>camera barcode scanning</strong>, run{" "}
+        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">npm run phone</code> on the computer and
+        open the <strong>https://</strong> address it prints — browsers hide the camera on http:// addresses.
+      </p>
+      <div className="mt-3 flex items-center gap-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={qrDataUrl} alt="QR code with the app address" className="h-36 w-36 rounded-lg border border-border bg-white p-1" />
+        <code className="min-w-0 break-all rounded-lg bg-muted px-3 py-2 text-sm">{lanUrl}</code>
+      </div>
+    </section>
+  );
+
+  const security = <SecurityCard pinSet={pinStatus.pinSet} />;
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
+      <PageHeader
+        title={isRange ? "Range Report" : "Reports"}
+        subtitle={
+          isRange
+            ? "Weeks, months or any custom span — totals, the day-by-day closing sheet, and CSV export."
+            : "Day-by-day record of everything the shop did — match the cash numbers against the drawer."
+        }
+        icon={<BarChart3 size={22} />}
+        actions={<DateNav view={view} />}
+      />
+      <ReportsTabs
+        overview={overview}
+        transactions={transactions}
+        closing={closing}
+        backup={backup}
+        security={security}
+        device={device}
+        backupBadge={
           <Badge
-            variant={
-              backupAgeHours === null ? "destructive" : backupAgeHours < 26 ? "success" : "warning"
-            }
+            variant={backupAgeHours === null ? "destructive" : backupAgeHours < 26 ? "success" : "warning"}
+            className="ml-1 h-5 max-w-40 truncate px-1.5 text-[10px] font-bold normal-case"
           >
             {backupAgeLabel()}
           </Badge>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {autoBackup
-            ? "An automatic safety copy was saved just now when you opened this page. "
-            : "A safety copy is taken automatically at least once a day when this page is opened. "}
-          Copies land in the{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">backups/</code> folder next to the app —
-          copy that folder to a pen drive weekly.
-        </p>
-        <BackupPanel backups={backups} />
-      </section>
-
-      <SecurityCard pinSet={pinStatus.pinSet} />
+        }
+      />
     </div>
   );
 }
