@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
+import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { CustomerOption, PriceMode, ProductCardData, SellAs } from "@/lib/types";
@@ -569,6 +569,20 @@ export default function CounterClient({
     [workingProducts],
   );
 
+  // How many sellable items each category holds — the shelf's category chips
+  // show it so the shopkeeper knows a tap is worth it before making one.
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    let sellable = 0;
+    for (const p of workingProducts) {
+      if (!isSoldInMode(p)) continue;
+      sellable += 1;
+      if (p.category) counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
+    }
+    return { counts, sellable };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workingProducts, mode]);
+
   const browseProducts = useMemo(
     () => workingProducts.filter((p) => (category === "all" || p.category === category) && isSoldInMode(p)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -939,7 +953,7 @@ export default function CounterClient({
       {/* Masthead: date + today's pulse · search · quick actions */}
       <header className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-eager-green text-white">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-eager-green text-white shadow-lg shadow-eager-green/30">
             <ShoppingBasket size={20} />
           </span>
           <div className="min-w-0">
@@ -1076,42 +1090,24 @@ export default function CounterClient({
       </header>
 
       {/* Mobile view switcher: toggle between Bill review and Products shelf on tablets/phones */}
-      <div className="mb-3 flex rounded-xl border-2 border-faded-gray bg-muted/40 p-1 xl:hidden">
-        <button
-          type="button"
-          onClick={() => setMobileTab("bill")}
-          className={cn(
-            "flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-extrabold transition-all",
-            mobileTab === "bill"
-              ? "bg-white text-charcoal shadow-sm"
-              : "text-pencil-gray hover:text-charcoal",
-          )}
-        >
+      <Segmented aria-label="Counter view" className="mb-3 flex h-11 w-full xl:hidden">
+        <SegmentedItem type="button" checked={mobileTab === "bill"} onClick={() => setMobileTab("bill")}>
           <ShoppingCart size={15} />
           <span>Current Bill</span>
           <span
             className={cn(
-              "rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums",
-              totalLines > 0 ? "bg-eager-green text-white" : "bg-muted text-pencil-gray",
+              "rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums",
+              mobileTab === "bill" ? "bg-white/25 text-white" : "bg-border/70 text-charcoal",
             )}
           >
             {totalLines}
           </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileTab("shelf")}
-          className={cn(
-            "flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-extrabold transition-all",
-            mobileTab === "shelf"
-              ? "bg-white text-charcoal shadow-sm"
-              : "text-pencil-gray hover:text-charcoal",
-          )}
-        >
+        </SegmentedItem>
+        <SegmentedItem type="button" checked={mobileTab === "shelf"} onClick={() => setMobileTab("shelf")}>
           <Boxes size={15} />
           <span>Products Shelf</span>
-        </button>
-      </div>
+        </SegmentedItem>
+      </Segmented>
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(380px,0.85fr)]">
         {/* ── The bill — the star of the counter ── */}
@@ -1574,7 +1570,7 @@ export default function CounterClient({
                 <h2 className="text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
                   {mode === "wholesale" ? "Wholesale Daily Prices" : "Daily prices"}
                 </h2>
-                <p className="hidden text-[11px] font-medium text-pencil-gray/80 lg:block">Tap tile = add · tap ✏️ = fix rate</p>
+                <p className="hidden text-[11px] font-medium text-pencil-gray/80 lg:block">Tap a tile to add · tap the pencil to fix its rate</p>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3">
                 {quickProducts.map((p) => (
@@ -1598,6 +1594,14 @@ export default function CounterClient({
                       className="shrink-0"
                     >
                       {c === "all" ? "All" : c}
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums",
+                          category === c ? "bg-white/25 text-white" : "bg-muted text-pencil-gray",
+                        )}
+                      >
+                        {c === "all" ? categoryCounts.sellable : (categoryCounts.counts.get(c) ?? 0)}
+                      </span>
                     </Chip>
                   ))}
                 </div>
@@ -1764,17 +1768,20 @@ function ProductTile({
       }}
       aria-label={out ? `${product.name} (Out of stock)` : `Add 1 ${product.name} to bill`}
       className={cn(
-        "group relative flex flex-col justify-between rounded-xl border-2 border-faded-gray bg-white p-2.5 transition-all text-left select-none",
+        "group relative flex flex-col justify-between rounded-xl border-2 border-faded-gray bg-white p-2.5 transition-all text-left select-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         out
           ? "opacity-55 cursor-not-allowed"
           : mode === "wholesale"
-            ? "hover:border-indigo-500 hover:shadow-md cursor-pointer active:scale-[0.98]"
-            : "hover:border-emerald-500 hover:shadow-sm cursor-pointer active:scale-[0.98]",
+            ? "cursor-pointer hover:-translate-y-0.5 hover:border-indigo-500 hover:shadow-md active:scale-[0.98]"
+            : "cursor-pointer hover:-translate-y-0.5 hover:border-eager-green hover:shadow-md active:translate-y-0 active:scale-[0.98]",
       )}
     >
       <div className="flex items-start justify-between gap-1">
-        <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-bold text-charcoal">
-          {product.name}
+        <span className="flex min-w-0 flex-1 items-start gap-1.5">
+          <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", categoryTone(product.category).dot)} />
+          <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-bold text-charcoal">
+            {product.name}
+          </span>
         </span>
         <button
           type="button"
@@ -1801,7 +1808,7 @@ function ProductTile({
           <NprFlow
             value={price}
             className={cn(
-              "text-xs font-black tabular-nums",
+              "text-sm font-black tabular-nums",
               mode === "wholesale" ? "text-indigo-600" : "text-charcoal",
             )}
           />

@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Segmented, SegmentedItem } from "@/components/ui/chip";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Dialog,
   DialogContent,
@@ -249,144 +250,119 @@ export default function InventoryClient({
         </Segmented>
       </div>
 
-      {/* Phones: card list — a 6-column table can't fit a 390px screen. */}
-      <div className="mt-4 space-y-2.5 md:hidden">
-        {filtered.length === 0 && (
-          <div className="card p-8 text-center text-sm text-muted-foreground">
-            {products.length === 0 ? "No products yet — add the first one." : "No products match the filters."}
-          </div>
-        )}
-        {filtered.map((p) => {
-          const out = p.stockQuantity <= 0;
-          const low = !out && p.stockQuantity <= p.lowStockAt;
-          return (
-            <div key={p.id} className="card p-3.5">
-              <div className="flex items-start justify-between gap-2">
+      {/* One product list: stacked cards on phones, the full table on
+          desktop — a single render tree (CSS reflows it, not JS). */}
+      <div className="card mt-4 overflow-hidden">
+        <div className="hidden border-b-2 border-border bg-muted/50 text-[11px] font-extrabold tracking-wider text-pencil-gray uppercase md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center md:gap-3 md:px-4 md:py-2.5">
+          <span>Product</span>
+          <span className="hidden lg:block">Category</span>
+          <span>In stock</span>
+          <span className="hidden text-right lg:block">Cost</span>
+          <span className="text-right">Retail</span>
+          <span className="hidden text-right lg:block">Wholesale</span>
+          <span className="text-right">Actions</span>
+        </div>
+        <ul className="divide-y divide-border/60">
+          {filtered.length === 0 && (
+            <li className="p-4">
+              <EmptyState
+                icon={<PackagePlus size={26} />}
+                title={products.length === 0 ? "The shelf is empty" : "No products match the filters"}
+                description={
+                  products.length === 0
+                    ? "Add your first product — its stock, prices and pack sizes all live on one card."
+                    : "Try a different search, category or stock filter."
+                }
+                className="border-0 bg-transparent py-8"
+              >
+                {products.length === 0 ? (
+                  <Button onClick={() => setFormTarget("new")}>
+                    <Plus /> Add product
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setQuery("");
+                      setCategory("all");
+                      setStockFilter("all");
+                    }}
+                  >
+                    <X /> Clear filters
+                  </Button>
+                )}
+              </EmptyState>
+            </li>
+          )}
+          {filtered.map((p) => {
+            const pack = [...p.units]
+              .sort((a, b) => b.factor - a.factor)
+              .find((u) => u.factor > 1 && p.stockQuantity >= u.factor);
+            const out = p.stockQuantity <= 0;
+            const low = !out && p.stockQuantity <= p.lowStockAt;
+            return (
+              <li
+                key={p.id}
+                className="p-3.5 transition-colors hover:bg-storybook-green/20 md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center md:gap-3 md:px-4 md:py-3"
+              >
                 <div className="min-w-0">
-                  <p className="truncate font-semibold text-foreground">{p.name}</p>
+                  <p className="truncate font-bold text-foreground">{p.name}</p>
                   {p.barcode && <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{p.barcode}</p>}
+                  <p className="mt-0.5 text-xs text-muted-foreground lg:hidden">{p.category}</p>
                 </div>
-                <Badge variant={out ? "destructive" : low ? "warning" : "success"}>
-                  {formatQuantity(p.stockQuantity)} {p.baseUnit}
-                </Badge>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-xs text-muted-foreground">
-                <span className="truncate">
-                  {p.category}
-                  {p.costPrice > 0 && <span className="ml-1.5 font-mono text-[11px]">· cost {formatNPR(p.costPrice)}</span>}
-                </span>
-                <span className="flex shrink-0 items-center gap-1.5">
-                  <ExpiryBadge product={p} />
-                  <span className="text-sm font-bold text-foreground">{formatNPR(p.retailPrice)}</span>
-                </span>
-              </div>
-              <div className="mt-3 flex items-center gap-1.5">
-                <Button variant="outline" className="flex-1" onClick={() => setStockTarget(p)}>
-                  <PackagePlus /> Stock
-                </Button>
-                <Button variant="outline" size="icon" aria-label={`Edit ${p.name}`} onClick={() => setFormTarget(p)}>
-                  <Pencil />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label={`Delete ${p.name}`}
-                  className="hover:border-red-300 hover:text-red-600"
-                  onClick={() => setDeleteTarget(p)}
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="card mt-4 hidden overflow-x-auto md:block">
-        <table className="w-full text-left text-sm md:min-w-[820px]">
-          <thead>
-            <tr className="border-b border-border bg-muted/50 text-xs tracking-wide text-muted-foreground uppercase">
-              <th className="px-4 py-3 font-semibold">Product</th>
-              <th className="hidden px-4 py-3 font-semibold md:table-cell">Category</th>
-              <th className="hidden px-4 py-3 font-semibold md:table-cell">In stock</th>
-              <th className="hidden px-4 py-3 text-right font-semibold lg:table-cell">Cost</th>
-              <th className="px-4 py-3 text-right font-semibold">Retail</th>
-              <th className="hidden px-4 py-3 text-right font-semibold lg:table-cell">Wholesale</th>
-              <th className="px-4 py-3 text-right font-semibold">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
-                  {products.length === 0 ? "No products yet — add the first one." : "No products match the filters."}
-                </td>
-              </tr>
-            )}
-            {filtered.map((p) => {
-              const pack = [...p.units]
-                .sort((a, b) => b.factor - a.factor)
-                .find((u) => u.factor > 1 && p.stockQuantity >= u.factor);
-              const out = p.stockQuantity <= 0;
-              const low = !out && p.stockQuantity <= p.lowStockAt;
-              return (
-                <tr key={p.id} className="border-b border-border/40 last:border-0">
-                  <td className="px-4 py-3">
-                    <p className="font-semibold text-foreground">{p.name}</p>
-                    {p.barcode && <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{p.barcode}</p>}
-                  </td>
-                  <td className="hidden px-4 py-3 text-muted-foreground md:table-cell">{p.category}</td>
-                  <td className="hidden px-4 py-3 md:table-cell">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge variant={out ? "destructive" : low ? "warning" : "success"}>
-                        {formatQuantity(p.stockQuantity)} {p.baseUnit}
-                      </Badge>
-                      <ExpiryBadge product={p} />
-                    </div>
-                    {pack && (
-                      <p className="mt-1 text-[11px] text-muted-foreground">
-                        ≈ {formatQuantity(Math.floor((p.stockQuantity / pack.factor) * 10) / 10)} {pack.name}
-                      </p>
-                    )}
-                  </td>
-                  <td className="hidden px-4 py-3 text-right whitespace-nowrap lg:table-cell">
-                    {p.costPrice > 0 ? (
-                      <>
-                        {formatNPR(p.costPrice)}
-                        <span className="ml-1 text-[11px] text-emerald-700">
-                          ↗{formatPercentage((p.retailPrice - p.costPrice) / p.costPrice)}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap">{formatNPR(p.retailPrice)}</td>
-                  <td className="hidden px-4 py-3 text-right whitespace-nowrap lg:table-cell">{formatNPR(p.wholesalePrice)}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1">
-                      <Button variant="outline" size="sm" onClick={() => setStockTarget(p)}>
-                        <PackagePlus /> Stock
-                      </Button>
-                      <Button variant="outline" size="icon-sm" aria-label={`Edit ${p.name}`} onClick={() => setFormTarget(p)}>
-                        <Pencil />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="icon-sm"
-                        aria-label={`Delete ${p.name}`}
-                        className="hover:border-red-300 hover:text-red-600"
-                        onClick={() => setDeleteTarget(p)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                <div className="hidden min-w-0 truncate text-sm text-muted-foreground lg:block">{p.category}</div>
+                <div className="mt-2 md:mt-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant={out ? "destructive" : low ? "warning" : "success"}>
+                      {formatQuantity(p.stockQuantity)} {p.baseUnit}
+                    </Badge>
+                    <ExpiryBadge product={p} />
+                  </div>
+                  {pack && (
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      ≈ {formatQuantity(Math.floor((p.stockQuantity / pack.factor) * 10) / 10)} {pack.name}
+                    </p>
+                  )}
+                </div>
+                <div className="hidden text-right whitespace-nowrap lg:block">
+                  {p.costPrice > 0 ? (
+                    <>
+                      {formatNPR(p.costPrice)}
+                      <span className="ml-1 text-[11px] text-emerald-700">
+                        ↗{formatPercentage((p.retailPrice - p.costPrice) / p.costPrice)}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </div>
+                <div className="mt-2 text-sm font-bold whitespace-nowrap text-foreground md:mt-0 md:text-right md:font-semibold">
+                  {formatNPR(p.retailPrice)}
+                </div>
+                <div className="hidden text-right whitespace-nowrap text-muted-foreground lg:block">
+                  {formatNPR(p.wholesalePrice)}
+                </div>
+                <div className="mt-3 flex items-center gap-1.5 md:mt-0 md:justify-end">
+                  <Button variant="outline" size="sm" className="flex-1 md:flex-none" onClick={() => setStockTarget(p)}>
+                    <PackagePlus /> Stock
+                  </Button>
+                  <Button variant="outline" size="icon-sm" aria-label={`Edit ${p.name}`} onClick={() => setFormTarget(p)}>
+                    <Pencil />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label={`Delete ${p.name}`}
+                    className="hover:border-red-300 hover:text-red-600"
+                    onClick={() => setDeleteTarget(p)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </div>
 
       {/* Stock movements ledger */}
@@ -411,85 +387,60 @@ export default function InventoryClient({
           </Select>
         </div>
         {filteredMoves.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-muted-foreground">No stock movements yet.</p>
+          <div className="p-4">
+            <EmptyState
+              icon={<ArrowUpRight size={26} />}
+              title="No stock movements yet"
+              description="Every purchase, sale, damage and count lands here as it happens — the shop's audit trail."
+              className="border-0 bg-transparent py-6"
+            />
+          </div>
         ) : (
-          <>
-            {/* Mobile list for phones (< 768px) */}
-            <div className="divide-y divide-border/40 md:hidden">
-              {filteredMoves.map((m) => (
-                <div key={m.id} className="p-3.5 space-y-1.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-semibold text-sm text-foreground">{m.productName}</p>
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 font-bold text-xs shrink-0",
-                        m.delta >= 0 ? "text-emerald-700" : "text-red-600",
-                      )}
-                    >
-                      {m.delta >= 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-                      {formatQuantity(Math.abs(m.delta))} {m.baseUnit}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
-                    <span>{formatDateTime(m.createdAt)}</span>
-                    <Badge variant={REASON_VARIANT[m.reason] ?? "muted"} className="text-[10px]">
-                      {m.reason}
-                    </Badge>
-                  </div>
-                  {(m.supplierName || m.note) && (
-                    <p className="text-xs text-muted-foreground pt-0.5 truncate">
-                      {m.supplierName}
-                      {m.supplierBillNo && <span className="font-mono"> · Bill {m.supplierBillNo}</span>}
-                      {m.note && <span> · {m.note}</span>}
-                    </p>
+          <ul className="divide-y divide-border/40">
+            {filteredMoves.map((m) => (
+              <li
+                key={m.id}
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 p-3.5 transition-colors hover:bg-storybook-green/20 md:grid md:grid-cols-[minmax(0,9rem)_minmax(0,1.5fr)_minmax(0,0.9fr)_minmax(0,1fr)_auto_minmax(0,1.8fr)] md:items-center md:gap-3 md:px-5 md:py-2.5"
+              >
+                <span className="order-3 w-full text-xs text-muted-foreground md:order-none md:w-auto md:whitespace-nowrap">
+                  {formatDateTime(m.createdAt)}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-bold text-foreground md:flex-none">
+                  {m.productName}
+                </span>
+                <span
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-1 text-xs font-bold tabular-nums md:text-sm",
+                    m.delta >= 0 ? "text-emerald-700" : "text-red-600",
                   )}
-                </div>
-              ))}
-            </div>
-
-            {/* Desktop table (>= 768px) */}
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[640px] text-left text-sm">
-                <tbody>
-                  {filteredMoves.map((m) => (
-                    <tr key={m.id} className="border-b border-border/40 last:border-0 hover:bg-muted/20">
-                      <td className="px-5 py-2.5 whitespace-nowrap text-muted-foreground">{formatDateTime(m.createdAt)}</td>
-                      <td className="px-5 py-2.5 font-medium text-foreground">{m.productName}</td>
-                      <td className="px-5 py-2.5">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1 font-bold",
-                            m.delta >= 0 ? "text-emerald-700" : "text-red-600",
-                          )}
-                        >
-                          {m.delta >= 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-                          {formatQuantity(Math.abs(m.delta))} {m.baseUnit}
-                        </span>
-                      </td>
-                      <td className="px-5 py-2.5 text-muted-foreground">
-                        {m.quantity !== null && m.unitName && m.unitName !== m.baseUnit
-                          ? `${formatQuantity(m.quantity)} ${m.unitName}`
-                          : "—"}
-                      </td>
-                      <td className="px-5 py-2.5">
-                        <Badge variant={REASON_VARIANT[m.reason] ?? "muted"}>{m.reason}</Badge>
-                      </td>
-                      <td className="max-w-[200px] px-5 py-2.5">
-                        {m.supplierName && (
-                          <span className="block truncate text-xs font-semibold text-foreground">
-                            {m.supplierName}
-                            {m.supplierBillNo && <span className="font-mono font-normal text-muted-foreground"> · {m.supplierBillNo}</span>}
-                          </span>
-                        )}
-                        {m.note && <span className="block truncate text-xs text-muted-foreground">{m.note}</span>}
-                        {!m.supplierName && !m.note && <span className="text-xs text-muted-foreground">—</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
+                >
+                  {m.delta >= 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
+                  {formatQuantity(Math.abs(m.delta))} {m.baseUnit}
+                </span>
+                <span className="hidden text-xs text-muted-foreground md:block">
+                  {m.quantity !== null && m.unitName && m.unitName !== m.baseUnit
+                    ? `${formatQuantity(m.quantity)} ${m.unitName}`
+                    : "—"}
+                </span>
+                <span className="shrink-0 md:justify-self-end">
+                  <Badge variant={REASON_VARIANT[m.reason] ?? "muted"} className="text-[10px]">
+                    {m.reason}
+                  </Badge>
+                </span>
+                <span className="min-w-0 basis-full truncate text-xs text-muted-foreground md:basis-auto">
+                  {m.supplierName && (
+                    <span className="font-semibold text-foreground">
+                      {m.supplierName}
+                      {m.supplierBillNo && <span className="font-mono font-normal"> · {m.supplierBillNo}</span>}
+                    </span>
+                  )}
+                  {m.supplierName && m.note && " · "}
+                  {m.note}
+                  {!m.supplierName && !m.note && "—"}
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

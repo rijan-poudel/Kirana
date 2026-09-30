@@ -94,7 +94,7 @@ export default function Sidebar() {
       {/* ── Mobile: green top bar with horizontally scrolling nav ─────────── */}
       <header className="sticky top-0 z-40 border-b-2 border-sidebar-border bg-sidebar text-sidebar-foreground md:hidden">
         <div className="flex items-center gap-2.5 px-4 pt-3.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-eager-green text-white shadow-sm">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-eager-green text-white shadow-md shadow-eager-green/30">
             <ShoppingBasket size={18} />
           </span>
           <div className="min-w-0 flex-1">
@@ -121,9 +121,9 @@ export default function Sidebar() {
                 onTouchStart={() => router.prefetch(item.href)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all",
+                  "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
                   active
-                    ? "bg-eager-green text-white shadow-sm"
+                    ? "bg-eager-green text-white shadow-md shadow-eager-green/25"
                     : "bg-sidebar-accent/70 text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-white",
                 )}
               >
@@ -138,11 +138,11 @@ export default function Sidebar() {
       {/* ── Desktop: deep-pine rail ──────────────────────────────────────── */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r-2 border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
         <div className="flex items-center gap-3 px-4 pt-6 pb-5">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-eager-green text-white shadow-sm">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-eager-green text-white shadow-lg shadow-eager-green/30">
             <ShoppingBasket size={22} />
           </span>
           <div className="min-w-0">
-            <p className="truncate text-lg leading-tight font-extrabold">{APP_NAME}</p>
+            <p className="truncate font-heading text-lg leading-tight font-extrabold tracking-tight">{APP_NAME}</p>
             <p className="truncate text-xs leading-tight text-sidebar-foreground/60">{APP_LOCATION}</p>
           </div>
         </div>
@@ -169,9 +169,9 @@ export default function Sidebar() {
                       onTouchStart={() => router.prefetch(item.href)}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "group relative flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-bold transition-all outline-none",
+                        "group relative flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-bold transition-all outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
                         active
-                          ? "bg-eager-green text-white shadow-sm font-extrabold"
+                          ? "bg-eager-green font-extrabold text-white shadow-lg shadow-eager-green/25"
                           : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-white",
                       )}
                     >
@@ -213,6 +213,19 @@ export default function Sidebar() {
             </div>
           ))}
         </nav>
+
+        <div className="border-t border-sidebar-border/60 px-4 py-3.5">
+          <div className="flex items-center gap-2.5 rounded-xl bg-sidebar-accent/60 px-3 py-2.5">
+            <span className="relative flex h-2 w-2 shrink-0">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-fresh-leaf opacity-60 motion-reduce:animate-none" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-fresh-leaf" />
+            </span>
+            <div className="min-w-0 leading-tight">
+              <p className="text-[11px] font-extrabold">Offline-first</p>
+              <p className="truncate text-[10px] text-sidebar-foreground/55">Data lives on this PC</p>
+            </div>
+          </div>
+        </div>
       </aside>
     </>
   );
