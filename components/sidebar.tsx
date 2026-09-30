@@ -92,9 +92,9 @@ export default function Sidebar() {
   return (
     <>
       {/* ── Mobile: green top bar with horizontally scrolling nav ─────────── */}
-      <header className="sticky top-0 z-40 border-b-2 border-sidebar-border bg-sidebar text-sidebar-foreground md:hidden">
+      <header className="sticky top-0 z-40 border-b-2 border-sidebar-border bg-gradient-to-b from-sidebar-accent to-sidebar text-sidebar-foreground md:hidden">
         <div className="flex items-center gap-2.5 px-4 pt-3.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-eager-green text-white shadow-md shadow-eager-green/30">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-fresh-leaf to-eager-green text-white shadow-md shadow-eager-green/30">
             <ShoppingBasket size={18} />
           </span>
           <div className="min-w-0 flex-1">
@@ -136,9 +136,9 @@ export default function Sidebar() {
       </header>
 
       {/* ── Desktop: deep-pine rail (the frame the page floats on) ──────── */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-gradient-to-b from-sidebar-accent via-sidebar to-[#071711] text-sidebar-foreground md:flex">
         <div className="flex items-center gap-3 px-4 pt-6 pb-5">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-eager-green text-white shadow-lg shadow-eager-green/30">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-fresh-leaf to-eager-green text-white shadow-lg shadow-eager-green/30">
             <ShoppingBasket size={22} />
           </span>
           <div className="min-w-0">
@@ -215,7 +215,8 @@ export default function Sidebar() {
         </nav>
 
         <div className="border-t border-sidebar-border/60 px-4 py-3.5">
-          <div className="flex items-center gap-2.5 rounded-xl bg-sidebar-accent/60 px-3 py-2.5">
+          {/* The rail's little glow card — the shop's version of a promo tile */}
+          <div className="flex items-center gap-2.5 rounded-xl border border-sidebar-border/70 bg-gradient-to-br from-eager-green/30 via-sidebar-accent/50 to-sidebar-accent px-3 py-2.5">
             <span className="relative flex h-2 w-2 shrink-0">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-fresh-leaf opacity-60 motion-reduce:animate-none" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-fresh-leaf" />

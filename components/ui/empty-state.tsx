@@ -24,7 +24,7 @@ export function EmptyState({
         className,
       )}
     >
-      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-storybook-green text-eager-green">
+      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-storybook-green to-accent text-eager-green">
         {icon}
       </span>
       <div className="max-w-md">

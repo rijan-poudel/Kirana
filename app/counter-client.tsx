@@ -953,7 +953,7 @@ export default function CounterClient({
       {/* Masthead: date + today's pulse · search · quick actions */}
       <header className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-eager-green text-white shadow-lg shadow-eager-green/30">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-fresh-leaf to-eager-green text-white shadow-lg shadow-eager-green/30">
             <ShoppingBasket size={20} />
           </span>
           <div className="min-w-0">
@@ -1451,12 +1451,12 @@ export default function CounterClient({
               </div>
               <div
                 className={cn(
-                  "flex items-center justify-between rounded-xl px-4 py-3.5 shadow-sm transition-all",
+                  "flex items-center justify-between rounded-xl bg-gradient-to-br px-4 py-3.5 shadow-sm transition-all",
                   panMode
-                    ? "bg-amber-400 text-amber-950 shadow-amber-400/20"
+                    ? "from-amber-300 to-amber-500 text-amber-950 shadow-amber-400/25"
                     : mode === "wholesale"
-                      ? "bg-indigo-600 text-white shadow-indigo-600/25 ring-2 ring-indigo-400/30"
-                      : "bg-emerald-600 text-white shadow-emerald-600/20",
+                      ? "from-indigo-600 to-indigo-800 text-white shadow-indigo-600/25 ring-2 ring-indigo-400/30"
+                      : "from-emerald-600 to-emerald-700 text-white shadow-emerald-600/25",
                 )}
               >
                 <div className="flex flex-col">
