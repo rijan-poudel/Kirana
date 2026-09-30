@@ -57,8 +57,10 @@ import { isMoneyIn, isMoneyMovement, isMoneyOut, isSaleType } from "@/lib/transa
 import { buildReminderText, buildStatementText, whatsappLink } from "@/lib/statement";
 import StatementPrint from "./statement-print";
 import { PageHeader } from "@/components/page-header";
+import { useBooksAction, type BooksAction } from "@/components/use-books-action";
 
 export default function KhataClient({ customers }: { customers: CustomerOption[] }) {
+  const books = useBooksAction();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [formTarget, setFormTarget] = useState<{ mode: "new" } | { mode: "edit"; customer: CustomerOption } | null>(null);
@@ -86,12 +88,15 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
 
   async function handleDelete() {
     if (!deleteFor) return;
-    const response = await deleteCustomer(deleteFor.id);
-    if (response.ok) {
-      toast.success(`${deleteFor.name} removed from the khata.`);
-      setDeleteFor(null);
-      router.refresh();
-    } else {
+    const response = await books.run(() => deleteCustomer(deleteFor.id), {
+      what: `Removing ${deleteFor.name} from the khata`,
+      onDone: () => {
+        toast.success(`${deleteFor.name} removed from the khata.`);
+        setDeleteFor(null);
+        router.refresh();
+      },
+    });
+    if (!response.ok && response.code !== "LOCKED") {
       toast.error(response.error);
     }
   }
@@ -269,11 +274,12 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         <CustomerFormDialog
           customer={formTarget.mode === "edit" ? formTarget.customer : null}
           onClose={() => setFormTarget(null)}
+          run={books.run}
         />
       )}
       {historyFor && <HistoryDialog customer={historyFor} onClose={() => setHistoryFor(null)} />}
-      {paymentFor && <PaymentDialog customer={paymentFor} onClose={() => setPaymentFor(null)} />}
-      {payoutFor && <PayoutDialog customer={payoutFor} onClose={() => setPayoutFor(null)} />}
+      {paymentFor && <PaymentDialog customer={paymentFor} onClose={() => setPaymentFor(null)} run={books.run} />}
+      {payoutFor && <PayoutDialog customer={payoutFor} onClose={() => setPayoutFor(null)} run={books.run} />}
 
       <Dialog open={!!deleteFor} onOpenChange={(next) => !next && setDeleteFor(null)}>
         <DialogContent className="sm:max-w-md">
@@ -294,6 +300,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {books.prompt}
     </div>
   );
 }
@@ -333,7 +340,15 @@ function HistoryTotals({ entries }: { entries: HistoryEntry[] }) {
 
 /* ------------------------------------------------------------------ */
 
-function CustomerFormDialog({ customer, onClose }: { customer: CustomerOption | null; onClose: () => void }) {
+function CustomerFormDialog({
+  customer,
+  onClose,
+  run,
+}: {
+  customer: CustomerOption | null;
+  onClose: () => void;
+  run: BooksAction;
+}) {
   const router = useRouter();
   const [name, setName] = useState(customer?.name ?? "");
   const [phone, setPhone] = useState(customer?.phone ?? "");
@@ -350,13 +365,26 @@ function CustomerFormDialog({ customer, onClose }: { customer: CustomerOption | 
     setErrors({});
     setSubmitting(true);
     const input = { name, phone, address };
-    const response = customer ? await updateCustomer(customer.id, input) : await createCustomer(input);
+    // Creating a customer is a new empty ledger line, so it stays open; editing
+    // one rewrites the books and asks for the PIN.
+    const response = customer
+      ? await run(() => updateCustomer(customer.id, input), {
+          what: `Editing ${name.trim() || "this customer"}`,
+          onDone: () => {
+            toast.success(`${name.trim()} updated.`);
+            router.refresh();
+            onClose();
+          },
+        })
+      : await createCustomer(input);
     setSubmitting(false);
     if (response.ok) {
-      toast.success(customer ? `${name.trim()} updated.` : `${name.trim()} added to the khata.`);
-      router.refresh();
-      onClose();
-    } else {
+      if (!customer) {
+        toast.success(`${name.trim()} added to the khata.`);
+        router.refresh();
+        onClose();
+      }
+    } else if (response.code !== "LOCKED") {
       toast.error(response.error);
     }
   }
@@ -592,7 +620,15 @@ function HistoryDialog({ customer, onClose }: { customer: CustomerOption; onClos
 
 /* ------------------------------------------------------------------ */
 
-function PaymentDialog({ customer, onClose }: { customer: CustomerOption; onClose: () => void }) {
+function PaymentDialog({
+  customer,
+  onClose,
+  run,
+}: {
+  customer: CustomerOption;
+  onClose: () => void;
+  run: BooksAction;
+}) {
   const router = useRouter();
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -615,13 +651,17 @@ function PaymentDialog({ customer, onClose }: { customer: CustomerOption; onClos
     }
     setError(null);
     setSubmitting(true);
-    const response = await recordPayment({ customerId: customer.id, amount: parsed.value });
+    const response = await run(() => recordPayment({ customerId: customer.id, amount: parsed.value }), {
+      what: `Recording ${formatNPR(parsed.value)} paid by ${customer.name}`,
+      onDone: (result) => {
+        router.refresh();
+        setRecordedAmount(parsed.value);
+        setNewBalance(result.newBalance);
+      },
+    });
     setSubmitting(false);
-    if (response.ok) {
-      router.refresh();
-      setRecordedAmount(parsed.value);
-      setNewBalance(response.data.newBalance);
-    } else {
+    // The PIN prompt is already up; don't also print the refusal in the form.
+    if (!response.ok && response.code !== "LOCKED") {
       setError(response.error);
     }
   }
@@ -755,7 +795,15 @@ function PaymentDialog({ customer, onClose }: { customer: CustomerOption; onClos
  * balance, which would hand out more cash than the shop ever took in and push
  * the customer straight into new udharo.
  */
-function PayoutDialog({ customer, onClose }: { customer: CustomerOption; onClose: () => void }) {
+function PayoutDialog({
+  customer,
+  onClose,
+  run,
+}: {
+  customer: CustomerOption;
+  onClose: () => void;
+  run: BooksAction;
+}) {
   const router = useRouter();
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
@@ -782,16 +830,23 @@ function PayoutDialog({ customer, onClose }: { customer: CustomerOption; onClose
     }
     setError(null);
     setSubmitting(true);
-    const response = await recordCustomerPayout({
-      customerId: customer.id,
-      amount: parsed.value,
-      note: note.trim() || null,
-    });
+    const response = await run(
+      () =>
+        recordCustomerPayout({
+          customerId: customer.id,
+          amount: parsed.value,
+          note: note.trim() || null,
+        }),
+      {
+        what: `Handing ${formatNPR(parsed.value)} back to ${customer.name}`,
+        onDone: () => {
+          setRefunded(round2(parsed.value));
+          router.refresh();
+        },
+      },
+    );
     setSubmitting(false);
-    if (response.ok) {
-      setRefunded(round2(parsed.value));
-      router.refresh();
-    } else {
+    if (!response.ok && response.code !== "LOCKED") {
       setError(response.error);
     }
   }

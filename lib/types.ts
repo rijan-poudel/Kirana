@@ -2,8 +2,15 @@
  * Shared types used by both server actions and client components.
  */
 
+/** Why an action refused. `LOCKED` means the owner PIN is on and this browser
+ *  isn't unlocked — the client answers that with a PIN prompt and a retry
+ *  instead of an error toast. */
+export type ActionErrorCode = "LOCKED";
+
 /** Standard envelope returned by every server action. */
-export type ActionResult<T = null> = { ok: true; data: T } | { ok: false; error: string };
+export type ActionResult<T = null> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; code?: ActionErrorCode };
 
 /** Pricing mode for the billing screen. */
 export type PriceMode = "retail" | "wholesale";

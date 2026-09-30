@@ -20,6 +20,7 @@ import type { BillDiscount, CustomerOption, ProductCardData, ReportRowData } fro
 import { formatNPR, round2 } from "@/lib/format";
 import { receiptLabel } from "@/lib/bill-number";
 import { editTransaction } from "@/actions/shop-actions";
+import type { BooksAction } from "@/components/use-books-action";
 import CustomerPicker from "../customer-picker";
 
 /** Safe numeric coercion using the parse helper — 0 for invalid/empty input. */
@@ -70,6 +71,7 @@ export default function EditBillDialog({
   customers,
   onOpenChange,
   onSaved,
+  run,
 }: {
   open: boolean;
   bill: ReportRowData | null;
@@ -77,6 +79,7 @@ export default function EditBillDialog({
   customers: CustomerOption[];
   onOpenChange: (next: boolean) => void;
   onSaved: () => void;
+  run: BooksAction;
 }) {
   const [lines, setLines] = useState<LineDraft[]>([]);
   const [customerId, setCustomerId] = useState<string | null>(null);
@@ -228,25 +231,32 @@ export default function EditBillDialog({
             value: discountValue,
             note: discountNote.trim() || null,
           };
-    const response = await editTransaction({
-      transactionId: bill.id,
-      items: lines.map((l) => ({
-        productId: l.productId,
-        quantity: l.quantity,
-        unitName: l.unitName,
-        // The corrected rate travels to the ledger exactly as edited.
-        unitPrice: lineUnitPrice(l.rate, l.factor),
-      })),
-      customerId: customerId,
-      discount,
-    });
+    const response = await run(
+      () =>
+        editTransaction({
+          transactionId: bill.id,
+          items: lines.map((l) => ({
+            productId: l.productId,
+            quantity: l.quantity,
+            unitName: l.unitName,
+            // The corrected rate travels to the ledger exactly as edited.
+            unitPrice: lineUnitPrice(l.rate, l.factor),
+          })),
+          customerId: customerId,
+          discount,
+        }),
+      {
+        what: "Correcting this bill",
+        onDone: (result) => {
+          toast.success(
+            `Bill #${receiptLabel(bill.billNumber, bill.id)} corrected — ${formatNPR(result.totalAmount)}${newDue > 0 ? `, ${formatNPR(newDue)} on khata` : " settled"}.`,
+          );
+          onSaved();
+        },
+      },
+    );
     setSubmitting(false);
-    if (response.ok) {
-      toast.success(
-        `Bill #${receiptLabel(bill.billNumber, bill.id)} corrected — ${formatNPR(response.data.totalAmount)}${newDue > 0 ? `, ${formatNPR(newDue)} on khata` : " settled"}.`,
-      );
-      onSaved();
-    } else {
+    if (!response.ok && response.code !== "LOCKED") {
       toast.error(response.error);
     }
   }

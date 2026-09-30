@@ -8,6 +8,7 @@ import { errorMessage } from "@/lib/utils";
 import { formatQuantity, round2 } from "@/lib/format";
 import { padBillNo, parseBillNo, receiptLabel } from "@/lib/bill-number";
 import { MONEY_OUT_TYPE, isMoneyMovement, isMoneyOut } from "@/lib/transaction-types";
+import { assertBooksUnlocked } from "@/lib/pin";
 import type {
   ActionResult,
   CheckoutInput,
@@ -969,6 +970,9 @@ export async function getSupplierDetail(supplierId: string): Promise<ActionResul
  * All inside one atomic transaction.
  */
 export async function voidTransaction(transactionId: string): Promise<ActionResult<null>> {
+  // A void unwinds stock and khata — the most destructive thing in the app.
+  const guard = await assertBooksUnlocked();
+  if (!guard.ok) return guard;
   try {
     await prisma.$transaction(async (tx) => {
       const transaction = await tx.transaction.findUnique({
@@ -1044,6 +1048,9 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
 export async function editTransaction(
   input: EditTransactionInput,
 ): Promise<ActionResult<{ transactionId: string; totalAmount: number; paidAmount: number; dueAmount: number }>> {
+  // Re-pricing a bill rewrites its totals and the khata behind it.
+  const guard = await assertBooksUnlocked();
+  if (!guard.ok) return guard;
   try {
     const result = await prisma.$transaction(async (tx) => {
       const original = await tx.transaction.findUnique({
@@ -1289,6 +1296,8 @@ export async function createCustomer(input: CustomerInput): Promise<ActionResult
 }
 
 export async function updateCustomer(id: string, input: CustomerInput): Promise<ActionResult<{ id: string }>> {
+  const guard = await assertBooksUnlocked();
+  if (!guard.ok) return guard;
   try {
     const data = parseCustomerInput(input);
     const customer = await prisma.customer.update({ where: { id }, data });
@@ -1311,6 +1320,8 @@ export async function setCustomerFavorite(id: string, favorite: boolean): Promis
 }
 
 export async function deleteCustomer(id: string): Promise<ActionResult<null>> {
+  const guard = await assertBooksUnlocked();
+  if (!guard.ok) return guard;
   try {
     const customer = await prisma.customer.findUnique({ where: { id } });
     if (!customer) throw new Error("Customer not found — they may already have been removed.");
@@ -1590,6 +1601,10 @@ export async function recordPayment(input: {
   customerId: string;
   amount: number;
 }): Promise<ActionResult<{ newBalance: number }>> {
+  // Money in, written straight onto the ledger. Gated so a helper can't quietly
+  // clear someone's udharo without the owner seeing it happen.
+  const guard = await assertBooksUnlocked();
+  if (!guard.ok) return guard;
   try {
     const amount = round2(Number(input.amount));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("Payment amount must be greater than zero.");
@@ -1638,6 +1653,10 @@ export async function recordCustomerPayout(input: {
   amount: number;
   note?: string | null;
 }): Promise<ActionResult<{ newBalance: number }>> {
+  // Money out of the drawer — the one action here that can be used to steal,
+  // so it never runs on the lock's say-so alone.
+  const guard = await assertBooksUnlocked();
+  if (!guard.ok) return guard;
   try {
     const amount = round2(Number(input.amount));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("Refund amount must be greater than zero.");

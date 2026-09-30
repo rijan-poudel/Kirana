@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { voidTransaction } from "@/actions/shop-actions";
+import { useBooksAction } from "@/components/use-books-action";
 import { formatNPR, formatQuantity, formatTime } from "@/lib/format";
 import { receiptLabel } from "@/lib/bill-number";
 import type { CustomerOption, ProductCardData, ReportRowData } from "@/lib/types";
@@ -49,6 +50,7 @@ export default function TransactionsTable({
   customers: CustomerOption[];
 }) {
   const router = useRouter();
+  const books = useBooksAction();
   const [voidTarget, setVoidTarget] = useState<ReportRowData | null>(null);
   const [printTarget, setPrintTarget] = useState<ReportRowData | null>(null);
   const [editTarget, setEditTarget] = useState<ReportRowData | null>(null);
@@ -57,13 +59,17 @@ export default function TransactionsTable({
   async function handleVoid() {
     if (!voidTarget) return;
     setBusy(true);
-    const response = await voidTransaction(voidTarget.id);
+    const response = await books.run(() => voidTransaction(voidTarget.id), {
+      what: "Voiding this bill",
+      onDone: () => {
+        toast.success(`Bill removed — stock and khata were rolled back.`);
+        setVoidTarget(null);
+        router.refresh();
+      },
+    });
     setBusy(false);
-    if (response.ok) {
-      toast.success(`Bill removed — stock and khata were rolled back.`);
-      setVoidTarget(null);
-      router.refresh();
-    } else {
+    // A locked refusal is already showing the PIN prompt — don't also toast it.
+    if (!response.ok && response.code !== "LOCKED") {
       toast.error(response.error);
     }
   }
@@ -246,6 +252,7 @@ export default function TransactionsTable({
           setEditTarget(null);
           router.refresh();
         }}
+        run={books.run}
       />
 
       {/* Void confirmation */}
@@ -331,6 +338,7 @@ export default function TransactionsTable({
           )}
         </DialogContent>
       </Dialog>
+      {books.prompt}
     </>
   );
 }
