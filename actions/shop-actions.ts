@@ -6,14 +6,15 @@ import prisma from "@/lib/prisma";
 import { createBackupFile } from "@/lib/backup";
 import { errorMessage } from "@/lib/utils";
 import { formatQuantity, round2 } from "@/lib/format";
-import { padBillNo, parseBillNo, receiptLabel } from "@/lib/bill-number";
-import { MONEY_OUT_TYPE, isMoneyMovement, isMoneyOut } from "@/lib/transaction-types";
+import { isBillNoCollision, padBillNo, receiptLabel } from "@/lib/bill-number";
+import { MONEY_IN_TYPE, MONEY_OUT_TYPE, SALE_TYPES, isMoneyMovement, isMoneyOut } from "@/lib/transaction-types";
 import { assertBooksUnlocked } from "@/lib/pin";
 import type {
   ActionResult,
   CheckoutInput,
   CheckoutLineResult,
   CheckoutResult,
+  CustomerHistoryData,
   CustomerInput,
   DeliveryInput,
   DeliveryItemInput,
@@ -34,7 +35,14 @@ import type {
 /** Friendly messages for the Prisma error codes the shop will actually hit. */
 function toActionError(error: unknown): string {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    if (error.code === "P2002") return "That barcode is already used by another product.";
+    if (error.code === "P2002") {
+      // A bill-number collision means two saves raced for one number — saving
+      // again takes the next one. A barcode collision is a real duplicate.
+      if (isBillNoCollision(error)) {
+        return "Two bills reached for the same number at the same instant — save again and it will take the next one.";
+      }
+      return "That barcode is already used by another product.";
+    }
     if (error.code === "P2003") return "This record is linked to sales history and cannot be deleted.";
     if (error.code === "P2025") return "Record not found — it may have already been deleted on another screen.";
   }
@@ -105,7 +113,7 @@ function parseProductInput(input: ProductInput) {
   const retailPrice = round2(Number(input.retailPrice));
   const wholesalePrice = round2(Number(input.wholesalePrice));
   const costPrice = round2(Number(input.costPrice ?? 0));
-  const lowStockAt = Number(input.lowStockAt);
+  const lowStockAt = Number(input.lowStockAt) || 0;
   const openingStock = Number(input.openingStock) || 0;
   const manufacturingDate = parseBatchDate(input.manufacturingDate);
   const expiryDate = parseBatchDate(input.expiryDate);
@@ -126,6 +134,7 @@ function parseProductInput(input: ProductInput) {
   if (!Number.isFinite(wholesalePrice) || wholesalePrice < 0) throw new Error("Wholesale price must be zero or more.");
   if (!Number.isFinite(costPrice) || costPrice < 0) throw new Error("Cost price must be zero or more.");
   if (!Number.isFinite(openingStock) || openingStock < 0) throw new Error("Opening stock must be zero or more.");
+  if (!Number.isFinite(lowStockAt) || lowStockAt < 0) throw new Error("Low-stock alert must be zero or more.");
 
   const rawUnits = Array.isArray(input.units) ? input.units : [];
   const units: { name: string; factor: number }[] = [];
@@ -194,7 +203,7 @@ export async function createProduct(input: ProductInput): Promise<ActionResult<{
             : undefined,
       },
     });
-    refreshShopPaths(["/", "/inventory", "/reports"]);
+    refreshShopPaths(["/", "/inventory", "/reports", "/reorder"]);
     return { ok: true, data: { id: product.id } };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -223,7 +232,7 @@ export async function updateProduct(id: string, input: ProductInput): Promise<Ac
         },
       });
     });
-    refreshShopPaths(["/", "/inventory", "/reports"]);
+    refreshShopPaths(["/", "/inventory", "/reports", "/reorder"]);
     return { ok: true, data: { id } };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -259,7 +268,7 @@ export async function updateProductPrices(
     data.sellAs = sellAs;
 
     await prisma.product.update({ where: { id }, data });
-    refreshShopPaths(["/", "/inventory", "/reports"]);
+    refreshShopPaths(["/", "/inventory", "/reports", "/reorder"]);
     return { ok: true, data: { id } };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -291,7 +300,7 @@ export async function deleteProduct(id: string): Promise<ActionResult<null>> {
     }
 
     await prisma.product.delete({ where: { id } });
-    refreshShopPaths(["/", "/inventory", "/reports"]);
+    refreshShopPaths(["/", "/inventory", "/reports", "/reorder"]);
     return { ok: true, data: null };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -503,7 +512,7 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
           if (supplierId) {
             await tx.supplier.update({
               where: { id: supplierId },
-              data: { balance: { increment: costTotal } },
+              data: { balance: { increment: round2(costTotal) } },
             });
           }
         }
@@ -522,7 +531,7 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
       return updated.stockQuantity;
     });
 
-    refreshShopPaths(["/", "/inventory", "/reports"]);
+    refreshShopPaths(["/", "/inventory", "/reports", "/reorder"]);
     return { ok: true, data: { newStock: round2(newStock) } };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -697,7 +706,7 @@ export async function receiveStock(
       return { received: round2(received), newProducts };
     });
 
-    refreshShopPaths(["/", "/inventory", "/reports", "/suppliers"]);
+    refreshShopPaths(["/", "/inventory", "/reports", "/suppliers", "/reorder"]);
     return { ok: true, data: result };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -1033,12 +1042,14 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
             },
           });
         }
-        // Checkout charged the khata with advanceApplied + due (the part of the
-        // bill not covered by fresh cash). The void takes back exactly that —
-        // reversing only the due used to confiscate the advance the bill spent.
-        const dueAmount = round2(transaction.totalAmount - transaction.paidAmount);
-        const khataCharge = round2(transaction.advanceApplied + Math.max(dueAmount, 0));
-        if (khataCharge > 0 && transaction.customerId) {
+        // Checkout charged the khata with `total - cash` — advance spent + due
+        // left, negative when cash came in over the total (an overpayment that
+        // parked as advance). The void takes back exactly that charge:
+        // reversing only the due used to confiscate the advance the bill spent,
+        // and the advance portion of a voided sale vanished from the khata.
+        const cashReceived = round2(transaction.paidAmount - transaction.advanceApplied);
+        const khataCharge = round2(transaction.totalAmount - cashReceived);
+        if (khataCharge !== 0 && transaction.customerId) {
           await tx.customer.update({
             where: { id: transaction.customerId },
             data: { currentBalance: { decrement: khataCharge } },
@@ -1049,7 +1060,7 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
       await tx.transaction.delete({ where: { id: transaction.id } });
     });
 
-    refreshShopPaths(["/", "/inventory", "/khata", "/reports"]);
+    refreshShopPaths(["/", "/inventory", "/khata", "/reports", "/delivery", "/reorder"]);
     return { ok: true, data: null };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -1175,28 +1186,24 @@ export async function editTransaction(
       }
       const newTotal = round2(grossTotal - discountAmount);
 
-      // The cash already collected stays; a corrected (smaller) bill just means
-      // less was owed, never that the shop owes the customer money back.
-      //
-      // paidAmount mixes cash with any advance that was spent on this bill, so
-      // the two have to be unpacked before clamping: shrinking the bill must
-      // give back advance before it starts clawing back cash the customer
-      // genuinely handed over, and advanceApplied can never exceed what the
-      // corrected bill actually costs.
+      // The cash already collected stays with the bill — a correction never
+      // claws back cash the customer genuinely handed over. paidAmount mixes
+      // that cash with any advance the bill spent, so unpack it first:
+      // advance is given back before cash is touched, and a bill that moves to
+      // a different customer drops the advance entirely — that credit belongs
+      // to the old customer's khata, and the new one never handed it over.
       const oldCash = round2(oldPaid - original.advanceApplied);
-      const newCash = Math.min(oldCash, newTotal);
-      const newAdvanceApplied = round2(Math.min(original.advanceApplied, Math.max(newTotal - newCash, 0)));
+      const customerChanged = input.customerId !== oldCustomerId;
+      const newCash = customerChanged ? Math.min(oldCash, newTotal) : oldCash;
+      const newAdvanceApplied = customerChanged
+        ? 0
+        : round2(Math.min(original.advanceApplied, Math.max(newTotal - newCash, 0)));
       const newPaid = round2(newCash + newAdvanceApplied);
-      const newDue = round2(newTotal - newPaid);
+      const newDue = round2(Math.max(newTotal - newPaid, 0));
       const paymentStatus = newDue <= 0 ? "PAID" : newPaid > 0 ? "PARTIAL" : "UDHARO";
       if (newDue > 0 && !input.customerId) {
         throw new Error("A bill with an outstanding amount needs a khata customer.");
       }
-
-      // Any advance given back by this correction has to return to the khata as
-      // credit — otherwise a shrunk bill would leave the customer's advance
-      // silently consumed and the shop out of pocket that much cash.
-      const advanceReturned = round2(original.advanceApplied - newAdvanceApplied);
 
       // Same-product lines in different units share one shelf — aggregate.
       const stockNeeded = new Map<string, number>();
@@ -1212,12 +1219,6 @@ export async function editTransaction(
         }
       }
 
-      // Moving a bill to a different customer has to drop the advance: that
-      // credit belonged to the old customer's khata, and carrying it over would
-      // claim the new customer paid with money they never handed over.
-      const customerChanged = input.customerId !== oldCustomerId;
-      const settledAdvance = customerChanged ? 0 : newAdvanceApplied;
-
       // 3. Rewrite the bill in place — same receipt number.
       await tx.transaction.update({
         where: { id: original.id },
@@ -1226,8 +1227,8 @@ export async function editTransaction(
           totalAmount: newTotal,
           discountAmount,
           discountNote,
-          paidAmount: customerChanged ? newCash : newPaid,
-          advanceApplied: settledAdvance,
+          paidAmount: newPaid,
+          advanceApplied: newAdvanceApplied,
           paymentStatus,
           items: {
             deleteMany: {},
@@ -1260,12 +1261,13 @@ export async function editTransaction(
         });
       }
 
-      // 4. Khata: the due moves from the old customer to the new one (if any).
+      // 4. Khata: a sale contributes exactly `total - cash` to a balance
+      // (advance spent + due left), so the correction re-homes that charge.
       if (input.customerId === oldCustomerId && input.customerId) {
-        // The bill's khata charge is what checkout added: advanceApplied + due
-        // (= total − cash collected). The delta is new charge − old charge.
-        // (The old formula added the released advance back as debt, double-
-        // charging it; and it dropped the cash released by a smaller bill.)
+        // Same customer, cash untouched: the whole correction lands as the
+        // change in the charge. A shrunk bill returns the due AND any advance
+        // it spent, and cash over the corrected total parks itself as advance
+        // on the khata — the drawer and the books stay in agreement.
         const delta = round2(newTotal - newCash - original.advanceApplied - oldDue);
         if (delta !== 0) {
           await tx.customer.update({
@@ -1274,29 +1276,28 @@ export async function editTransaction(
           });
         }
       } else {
+        // The old bill's whole contribution comes off the old customer, plus
+        // any cash the moved bill doesn't take — together `oldTotal - newCash`
+        // — and that excess stays with them as advance. The new customer
+        // carries only the moved bill's own charge (`total - cash`).
         if (oldCustomerId) {
-          await tx.customer.update({
-            where: { id: oldCustomerId },
-            data: { currentBalance: { decrement: round2(original.advanceApplied + oldDue) } },
-          });
+          const remove = round2(oldTotal - newCash);
+          if (remove !== 0) {
+            await tx.customer.update({
+              where: { id: oldCustomerId },
+              data: { currentBalance: { decrement: remove } },
+            });
+          }
         }
         if (input.customerId) {
-          await tx.customer.update({
-            where: { id: input.customerId },
-            data: { currentBalance: { increment: newDue } },
-          });
+          const add = round2(newTotal - newCash);
+          if (add !== 0) {
+            await tx.customer.update({
+              where: { id: input.customerId },
+              data: { currentBalance: { increment: add } },
+            });
+          }
         }
-      }
-
-      // A correction that shrinks the bill below the cash already collected
-      // leaves that difference as the customer's money in the drawer — book it
-      // as khata credit so drawer cash and the books still agree.
-      const excessCash = round2(oldCash - newCash);
-      if (excessCash > 0 && input.customerId && input.customerId === oldCustomerId) {
-        await tx.customer.update({
-          where: { id: input.customerId },
-          data: { currentBalance: { decrement: excessCash } },
-        });
       }
 
       return {
@@ -1307,7 +1308,7 @@ export async function editTransaction(
       };
     });
 
-    refreshShopPaths(["/", "/inventory", "/khata", "/reports"]);
+    refreshShopPaths(["/", "/inventory", "/khata", "/reports", "/delivery", "/reorder"]);
     return { ok: true, data: result };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -1402,13 +1403,18 @@ export async function deleteCustomer(id: string): Promise<ActionResult<null>> {
 /* Billing (Counter)                                                   */
 /* ------------------------------------------------------------------ */
 
-/** The highest sales-bill number issued so far. */
+/**
+ * The highest sales-bill number issued so far.
+ *
+ * Compared numerically, not as text: zero-padded numbers only sort correctly
+ * while they stay within BILL_NO_WIDTH digits, and the day the shop crosses
+ * bill 99999 a lexicographic "highest" keeps returning 99999 — proposing the
+ * same colliding number on every checkout, forever.
+ */
 async function highestSalesBillNo(client: Prisma.TransactionClient | typeof prisma = prisma): Promise<number> {
-  const last = await client.transaction.findFirst({
-    orderBy: { billNumber: "desc" },
-    select: { billNumber: true },
-  });
-  return parseBillNo(last?.billNumber);
+  const rows = await client.$queryRaw<{ max_no: number | null }[]>`
+    SELECT MAX(CAST("billNumber" AS INTEGER)) AS max_no FROM "Transaction" WHERE "billNumber" IS NOT NULL`;
+  return rows[0]?.max_no ?? 0;
 }
 
 /**
@@ -1523,10 +1529,12 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
       }
       const totalAmount = round2(grossTotal - discountAmount);
 
-      let paidAmount = round2(Number(input.paidAmount) || 0);
-      if (paidAmount < 0) throw new Error("Paid amount cannot be negative.");
-      if (paidAmount > totalAmount) paidAmount = totalAmount;
-      let dueAmount = round2(totalAmount - paidAmount);
+      // Cash handed over at the counter — kept separate from advance, because
+      // every khata calculation below keys off cash while the stored
+      // paidAmount is cash + advance spent.
+      const cash = round2(Number(input.paidAmount) || 0);
+      if (!Number.isFinite(cash) || cash < 0) throw new Error("Paid amount cannot be negative.");
+      let dueAmount = round2(Math.max(totalAmount - cash, 0));
 
       // Money the customer already handed over as advance comes off this bill
       // before any new credit is added. Without this, a customer holding Rs.
@@ -1544,7 +1552,19 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         if (advanceApplied > 0) dueAmount = round2(dueAmount - advanceApplied);
       }
 
-      const paymentStatus = dueAmount <= 0 ? "PAID" : paidAmount > 0 ? "PARTIAL" : "UDHARO";
+      // Cash over the total is never silently dropped — the old clamp made a
+      // drawer overage vanish with no ledger row to explain it at closing
+      // time. A walk-in overpay is a mistake to fix at the till; a khata
+      // customer's overpay parks on their account as advance.
+      const overpaid = round2(Math.max(cash - totalAmount, 0));
+      if (overpaid > 0 && !customerId) {
+        throw new Error(
+          "Cash received is more than the bill total. Return the change, or select a customer to keep the extra as advance.",
+        );
+      }
+
+      const paymentStatus =
+        dueAmount <= 0 ? "PAID" : round2(cash + advanceApplied) > 0 ? "PARTIAL" : "UDHARO";
       if (dueAmount > 0 && !customerId) {
         throw new Error("Udharo (credit) sales need a customer on the khata. Select or create one to continue.");
       }
@@ -1572,7 +1592,7 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
           totalAmount,
           discountAmount,
           discountNote,
-          paidAmount: round2(paidAmount + advanceApplied),
+          paidAmount: round2(cash + advanceApplied),
           // Cash actually received. paidAmount above also counts advance that
           // came off the khata, so the cash-in reports subtract this back out
           // rather than counting money the drawer never saw.
@@ -1612,13 +1632,15 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         });
       }
 
-      // Spending an advance moves the balance toward zero by exactly what was
-      // spent; new credit moves it the other way. A Rs. 200 advance covering a
-      // Rs. 150 bill must leave Rs. 50 of advance behind, not Rs. 200.
-      if (customerId && (advanceApplied > 0 || dueAmount > 0)) {
+      // A sale adds exactly `total - cash` to the khata: advance spent + due
+      // left, or (cash over the total) a negative amount that parks the
+      // overpayment as advance. A Rs. 200 advance covering a Rs. 150 bill must
+      // leave Rs. 50 of advance behind, not Rs. 200.
+      const khataDelta = round2(totalAmount - cash);
+      if (customerId && khataDelta !== 0) {
         await tx.customer.update({
           where: { id: customerId },
-          data: { currentBalance: { increment: round2(advanceApplied + dueAmount) } },
+          data: { currentBalance: { increment: khataDelta } },
         });
       }
 
@@ -1631,7 +1653,7 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         discountAmount,
         discountNote,
         totalAmount,
-        paidAmount: round2(paidAmount + advanceApplied),
+        paidAmount: round2(cash + advanceApplied),
         advanceApplied,
         dueAmount,
         paymentStatus,
@@ -1643,7 +1665,7 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
       // not fail outright because someone else rang one up a second earlier.
     }, { timeout: 20_000, maxWait: 20_000 });
 
-    refreshShopPaths(["/", "/inventory", "/khata", "/reports"]);
+    refreshShopPaths(["/", "/inventory", "/khata", "/reports", "/delivery", "/reorder"]);
     return { ok: true, data: result };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -1770,15 +1792,27 @@ export async function recordCustomerPayout(input: {
   }
 }
 
-/** Purchase + payment timeline for one customer's khata detail view. */
-export async function getCustomerHistory(customerId: string): Promise<ActionResult<HistoryEntry[]>> {
+/** Purchase + payment timeline for one customer's khata detail view.
+ *
+ *  The entry list is capped at 100 rows for display, so the lifetime totals
+ *  are aggregated in the database — totalling the truncated list under-reported
+ *  every active regular's history (the same trap getSupplierDetail avoids). */
+export async function getCustomerHistory(customerId: string): Promise<ActionResult<CustomerHistoryData>> {
   try {
-    const transactions = await prisma.transaction.findMany({
-      where: { customerId },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      include: { items: { include: { product: true } } },
-    });
+    const [transactions, salesAgg, paymentsAgg, payoutsAgg] = await Promise.all([
+      prisma.transaction.findMany({
+        where: { customerId },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+        include: { items: { include: { product: true } } },
+      }),
+      prisma.transaction.aggregate({
+        where: { customerId, type: { in: [...SALE_TYPES] } },
+        _sum: { totalAmount: true, paidAmount: true, advanceApplied: true },
+      }),
+      prisma.transaction.aggregate({ where: { customerId, type: MONEY_IN_TYPE }, _sum: { totalAmount: true } }),
+      prisma.transaction.aggregate({ where: { customerId, type: MONEY_OUT_TYPE }, _sum: { totalAmount: true } }),
+    ]);
 
     const entries: HistoryEntry[] = transactions.map((t) => ({
       id: t.id,
@@ -1800,7 +1834,18 @@ export async function getCustomerHistory(customerId: string): Promise<ActionResu
       })),
     }));
 
-    return { ok: true, data: entries };
+    // "Paid" is cash at the counter + khata settlements, with advance spent on
+    // bills backed out — the customer handed that over earlier, and it already
+    // shows as their advance, not as money handed over on the bill's day.
+    const totals = {
+      billed: round2(salesAgg._sum.totalAmount ?? 0),
+      paid: round2(
+        (salesAgg._sum.paidAmount ?? 0) - (salesAgg._sum.advanceApplied ?? 0) + (paymentsAgg._sum.totalAmount ?? 0),
+      ),
+      refunded: round2(payoutsAgg._sum.totalAmount ?? 0),
+    };
+
+    return { ok: true, data: { entries, totals } };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
   }
@@ -2019,10 +2064,14 @@ export async function settleDelivery(
 
     await prisma.$transaction(async (tx) => {
       const notes = `Settled via ${paymentType}. ${settlementNotes?.trim() || ""}`.trim();
-      await tx.deliveryLog.update({
-        where: { id },
+      // Claim the SETTLED flip inside the transaction: two double-clicked
+      // settles (or two devices) both pass the pre-check above, but only one
+      // can win this update — the loser aborts before it can bill twice.
+      const claimed = await tx.deliveryLog.updateMany({
+        where: { id, status: "DELIVERED" },
         data: { status: "SETTLED", settlementNotes: notes },
       });
+      if (claimed.count === 0) throw new Error("Only delivered orders can be settled.");
 
       // Settling a delivery is the moment the goods actually become a sale, so
       // it gets a real numbered bill carrying the delivered lines. Without the
@@ -2056,7 +2105,13 @@ export async function settleDelivery(
           totalAmount: log.totalValue,
           paidAmount: onCredit ? advanceApplied : log.totalValue,
           advanceApplied,
-          paymentStatus: onCredit ? (dueForBill > 0 ? "UDHARO" : "PAID") : "PAID",
+          paymentStatus: onCredit
+            ? dueForBill > 0
+              ? advanceApplied > 0
+                ? "PARTIAL"
+                : "UDHARO"
+              : "PAID"
+            : "PAID",
           billNumber: await nextSalesBillNo(tx),
           items: {
             create: log.items.map((item) => ({
@@ -2148,7 +2203,13 @@ export async function cancelDelivery(id: string): Promise<ActionResult<null>> {
       include: { items: true },
     });
     if (!log) throw new Error("Delivery not found.");
-    if (log.status === "DELIVERED" || log.status === "SETTLED") throw new Error("Cannot cancel a delivered/settled order.");
+    // Only an order still holding its reserved stock can cancel: DELIVERED's
+    // goods are with the customer, SETTLED's are a numbered sale, and
+    // RETURNED/CANCELLED already restocked — cancelling again would return the
+    // stock a second time and inflate the shelf with phantom quantity.
+    if (!["PENDING", "ASSIGNED", "LOADED", "IN_TRANSIT"].includes(log.status)) {
+      throw new Error("Only an order that hasn't been delivered, returned or settled can be cancelled.");
+    }
 
     await prisma.$transaction(async (tx) => {
       // Return stock

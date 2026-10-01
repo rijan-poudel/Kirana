@@ -72,7 +72,7 @@ export function CommandMenu() {
           placeholder={`Go to a screen… (${APP_NAME})`}
           className="h-14 w-full bg-transparent text-base placeholder:text-muted-foreground focus:outline-none"
         />
-        <kbd className="shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground">
+        <kbd className="shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 text-xs font-bold text-muted-foreground">
           ESC
         </kbd>
       </div>
@@ -99,7 +99,7 @@ export function CommandMenu() {
                     "flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
                   )}
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sidebar text-sidebar-foreground">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-eager-green/10 text-eager-green ring-1 ring-eager-green/15">
                     <Icon size={17} />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -113,10 +113,10 @@ export function CommandMenu() {
         ))}
 
         <div className="flex items-center justify-between border-t border-border px-3.5 py-2.5">
-          <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Store size={12} /> {APP_NAME} · {APP_LOCATION}
           </span>
-          <span className="text-[11px] font-medium text-muted-foreground">
+          <span className="text-xs font-medium text-muted-foreground">
             Press 1–9 anywhere, or ↑↓ Enter
           </span>
         </div>

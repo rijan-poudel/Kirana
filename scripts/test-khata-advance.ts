@@ -103,5 +103,28 @@ console.log("statement text");
   check("empty khata handled", /No transactions/i.test(text), text);
 }
 
+// ── lifetime totals (the entry list is capped at 100 rows) ───────────────
+console.log("statement totals from the database");
+{
+  // The list shows the newest 2 of 500 bills; the totals must reflect ALL of
+  // them, not the visible slice.
+  const text = buildStatementText(
+    customer(11500),
+    [sale(1000, 200, 0), sale(1500, 1500, 0)],
+    { billed: 30000, paid: 18500, refunded: 0 },
+  );
+  check("db totals override the truncated slice's billed", /Total billed: Rs\.?\s*30,?000/.test(text), text);
+  check("db totals override the truncated slice's paid", /Total paid: Rs\.?\s*18,?500/.test(text), text);
+  check("outstanding still reads the live balance", /OUTSTANDING: Rs\.?\s*11,?500/.test(text), text);
+}
+{
+  const text = buildStatementText(customer(-100), [sale(100, 100)], { billed: 100, paid: 200, refunded: 0 });
+  check("db advance totals keep the advance banner", /ADVANCE WITH YOU: Rs\.?\s*100/.test(text), text);
+}
+{
+  const text = buildStatementText(customer(0), [sale(50, 50)], { billed: 50, paid: 50, refunded: 20 });
+  check("db refunded total is reported", /Total refunded: Rs\.?\s*20/.test(text), text);
+}
+
 console.log(failures === 0 ? "\nall khata/advance tests passed" : `\n${failures} failure(s)`);
 if (failures > 0) process.exit(1);

@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/form-field";
 import { BASE_UNITS, DEFAULT_LOW_STOCK_AT } from "@/lib/constants";
 import { formatNPR, round2 } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 import { createProduct } from "@/actions/shop-actions";
 import type { ProductCardData, ProductInput, SellAs } from "@/lib/types";
 
@@ -198,7 +198,14 @@ export default function ProductQuickAddDialog({
       openingStock: openingStockNum,
       units: [],
     };
-    const result = await createProduct(input);
+    let result: Awaited<ReturnType<typeof createProduct>>;
+    try {
+      result = await createProduct(input);
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setBusy(false);
+      return;
+    }
     setBusy(false);
     if (result.ok) {
       toast.success(`${name.trim()} added to stock.`);
@@ -549,7 +556,7 @@ function DetailsStep({
               <span className="inline-flex items-center gap-1.5">
                 Retail price / {unitLabel}
                 {!retailTouched && autoPrice !== null && (
-                  <span className="text-[10px] font-normal text-green-600 italic">auto</span>
+                  <span className="text-xs font-normal text-green-600 italic">auto</span>
                 )}
               </span>
             }
@@ -580,7 +587,7 @@ function DetailsStep({
               <span className="inline-flex items-center gap-1.5">
                 Wholesale price / {unitLabel}
                 {!wholesaleTouched && autoPrice !== null && (
-                  <span className="text-[10px] font-normal text-green-600 italic">auto</span>
+                  <span className="text-xs font-normal text-green-600 italic">auto</span>
                 )}
               </span>
             }

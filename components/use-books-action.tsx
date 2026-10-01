@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { unlockOwnerPin } from "@/actions/security-actions";
+import { errorMessage } from "@/lib/utils";
 import type { ActionResult } from "@/lib/types";
 
 /**
@@ -56,9 +57,16 @@ export function useBooksAction() {
     options?: RunOptions<T>,
   ): Promise<ActionResult<T>> => {
     const attempt = async (): Promise<ActionResult<T>> => {
-      const result = await action();
-      if (result.ok) options?.onDone?.(result.data);
-      return result;
+      try {
+        const result = await action();
+        if (result.ok) options?.onDone?.(result.data);
+        return result;
+      } catch (error) {
+        // The request itself failed (offline blip, server restarting) — turn it
+        // into a refused result so the caller's busy state always unsets and
+        // the failure surfaces, instead of a stuck button and a silent console.
+        return { ok: false, error: errorMessage(error) } as ActionResult<T>;
+      }
     };
 
     const result = await attempt();

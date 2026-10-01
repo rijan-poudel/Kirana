@@ -112,7 +112,7 @@ export default function CustomerPicker({
               {selected.isFavorite && <Star size={13} className="fill-amber-400 text-amber-400" />}
               {selected.name}
             </span>
-            <span className="block truncate text-[11px] text-muted-foreground">
+            <span className="block truncate text-xs text-muted-foreground">
               {selected.phone || selected.address || "Walk-in"}
               {selected.currentBalance > 0
                 ? ` • owes ${formatNPR(selected.currentBalance)}`
@@ -208,7 +208,7 @@ export default function CustomerPicker({
                       {c.isFavorite && <Star size={12} className="shrink-0 fill-amber-400 text-amber-400" />}
                       {c.name}
                     </span>
-                    <span className="block truncate text-[11px] text-muted-foreground">
+                    <span className="block truncate text-xs text-muted-foreground">
                       {c.address}
                       {c.phone ? ` · ${c.phone}` : ""}
                     </span>

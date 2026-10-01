@@ -100,7 +100,7 @@ function UnitChip({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-bold",
+        "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-bold",
         UNIT_TONE_CLASSES[unitTone(product.baseUnit, unitName)],
         className,
       )}
@@ -211,7 +211,7 @@ function playModeSwitchSound(m: PriceMode) {
 /** Column rhythm for the bill sheet — header and every row share it, so the
  *  bill lines up like a real paper bill. */
 const BILL_GRID =
-  "grid grid-cols-[1.75rem_minmax(0,1fr)_12rem_4.75rem_5.5rem_1.75rem] items-center gap-2";
+  "grid grid-cols-[1.5rem_minmax(0,1fr)_9.75rem_4.25rem_4.75rem_1.75rem] items-center gap-1.5";
 
 export default function CounterClient({
   products,
@@ -274,6 +274,7 @@ export default function CounterClient({
   // invoices can never come out the same, and the sheet turns amber.
   const [panMode, setPanMode] = useState(false);
   const [nextBillNo, setNextBillNo] = useState<string | null>(null);
+  const [nextBillNoFailed, setNextBillNoFailed] = useState(false);
   /** Bumped after each sale so the bill-number preview re-reads itself. */
   const [salesCount, setSalesCount] = useState(0);
   // Product whose shelf price is being fixed from the counter.
@@ -361,14 +362,23 @@ export default function CounterClient({
       }
       if (Array.isArray(parsed.cart)) {
         const restored: CartLine[] = [];
+        let droppedLines = 0;
+        let shortLines = 0;
         for (const line of parsed.cart) {
           const product = typeof line?.productId === "string" ? workingProductMap.get(line.productId) : undefined;
-          if (!product) continue;
+          if (!product) {
+            droppedLines += 1;
+            continue;
+          }
           const unit = unitOptions(product).find((u) => u.name === line.unitName) ?? unitOptions(product)[0];
           const quantity = Number(line?.quantity);
           if (!Number.isFinite(quantity) || quantity <= 0) continue;
           const capped = Math.min(quantity, product.stockQuantity / unit.factor);
-          if (capped <= 0) continue;
+          if (capped <= 0) {
+            droppedLines += 1;
+            continue;
+          }
+          if (capped < quantity) shortLines += 1;
           const rate = Number(line?.rate);
           restored.push({
             productId: product.id,
@@ -378,6 +388,20 @@ export default function CounterClient({
           });
         }
         setCart(restored);
+        if (droppedLines > 0 || shortLines > 0) {
+          toast.error(
+            [
+              droppedLines > 0
+                ? `${droppedLines} line${droppedLines === 1 ? "" : "s"} of the saved bill left off — no longer on the shelf.`
+                : "",
+              shortLines > 0
+                ? `${shortLines} line${shortLines === 1 ? "" : "s"} reduced to what's on the shelf.`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" "),
+          );
+        }
       }
       if (Array.isArray(parsed.held)) {
         const held: HeldBill[] = [];
@@ -430,7 +454,9 @@ export default function CounterClient({
     }
     let live = true;
     void previewSalesBillNumber().then((r) => {
-      if (live) setNextBillNo(r.ok ? r.data : null);
+      if (!live) return;
+      setNextBillNo(r.ok ? r.data : null);
+      setNextBillNoFailed(!r.ok);
     });
     return () => {
       live = false;
@@ -632,28 +658,52 @@ export default function CounterClient({
 
   const cartTotal = round2(cartLines.reduce((sum, line) => sum + line.subtotal, 0));
 
+  const wholesaleSavings = useMemo(() => {
+    if (mode !== "wholesale") return 0;
+    let saved = 0;
+    for (const line of cartLines) {
+      const product = workingProductMap.get(line.productId);
+      if (!product) continue;
+      const unit = unitOptions(product).find((u) => u.name === line.unitName) ?? { factor: 1 };
+      const retailRate = round2(product.retailPrice * unit.factor);
+      if (retailRate > line.rate) {
+        saved += (retailRate - line.rate) * line.quantity;
+      }
+    }
+    return round2(saved);
+  }, [mode, cartLines, workingProductMap]);
+
   function addOne(productId: string, unitName?: string) {
     const product = workingProductMap.get(productId);
     if (!product) return;
     const unit = unitName ?? product.baseUnit;
     const factor = unitFactor(product, unit);
+    const shelf = product.stockQuantity / factor;
+    const existing = cart.find((l) => l.productId === productId && l.unitName === unit);
+    if (!existing && shelf <= 0) {
+      toast.error(`${product.name} is out of stock.`);
+      return;
+    }
+    // A tap past the shelf is refused loudly — silently clamping hid short
+    // bills until the customer was already at the till.
+    const requested = (existing?.quantity ?? 0) + 1;
+    if (requested > shelf) {
+      toast.error(
+        `Only ${formatQuantity(shelf)} ${unit} of ${product.name} on the shelf — the bill stays at ${formatQuantity(shelf)}.`,
+      );
+      return;
+    }
     setCart((prev) => {
-      const existing = prev.find((l) => l.productId === productId && l.unitName === unit);
-      if (existing) {
+      if (prev.some((l) => l.productId === productId && l.unitName === unit)) {
         return prev.map((l) =>
-          l === existing ? { ...l, quantity: Math.min(l.quantity + 1, product.stockQuantity / factor) } : l,
+          l.productId === productId && l.unitName === unit ? { ...l, quantity: round2(l.quantity + 1) } : l,
         );
       }
-      if (product.stockQuantity <= 0) {
-        toast.error(`${product.name} is out of stock.`);
-        return prev;
-      }
-      // Cap the first tap at what's actually on the shelf (e.g. 0.5 kg left).
       return [
         ...prev,
         {
           productId,
-          quantity: Math.min(1, product.stockQuantity / factor),
+          quantity: Math.min(1, shelf),
           unitName: unit,
           rate: defaultRate(product, unit, mode),
         },
@@ -669,7 +719,13 @@ export default function CounterClient({
       setCart((prev) => prev.filter((l) => !(l.productId === productId && l.unitName === unitName)));
       return;
     }
-    const capped = Math.min(quantity, product.stockQuantity / factor);
+    const shelf = product.stockQuantity / factor;
+    if (quantity > shelf) {
+      // Typed past the shelf — say so instead of snapping the input back with
+      // no explanation.
+      toast.error(`Only ${formatQuantity(shelf)} ${unitName} of ${product.name} on the shelf.`);
+    }
+    const capped = Math.min(quantity, shelf);
     setCart((prev) => {
       const existing = prev.find((l) => l.productId === productId && l.unitName === unitName);
       if (existing) return prev.map((l) => (l === existing ? { ...l, quantity: capped } : l));
@@ -828,8 +884,10 @@ export default function CounterClient({
       return;
     }
     // Looks like a barcode but not in the catalog — offer to create it.
-    // Hardware-scanned barcodes are typically 4+ digits with no spaces.
-    if (!typed.includes(" ") && typed.length >= 4) {
+    // Hardware-scanned barcodes are numeric (or mixed alphanumeric codes);
+    // a plain typed word like "ghee" is a product search, not a barcode.
+    const looksLikeBarcode = !typed.includes(" ") && typed.length >= 4 && /\d/.test(typed);
+    if (looksLikeBarcode) {
       setQuickAddResumeScan(false);
       setQuickAdd({ barcode: event.currentTarget.value.trim() });
       setQuery("");
@@ -880,14 +938,23 @@ export default function CounterClient({
       setHeldBills((prev) => prev.filter((h) => h.id !== id));
     }
     const restored: CartLine[] = [];
+    let droppedLines = 0;
+    let shortLines = 0;
     for (const line of held.cart) {
       const product = workingProductMap.get(line.productId);
-      if (!product) continue;
+      if (!product) {
+        droppedLines += 1;
+        continue;
+      }
       const unit = unitOptions(product).find((u) => u.name === line.unitName) ?? unitOptions(product)[0];
       const quantity = Number(line.quantity);
       if (!Number.isFinite(quantity) || quantity <= 0) continue;
       const capped = Math.min(quantity, product.stockQuantity / unit.factor);
-      if (capped <= 0) continue;
+      if (capped <= 0) {
+        droppedLines += 1;
+        continue;
+      }
+      if (capped < quantity) shortLines += 1;
       const rate = Number(line.rate);
       restored.push({
         productId: product.id,
@@ -902,12 +969,34 @@ export default function CounterClient({
     setMode(held.mode);
     setCart(restored);
     toast.success(`“${held.label}” is back on the counter.`);
+    // A parked bill can outlive its stock — returning it short with no word
+    // short-changes the customer at the till.
+    if (droppedLines > 0 || shortLines > 0) {
+      toast.error(
+        [
+          droppedLines > 0
+            ? `${droppedLines} line${droppedLines === 1 ? "" : "s"} left off — no longer on the shelf.`
+            : "",
+          shortLines > 0
+            ? `${shortLines} line${shortLines === 1 ? "" : "s"} reduced to what's on the shelf.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+    }
   }
 
   function dropHeld(id: string) {
     const held = heldBills.find((h) => h.id === id);
+    if (!held) return;
     setHeldBills((prev) => prev.filter((h) => h.id !== id));
-    if (held) toast.success(`Parked bill “${held.label}” removed.`);
+    // The parked basket is a half-built bill — one mis-tap on the trash icon
+    // used to erase it for good. Keep it recoverable for a few seconds.
+    toast(`Parked bill “${held.label}” removed.`, {
+      duration: 6000,
+      action: { label: "Undo", onClick: () => setHeldBills((prev) => [...prev, held]) },
+    });
   }
 
   function handleCheckoutSuccess() {
@@ -959,26 +1048,26 @@ export default function CounterClient({
 
   return (
     <div className="mx-auto max-w-[1500px] px-4 pt-4 pb-36 md:px-6 md:pt-5 xl:pb-9">
-      {/* Masthead: date + today's pulse · search · quick actions */}
-      <header className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+      {/* Masthead: Store pulse · Search & Scan · Master Retail/Wholesale Toggle */}
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-fresh-leaf to-eager-green text-white shadow-lg shadow-eager-green/30">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-fresh-leaf to-eager-green text-white shadow-md shadow-eager-green/25">
             <ShoppingBasket size={20} />
           </span>
           <div className="min-w-0">
-            <p className="font-heading text-sm font-extrabold leading-tight text-charcoal">
+            <p className="font-heading text-sm font-extrabold leading-tight text-slate-900">
               {formatDate(now)}, {formatTime(now)}
             </p>
-            <p className="truncate text-xs font-medium text-pencil-gray">
+            <p className="truncate text-xs font-semibold text-slate-500">
               {todayStats.bills} bill{todayStats.bills === 1 ? "" : "s"} today ·{" "}
-              <CountUpNpr value={todayStats.cashCollected} className="font-bold text-eager-green" /> cash in
+              <CountUpNpr value={todayStats.cashCollected} className="font-bold text-emerald-600" /> cash in
             </p>
           </div>
         </div>
 
         {/* Search / scan field — full width on mobile, centre stage on desktop */}
-        <div className="relative order-last w-full min-w-0 basis-full md:order-none md:basis-auto md:flex-1">
-          <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-pencil-gray/70" />
+        <div className="relative order-last w-full min-w-0 basis-full lg:order-none lg:basis-auto lg:flex-1 lg:max-w-xl">
+          <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400" />
           <input
             ref={searchRef}
             value={query}
@@ -993,8 +1082,8 @@ export default function CounterClient({
             aria-label="Search products or scan a barcode"
             autoComplete="off"
             className={cn(
-              "h-12 w-full rounded-xl border border-faded-gray bg-white pr-11 pl-11 text-sm font-semibold text-charcoal placeholder:font-medium placeholder:text-pencil-gray/60 focus:border-eager-green focus:ring-3 focus:ring-eager-green/20 focus:outline-none",
-              scanFlash && "border-eager-green ring-3 ring-eager-green/30",
+              "h-11 w-full rounded-xl border border-slate-200 bg-white pr-11 pl-10 text-sm font-semibold text-slate-900 placeholder:font-medium placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none shadow-2xs",
+              scanFlash && "border-emerald-500 ring-2 ring-emerald-500/30",
             )}
           />
           {query ? (
@@ -1007,13 +1096,13 @@ export default function CounterClient({
                 setSearchOpen(false);
                 browseRefocus();
               }}
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-pencil-gray hover:text-charcoal"
+              className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
             >
               <X size={16} />
             </button>
           ) : (
             <div className="absolute top-1/2 right-3 -translate-y-1/2 flex items-center gap-1.5">
-              <kbd className="pointer-events-none hidden md:inline-flex h-5 select-none items-center rounded border border-border bg-muted/70 px-1.5 font-mono text-[10px] font-bold text-muted-foreground">
+              <kbd className="pointer-events-none hidden md:inline-flex h-5 select-none items-center rounded border border-slate-200 bg-slate-50 px-1.5 font-mono text-[11px] font-bold text-slate-400">
                 /
               </kbd>
               <button
@@ -1021,7 +1110,7 @@ export default function CounterClient({
                 aria-label="Scan with camera"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={openScanCard}
-                className="text-pencil-gray hover:text-eager-green"
+                className="text-slate-400 hover:text-emerald-600 cursor-pointer"
               >
                 <ScanBarcode size={17} />
               </button>
@@ -1029,14 +1118,14 @@ export default function CounterClient({
           )}
 
           {searchOpen && !!query.trim() && (
-            <div className="absolute top-full right-0 left-0 z-50 mt-2 max-h-80 overflow-y-auto rounded-xl border border-faded-gray bg-white p-1.5 shadow-lg">
+            <div className="absolute top-full right-0 left-0 z-50 mt-2 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
               {searchResults.length === 0 ? (
-                <div className="px-3 py-3 text-center">
-                  <p className="text-sm font-semibold text-charcoal">Nothing matches “{query.trim()}”.</p>
+                <div className="px-3 py-4 text-center">
+                  <p className="text-sm font-semibold text-slate-700">Nothing matches “{query.trim()}”.</p>
                   <Button
                     variant="outline"
                     size="sm"
-                    className="mt-2"
+                    className="mt-2 text-xs font-bold"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       setQuickAddResumeScan(false);
@@ -1044,44 +1133,149 @@ export default function CounterClient({
                       setQuery("");
                     }}
                   >
-                    <Plus /> Create “{query.trim()}” as a product
+                    <Plus size={14} /> Create “{query.trim()}” as a product
                   </Button>
                 </div>
               ) : (
-                searchResults.map((p, i) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    ref={(el) => {
-                      if (i === highlight && el) el.scrollIntoView({ block: "nearest" });
-                    }}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => addFromSearch(p)}
-                    onMouseEnter={() => setHighlight(i)}
-                    className={cn(
-                      "flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left",
-                      i === highlight && "bg-storybook-green",
-                    )}
-                  >
-                    <span className={cn("h-2 w-2 shrink-0 rounded-full", categoryTone(p.category).dot)} />
-                    <span className="min-w-0 flex-1 truncate text-sm font-bold text-charcoal">{p.name}</span>
-                    <UnitChip product={p} unitName={p.baseUnit} />
-                    <span
+                searchResults.map((p, i) => {
+                  const isWholesale = mode === "wholesale";
+                  const price = isWholesale ? p.wholesalePrice : p.retailPrice;
+                  const isDiscounted = isWholesale && p.wholesalePrice < p.retailPrice;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      ref={(el) => {
+                        if (i === highlight && el) el.scrollIntoView({ block: "nearest" });
+                      }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => addFromSearch(p)}
+                      onMouseEnter={() => setHighlight(i)}
                       className={cn(
-                        "shrink-0 text-sm font-extrabold tabular-nums flex items-center gap-1",
-                        mode === "wholesale" ? "text-indigo-600" : "text-eager-green",
+                        "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors cursor-pointer",
+                        i === highlight
+                          ? isWholesale
+                            ? "bg-indigo-50 text-indigo-950"
+                            : "bg-emerald-50 text-emerald-950"
+                          : "hover:bg-slate-50",
                       )}
                     >
-                      {formatNPR(mode === "wholesale" ? p.wholesalePrice : p.retailPrice)}
-                    </span>
-                  </button>
-                ))
+                      <span className={cn("h-2 w-2 shrink-0 rounded-full", categoryTone(p.category).dot)} />
+                      <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">{p.name}</span>
+                      <UnitChip product={p} unitName={p.baseUnit} />
+                      {isWholesale && (
+                        <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-700">
+                          Wholesale
+                        </span>
+                      )}
+                      <div className="shrink-0 text-right">
+                        {isDiscounted && (
+                          <span className="mr-1.5 text-xs text-slate-400 line-through tabular-nums">
+                            {formatNPR(p.retailPrice)}
+                          </span>
+                        )}
+                        <span
+                          className={cn(
+                            "text-sm font-extrabold tabular-nums",
+                            isWholesale ? "text-indigo-600" : "text-emerald-700",
+                          )}
+                        >
+                          {formatNPR(price)}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })
               )}
             </div>
           )}
         </div>
 
+        {/* Master Pricing Mode Switcher & Quick Actions */}
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => {
+                if (mode !== "retail") {
+                  playModeSwitchSound("retail");
+                  setMode("retail");
+                }
+              }}
+              className={cn(
+                "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition-all cursor-pointer",
+                mode === "retail"
+                  ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/25"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-100",
+              )}
+            >
+              <ShoppingBag size={14} />
+              <span>{t("Retail", "खुद्रा")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (mode !== "wholesale") {
+                  playModeSwitchSound("wholesale");
+                  setMode("wholesale");
+                }
+              }}
+              className={cn(
+                "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition-all cursor-pointer",
+                mode === "wholesale"
+                  ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/25"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-100",
+              )}
+            >
+              <Boxes size={14} />
+              <span>{t("Wholesale", "थोक")}</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = mode === "retail" ? "wholesale" : "retail";
+              playModeSwitchSound(next);
+              setMode(next);
+            }}
+            title="Press F8 to toggle mode"
+            className="hidden sm:inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white px-2.5 font-mono text-xs font-bold text-slate-500 shadow-2xs hover:border-slate-300 hover:text-slate-800 cursor-pointer"
+          >
+            F8
+          </button>
+        </div>
       </header>
+
+      {/* Wholesale Mode Master Announcement Banner */}
+      {mode === "wholesale" && (
+        <div className="mb-4 flex items-center justify-between rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 via-indigo-50/70 to-purple-50/50 p-3 text-indigo-950 animate-in fade-in slide-in-from-top-1 duration-200 shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
+              <Boxes size={17} />
+            </span>
+            <div>
+              <p className="text-xs font-black text-indigo-950">
+                {t("Wholesale Mode Active — Bulk & carton rates applied", "थोक दर सक्रिय — थोक तथा कार्टन दर लागू भयो")}
+              </p>
+              <p className="text-[11px] font-semibold text-indigo-700">
+                {t("Shelf shows wholesale pricing and discount vs retail rate. Press F8 to switch.", "ताकमा थोक दर तथा खुद्रा बचत देखाइएको छ। खुद्रामा जान F8 थिच्नुहोस्।")}
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              playModeSwitchSound("retail");
+              setMode("retail");
+            }}
+            className="border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50 font-bold text-xs"
+          >
+            {t("Switch to Retail", "खुद्रामा जानुहोस्")}
+          </Button>
+        </div>
+      )}
 
       {/* Mobile view switcher: toggle between Bill review and Products shelf on tablets/phones */}
       <Segmented aria-label="Counter view" className="mb-3 flex h-11 w-full xl:hidden">
@@ -1090,7 +1284,7 @@ export default function CounterClient({
           <span>{t("Current Bill", "चालु बिल")}</span>
           <span
             className={cn(
-              "rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums",
+              "rounded-full px-1.5 py-px text-xs font-bold tabular-nums",
               mobileTab === "bill" ? "bg-white/25 text-white" : "bg-border/70 text-charcoal",
             )}
           >
@@ -1103,24 +1297,99 @@ export default function CounterClient({
         </SegmentedItem>
       </Segmented>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(380px,0.85fr)]">
-        {/* ── The bill — the star of the counter ── */}
-        <section className={cn("min-w-0", mobileTab !== "bill" && "hidden xl:block")}>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(390px,440px)]">
+        {/* ── Column 1: Products shelf (Catalog, Quick items, Categories) ── */}
+        <main
+          className={cn(
+            "min-w-0 space-y-4",
+            mobileTab !== "shelf" && "hidden xl:block",
+          )}
+        >
+          {quickProducts.length > 0 && (
+            <section aria-label="Daily prices">
+              <div className="mb-2 flex items-baseline justify-between px-1">
+                <h2 className="flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-slate-500 uppercase">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  {mode === "wholesale" ? t("Wholesale Daily Prices", "थोक दैनिक दर") : t("Daily Fast-Moving Prices", "दैनिक मुख्य दर")}
+                </h2>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4">
+                {quickProducts.map((p) => (
+                  <ProductTile key={`quick-${p.id}`} product={p} mode={mode} onAdd={() => addOne(p.id)} onEditPrice={() => setPriceEdit(p)} />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {categories.length > 0 && (
+            <section aria-label="All items">
+              <div className="mb-2 flex items-center justify-between px-1">
+                <h2 className="flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-slate-500 uppercase">
+                  <Boxes size={14} className="text-slate-400" />
+                  {t("All items", "सबै सामान")}
+                </h2>
+              </div>
+              {categories.length > 1 && (
+                <div className="mb-2.5 flex flex-wrap gap-1.5">
+                  {["all", ...categories].map((c) => (
+                    <Chip
+                      key={c}
+                      type="button"
+                      pressed={category === c}
+                      onClick={() => setCategory(c)}
+                      className="shrink-0"
+                    >
+                      {c === "all" ? t("All", "सबै") : c}
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-px text-xs font-bold tabular-nums",
+                          category === c ? "bg-white/25 text-white" : "bg-slate-100 text-slate-600",
+                        )}
+                      >
+                        {c === "all" ? categoryCounts.sellable : (categoryCounts.counts.get(c) ?? 0)}
+                      </span>
+                    </Chip>
+                  ))}
+                </div>
+              )}
+              {browseProducts.length === 0 ? (
+                <EmptyState
+                  icon={<Boxes size={22} />}
+                  title="Nothing on this shelf yet"
+                  description="No items in this category — add one from Stock, or pick another category."
+                  className="py-8"
+                />
+              ) : (
+                <div className="grid max-h-[60vh] grid-cols-2 gap-2.5 overflow-y-auto pr-0.5 sm:grid-cols-3 xl:max-h-none xl:overflow-visible xl:grid-cols-3 2xl:grid-cols-4">
+                  {browseProducts.map((p) => (
+                    <ProductTile key={p.id} product={p} mode={mode} onAdd={() => addOne(p.id)} onEditPrice={() => setPriceEdit(p)} />
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {workingProducts.length === 0 && (
+            <EmptyState
+              icon={<Boxes size={22} />}
+              title="The shelf is empty"
+              description="Add your first item from Stock — or receive a delivery — and it shows up here to tap onto bills."
+              className="py-10"
+            />
+          )}
+        </main>
+
+        {/* ── Column 2: The Bill (Sticky receipt register, actions, parked bills) ── */}
+        <aside className={cn("min-w-0", mobileTab !== "bill" && "hidden xl:block")}>
           <div
             className={cn(
-              "overflow-hidden rounded-2xl border bg-white transition-all duration-200",
-              // On the counter the total and the two big actions are the whole
-              // point of the page, so from the counter's width up the panel
-              // becomes a viewport-height column: the lines scroll inside it and
-              // the summary stays put instead of drifting below the fold as the
-              // bill grows. (12.5rem = frame inset + page padding + the two-row
-              // masthead above the panel.)
-              "xl:sticky xl:top-4 xl:flex xl:max-h-[calc(100dvh-9.5rem)] xl:flex-col",
+              "overflow-hidden rounded-2xl border bg-white transition-all duration-200 shadow-sm",
+              "xl:sticky xl:top-4 xl:flex xl:max-h-[calc(100dvh-5.5rem)] xl:flex-col",
               panMode
-                ? "border-amber-300 ring-2 ring-amber-400/30"
+                ? "border-amber-300 ring-2 ring-amber-400/30 shadow-md shadow-amber-400/10"
                 : mode === "wholesale"
-                  ? "border-indigo-400/90 ring-4 ring-indigo-500/10 shadow-lg shadow-indigo-500/5"
-                  : "border-faded-gray shadow-xs hover:border-green-300/70",
+                  ? "border-indigo-400/90 ring-4 ring-indigo-500/10 shadow-lg shadow-indigo-500/10"
+                  : "border-slate-200 hover:border-emerald-300/70",
             )}
           >
             {/* Bill header: Dedicated Top Mode Switcher + PAN Invoice & Date */}
@@ -1130,13 +1399,13 @@ export default function CounterClient({
                 panMode
                   ? "border-amber-200 bg-amber-50/50"
                   : mode === "wholesale"
-                    ? "border-indigo-200 bg-gradient-to-r from-indigo-50/80 via-white to-indigo-50/40"
-                    : "border-faded-gray/70 bg-white",
+                    ? "border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-white to-indigo-50/40"
+                    : "border-slate-200 bg-white",
               )}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                {/* Pricing mode — the kit's radio-group idiom; wholesale lights indigo */}
-                <Segmented aria-label="Pricing mode" className="border-sidebar-border bg-white/70">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {/* Pricing mode switch on the bill */}
+                <Segmented aria-label="Pricing mode" className="bg-slate-100">
                   <SegmentedItem
                     type="button"
                     checked={mode === "retail"}
@@ -1146,7 +1415,7 @@ export default function CounterClient({
                         setMode("retail");
                       }
                     }}
-                    className="px-3.5"
+                    className="px-3 text-xs"
                   >
                     <ShoppingBag size={14} /> {t("Retail", "खुद्रा")}
                   </SegmentedItem>
@@ -1159,13 +1428,13 @@ export default function CounterClient({
                         setMode("wholesale");
                       }
                     }}
-                    className={cn("px-3.5", mode === "wholesale" && "bg-indigo-600 hover:bg-indigo-600/90")}
+                    className={cn("px-3 text-xs", mode === "wholesale" && "bg-indigo-600 hover:bg-indigo-600/90 text-white")}
                   >
                     <Boxes size={14} /> {t("Wholesale", "थोक")}
                   </SegmentedItem>
                 </Segmented>
 
-                {/* Right controls: PAN invoice toggle & Live Date */}
+                {/* PAN Invoice toggle */}
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -1173,46 +1442,50 @@ export default function CounterClient({
                     onClick={() => setPanMode(!panMode)}
                     title="Tax invoice for businesses — the bill number is assigned automatically"
                     className={cn(
-                      "flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold transition-all cursor-pointer",
+                      "flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-extrabold transition-all cursor-pointer",
                       panMode
-                        ? "border-amber-400 bg-amber-400 text-amber-950 shadow-sm"
-                        : "border-faded-gray bg-white text-pencil-gray hover:border-amber-300 hover:text-amber-800",
+                        ? "border-amber-400 bg-amber-400 text-amber-950 shadow-2xs"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-amber-300 hover:text-amber-800",
                     )}
                   >
-                    <FileText size={15} /> {t("PAN bill", "PAN बिल")}
+                    <FileText size={14} /> {t("PAN bill", "PAN बिल")}
                   </button>
                   {panMode && (
                     <span
-                      className="flex h-9 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-sm font-extrabold tabular-nums text-amber-900"
-                      title="This bill's number, assigned automatically"
+                      className="flex h-8 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2 text-xs font-extrabold tabular-nums text-amber-900"
+                      title={
+                        nextBillNoFailed
+                          ? "Couldn't read the next number just now — the bill still gets its number when the sale completes"
+                          : "This bill's number, assigned automatically"
+                      }
                     >
                       <span className="text-[10px] font-bold tracking-wider text-amber-700/80 uppercase">No.</span>
-                      {nextBillNo ?? "…"}
+                      {nextBillNo ?? (nextBillNoFailed ? "—" : "…")}
                     </span>
                   )}
-                  <p className={cn("hidden sm:block text-xs font-bold pl-1", panMode ? "text-amber-900" : "text-pencil-gray")}>
-                    {formatDate(now)}
-                  </p>
                 </div>
               </div>
 
-              {/* Wholesale Mode Active Banner — High-visibility feedback */}
+              {/* Wholesale Mode Active Badge on Bill */}
               {mode === "wholesale" && (
-                <div className="mt-2.5 flex items-center justify-between rounded-xl border border-indigo-200/90 bg-gradient-to-r from-indigo-500/10 via-indigo-500/15 to-indigo-500/5 px-3 py-1.5 text-indigo-950 animate-in fade-in slide-in-from-top-1 duration-200">
+                <div className="mt-2.5 flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50/90 px-3 py-1.5 text-indigo-950 animate-in fade-in duration-150">
                   <div className="flex items-center gap-2">
                     <span className="flex h-5 w-5 items-center justify-center rounded-md bg-indigo-600 text-white shadow-2xs">
                       <Boxes size={12} />
                     </span>
-                    <span className="text-xs font-bold tracking-wide text-indigo-900">
-                      {t("Wholesale mode active — bulk & carton rates", "थोक दर सक्रिय — थोक/कार्टन दर")}
+                    <span className="text-xs font-extrabold tracking-wide text-indigo-900">
+                      {t("WHOLESALE BILL — Bulk pricing applied", "थोक बिल — थोक दर लागू भयो")}
                     </span>
                   </div>
+                  <span className="rounded bg-indigo-200/80 px-1.5 py-0.5 text-[10px] font-black text-indigo-900">
+                    F8
+                  </span>
                 </div>
               )}
 
-              {/* Clean full-width customer picker row */}
-              <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-faded-gray/60 bg-muted/30 px-3 py-2">
-                <UserRound size={16} className="shrink-0 text-pencil-gray" />
+              {/* Customer Picker */}
+              <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+                <UserRound size={16} className="shrink-0 text-slate-400" />
                 <div className="min-w-0 flex-1">
                   <CustomerPicker
                     customers={customers}
@@ -1223,45 +1496,45 @@ export default function CounterClient({
                   />
                 </div>
                 {pinnedCustomerId && (
-                  <span className="hidden sm:inline-flex items-center rounded-md bg-green-50 px-2 py-0.5 text-[10px] font-bold text-green-800 border border-green-200">
+                  <span className="hidden sm:inline-flex items-center rounded-md bg-green-50 px-2 py-0.5 text-xs font-bold text-green-800 border border-green-200">
                     Pinned Regular
                   </span>
                 )}
               </div>
             </div>
 
-            {/* The bill sheet — scrolls vertically, header stays pinned */}
+            {/* The bill sheet — scrolls vertically inside the sticky column */}
             <div
               ref={billLinesRef}
-              className="max-h-[52vh] min-h-[200px] overflow-auto xl:max-h-none xl:min-h-0 xl:flex-1"
+              className="max-h-[50vh] min-h-[180px] overflow-auto xl:max-h-none xl:min-h-0 xl:flex-1"
             >
               {totalLines === 0 ? (
                 <div className="flex h-[200px] flex-col items-center justify-center gap-2 p-4 text-center">
-                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-storybook-green text-eager-green">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
                     <ShoppingCart size={26} />
                   </span>
-                  <p className="text-sm font-extrabold text-charcoal">The bill is empty</p>
-                  <p className="max-w-[34ch] text-xs leading-relaxed text-pencil-gray">
+                  <p className="text-sm font-extrabold text-slate-800">The bill is empty</p>
+                  <p className="max-w-[34ch] text-xs leading-relaxed text-slate-500">
                     Scan a barcode or tap any item on the shelf — it lands here as bill row 1.
                   </p>
                 </div>
               ) : (
-                <div className="min-w-[30rem] px-3.5">
+                <div className="min-w-[24rem] px-3">
                   <div
                     className={cn(
                       BILL_GRID,
-                      "sticky top-0 z-10 -mx-3.5 border-b-2 px-3.5 py-2 text-[10px] font-extrabold tracking-wider uppercase transition-colors",
+                      "sticky top-0 z-10 -mx-3 border-b px-3 py-2 text-xs font-extrabold tracking-wider uppercase transition-colors",
                       panMode
                         ? "border-amber-200 bg-amber-50 text-amber-800"
                         : mode === "wholesale"
-                          ? "border-indigo-200 bg-indigo-50/80 text-indigo-900"
-                          : "border-faded-gray bg-muted/80 text-pencil-gray",
+                          ? "border-indigo-200 bg-indigo-50/90 text-indigo-900"
+                          : "border-slate-200 bg-slate-50 text-slate-500",
                     )}
                   >
                     <span className="text-center">{t("S.No", "क्र.स")}</span>
                     <span>{t("Item", "सामान")}</span>
                     <span>{t("Qty", "परिमाण")}</span>
-                    <span className="text-right">{t("Rate", "दर")}</span>
+                    <span className="text-right">{mode === "wholesale" ? t("Wholesale Rate", "थोक दर") : t("Rate", "दर")}</span>
                     <span className="text-right">{t("Total", "जम्मा")}</span>
                     <span />
                   </div>
@@ -1279,28 +1552,26 @@ export default function CounterClient({
                         data-line-key={lineKey}
                         className={cn(
                           BILL_GRID,
-                          "border-b border-faded-gray/50 py-2 last:border-0",
+                          "border-b border-slate-100 py-2 last:border-0",
                           newLineKeys.has(lineKey) && "animate-in fade-in slide-in-from-bottom-1 duration-200 ease-out",
-                          // The row the last scan touched — a wash that fades,
-                          // so you always know which item just went on the bill.
                           flashLineKey === lineKey &&
                             cn(
                               "-mx-2 rounded-lg px-2 ring-2 transition-colors duration-500",
                               mode === "wholesale"
                                 ? "bg-indigo-500/10 ring-indigo-500/60"
-                                : "bg-eager-green/10 ring-eager-green/60",
+                                : "bg-emerald-500/10 ring-emerald-500/60",
                             ),
                         )}
                       >
-                        <span className="text-center text-sm font-bold text-pencil-gray tabular-nums">{index + 1}</span>
-                        <p className="min-w-0 truncate text-sm font-bold text-charcoal" title={line.name}>
+                        <span className="text-center text-xs font-bold text-slate-400 tabular-nums">{index + 1}</span>
+                        <p className="min-w-0 truncate text-sm font-bold text-slate-900" title={line.name}>
                           {line.name}
                         </p>
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
                             onClick={() => setQuantity(line.productId, line.unitName, Math.max(0, round2(line.quantity - 1)))}
-                            className="flex h-9 w-6 shrink-0 items-center justify-center rounded border border-faded-gray bg-muted/60 text-xs font-bold text-charcoal hover:bg-muted active:scale-90 transition-transform cursor-pointer"
+                            className="flex h-8 w-6 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-90 transition-transform cursor-pointer"
                             title="Decrease quantity by 1"
                             aria-label={`Decrease ${line.name} quantity`}
                           >
@@ -1319,14 +1590,14 @@ export default function CounterClient({
                             onBlur={commit}
                             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                             className={cn(
-                              "h-9 w-10 shrink-0 rounded border border-faded-gray bg-white text-center text-sm font-bold text-charcoal tabular-nums focus:outline-none",
-                              mode === "wholesale" ? "focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30" : "focus:border-eager-green focus:ring-1 focus:ring-eager-green/30"
+                              "h-8 w-9 shrink-0 rounded border border-slate-200 bg-white text-center text-xs font-bold text-slate-900 tabular-nums focus:outline-none",
+                              mode === "wholesale" ? "focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30" : "focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/30"
                             )}
                           />
                           <button
                             type="button"
                             onClick={() => setQuantity(line.productId, line.unitName, round2(line.quantity + 1))}
-                            className="flex h-9 w-6 shrink-0 items-center justify-center rounded border border-faded-gray bg-muted/60 text-xs font-bold text-charcoal hover:bg-muted active:scale-90 transition-transform cursor-pointer"
+                            className="flex h-8 w-6 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-90 transition-transform cursor-pointer"
                             title="Increase quantity by 1"
                             aria-label={`Increase ${line.name} quantity`}
                           >
@@ -1336,7 +1607,7 @@ export default function CounterClient({
                             <SelectTrigger
                               size="sm"
                               aria-label={`Unit for ${line.name}`}
-                              className={cn("h-9 min-w-0 flex-1 rounded text-xs", UNIT_TONE_CLASSES[unitTone(product.baseUnit, line.unitName)])}
+                              className={cn("h-8 min-w-0 flex-1 rounded text-xs", UNIT_TONE_CLASSES[unitTone(product.baseUnit, line.unitName)])}
                             >
                               <SelectValue />
                             </SelectTrigger>
@@ -1364,14 +1635,14 @@ export default function CounterClient({
                           onBlur={commit}
                           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                           className={cn(
-                            "h-9 w-full rounded border border-faded-gray bg-white px-2 text-right text-sm font-bold text-charcoal tabular-nums focus:outline-none",
-                            mode === "wholesale" ? "focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30" : "focus:border-eager-green focus:ring-1 focus:ring-eager-green/30"
+                            "h-8 w-full rounded border border-slate-200 bg-white px-1.5 text-right text-xs font-bold text-slate-900 tabular-nums focus:outline-none",
+                            mode === "wholesale" ? "focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30" : "focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/30"
                           )}
                         />
                         <div className="text-right">
-                          <NprFlow value={line.subtotal} className="text-sm font-extrabold text-charcoal" willChange />
+                          <NprFlow value={line.subtotal} className="text-xs font-black text-slate-900" willChange />
                           {line.factor !== 1 && (
-                            <div className="text-[10px] font-medium text-pencil-gray tabular-nums">
+                            <div className="text-[10px] font-medium text-slate-400 tabular-nums">
                               = {formatQuantity(line.baseQuantity)} {line.baseUnit}
                             </div>
                           )}
@@ -1380,10 +1651,10 @@ export default function CounterClient({
                           variant="ghost"
                           size="icon-sm"
                           aria-label={`Remove ${line.name} from the bill`}
-                          className="hover:text-destructive"
+                          className="h-8 w-8 text-slate-400 hover:text-destructive"
                           onClick={() => setQuantity(line.productId, line.unitName, 0)}
                         >
-                          <Trash2 />
+                          <Trash2 size={15} />
                         </Button>
                       </div>
                     );
@@ -1392,54 +1663,62 @@ export default function CounterClient({
               )}
             </div>
 
-            {/* Footer: summary · total · actions */}
+            {/* Footer: summary · total with wholesale savings · actions */}
             <div
               className={cn(
-                "shrink-0 border-t-2 bg-white p-4 transition-colors",
+                "shrink-0 border-t-2 bg-white p-3.5 transition-colors",
                 panMode
                   ? "border-amber-200"
                   : mode === "wholesale"
-                    ? "border-indigo-200"
-                    : "border-faded-gray/70",
+                    ? "border-indigo-200 bg-gradient-to-b from-white to-indigo-50/20"
+                    : "border-slate-200",
               )}
             >
               <div
                 className={cn(
-                  "flex items-center justify-between rounded-xl bg-gradient-to-br px-4 py-3.5 shadow-sm transition-all",
+                  "flex items-center justify-between rounded-xl bg-gradient-to-br px-4 py-3 shadow-sm transition-all",
                   panMode
-                    ? "from-amber-300 to-amber-500 text-amber-950 shadow-amber-400/25"
+                    ? "from-amber-400 to-amber-500 text-amber-950 shadow-amber-400/25"
                     : mode === "wholesale"
                       ? "from-indigo-600 to-indigo-800 text-white shadow-indigo-600/25 ring-2 ring-indigo-400/30"
-                      : "from-green-600 to-green-700 text-white shadow-green-600/25",
+                      : "from-emerald-600 to-emerald-700 text-white shadow-emerald-600/25",
                 )}
               >
                 <div className="flex flex-col">
-                  <span className="text-[10px] font-bold tracking-wider uppercase opacity-90">
+                  <span className="text-xs font-bold tracking-wider uppercase opacity-90">
                     {mode === "wholesale" ? t("Wholesale Total", "थोक जम्मा") : t("Total", "जम्मा")}
                   </span>
+                  {mode === "wholesale" && wholesaleSavings > 0 && (
+                    <span className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-white/20 px-2 py-0.5 text-xs font-black text-white shadow-2xs">
+                      🎉 {t("Saving", "बचत")} {formatNPR(wholesaleSavings)} {t("vs retail", "खुद्राभन्दा")}
+                    </span>
+                  )}
                 </div>
                 <NprFlow value={cartTotal} className="font-heading text-3xl font-black" willChange />
               </div>
-              <div className="mt-3 flex gap-2">
+              <div className="mt-2.5 flex gap-2">
                 <Button
                   variant="outline"
                   size="lg"
-                  className="h-14 flex-1 gap-1.5 text-charcoal font-extrabold"
+                  className="h-12 flex-1 gap-1.5 text-slate-800 font-extrabold border-slate-200 hover:bg-slate-100 cursor-pointer"
                   onClick={holdBill}
                   disabled={totalLines === 0}
                 >
-                  <Pause size={17} /> {t("Hold bill", "बिल होल्ड")}
-                  <kbd className="rounded-md border border-border bg-muted/80 px-1.5 text-[10px] font-extrabold text-muted-foreground">F4</kbd>
+                  <Pause size={16} /> {t("Hold bill", "होल्ड")}
+                  <kbd className="rounded-md border border-slate-200 bg-slate-100 px-1.5 text-xs font-extrabold text-slate-500">F4</kbd>
                 </Button>
                 <Button
                   variant={mode === "wholesale" ? "wholesale" : "default"}
                   size="lg"
-                  className="h-14 flex-1 gap-1.5 font-black text-white text-base shadow-md"
+                  className={cn(
+                    "h-12 flex-1 gap-1.5 font-black text-white text-base shadow-md cursor-pointer",
+                    mode === "wholesale" && "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/25",
+                  )}
                   onClick={() => setCheckoutOpen(true)}
                   disabled={totalLines === 0}
                 >
-                  <Check size={19} /> {mode === "wholesale" ? t("Wholesale Pay", "थोक भुक्तानी") : t("Checkout", "भुक्तानी")}
-                  <kbd className="rounded-md border border-white/25 px-1.5 text-[10px] font-extrabold">F2</kbd>
+                  <Check size={18} /> {mode === "wholesale" ? t("Wholesale Pay", "थोक भुक्तानी") : t("Checkout", "भुक्तानी")}
+                  <kbd className="rounded-md border border-white/25 px-1.5 text-xs font-extrabold">F2</kbd>
                 </Button>
               </div>
             </div>
@@ -1447,27 +1726,27 @@ export default function CounterClient({
 
           {/* Parked customers — bills held mid-build */}
           {heldBills.length > 0 && (
-            <section className="mt-5" aria-label="Parked customers">
-              <h2 className="mb-2 flex items-center gap-1.5 px-1 text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
+            <section className="mt-4" aria-label="Parked customers">
+              <h2 className="mb-2 flex items-center gap-1.5 px-1 text-xs font-extrabold tracking-wider text-slate-500 uppercase">
                 <Pause size={13} /> {t("Parked customers", "रोकिएका ग्राहक")} ({heldBills.length})
               </h2>
-              <div className="space-y-2">
+              <div className="space-y-2 xl:max-h-44 xl:overflow-y-auto xl:pr-0.5">
                 {heldBills.map((held) => (
                   <div
                     key={held.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-faded-gray bg-white px-3 py-2"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-2xs"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-charcoal">{held.label}</p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-pencil-gray">
-                        <span className="font-extrabold text-charcoal">{formatNPR(held.total)}</span>
+                      <p className="truncate text-sm font-bold text-slate-900">{held.label}</p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500">
+                        <span className="font-extrabold text-slate-900">{formatNPR(held.total)}</span>
                         <span>·</span>
                         {held.mode === "wholesale" ? (
-                          <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 border border-indigo-200/60">
+                          <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-200/60">
                             {t("Wholesale", "थोक")}
                           </span>
                         ) : (
-                          <span className="rounded bg-green-50 px-1.5 py-0.5 text-[10px] font-semibold text-green-800 border border-green-200/60">
+                          <span className="rounded bg-green-50 px-1.5 py-0.5 text-xs font-semibold text-green-800 border border-green-200/60">
                             {t("Retail", "खुद्रा")}
                           </span>
                         )}
@@ -1476,8 +1755,8 @@ export default function CounterClient({
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
-                      <Button variant="outline" size="sm" className="gap-1" onClick={() => restoreHeld(held.id)}>
-                        <RotateCcw /> {t("Bring back", "फिर्ता ल्याउनुहोस्")}
+                      <Button variant="outline" size="sm" className="gap-1 font-bold text-xs" onClick={() => restoreHeld(held.id)}>
+                        <RotateCcw size={13} /> {t("Bring back", "फिर्ता")}
                       </Button>
                       <Button
                         variant="ghost"
@@ -1486,78 +1765,12 @@ export default function CounterClient({
                         className="hover:text-destructive"
                         onClick={() => dropHeld(held.id)}
                       >
-                        <Trash2 />
+                        <Trash2 size={14} />
                       </Button>
                     </div>
                   </div>
                 ))}
               </div>
-            </section>
-          )}
-        </section>
-
-        {/* ── Products shelf — the right rail ── */}
-        <aside
-          className={cn(
-            "min-w-0 space-y-4 xl:max-h-[calc(100dvh-12.5rem)] xl:overflow-y-auto xl:pr-1 xl:scrollbar-none",
-            mobileTab !== "shelf" && "hidden xl:block",
-          )}
-        >
-          {quickProducts.length > 0 && (
-            <section aria-label="Daily prices">
-              <div className="mb-2 flex items-baseline justify-between px-1">
-                <h2 className="text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
-                  {mode === "wholesale" ? t("Wholesale Daily Prices", "थोक दैनिक दर") : t("Daily prices", "दैनिक दर")}
-                </h2>
-              </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3">
-                {quickProducts.map((p) => (
-                  <ProductTile key={`quick-${p.id}`} product={p} mode={mode} onAdd={() => addOne(p.id)} onEditPrice={() => setPriceEdit(p)} />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {categories.length > 0 && (
-            <section aria-label="All items">
-              <h2 className="mb-2 px-1 text-xs font-extrabold tracking-wider text-pencil-gray uppercase">{t("All items", "सबै सामान")}</h2>
-              {categories.length > 1 && (
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  {["all", ...categories].map((c) => (
-                    <Chip
-                      key={c}
-                      type="button"
-                      pressed={category === c}
-                      onClick={() => setCategory(c)}
-                      className="shrink-0"
-                    >
-                      {c === "all" ? "All" : c}
-                      <span
-                        className={cn(
-                          "rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums",
-                          category === c ? "bg-white/25 text-white" : "bg-muted text-pencil-gray",
-                        )}
-                      >
-                        {c === "all" ? categoryCounts.sellable : (categoryCounts.counts.get(c) ?? 0)}
-                      </span>
-                    </Chip>
-                  ))}
-                </div>
-              )}
-              {browseProducts.length === 0 ? (
-                <EmptyState
-                  icon={<Boxes size={22} />}
-                  title="Nothing on this shelf yet"
-                  description="No items in this category — add one from Stock, or pick another category."
-                  className="py-8"
-                />
-              ) : (
-                <div className="grid max-h-[52vh] grid-cols-2 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-3 xl:max-h-none xl:overflow-visible 2xl:grid-cols-3">
-                  {browseProducts.map((p) => (
-                    <ProductTile key={p.id} product={p} mode={mode} onAdd={() => addOne(p.id)} onEditPrice={() => setPriceEdit(p)} />
-                  ))}
-                </div>
-              )}
             </section>
           )}
         </aside>
@@ -1637,7 +1850,7 @@ export default function CounterClient({
               type="button"
               onClick={() => setMobileTab("bill")}
               className={cn(
-                "flex items-center gap-1.5 truncate text-[11px] font-extrabold tracking-wider uppercase transition-colors hover:text-eager-green",
+                "flex items-center gap-1.5 truncate text-xs font-extrabold tracking-wider uppercase transition-colors hover:text-eager-green",
                 totalLines === 0 ? "text-pencil-gray/70" : "text-pencil-gray",
               )}
             >
@@ -1647,7 +1860,7 @@ export default function CounterClient({
                   : `${totalLines} line${totalLines === 1 ? "" : "s"} · ${formatQuantity(cartCount)} qty`}
               </span>
               {mobileTab !== "bill" && totalLines > 0 && (
-                <span className="rounded bg-eager-green/10 px-1.5 py-0.5 text-[9px] font-bold text-eager-green">
+                <span className="rounded bg-eager-green/10 px-1.5 py-0.5 text-xs font-bold text-eager-green">
                   View bill
                 </span>
               )}
@@ -1695,68 +1908,87 @@ function ProductTile({
   onEditPrice: () => void;
 }) {
   const out = product.stockQuantity <= 0;
-  const price = mode === "wholesale" ? product.wholesalePrice : product.retailPrice;
+  const isWholesale = mode === "wholesale";
+  const price = isWholesale ? product.wholesalePrice : product.retailPrice;
+  const isDiscounted = isWholesale && product.wholesalePrice < product.retailPrice;
+  const isRetailOnly = product.sellAs === "RETAIL";
+
   return (
     <div
-      onClick={out ? undefined : onAdd}
-      role="button"
-      tabIndex={out ? -1 : 0}
-      onKeyDown={(e) => {
-        if (!out && (e.key === "Enter" || e.key === " ")) {
-          e.preventDefault();
-          onAdd();
-        }
-      }}
-      aria-label={out ? `${product.name} (Out of stock)` : `Add 1 ${product.name} to bill`}
       className={cn(
-        "group relative flex flex-col justify-between rounded-xl border border-faded-gray bg-white p-2.5 transition-all text-left select-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        "group relative flex flex-col justify-between rounded-xl border p-3 transition-all text-left select-none",
         out
-          ? "opacity-55 cursor-not-allowed"
-          : mode === "wholesale"
-            ? "cursor-pointer hover:-translate-y-0.5 hover:border-indigo-500 hover:shadow-md active:scale-[0.98]"
-            : "cursor-pointer hover:-translate-y-0.5 hover:border-eager-green hover:shadow-md active:translate-y-0 active:scale-[0.98]",
+          ? "opacity-50 cursor-not-allowed bg-slate-50 border-slate-200"
+          : isWholesale
+            ? "cursor-pointer border-indigo-200/90 bg-indigo-50/15 hover:-translate-y-0.5 hover:border-indigo-500 hover:bg-white hover:ring-2 hover:ring-indigo-500/20 hover:shadow-md active:scale-[0.98]"
+            : "cursor-pointer border-slate-200 bg-white hover:-translate-y-0.5 hover:border-emerald-500 hover:ring-2 hover:ring-emerald-500/20 hover:shadow-md active:translate-y-0 active:scale-[0.98]",
       )}
     >
-      <div className="flex items-start justify-between gap-1">
+      {/* The whole tile is one real button, and the edit pencil is its sibling —
+          an interactive control nested inside another confused screen readers
+          and fired the outer handler on some activations. */}
+      {!out && (
+        <button
+          type="button"
+          onClick={onAdd}
+          aria-label={`Add 1 ${product.name} to bill`}
+          className="absolute inset-0 z-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        />
+      )}
+      <div className="pointer-events-none relative z-10 flex items-start justify-between gap-1">
         <span className="flex min-w-0 flex-1 items-start gap-1.5">
           <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", categoryTone(product.category).dot)} />
-          <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-bold text-charcoal">
+          <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-bold text-slate-900">
             {product.name}
           </span>
         </span>
         <button
           type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onEditPrice();
-          }}
+          onClick={onEditPrice}
           title={`Fix ${product.name}'s shelf rate`}
           aria-label={`Fix ${product.name}'s rate`}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-pencil-gray hover:bg-muted hover:text-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="pointer-events-auto relative z-20 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Pencil size={12} className="opacity-60 transition-opacity group-hover:opacity-100" />
         </button>
       </div>
 
-      <div className="mt-2 flex items-center justify-between gap-1">
-        <UnitChip product={product} unitName={product.baseUnit} />
-        <div className="flex items-center gap-1">
+      <div className="pointer-events-none relative z-10 mt-3 flex items-end justify-between gap-1.5 border-t border-slate-100 pt-2">
+        <div className="flex flex-wrap items-center gap-1">
+          <UnitChip product={product} unitName={product.baseUnit} />
+          {isWholesale && isRetailOnly && (
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 border border-slate-200">
+              Retail only
+            </span>
+          )}
+          {isWholesale && !isRetailOnly && (
+            <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-black text-indigo-700 border border-indigo-200/80">
+              Wholesale
+            </span>
+          )}
+        </div>
+        <div className="flex flex-col items-end">
+          {isDiscounted && (
+            <span className="text-[11px] font-semibold text-slate-400 line-through tabular-nums leading-none mb-0.5">
+              {formatNPR(product.retailPrice)}
+            </span>
+          )}
           <NprFlow
             value={price}
             className={cn(
-              "text-sm font-black tabular-nums",
-              mode === "wholesale" ? "text-indigo-600" : "text-charcoal",
+              "text-base font-black tabular-nums leading-tight",
+              isWholesale ? "text-indigo-600" : "text-slate-900",
             )}
           />
         </div>
       </div>
 
       {out ? (
-        <Badge variant="destructive" className="absolute top-2 right-8 px-1.5 text-[9px]">
+        <Badge variant="destructive" className="pointer-events-none absolute top-2 right-8 px-1.5 text-xs">
           Out
         </Badge>
       ) : product.stockQuantity <= product.lowStockAt ? (
-        <Badge variant="warning" className="absolute top-2 right-8 px-1.5 text-[9px]">
+        <Badge variant="warning" className="pointer-events-none absolute top-2 right-8 px-1.5 text-xs">
           Low ({product.stockQuantity})
         </Badge>
       ) : null}

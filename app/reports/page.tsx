@@ -517,7 +517,7 @@ export default async function ReportsPage({
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-sm md:min-w-[560px]">
               <thead>
-                <tr className="border-b-2 border-border bg-muted/50 text-[11px] font-extrabold tracking-wider text-pencil-gray uppercase">
+                <tr className="border-b-2 border-border bg-muted/50 text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
                   <th className="px-3 py-2.5 text-left font-extrabold">Product</th>
                   <th className="px-3 py-2.5 text-left font-extrabold">Category</th>
                   <th className="px-3 py-2.5 text-right font-extrabold">Qty sold</th>
@@ -544,7 +544,7 @@ export default async function ReportsPage({
                 Showing the top 25 by revenue — {productSales.length - 25} more in the CSV export.
               </p>
             )}
-            <p className="mt-1 text-[11px] text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               *Gross profit needs cost prices set on products (Stock → Edit); "—" means the cost is unknown.
             </p>
           </div>
@@ -565,7 +565,7 @@ export default async function ReportsPage({
             <p className="mt-0.5 text-lg font-bold">
               <CountUpNpr value={stockValue} />
             </p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">retail • cost {formatNPR(stockValueCost)}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">retail • cost {formatNPR(stockValueCost)}</p>
           </div>
         </div>
         <div className="mt-3">
@@ -634,7 +634,7 @@ export default async function ReportsPage({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm md:min-w-[640px]">
               <thead>
-                <tr className="border-b-2 border-border bg-muted/50 text-[11px] font-extrabold tracking-wider text-pencil-gray uppercase">
+                <tr className="border-b-2 border-border bg-muted/50 text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
                   <th className="px-4 py-2.5 font-extrabold">Date</th>
                   <th className="px-4 py-2.5 text-right font-extrabold">Bills</th>
                   <th className="px-4 py-2.5 text-right font-extrabold">Sales</th>
@@ -752,7 +752,7 @@ export default async function ReportsPage({
       </p>
       <div className="mt-3 flex items-center gap-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={qrDataUrl} alt="QR code with the app address" className="h-36 w-36 rounded-lg border border-border bg-white p-1" />
+        <img src={qrDataUrl} alt="QR code with the app address" loading="lazy" className="h-36 w-36 rounded-lg border border-border bg-white p-1" />
         <code className="min-w-0 break-all rounded-lg bg-muted px-3 py-2 text-sm">{lanUrl}</code>
       </div>
     </section>
@@ -781,8 +781,9 @@ export default async function ReportsPage({
         device={device}
         backupBadge={
           <Badge
+            key="reports-backup-badge"
             variant={backupAgeHours === null ? "destructive" : backupAgeHours < 26 ? "success" : "warning"}
-            className="ml-1 h-5 max-w-40 truncate px-1.5 text-[10px] font-bold normal-case"
+            className="ml-1 h-5 max-w-40 truncate px-1.5 text-xs font-bold normal-case"
           >
             {backupAgeLabel()}
           </Badge>

@@ -303,7 +303,7 @@ export default function EditBillDialog({
                       </div>
                       <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-2 sm:grid sm:grid-cols-[auto_auto_minmax(0,1fr)_6.5rem] sm:gap-2">
                         <div className="shrink-0">
-                          <span className="mb-1 block text-[10px] font-extrabold tracking-wider text-pencil-gray uppercase">Qty</span>
+                          <span className="mb-1 block text-xs font-extrabold tracking-wider text-pencil-gray uppercase">Qty</span>
                           <div className="flex shrink-0 items-center rounded-lg border border-faded-gray bg-white">
                             <Button
                               type="button"
@@ -346,7 +346,7 @@ export default function EditBillDialog({
                           </div>
                         </div>
                         <div className="w-28 shrink-0 sm:w-auto">
-                          <span className="mb-1 block text-[10px] font-extrabold tracking-wider text-pencil-gray uppercase">Unit</span>
+                          <span className="mb-1 block text-xs font-extrabold tracking-wider text-pencil-gray uppercase">Unit</span>
                           <Select value={line.unitName} onValueChange={(v) => v && setLineUnit(line, v)}>
                             <SelectTrigger size="sm" className="h-9 w-full gap-1 bg-white" aria-label={`Unit for ${line.name}`}>
                               <SelectValue />
@@ -362,7 +362,7 @@ export default function EditBillDialog({
                           </Select>
                         </div>
                         <div className="min-w-[120px] flex-1 sm:min-w-0 sm:flex-initial">
-                          <span className="mb-1 block truncate text-[10px] font-extrabold tracking-wider text-pencil-gray uppercase">
+                          <span className="mb-1 block truncate text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
                             Rate / {line.unitName}
                           </span>
                           <div className="flex items-center gap-1">
@@ -394,12 +394,12 @@ export default function EditBillDialog({
                               <RotateCcw size={13} />
                             </Button>
                           </div>
-                          <p className="mt-0.5 truncate text-[10px] text-muted-foreground">shelf {formatNPR(shelfRate)}</p>
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">shelf {formatNPR(shelfRate)}</p>
                         </div>
                         <div className="min-w-[90px] text-right ml-auto sm:ml-0">
-                          <span className="mb-1 block text-[10px] font-extrabold tracking-wider text-pencil-gray uppercase">Total</span>
+                          <span className="mb-1 block text-xs font-extrabold tracking-wider text-pencil-gray uppercase">Total</span>
                           <div className="text-sm font-bold text-foreground">{formatNPR(n.subtotal)}</div>
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-xs text-muted-foreground">
                             {line.factor !== 1 ? `= ${n.baseQty} ${line.baseUnit}` : `${line.unitName}`}
                             {overCeiling ? " • exceeds shelf!" : ""}
                           </div>
@@ -508,18 +508,18 @@ export default function EditBillDialog({
                 {newDue > 0 ? <span>{formatNPR(newDue)} on khata</span> : <span>settled</span>}
               </div>
               {newTotal < alreadyPaid && (
-                <p className="mt-2 rounded-lg bg-primary-foreground/10 px-2 py-1.5 text-[11px]">
+                <p className="mt-2 rounded-lg bg-primary-foreground/10 px-2 py-1.5 text-xs">
                   The bill is now smaller than the {formatNPR(alreadyPaid)} already received — the{" "}
                   {formatNPR(alreadyPaid - newTotal)} difference was settled separately.
                 </p>
               )}
               {needsCustomerForDue && (
-                <p className="mt-2 rounded-lg bg-red-500/20 px-2 py-1.5 text-[11px] font-semibold">
+                <p className="mt-2 rounded-lg bg-red-500/20 px-2 py-1.5 text-xs font-semibold">
                   The bill grew by {formatNPR(newDue)} over what was already paid — pick a customer above so the difference sits on their khata, or lower the bill.
                 </p>
               )}
               {overStockCount > 0 && (
-                <p className="mt-2 rounded-lg bg-red-500/20 px-2 py-1.5 text-[11px] font-semibold">
+                <p className="mt-2 rounded-lg bg-red-500/20 px-2 py-1.5 text-xs font-semibold">
                   A line goes above what's on the shelf after this correction — lower it before saving.
                 </p>
               )}

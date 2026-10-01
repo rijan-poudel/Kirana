@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Tag } from "lucide-react";
+import { Loader2, Tag, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -103,7 +103,7 @@ export default function PriceEditorDialog({
               aria-invalid={retailInvalid}
               className={cn("h-11 text-lg font-bold", retailInvalid && "border-destructive")}
             />
-            <span className="mt-1 block text-[11px] text-pencil-gray">Walk-in counter price per {product.baseUnit}.</span>
+            <span className="mt-1 block text-xs text-pencil-gray">Walk-in counter price per {product.baseUnit}.</span>
           </label>
 
           <label className="block">
@@ -122,7 +122,7 @@ export default function PriceEditorDialog({
               aria-invalid={wholesaleInvalid}
               className={cn("h-11 text-lg font-bold", wholesaleInvalid && "border-destructive")}
             />
-            <span className="mt-1 block text-[11px] text-pencil-gray">Bulk / bora buyers per {product.baseUnit}.</span>
+            <span className="mt-1 block text-xs text-pencil-gray">Bulk / bora buyers per {product.baseUnit}.</span>
           </label>
 
           {Number.isFinite(retailValue) && (
@@ -133,15 +133,16 @@ export default function PriceEditorDialog({
               </div>
               {product.costPrice > 0 && (
                 <>
-                  <div className="flex items-center justify-between text-pencil-gray text-[11px] pt-1 border-t border-charcoal/10">
+                  <div className="flex items-center justify-between text-pencil-gray text-xs pt-1 border-t border-charcoal/10">
                     <span>Purchase cost:</span>
                     <span className="font-semibold text-charcoal">{formatNPR(product.costPrice)} / {product.baseUnit}</span>
                   </div>
-                  <div className="flex items-center justify-between font-bold text-[11px]">
+                  <div className="flex items-center justify-between font-bold text-xs">
                     <span>Retail margin:</span>
                     {retailValue < product.costPrice ? (
                       <span className="text-destructive font-extrabold flex items-center gap-1">
-                        ⚠️ Loss {formatNPR(product.costPrice - retailValue)} ({Math.round(((retailValue - product.costPrice) / product.costPrice) * 100)}%)
+                        <TriangleAlert size={13} aria-hidden />
+                        Loss {formatNPR(product.costPrice - retailValue)} ({Math.round(((retailValue - product.costPrice) / product.costPrice) * 100)}%)
                       </span>
                     ) : (
                       <span className="text-green-700">
@@ -150,11 +151,12 @@ export default function PriceEditorDialog({
                     )}
                   </div>
                   {Number.isFinite(wholesale) && wholesale > 0 && wholesale !== retailValue && (
-                    <div className="flex items-center justify-between text-[11px] font-bold">
+                    <div className="flex items-center justify-between text-xs font-bold">
                       <span className="text-pencil-gray">Wholesale margin:</span>
                       {wholesale < product.costPrice ? (
-                        <span className="text-destructive font-extrabold">
-                          ⚠️ Loss {formatNPR(product.costPrice - wholesale)}
+                        <span className="text-destructive font-extrabold flex items-center gap-1">
+                          <TriangleAlert size={13} aria-hidden />
+                          Loss {formatNPR(product.costPrice - wholesale)}
                         </span>
                       ) : (
                         <span className="text-green-700">

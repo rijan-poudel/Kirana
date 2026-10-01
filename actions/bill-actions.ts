@@ -8,7 +8,7 @@ import prisma from "@/lib/prisma";
 import { assertBooksUnlocked } from "@/lib/pin";
 import { BILL_PHOTOS_DIR, deleteBillPhoto, saveBillPhoto } from "@/lib/bill-photos";
 import { round2 } from "@/lib/format";
-import { padBillNo, parseBillNo, withUniqueBillNo } from "@/lib/bill-number";
+import { padBillNo, withUniqueBillNo } from "@/lib/bill-number";
 import { fiscalYearForBs } from "@/lib/vat-qr";
 import { parseCalendarDate } from "@/lib/calendar-date";
 import { errorMessage } from "@/lib/utils";
@@ -37,7 +37,7 @@ function parseBillInput(input: BillInput) {
   if (!vendorName) throw new Error("Vendor name is required.");
 
   const vendorPan = (input.vendorPan ?? "").trim() || null;
-  if (vendorPan && !/^\d{6,12}$/.test(vendorPan)) {
+  if (vendorPan && !/^\d{9}$/.test(vendorPan)) {
     throw new Error("A PAN is 9 digits — check the number printed on the bill.");
   }
 
@@ -56,6 +56,14 @@ function parseBillInput(input: BillInput) {
   const billDateBs = normalizeBsDate(input.billDateBs);
   const billDateAd = parseCalendarDate(input.billDateAd);
   const fiscalYear = billDateBs ? (fiscalYearForBs(billDateBs) ?? null) : null;
+
+  // On a VAT bill the three figures key the CBMS filing — taxable + VAT must
+  // actually come to the total, or the input is a fat-fingered amount. A rupee
+  // of slack absorbs the vendors' rounding; a QR-scanned bill already carried
+  // consistent figures, so this only guards the typed path.
+  if (input.isVatBill === true && Math.abs(taxableAmount + vatAmount - totalAmount) > 1) {
+    throw new Error("Taxable + VAT should equal the total — re-check the amounts printed on the bill.");
+  }
 
   return {
     vendorName,
@@ -80,12 +88,18 @@ function refreshBills() {
 /* Automatic bill numbering                                             */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The highest vendor-bill number issued so far.
+ *
+ * Compared numerically, not as text: zero-padded numbers only sort correctly
+ * while they stay within BILL_NO_WIDTH digits — past bill 99999 a lexicographic
+ * "highest" keeps proposing the same colliding number, and the retry loop in
+ * withUniqueBillNo would burn all twelve attempts on it.
+ */
 async function highestBillNumber(): Promise<number> {
-  const last = await prisma.purchaseBill.findFirst({
-    orderBy: { billNumber: "desc" },
-    select: { billNumber: true },
-  });
-  return parseBillNo(last?.billNumber);
+  const rows = await prisma.$queryRaw<{ max_no: number | null }[]>`
+    SELECT MAX(CAST("billNumber" AS INTEGER)) AS max_no FROM "PurchaseBill" WHERE "billNumber" IS NOT NULL`;
+  return rows[0]?.max_no ?? 0;
 }
 
 /** The number the next saved bill will get — shown in the form as a preview. */

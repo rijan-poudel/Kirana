@@ -179,7 +179,7 @@ export default function ReorderClient({
         />
       ) : (
         <div className="card mt-4 overflow-hidden">
-          <div className="hidden border-b-2 border-border bg-muted/50 text-[11px] font-extrabold tracking-wider text-pencil-gray uppercase md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_auto] md:items-center md:gap-3 md:px-4 md:py-2.5">
+          <div className="hidden border-b-2 border-border bg-muted/50 text-xs font-extrabold tracking-wider text-pencil-gray uppercase md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_auto] md:items-center md:gap-3 md:px-4 md:py-2.5">
             <span>Product</span>
             <span>Category</span>
             <span className="text-right">On hand</span>
@@ -199,7 +199,7 @@ export default function ReorderClient({
                 >
                   <div className="min-w-0">
                     <p className="truncate font-bold text-foreground">{p.name}</p>
-                    {p.barcode && <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{p.barcode}</p>}
+                    {p.barcode && <p className="mt-0.5 font-mono text-xs text-muted-foreground">{p.barcode}</p>}
                   </div>
                   <div className="min-w-0 truncate text-sm text-muted-foreground">
                     <span className="md:hidden">{p.category}</span>
@@ -274,7 +274,7 @@ export default function ReorderClient({
 
             <table className="mt-4 w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-black text-gray-700 font-bold uppercase text-[10px]">
+                <tr className="border-b border-black text-gray-700 font-bold uppercase text-xs">
                   <th className="py-2 pr-2">S.N.</th>
                   <th className="py-2 pr-3">Product Name</th>
                   <th className="py-2 pr-3">Category</th>
@@ -288,7 +288,7 @@ export default function ReorderClient({
               <tbody>
                 {reorderList.map((item, idx) => (
                   <tr key={item.p.id} className="border-b border-gray-200">
-                    <td className="py-2 pr-2 font-mono text-[11px]">{idx + 1}</td>
+                    <td className="py-2 pr-2 font-mono text-xs">{idx + 1}</td>
                     <td className="py-2 pr-3 font-semibold">{item.p.name}</td>
                     <td className="py-2 pr-3 text-gray-600">{item.p.category}</td>
                     <td className="py-2 pr-3 text-right font-mono">

@@ -33,7 +33,7 @@ import { PageHeader } from "@/components/page-header";
 import { useLanguage } from "@/components/language";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatDate, formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 import {
   createSupplier,
   deleteSupplier,
@@ -75,9 +75,16 @@ function SupplierFormDialog({
       return;
     }
     setBusy(true);
-    const response = supplier
-      ? await updateSupplier(supplier.id, { name, phone, address })
-      : await createSupplier({ name, phone, address });
+    let response: Awaited<ReturnType<typeof updateSupplier>>;
+    try {
+      response = supplier
+        ? await updateSupplier(supplier.id, { name, phone, address })
+        : await createSupplier({ name, phone, address });
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setBusy(false);
+      return;
+    }
     setBusy(false);
     if (response.ok) {
       toast.success(supplier ? `${name} updated.` : `${name} added.`);
@@ -114,7 +121,7 @@ function SupplierFormDialog({
             />
           </FormField>
           <FormField label="Phone" htmlFor="sup-phone" hint="Optional — handy for calling about a delivery.">
-            <Input id="sup-phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98XXXXXXXX" />
+            <Input id="sup-phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="98XXXXXXXX" />
           </FormField>
           <FormField label="Address" htmlFor="sup-address" hint="Optional — where the goods come from.">
             <Input
@@ -167,7 +174,14 @@ function PaymentDialog({ supplier, onClose }: { supplier: SupplierData; onClose:
       return;
     }
     setBusy(true);
-    const response = await recordSupplierPayment({ supplierId: supplier.id, amount: parsed.value, note });
+    let response: Awaited<ReturnType<typeof recordSupplierPayment>>;
+    try {
+      response = await recordSupplierPayment({ supplierId: supplier.id, amount: parsed.value, note });
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setBusy(false);
+      return;
+    }
     setBusy(false);
     if (response.ok) {
       const left = response.data.newBalance;
@@ -320,7 +334,14 @@ function SupplierDetailDialog({ supplier, onClose }: { supplier: SupplierData; o
 
   async function remove() {
     setBusy(true);
-    const response = await deleteSupplier(supplier.id);
+    let response: Awaited<ReturnType<typeof deleteSupplier>>;
+    try {
+      response = await deleteSupplier(supplier.id);
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setBusy(false);
+      return;
+    }
     setBusy(false);
     if (response.ok) {
       toast.success(`${supplier.name} removed.`);
@@ -353,17 +374,17 @@ function SupplierDetailDialog({ supplier, onClose }: { supplier: SupplierData; o
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div className="rounded-xl border border-border bg-muted/40 p-3">
-              <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">Still owed</p>
+              <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">Still owed</p>
               <p className="font-heading text-lg font-bold text-amber-700">{formatNPR(Math.max(supplier.balance, 0))}</p>
             </div>
             <div className="rounded-xl border border-border bg-muted/40 p-3">
-              <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">Total bought</p>
+              <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">Total bought</p>
               <p className="font-heading text-lg font-bold text-foreground">
                 {formatNPR(detail?.lifetimeBought ?? supplier.totalBought)}
               </p>
             </div>
             <div className="rounded-xl border border-border bg-muted/40 p-3">
-              <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">Total paid</p>
+              <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">Total paid</p>
               <p className="font-heading text-lg font-bold text-foreground">{formatNPR(detail?.lifetimePaid ?? 0)}</p>
             </div>
           </div>
@@ -398,7 +419,7 @@ function SupplierDetailDialog({ supplier, onClose }: { supplier: SupplierData; o
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-foreground">{row.title}</span>
-                    <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
+                    <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                       <span>{formatDateTime(row.at)}</span>
                       {row.billNo && <span className="font-mono">Bill {row.billNo}</span>}
                     </span>
@@ -592,7 +613,7 @@ export default function SuppliersClient({
           {filtered.map((supplier) => (
             <li key={supplier.id}>
               <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sidebar text-sidebar-foreground">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-eager-green/10 text-eager-green ring-1 ring-eager-green/15">
                   <Truck size={18} />
                 </span>
 
@@ -602,7 +623,7 @@ export default function SuppliersClient({
                   className="min-w-0 flex-1 text-left"
                 >
                   <span className="block truncate font-semibold text-foreground">{supplier.name}</span>
-                  <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
+                  <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                     {supplier.phone && <span>{supplier.phone}</span>}
                     {supplier.address && <span className="truncate">{supplier.address}</span>}
                     {supplier.lastPurchaseAt && (
@@ -616,7 +637,7 @@ export default function SuppliersClient({
                 <div className="flex w-full items-center justify-between gap-2 border-t border-border/40 pt-2 sm:w-auto sm:border-0 sm:pt-0">
                   <div className="text-left sm:text-right">
                     <p className="text-sm font-bold text-foreground">{formatNPR(Math.max(supplier.balance, 0))}</p>
-                    <p className="text-[11px] text-muted-foreground">of {formatNPR(supplier.totalBought)} bought</p>
+                    <p className="text-xs text-muted-foreground">of {formatNPR(supplier.totalBought)} bought</p>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <BalanceBadge balance={supplier.balance} />

@@ -19,7 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
 import { countStock } from "@/actions/shop-actions";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 
 type CountRow = {
   id: string;
@@ -39,6 +39,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   const [term, setTerm] = useState("");
   const [onlyUncounted, setOnlyUncounted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const inputs = useRef<Map<string, HTMLInputElement>>(new Map());
 
   const visible = useMemo(() => {
@@ -112,7 +113,15 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   }
 
   function clearAll() {
+    // One tap used to erase a whole shelf walk with no way back — demand a
+    // second confirming tap, like the two-step deletes elsewhere.
+    if (Object.keys(entries).length === 0) return;
+    if (!confirmClear) {
+      setConfirmClear(true);
+      return;
+    }
     setEntries({});
+    setConfirmClear(false);
   }
 
   async function save() {
@@ -130,10 +139,17 @@ export default function CountClient({ products }: { products: CountRow[] }) {
       return;
     }
     setSubmitting(true);
-    const response = await countStock(
-      counted.map((c) => ({ productId: c.row.id, counted: c.counted })),
-      `Shop count — ${counted.length} product${counted.length === 1 ? "" : "s"}`,
-    );
+    let response: Awaited<ReturnType<typeof countStock>>;
+    try {
+      response = await countStock(
+        counted.map((c) => ({ productId: c.row.id, counted: c.counted })),
+        `Shop count — ${counted.length} product${counted.length === 1 ? "" : "s"}`,
+      );
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setSubmitting(false);
+      return;
+    }
     setSubmitting(false);
     if (response.ok) {
       const changed = response.data.applied;
@@ -177,7 +193,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
               <CheckCircle2 /> Accept system figures
             </Button>
             <Button variant="outline" onClick={clearAll} disabled={submitting || counted.length === 0}>
-              <Eraser /> Clear
+              <Eraser /> {confirmClear ? "Really clear?" : "Clear"}
             </Button>
             <Button onClick={save} disabled={submitting || counted.length === 0}>
               {submitting ? <Loader2 className="animate-spin" /> : <Save />}
@@ -290,11 +306,11 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                   {!touched ? (
                     <span className="text-xs text-muted-foreground/60">—</span>
                   ) : delta === 0 ? (
-                    <Badge variant="default" className="text-[10px]">matches</Badge>
+                    <Badge variant="default" className="text-xs">matches</Badge>
                   ) : (
                     <Badge
                       variant={delta < 0 ? "warning" : "destructive"}
-                      className="font-mono text-[10px]"
+                      className="font-mono text-xs"
                     >
                       {delta > 0 ? "+" : ""}
                       {formatQuantity(delta)}
@@ -336,7 +352,7 @@ function Stat({
 }) {
   return (
     <div className="rounded-2xl border border-border/60 bg-card px-3 py-2.5">
-      <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
       <div
         className={cn(
           "mt-0.5 font-heading text-lg font-bold tabular-nums",

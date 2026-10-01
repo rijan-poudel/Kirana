@@ -45,12 +45,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Suspense fallback={null}>
             <PageProgress />
           </Suspense>
-          {/* The rail reads as a frame: from md up the page itself is an inset,
-              rounded panel floating on the tinted canvas. No overflow-hidden
-              here — the counter's sticky bill panel needs the viewport scroll. */}
-          <div className="min-h-screen md:flex md:bg-canvas">
+          <div className="relative min-h-screen md:flex bg-slate-100/60">
             <Sidebar />
-            <main className="min-w-0 flex-1 md:my-3 md:mr-3 md:rounded-2xl md:bg-background md:ring-1 md:ring-sidebar-border md:shadow-lg md:shadow-black/10">
+            <main className="min-w-0 flex-1">
               {children}
             </main>
           </div>

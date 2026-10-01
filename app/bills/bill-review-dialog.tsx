@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CircleCheck, CircleAlert, ImageIcon, Loader2, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { errorMessage } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -68,6 +69,7 @@ export default function BillReviewDialog({
   const [duplicate, setDuplicate] = useState<{ match: "pan" | "name"; vendorName: string; billNumber: string | null } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [bsError, setBsError] = useState<string | null>(null);
+  const [confirmPhoto, setConfirmPhoto] = useState(false);
   const [assignedNo, setAssignedNo] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -78,6 +80,7 @@ export default function BillReviewDialog({
     setBsError(null);
     setReplacePhoto(null);
     setWantsNewPhoto(false);
+    setConfirmPhoto(false);
     setAttachPhoto(true);
     if (mode === "edit" && bill) {
       setForm({
@@ -147,7 +150,7 @@ export default function BillReviewDialog({
     if (!Number.isFinite(taxable) || !Number.isFinite(vat) || !Number.isFinite(total) || form.taxable === "" || form.vat === "" || form.total === "") return null;
     const expected = taxable + vat;
     const ok = Math.abs(expected - total) <= Math.max(1, expected * 0.01);
-    return { ok, message: ok ? `Total = taxable + VAT ✓` : `Taxable + VAT is ${formatNPR(expected)}, but the total says ${formatNPR(total)}` };
+    return { ok, message: ok ? `Total = taxable + VAT` : `Taxable + VAT is ${formatNPR(expected)}, but the total says ${formatNPR(total)}` };
   }, [form.isVatBill, form.taxable, form.vat, form.total]);
 
   const fyPreview = useMemo(() => {
@@ -256,11 +259,21 @@ export default function BillReviewDialog({
 
   async function handleRemovePhoto() {
     if (!bill) return;
-    const result = await removeBillPhoto(bill.id);
-    if (!result.ok) return toast.error(result.error);
-    setWantsNewPhoto(false);
-    setReplacePhoto(null);
-    toast.success("Photo removed — the record stays.");
+    // Two-tap confirm — the photo may be the only readable copy of the bill.
+    if (!confirmPhoto) {
+      setConfirmPhoto(true);
+      return;
+    }
+    setConfirmPhoto(false);
+    try {
+      const result = await removeBillPhoto(bill.id);
+      if (!result.ok) return toast.error(result.error);
+      setWantsNewPhoto(false);
+      setReplacePhoto(null);
+      toast.success("Photo removed — the record stays.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
   }
 
   function handleBsDate(value: string) {
@@ -486,9 +499,9 @@ export default function BillReviewDialog({
             {bill?.hasPhoto && !replacePhoto ? (
               <div className="mt-2 flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/bill-photo/${bill.id}`} alt="Bill photo" className="h-16 w-24 rounded-lg border border-border object-cover" />
-                <Button variant="ghost" size="sm" onClick={() => void handleRemovePhoto()}>
-                  <Trash2 data-icon="inline-start" /> Remove photo
+                <img src={`/api/bill-photo/${bill.id}`} alt="Bill photo" loading="lazy" className="h-16 w-24 rounded-lg border border-border object-cover" />
+                <Button variant={confirmPhoto ? "destructive" : "ghost"} size="sm" onClick={() => void handleRemovePhoto()}>
+                  <Trash2 data-icon="inline-start" /> {confirmPhoto ? "Really remove?" : "Remove photo"}
                 </Button>
               </div>
             ) : replacePhoto ? (
@@ -512,7 +525,7 @@ export default function BillReviewDialog({
               {bill?.hasPhoto ? "Replace photo" : "Attach a photo"}
             </Button>
             {wantsNewPhoto && (
-              <p className="mt-1.5 text-[11px] text-muted-foreground">Compressed to ~100 KB before saving — records stay tiny.</p>
+              <p className="mt-1.5 text-xs text-muted-foreground">Compressed to ~100 KB before saving — records stay tiny.</p>
             )}
           </div>
         )}
@@ -520,7 +533,7 @@ export default function BillReviewDialog({
         {rawPayload && (
           <details className="rounded-xl border border-border">
             <summary className="cursor-pointer px-3 py-2 text-xs font-bold text-muted-foreground select-none">Raw QR data (kept with the record)</summary>
-            <pre className="overflow-x-auto border-t-2 border-border px-3 py-2 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">{rawPayload}</pre>
+            <pre className="overflow-x-auto border-t-2 border-border px-3 py-2 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">{rawPayload}</pre>
           </details>
         )}
 

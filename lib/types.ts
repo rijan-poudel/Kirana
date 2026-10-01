@@ -149,6 +149,11 @@ export type HistoryEntry = {
   }[];
 };
 
+/** Lifetime money totals for one customer, aggregated in the database — the
+ *  entry list is capped for display, these figures are not. */
+export type CustomerHistoryTotals = { billed: number; paid: number; refunded: number };
+export type CustomerHistoryData = { entries: HistoryEntry[]; totals: CustomerHistoryTotals };
+
 /** Stock-ledger adjustment, entered in a product unit (COUNT = absolute base-unit stock).
  * `costTotal` is only used on PURCHASE — the rupees paid for the lot, which updates the
  * product's cost price (weighted average per base unit). */

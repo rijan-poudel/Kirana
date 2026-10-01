@@ -92,15 +92,15 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* ── Mobile: white top bar with horizontally scrolling nav ────────── */}
-      <header className="sticky top-0 z-40 border-b border-sidebar-border bg-sidebar text-sidebar-foreground md:hidden">
+      {/* ── Mobile: clean solid top bar with scrolling nav ────────────── */}
+      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 text-sidebar-foreground backdrop-blur-md md:hidden">
         <div className="flex items-center gap-2.5 px-4 pt-3.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-fresh-leaf to-eager-green text-white shadow-md shadow-eager-green/30">
             <Sprout size={18} strokeWidth={2} />
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-base leading-tight font-extrabold">{APP_NAME}</p>
-            <p className="truncate text-[11px] leading-tight text-sidebar-foreground/60">{APP_LOCATION}</p>
+            <p className="truncate text-xs leading-tight text-sidebar-foreground/60">{APP_LOCATION}</p>
           </div>
           <LanguageToggle compact />
         </div>
@@ -120,13 +120,13 @@ export default function Sidebar() {
                 onTouchStart={() => router.prefetch(item.href)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                  "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring coarse:min-h-11",
                   active
                     ? "bg-eager-green text-white shadow-sm shadow-eager-green/25"
-                    : "bg-sidebar-accent text-sidebar-foreground/80 hover:bg-sidebar-accent/70 hover:text-foreground",
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200 hover:text-slate-900",
                 )}
               >
-                <Icon size={14} className={active ? "text-white" : "text-sidebar-foreground/60"} />
+                <Icon size={14} className={active ? "text-white" : "text-slate-500"} />
                 <span>{item.label}</span>
               </Link>
             );
@@ -134,8 +134,8 @@ export default function Sidebar() {
         </nav>
       </header>
 
-      {/* ── Desktop: light rail (the frame the page floats on) ──────────── */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
+      {/* ── Desktop: solid, clean rail with crisp divider ── */}
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-white border-r border-slate-200/90 text-sidebar-foreground shadow-2xs md:flex">
         <div className="flex items-center gap-3 px-4 pt-6 pb-5">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-fresh-leaf to-eager-green text-white shadow-lg shadow-eager-green/30">
             <Sprout size={22} strokeWidth={2} />
@@ -149,7 +149,7 @@ export default function Sidebar() {
         <nav className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
-              <p className="px-3 pb-1.5 text-[11px] font-extrabold tracking-widest text-sidebar-foreground/45 uppercase">
+              <p className="px-3 pb-1.5 text-xs font-extrabold tracking-widest text-sidebar-foreground/65 uppercase">
                 {group.label === "Billing" ? t("Billing", "बिलिङ") : t("Manage", "व्यवस्थापन")}
               </p>
               <div className="space-y-1">
@@ -171,14 +171,14 @@ export default function Sidebar() {
                         "group relative flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-bold transition-all outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
                         active
                           ? "bg-eager-green font-extrabold text-white shadow-md shadow-eager-green/25"
-                          : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-foreground",
+                          : "text-slate-700 hover:bg-slate-100 hover:text-slate-950",
                       )}
                     >
                       <Icon
                         size={19}
                         className={cn(
                           "shrink-0 transition-transform group-hover:scale-105",
-                          active ? "text-white" : "text-sidebar-foreground/60 group-hover:text-foreground",
+                          active ? "text-white" : "text-slate-500 group-hover:text-slate-800",
                         )}
                       />
                       <div className="min-w-0 flex-1">
@@ -186,8 +186,8 @@ export default function Sidebar() {
                         {lang === "ne" && item.subLabel && (
                           <span
                             className={cn(
-                              "block text-[10px] leading-none opacity-60 font-normal",
-                              active ? "text-white" : "text-sidebar-foreground/50",
+                              "block text-xs leading-none opacity-60 font-normal",
+                              active ? "text-white" : "text-slate-500",
                             )}
                           >
                             {item.subLabel}
@@ -196,10 +196,10 @@ export default function Sidebar() {
                       </div>
                       <kbd
                         className={cn(
-                          "ml-auto flex h-5 min-w-5 items-center justify-center rounded px-1 text-[10px] font-mono font-bold",
+                          "ml-auto flex h-5 min-w-5 items-center justify-center rounded px-1 text-xs font-mono font-bold",
                           active
                             ? "bg-white/20 text-white"
-                            : "border border-sidebar-border bg-sidebar-accent/60 text-sidebar-foreground/60",
+                            : "border border-slate-200 bg-slate-100 text-slate-500",
                         )}
                         title={`Press ${item.shortcut} on keyboard`}
                       >
@@ -214,7 +214,7 @@ export default function Sidebar() {
         </nav>
 
         <div className="flex items-center justify-between border-t border-sidebar-border px-4 py-3">
-          <p className="text-[11px] font-semibold text-sidebar-foreground/45">{t("Language", "भाषा")}</p>
+          <p className="text-xs font-semibold text-sidebar-foreground/65">{t("Language", "भाषा")}</p>
           <LanguageToggle />
         </div>
       </aside>

@@ -24,9 +24,9 @@ const chipVariants = cva(
         danger: "",
       },
       size: {
-        sm: "h-7 px-2.5 text-[11px]",
-        md: "h-8 px-3 text-xs",
-        lg: "h-10 px-4 text-sm",
+        sm: "h-7 px-2.5 text-xs coarse:h-9",
+        md: "h-8 px-3 text-xs coarse:h-10",
+        lg: "h-10 px-4 text-sm coarse:h-11",
       },
     },
     compoundVariants: [
@@ -103,7 +103,7 @@ function SegmentedItem({
       role="radio"
       aria-checked={checked}
       className={cn(
-        "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+        "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 coarse:min-h-10 [&_svg]:size-4 [&_svg]:shrink-0",
         checked
           ? "bg-eager-green text-white"
           : "text-pencil-gray hover:bg-white hover:text-charcoal",

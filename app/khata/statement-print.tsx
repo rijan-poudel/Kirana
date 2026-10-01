@@ -14,7 +14,15 @@ import type { CustomerOption, HistoryEntry } from "@/lib/types";
  * every entry, totals, signature lines. Same print mechanism as the report
  * sheets (portalled #print-sheet + body.print-sheet class).
  */
-export default function StatementPrint({ customer, entries }: { customer: CustomerOption; entries: HistoryEntry[] }) {
+export default function StatementPrint({
+  customer,
+  entries,
+  totals,
+}: {
+  customer: CustomerOption;
+  entries: HistoryEntry[];
+  totals?: { billed: number; paid: number; refunded: number };
+}) {
   const [printing, setPrinting] = useState(false);
   const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -39,16 +47,21 @@ export default function StatementPrint({ customer, entries }: { customer: Custom
     };
   }, [printing]);
 
+  // The entry list is display-capped, so database-aggregated lifetime totals
+  // win when provided — the printed statement must reconcile with the khata.
   const sales = entries.filter((e) => isSaleType(e.type));
-  const billed = round2(sales.reduce((sum, e) => sum + e.totalAmount, 0));
+  const billed = totals?.billed ?? round2(sales.reduce((sum, e) => sum + e.totalAmount, 0));
   // Cash in at the counter + khata settlements. Advance spent on a bill is
   // excluded from both totals here — it was handed over earlier and shows up as
   // the advance figure instead, so counting it twice would overstate the bill.
-  const paid = round2(
-    sales.reduce((sum, e) => sum + (e.paidAmount - e.advanceApplied), 0) +
-      entries.filter((e) => isMoneyIn(e.type)).reduce((sum, e) => sum + e.totalAmount, 0),
-  );
-  const refunded = round2(entries.filter((e) => isMoneyOut(e.type)).reduce((sum, e) => sum + e.totalAmount, 0));
+  const paid =
+    totals?.paid ??
+    round2(
+      sales.reduce((sum, e) => sum + (e.paidAmount - e.advanceApplied), 0) +
+        entries.filter((e) => isMoneyIn(e.type)).reduce((sum, e) => sum + e.totalAmount, 0),
+    );
+  const refunded =
+    totals?.refunded ?? round2(entries.filter((e) => isMoneyOut(e.type)).reduce((sum, e) => sum + e.totalAmount, 0));
 
   return (
     <>

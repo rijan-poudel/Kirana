@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowDownRight,
@@ -15,6 +15,7 @@ import {
   Search,
   SlidersHorizontal,
   Trash2,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -35,7 +36,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/form-field";
 import { BASE_UNITS, UNIT_PRESETS } from "@/lib/constants";
 import { formatDateTime, formatNPR, formatPercentage, formatQuantity, round2, formatDate } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 import { adjustStock, createProduct, deleteProduct, receiveStock, updateProduct } from "@/actions/shop-actions";
 import type { ProductCardData, SellAs, StockMoveData, SupplierOption } from "@/lib/types";
 import QRCode from "qrcode";
@@ -106,6 +107,7 @@ export default function InventoryClient({
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [printLabelsOpen, setPrintLabelsOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProductCardData | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [moveFilter, setMoveFilter] = useState("all");
   const [category, setCategory] = useState("all");
   const [stockFilter, setStockFilter] = useState<"all" | "ok" | "low" | "out">("all");
@@ -117,13 +119,18 @@ export default function InventoryClient({
     return [...suppliers, ...newSuppliers.filter((s) => !known.has(s.id))];
   }, [suppliers, newSuppliers]);
 
+  // The Reorder page deep-links in with ?receive=<productId> — open the intake
+  // dialog once for it, then clear the param on close. Without the once-guard
+  // the dialog popped itself back open (pre-filled with the same quantity)
+  // after every successful receive, because receiveStock revalidates this page
+  // and this effect re-ran on the new products — one extra tap recorded the
+  // purchase twice.
+  const handledReceiveRef = useRef<string | null>(null);
   useEffect(() => {
-    if (receiveId) {
-      const product = products.find((p) => p.id === receiveId);
-      if (product) {
-        setReceiveOpen(true);
-        // We'll let the ReceiveStockDialog handle pre-filling when it mounts
-      }
+    if (!receiveId || handledReceiveRef.current === receiveId) return;
+    if (products.some((p) => p.id === receiveId)) {
+      handledReceiveRef.current = receiveId;
+      setReceiveOpen(true);
     }
   }, [receiveId, products]);
 
@@ -165,8 +172,17 @@ export default function InventoryClient({
   const filteredMoves = moveFilter === "all" ? moves : moves.filter((m) => m.productName === moveFilter);
 
   async function handleDelete() {
-    if (!deleteTarget) return;
-    const response = await deleteProduct(deleteTarget.id);
+    if (!deleteTarget || deleteBusy) return;
+    setDeleteBusy(true);
+    let response: Awaited<ReturnType<typeof deleteProduct>>;
+    try {
+      response = await deleteProduct(deleteTarget.id);
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setDeleteBusy(false);
+      return;
+    }
+    setDeleteBusy(false);
     if (response.ok) {
       toast.success(`${deleteTarget.name} deleted.`);
       setDeleteTarget(null);
@@ -254,7 +270,7 @@ export default function InventoryClient({
       {/* One product list: stacked cards on phones, the full table on
           desktop — a single render tree (CSS reflows it, not JS). */}
       <div className="card mt-4 overflow-hidden">
-        <div className="hidden border-b-2 border-border bg-muted/50 text-[11px] font-extrabold tracking-wider text-pencil-gray uppercase md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center md:gap-3 md:px-4 md:py-2.5">
+        <div className="hidden border-b-2 border-border bg-muted/50 text-xs font-extrabold tracking-wider text-pencil-gray uppercase md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center md:gap-3 md:px-4 md:py-2.5">
           <span>Product</span>
           <span className="hidden lg:block">Category</span>
           <span>In stock</span>
@@ -308,7 +324,7 @@ export default function InventoryClient({
               >
                 <div className="min-w-0">
                   <p className="truncate font-bold text-foreground">{p.name}</p>
-                  {p.barcode && <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{p.barcode}</p>}
+                  {p.barcode && <p className="mt-0.5 font-mono text-xs text-muted-foreground">{p.barcode}</p>}
                   <p className="mt-0.5 text-xs text-muted-foreground lg:hidden">{p.category}</p>
                 </div>
                 <div className="hidden min-w-0 truncate text-sm text-muted-foreground lg:block">{p.category}</div>
@@ -320,7 +336,7 @@ export default function InventoryClient({
                     <ExpiryBadge product={p} />
                   </div>
                   {pack && (
-                    <p className="mt-1 text-[11px] text-muted-foreground">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       ≈ {formatQuantity(Math.floor((p.stockQuantity / pack.factor) * 10) / 10)} {pack.name}
                     </p>
                   )}
@@ -329,7 +345,7 @@ export default function InventoryClient({
                   {p.costPrice > 0 ? (
                     <>
                       {formatNPR(p.costPrice)}
-                      <span className="ml-1 text-[11px] text-green-700">
+                      <span className="ml-1 text-xs text-green-700">
                         ↗{formatPercentage((p.retailPrice - p.costPrice) / p.costPrice)}
                       </span>
                     </>
@@ -424,7 +440,7 @@ export default function InventoryClient({
                     : "—"}
                 </span>
                 <span className="shrink-0 md:justify-self-end">
-                  <Badge variant={REASON_VARIANT[m.reason] ?? "muted"} className="text-[10px]">
+                  <Badge variant={REASON_VARIANT[m.reason] ?? "muted"} className="text-xs">
                     {m.reason}
                   </Badge>
                 </span>
@@ -460,7 +476,11 @@ export default function InventoryClient({
         <ReceiveStockDialog
           products={products}
           suppliers={allSuppliers}
-          onClose={() => setReceiveOpen(false)}
+          onClose={() => {
+            setReceiveOpen(false);
+            // Drop the deep-link param so a later refresh never re-opens it.
+            if (receiveId) router.replace("/inventory");
+          }}
           prefillProductId={receiveId}
           prefillQty={receiveQty}
           prefillUnit={receiveUnit}
@@ -483,8 +503,8 @@ export default function InventoryClient({
             <Button variant="outline" onClick={() => setDeleteTarget(null)}>
               Cancel
             </Button>
-            <Button variant="destructive" onClick={handleDelete}>
-              <Trash2 /> Delete
+            <Button variant="destructive" onClick={handleDelete} disabled={deleteBusy}>
+              {deleteBusy ? <Loader2 className="animate-spin" /> : <Trash2 />} Delete
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -606,7 +626,14 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
         .filter((u) => u.name.trim())
         .map((u) => ({ name: u.name.trim(), factor: num(u.factor) })),
     };
-    const response = product ? await updateProduct(product.id, input) : await createProduct(input);
+    let response: Awaited<ReturnType<typeof updateProduct>>;
+    try {
+      response = product ? await updateProduct(product.id, input) : await createProduct(input);
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setBusy(false);
+      return;
+    }
     setBusy(false);
     if (response.ok) {
       toast.success(product ? `${input.name} updated.` : `${input.name} added to stock.`);
@@ -793,7 +820,12 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
                 hint={
                   num(costPrice) > 0 && num(retailPrice) > 0
                     ? num(retailPrice) < num(costPrice)
-                      ? `⚠️ Below cost! Loss of ${formatNPR(num(costPrice) - num(retailPrice))}`
+                      ? (
+                          <span className="flex items-center gap-1 font-semibold text-destructive">
+                            <TriangleAlert size={13} aria-hidden />
+                            Below cost! Loss of {formatNPR(num(costPrice) - num(retailPrice))}
+                          </span>
+                        )
                       : `Margin: +${formatNPR(num(retailPrice) - num(costPrice))} (${Math.round(((num(retailPrice) - num(costPrice)) / num(retailPrice)) * 100)}%)`
                     : "What you pay for it — used for the profit report."
                 }
@@ -1413,6 +1445,13 @@ function ReceiveStockDialog({
       const parsed = parseInputNumber(line.quantity);
       if ("error" in parsed) errs[line.key] = parsed.error;
       else if (parsed.value <= 0) errs[line.key] = "Enter a quantity greater than zero.";
+      // A brand-new product with no retail price would sell silently at Rs. 0
+      // from the counter — demand a real price before it reaches the shelf.
+      if (!line.productId) {
+        const retail = parseInputNumber(line.retailPrice);
+        if ("error" in retail) errs[line.key] = `Retail price: ${retail.error}`;
+        else if (retail.value <= 0) errs[line.key] = "Enter a retail price greater than zero.";
+      }
     }
     if (lotExp && lotMfg && lotExp < lotMfg) errs.lot = "Expiry cannot be before the manufacturing date.";
     if (Object.keys(errs).length > 0) {
@@ -1425,19 +1464,23 @@ function ReceiveStockDialog({
     }
 
     setBusy(true);
-    const response = await receiveStock(
-      lines.map((l) => ({
-        name: l.name,
-        productId: l.productId ?? undefined,
-        category: l.category,
-        retailPrice: l.productId ? undefined : num(l.retailPrice),
-        quantity: num(l.quantity),
-        unitName: l.productId ? l.unitName : undefined,
-        costTotal: l.costTotal.trim() === "" ? undefined : num(l.costTotal),
-      })),
-      { manufacturingDate: lotMfg || null, expiryDate: lotExp || null, note: note || null, supplierId, supplierBillNo: supplierBillNo.trim() || null },
-    );
-    setBusy(false);
+    let response: Awaited<ReturnType<typeof receiveStock>>;
+    try {
+      response = await receiveStock(
+        lines.map((l) => ({
+          name: l.name,
+          productId: l.productId ?? undefined,
+          category: l.category,
+          retailPrice: l.productId ? undefined : num(l.retailPrice),
+          quantity: num(l.quantity),
+          unitName: l.productId ? l.unitName : undefined,
+          costTotal: l.costTotal.trim() === "" ? undefined : num(l.costTotal),
+        })),
+        { manufacturingDate: lotMfg || null, expiryDate: lotExp || null, note: note || null, supplierId, supplierBillNo: supplierBillNo.trim() || null },
+      );
+    } finally {
+      setBusy(false);
+    }
     if (response.ok) {
       const newCount = response.data.newProducts;
       const supplier = suppliers.find((s) => s.id === supplierId);
@@ -1514,7 +1557,7 @@ function ReceiveStockDialog({
                   >
                     <span className="min-w-0 truncate font-medium">{p.name}</span>
                     <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                      <span className="text-[11px]">{p.category}</span>
+                      <span className="text-xs">{p.category}</span>
                       {p.stockQuantity <= 0 ? (
                         <Badge variant="destructive">Out</Badge>
                       ) : (
@@ -1553,7 +1596,7 @@ function ReceiveStockDialog({
                     <div className="min-w-0 w-full sm:w-auto sm:flex-1">
                       <p className="truncate text-sm font-semibold text-foreground">{line.name}</p>
                       {product ? (
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           in stock {formatQuantity(product.stockQuantity)} {product.baseUnit}
                         </p>
                       ) : (
@@ -1837,7 +1880,7 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
                     />
                     <div>
                       <p className="font-medium text-sm">{p.name}</p>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {p.category} • {p.barcode ? <span className="font-mono">{p.barcode}</span> : <span className="text-amber-600">No barcode</span>}
                       </p>
                     </div>

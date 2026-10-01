@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   Banknote,
@@ -54,7 +54,7 @@ import {
   cancelDelivery,
 } from "@/actions/shop-actions";
 import { PageHeader } from "@/components/page-header";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 
 /* ── Status helpers ──────────────────────────────────────────────── */
 
@@ -145,6 +145,7 @@ export default function DeliveryClient({
   const [filter, setFilter] = useState<StatusFilter>("ALL");
   const [search, setSearch] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<DeliveryLogData | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [proofTarget, setProofTarget] = useState<DeliveryLogData | null>(null);
   const [settleTarget, setSettleTarget] = useState<DeliveryLogData | null>(null);
   const [returnTarget, setReturnTarget] = useState<DeliveryLogData | null>(null);
@@ -208,16 +209,37 @@ export default function DeliveryClient({
     );
   }, [logs, filter, search]);
 
+  const advanceBusyRef = useRef<string | null>(null);
+
   async function advance(log: DeliveryLogData, status: string) {
-    const response = await updateDeliveryStatus(log.id, status);
-    if (response.ok) toast.success(`${log.destinationClient} → ${STATUS_LABEL[status] ?? status}`);
-    else toast.error(response.error);
-    router.refresh();
+    // Touch buttons fire two taps before the first response lands — gate so a
+    // double-tap can't push the same status twice (two "started" timestamps).
+    if (advanceBusyRef.current) return;
+    advanceBusyRef.current = log.id;
+    try {
+      const response = await updateDeliveryStatus(log.id, status);
+      if (response.ok) toast.success(`${log.destinationClient} → ${STATUS_LABEL[status] ?? status}`);
+      else toast.error(response.error);
+      router.refresh();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      advanceBusyRef.current = null;
+    }
   }
 
   async function handleDelete() {
-    if (!deleteTarget) return;
-    const response = await deleteDeliveryLog(deleteTarget.id);
+    if (!deleteTarget || deleteBusy) return;
+    setDeleteBusy(true);
+    let response: Awaited<ReturnType<typeof deleteDeliveryLog>>;
+    try {
+      response = await deleteDeliveryLog(deleteTarget.id);
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setDeleteBusy(false);
+      return;
+    }
+    setDeleteBusy(false);
     if (response.ok) {
       toast.success(`Delivery to ${deleteTarget.destinationClient} deleted.`);
       setDeleteTarget(null);
@@ -338,13 +360,13 @@ export default function DeliveryClient({
                         <div className="flex items-center gap-2">
                           <p className="text-base font-bold text-foreground">{log.destinationClient}</p>
                           {log.customerName && (
-                            <Badge variant="info" className="text-[10px]">
+                            <Badge variant="info" className="text-xs">
                               <UserRound size={10} className="mr-0.5" />
                               Khata
                             </Badge>
                           )}
                           {overdue && (
-                            <Badge variant="destructive" className="text-[10px]">
+                            <Badge variant="destructive" className="text-xs">
                               OVERDUE
                             </Badge>
                           )}
@@ -414,7 +436,7 @@ export default function DeliveryClient({
 
                     {/* Timestamps */}
                     {(log.startedAt || log.deliveredAt) && (
-                      <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-muted-foreground">
+                      <div className="mt-2 flex flex-wrap gap-3 text-xs text-muted-foreground">
                         {log.startedAt && (
                           <span className="flex items-center gap-1">
                             <Clock size={11} /> Departed: {formatDateTime(log.startedAt)}
@@ -446,7 +468,7 @@ export default function DeliveryClient({
 
                     {/* Proof of delivery indicator */}
                     {log.proofOfDelivery && (
-                      <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-green-600">
+                      <p className="mt-2 flex items-center gap-1 text-xs font-medium text-green-600">
                         <CheckCircle2 size={12} /> Proof recorded
                       </p>
                     )}
@@ -532,7 +554,9 @@ export default function DeliveryClient({
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteTarget(null)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleDelete}><Trash2 /> Delete</Button>
+            <Button variant="destructive" onClick={handleDelete} disabled={deleteBusy}>
+              {deleteBusy ? <Loader2 className="animate-spin" /> : <Trash2 />} Delete
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -678,30 +702,40 @@ function DispatchForm({
     setSubmitting(true);
 
     const computedTotal = selectedItems.length > 0 ? computeTotal() : num(totalValue);
+    // The typed summary is the driver's own note — keep it and append the
+    // product list, never silently replace what they wrote.
+    const typedSummary = itemsSummary.trim();
+    const autoSummary = selectedItems.map((i) => `${i.quantity} ${i.unit} ${i.productName}`).join(", ");
     const summary =
       selectedItems.length > 0
-        ? selectedItems.map((i) => `${i.quantity} ${i.unit} ${i.productName}`).join(", ")
-        : itemsSummary.trim();
+        ? typedSummary && typedSummary !== autoSummary
+          ? `${typedSummary}; ${autoSummary}`
+          : autoSummary
+        : typedSummary;
 
     const destination = getDestination();
 
-    const response = await createDeliveryLog({
-      driverName,
-      driverPhone: driverPhone || null,
-      vehicleNumber: vehicleNumber || null,
-      destinationClient: destination,
-      customerId: customerId || null,
-      scheduledAt: scheduledAt || null,
-      itemsSummary: summary,
-      totalValue: computedTotal,
-      items: selectedItems.map((i) => ({
-        productId: i.productId,
-        quantity: num(i.quantity),
-        unitName: i.unit,
-        unitPrice: i.price,
-      })),
-    });
-    setSubmitting(false);
+    let response: Awaited<ReturnType<typeof createDeliveryLog>>;
+    try {
+      response = await createDeliveryLog({
+        driverName,
+        driverPhone: driverPhone || null,
+        vehicleNumber: vehicleNumber || null,
+        destinationClient: destination,
+        customerId: customerId || null,
+        scheduledAt: scheduledAt || null,
+        itemsSummary: summary,
+        totalValue: computedTotal,
+        items: selectedItems.map((i) => ({
+          productId: i.productId,
+          quantity: num(i.quantity),
+          unitName: i.unit,
+          unitPrice: i.price,
+        })),
+      });
+    } finally {
+      setSubmitting(false);
+    }
     if (response.ok) {
       toast.success(`Dispatch to ${destination} logged — status PENDING.`);
       setDriverName("");
@@ -738,7 +772,7 @@ function DispatchForm({
       {/* Driver phone & vehicle */}
       <div className="grid grid-cols-2 gap-2">
         <FormField label="Driver phone" htmlFor="d-phone">
-          <Input id="d-phone" value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} placeholder="Optional" />
+          <Input id="d-phone" value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} inputMode="tel" placeholder="Optional" />
         </FormField>
         <FormField label="Vehicle #" htmlFor="d-vehicle">
           <Input id="d-vehicle" value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} placeholder="e.g., Ba 12 Pa 3456" />
@@ -976,7 +1010,14 @@ function ProofDialog({
       return;
     }
     setSubmitting(true);
-    const response = await setDeliveryProof(log.id, proof.trim(), notes);
+    let response: Awaited<ReturnType<typeof setDeliveryProof>>;
+    try {
+      response = await setDeliveryProof(log.id, proof.trim(), notes);
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setSubmitting(false);
+      return;
+    }
     setSubmitting(false);
     if (response.ok) {
       toast.success(`Delivery to ${log.destinationClient} confirmed.`);
@@ -1043,9 +1084,16 @@ function SettleDialog({
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit() {
+    // The server refuses a KHATA settle with no linked customer, but the
+    // button said so too — never offer a click the dialog itself calls invalid.
+    if (paymentType === "KHATA" && !log.customerName) return;
     setSubmitting(true);
-    const response = await settleDelivery(log.id, notes, paymentType);
-    setSubmitting(false);
+    let response: Awaited<ReturnType<typeof settleDelivery>>;
+    try {
+      response = await settleDelivery(log.id, notes, paymentType);
+    } finally {
+      setSubmitting(false);
+    }
     if (response.ok) {
       toast.success(`Delivery to ${log.destinationClient} settled (${paymentType}).`);
       onComplete();
@@ -1109,7 +1157,10 @@ function SettleDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
-          <Button onClick={handleSubmit} disabled={submitting}>
+          <Button
+            onClick={handleSubmit}
+            disabled={submitting || (paymentType === "KHATA" && !log.customerName)}
+          >
             {submitting ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
             Settle {formatNPR(log.totalValue)}
           </Button>
@@ -1139,7 +1190,14 @@ function ReturnDialog({
       return;
     }
     setSubmitting(true);
-    const response = await returnDelivery(log.id, notes.trim());
+    let response: Awaited<ReturnType<typeof returnDelivery>>;
+    try {
+      response = await returnDelivery(log.id, notes.trim());
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setSubmitting(false);
+      return;
+    }
     setSubmitting(false);
     if (response.ok) {
       toast.success(`Delivery to ${log.destinationClient} returned — stock restored.`);

@@ -4,6 +4,14 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Touch comfort: on coarse pointers (phone/tablet) grow the smallest controls
+   toward the 44px guideline. Desktop density is untouched. */
+@custom-variant coarse {
+  @media (pointer: coarse) {
+    @slot;
+  }
+}
+
 @theme {
   --font-sans: var(--font-nunito-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-heading: var(--font-nunito), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -112,12 +120,13 @@
 
   --radius: 0.75rem;
 
+  /* Clean solid sidebar tokens */
   --sidebar: #ffffff;
-  --sidebar-foreground: #1e293b;
+  --sidebar-foreground: #0f172a;
   --sidebar-primary: #16a34a;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eef4f0;
-  --sidebar-accent-foreground: #1e293b;
+  --sidebar-accent: #f1f5f9;
+  --sidebar-accent-foreground: #0f172a;
   --sidebar-border: #e2e8f0;
   --sidebar-ring: #16a34a;
 }
@@ -137,8 +146,9 @@
     @apply font-sans;
   }
 
+  /* Solid, crisp modern POS canvas */
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-slate-50 text-foreground antialiased;
   }
 
   ::selection {
@@ -190,6 +200,20 @@
     padding: 10mm;
     color: black;
     background: white;
+  }
+}
+
+/* Respect the OS "reduce motion" setting (WCAG 2.3.3). Decorative motion —
+   page-progress bar, scan pulses, hover/active transitions, dialog zooms —
+   is switched off; nothing here carries meaning, so nothing is lost. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

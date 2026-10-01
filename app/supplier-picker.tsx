@@ -134,7 +134,7 @@ export default function SupplierPicker({
           <span className="min-w-0 flex-1 text-left">
             <span className="block truncate font-semibold text-foreground">{selected.name}</span>
             {selected.balance > 0 && (
-              <span className="block truncate text-[11px] text-muted-foreground">owes {formatNPR(selected.balance)}</span>
+              <span className="block truncate text-xs text-muted-foreground">owes {formatNPR(selected.balance)}</span>
             )}
           </span>
         ) : (
@@ -207,7 +207,7 @@ export default function SupplierPicker({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{s.name}</span>
-                    {s.phone && <span className="block truncate text-[11px] text-muted-foreground">{s.phone}</span>}
+                    {s.phone && <span className="block truncate text-xs text-muted-foreground">{s.phone}</span>}
                   </span>
                   {s.balance > 0.01 && (
                     <span className="shrink-0 text-xs font-semibold text-amber-700">Due {formatNPR(s.balance)}</span>

@@ -63,8 +63,8 @@ export function LanguageToggle({ compact = false }: { compact?: boolean }) {
       role="radiogroup"
       aria-label="Language"
       className={cn(
-        "inline-flex shrink-0 items-center rounded-lg border border-sidebar-border bg-muted/70 p-0.5",
-        compact ? "text-[10px]" : "text-xs",
+        "inline-flex shrink-0 items-center rounded-lg border border-sidebar-border bg-sidebar-accent p-0.5",
+        compact ? "text-xs" : "text-xs",
       )}
     >
       {(["en", "ne"] as const).map((option) => (
@@ -75,8 +75,8 @@ export function LanguageToggle({ compact = false }: { compact?: boolean }) {
           aria-checked={lang === option}
           onClick={() => setLang(option)}
           className={cn(
-            "rounded-md px-2 py-0.5 font-bold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            lang === option ? "bg-eager-green text-white" : "text-pencil-gray hover:text-foreground",
+            "rounded-md px-2 py-0.5 font-bold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring coarse:min-h-9 coarse:px-3",
+            lang === option ? "bg-eager-green text-white" : "text-sidebar-foreground/70 hover:text-sidebar-accent-foreground",
           )}
         >
           {option === "en" ? "EN" : "ने"}

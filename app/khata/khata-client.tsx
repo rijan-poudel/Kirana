@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { FormField, parseInputNumber } from "@/components/form-field";
-import type { CustomerOption, HistoryEntry } from "@/lib/types";
+import type { CustomerHistoryData, CustomerHistoryTotals, CustomerOption, HistoryEntry } from "@/lib/types";
 import { formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { CountUpNpr } from "@/components/number-flow";
 import { cn } from "@/lib/utils";
@@ -252,7 +252,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
                 </div>
 
                 <div className="mt-3 flex items-end justify-between gap-2 border-t border-border/40 pt-2.5">
-                  <span className="text-[11px] font-semibold text-muted-foreground">
+                  <span className="text-xs font-semibold text-muted-foreground">
                     {customer.currentBalance > 0
                       ? t("Owes on khata", "उधारो बाँकी")
                       : customer.currentBalance < -0.01
@@ -340,25 +340,22 @@ function BalanceBadge({ balance }: { balance: number }) {
 }
 
 /** Lifetime per-person summary shown above the transaction timeline. */
-function HistoryTotals({ entries }: { entries: HistoryEntry[] }) {
-  const billed = entries.filter((e) => isSaleType(e.type)).reduce((sum, e) => sum + e.totalAmount, 0);
-  // Cash at the counter + khata settlements, with advance spent on bills backed
-  // out so it is not counted as money handed over on the day of the bill.
-  const paid = round2(
-    entries.filter((e) => isSaleType(e.type)).reduce((sum, e) => sum + (e.paidAmount - e.advanceApplied), 0) +
-      entries.filter((e) => isMoneyIn(e.type)).reduce((sum, e) => sum + e.totalAmount, 0),
-  );
-  const refunded = entries.filter((e) => isMoneyOut(e.type)).reduce((sum, e) => sum + e.totalAmount, 0);
+function HistoryTotals({ totals, visits }: { totals: CustomerHistoryTotals | null; visits: number }) {
+  // Aggregated in the database — the timeline above is capped at 100 rows, and
+  // totalling that list under-reported every active regular's history.
+  const billed = totals?.billed ?? 0;
+  const paid = totals?.paid ?? 0;
+  const refunded = totals?.refunded ?? 0;
   const stats = [
-    { label: "Total billed", value: formatNPR(round2(billed)) },
-    { label: "Total paid", value: formatNPR(round2(paid)) },
-    { label: refunded > 0 ? "Refunded" : "Visits", value: refunded > 0 ? formatNPR(round2(refunded)) : String(entries.filter((e) => isSaleType(e.type)).length) },
+    { label: "Total billed", value: formatNPR(billed) },
+    { label: "Total paid", value: formatNPR(paid) },
+    { label: refunded > 0 ? "Refunded" : "Visits", value: refunded > 0 ? formatNPR(refunded) : String(visits) },
   ];
   return (
     <div className="grid grid-cols-3 gap-2">
       {stats.map((s) => (
         <div key={s.label} className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-center">
-          <p className="text-[11px] text-muted-foreground">{s.label}</p>
+          <p className="text-xs text-muted-foreground">{s.label}</p>
           <p className="text-sm font-bold text-foreground">{s.value}</p>
         </div>
       ))}
@@ -481,14 +478,17 @@ function CustomerFormDialog({
 
 function HistoryDialog({ customer, onClose }: { customer: CustomerOption; onClose: () => void }) {
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+  const [totals, setTotals] = useState<CustomerHistoryTotals | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     getCustomerHistory(customer.id).then((response) => {
       if (cancelled) return;
-      if (response.ok) setEntries(response.data);
-      else setError(response.error);
+      if (response.ok) {
+        setEntries(response.data.entries);
+        setTotals(response.data.totals);
+      } else setError(response.error);
     });
     return () => {
       cancelled = true;
@@ -524,7 +524,9 @@ function HistoryDialog({ customer, onClose }: { customer: CustomerOption; onClos
           {entries !== null && entries.length === 0 && (
             <p className="py-10 text-center text-sm text-muted-foreground">No transactions yet for this customer.</p>
           )}
-          {entries !== null && entries.length > 0 && <HistoryTotals entries={entries} />}
+          {entries !== null && entries.length > 0 && (
+            <HistoryTotals totals={totals} visits={entries.filter((e) => isSaleType(e.type)).length} />
+          )}
           {entries !== null &&
             entries.map((entry) => {
               const isPayment = isMoneyMovement(entry.type);
@@ -604,7 +606,7 @@ function HistoryDialog({ customer, onClose }: { customer: CustomerOption; onClos
                 variant="outline"
                 className="flex-1"
                 onClick={async () => {
-                  const text = buildStatementText(customer, entries);
+                  const text = buildStatementText(customer, entries, totals ?? undefined);
                   try {
                     await navigator.clipboard.writeText(text);
                     toast.success("Statement copied — paste it in WhatsApp, SMS or Viber.");
@@ -615,13 +617,13 @@ function HistoryDialog({ customer, onClose }: { customer: CustomerOption; onClos
               >
                 <Copy /> Copy statement
               </Button>
-              {whatsappLink(customer.phone, buildStatementText(customer, entries)) ? (
+              {whatsappLink(customer.phone, buildStatementText(customer, entries, totals ?? undefined)) ? (
                 <Button
                   variant="outline"
                   className="flex-1"
                   render={
                     <a
-                      href={whatsappLink(customer.phone, buildStatementText(customer, entries)) ?? "#"}
+                      href={whatsappLink(customer.phone, buildStatementText(customer, entries, totals ?? undefined)) ?? "#"}
                       target="_blank"
                       rel="noreferrer"
                     />
@@ -634,7 +636,7 @@ function HistoryDialog({ customer, onClose }: { customer: CustomerOption; onClos
                   <MessageCircle /> WhatsApp
                 </Button>
               )}
-              <StatementPrint customer={customer} entries={entries} />
+              <StatementPrint customer={customer} entries={entries} totals={totals ?? undefined} />
             </>
           )}
           <Button variant="ghost" onClick={onClose}>
@@ -773,7 +775,7 @@ function PaymentDialog({
                     {diff > 0
                       ? t(`Remaining due: ${formatNPR(diff)}`, `बाँकी रहने: ${formatNPR(diff)}`)
                       : diff === 0
-                        ? t("Full settlement — the khata clears ✓", "पूरा खाता चुक्ता हुनेछ ✓")
+                        ? t("Full settlement — the khata clears", "पूरा खाता चुक्ता हुनेछ")
                         : t(`Advance credit: ${formatNPR(Math.abs(diff))}`, `अग्रिम रहने: ${formatNPR(Math.abs(diff))}`)}
                   </div>
                 );

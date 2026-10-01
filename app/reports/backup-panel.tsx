@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { saveBackup } from "@/actions/shop-actions";
 import { formatBytes, formatDateTime } from "@/lib/format";
+import { errorMessage } from "@/lib/utils";
 import type { BackupInfo } from "@/lib/types";
 
 export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
@@ -15,7 +16,14 @@ export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
 
   async function onSave() {
     setSaving(true);
-    const response = await saveBackup();
+    let response: Awaited<ReturnType<typeof saveBackup>>;
+    try {
+      response = await saveBackup();
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setSaving(false);
+      return;
+    }
     setSaving(false);
     if (response.ok) {
       toast.success(`Backup saved: ${response.data.filename} (${formatBytes(response.data.sizeBytes)})`);

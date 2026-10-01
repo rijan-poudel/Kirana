@@ -90,7 +90,7 @@ export default function TransactionsTable({
                 {row.billNumber && (
                   <span className="font-mono text-xs font-bold text-foreground">#{row.billNumber}</span>
                 )}
-                <Badge variant={moneyBadgeVariant(row.typeLabel)} className="text-[10px]">
+                <Badge variant={moneyBadgeVariant(row.typeLabel)} className="text-xs">
                   {row.typeLabel}
                 </Badge>
               </div>
@@ -135,12 +135,12 @@ export default function TransactionsTable({
                   variant={
                     row.paymentStatus === "PAID" ? "success" : row.paymentStatus === "PARTIAL" ? "warning" : "destructive"
                   }
-                  className="text-[10px]"
+                  className="text-xs"
                 >
                   {row.paymentStatus}
                 </Badge>
                 {row.discountAmount > 0 && (
-                  <span className="text-[11px] font-semibold text-rose-600">
+                  <span className="text-xs font-semibold text-rose-600">
                     Disc −{formatNPR(row.discountAmount)}
                   </span>
                 )}

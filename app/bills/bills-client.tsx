@@ -10,6 +10,7 @@ import {
   ReceiptText,
   ScanLine,
   Search,
+  StickyNote,
   Trash2,
   X,
 } from "lucide-react";
@@ -219,21 +220,21 @@ export default function BillsClient({
           <CardContent className="p-4">
             <p className="text-xs font-bold text-muted-foreground uppercase">Input VAT</p>
             <p className="mt-1 text-xl font-extrabold text-eager-green md:text-2xl">{formatNPR(totals.vat)}</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">13% paid on purchases · {scopeLabel}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">13% paid on purchases · {scopeLabel}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
             <p className="text-xs font-bold text-muted-foreground uppercase">Billed total</p>
             <p className="mt-1 text-xl font-extrabold md:text-2xl">{formatNPR(totals.total)}</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">{filtered.length} bill{filtered.length === 1 ? "" : "s"} · {scopeLabel}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{filtered.length} bill{filtered.length === 1 ? "" : "s"} · {scopeLabel}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
             <p className="text-xs font-bold text-muted-foreground uppercase">VAT bills</p>
             <p className="mt-1 text-xl font-extrabold md:text-2xl">{filtered.filter((b) => b.isVatBill).length}</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">carry a PAN + bill number</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">carry a PAN + bill number</p>
           </CardContent>
         </Card>
         <Card>
@@ -378,16 +379,16 @@ export default function BillsClient({
                   >
                     <TableCell className="font-semibold">
                       {bill.billDateBs ?? <span className="text-muted-foreground">—</span>}
-                      {bill.billDateAd && <span className="block text-[11px] font-normal text-muted-foreground">{formatCalendarDate(bill.billDateAd)}</span>}
+                      {bill.billDateAd && <span className="block text-xs font-normal text-muted-foreground">{formatCalendarDate(bill.billDateAd)}</span>}
                     </TableCell>
                     <TableCell>
                       <span className="font-semibold">{bill.vendorName}</span>
-                      {bill.vendorPan && <span className="block text-[11px] text-muted-foreground">PAN {bill.vendorPan}</span>}
+                      {bill.vendorPan && <span className="block text-xs text-muted-foreground">PAN {bill.vendorPan}</span>}
                     </TableCell>
                     <TableCell className="font-mono text-[13px]">
                       {bill.billNumber}
                       {bill.vendorBillNo && (
-                        <span className="block text-[11px] font-normal text-muted-foreground">vendor: {bill.vendorBillNo}</span>
+                        <span className="block text-xs font-normal text-muted-foreground">vendor: {bill.vendorBillNo}</span>
                       )}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{bill.isVatBill ? formatNPR(bill.taxableAmount) : "—"}</TableCell>
@@ -409,13 +410,14 @@ export default function BillsClient({
             {filtered.map((bill) => (
               <button
                 key={bill.id}
+                type="button"
                 onClick={() => setDetailId(bill.id)}
                 className="w-full rounded-2xl border border-border bg-card p-3.5 text-left transition-colors active:bg-accent"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-bold">{bill.vendorName}</p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {bill.billDateBs ?? "No date"} · {bill.billNumber}
                     </p>
                   </div>
@@ -458,18 +460,18 @@ function BillBadges({ bill }: { bill: BillData }) {
   return (
     <>
       {bill.isVatBill ? (
-        <Badge className="h-5 px-1.5 text-[10px]">VAT</Badge>
+        <Badge className="h-5 px-1.5 text-xs">VAT</Badge>
       ) : (
-        <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+        <Badge variant="secondary" className="h-5 px-1.5 text-xs">
           plain
         </Badge>
       )}
       {bill.source === "QR" ? (
-        <Badge variant="outline" className="h-5 gap-0.5 px-1.5 text-[10px]">
+        <Badge variant="outline" className="h-5 gap-0.5 px-1.5 text-xs">
           <ScanLine size={9} /> QR
         </Badge>
       ) : (
-        <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+        <Badge variant="outline" className="h-5 px-1.5 text-xs">
           manual
         </Badge>
       )}
@@ -537,25 +539,30 @@ function BillDetailDialog({
 
           <div className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-storybook-green/50 p-3 text-center">
             <div>
-              <p className="text-[10px] font-bold text-muted-foreground uppercase">Taxable</p>
+              <p className="text-xs font-bold text-muted-foreground uppercase">Taxable</p>
               <p className="text-sm font-bold tabular-nums">{bill.isVatBill ? formatNPR(bill.taxableAmount) : "—"}</p>
             </div>
             <div>
-              <p className="text-[10px] font-bold text-muted-foreground uppercase">VAT 13%</p>
+              <p className="text-xs font-bold text-muted-foreground uppercase">VAT 13%</p>
               <p className="text-sm font-extrabold tabular-nums text-eager-green">{bill.isVatBill ? formatNPR(bill.vatAmount) : "—"}</p>
             </div>
             <div>
-              <p className="text-[10px] font-bold text-muted-foreground uppercase">Total</p>
+              <p className="text-xs font-bold text-muted-foreground uppercase">Total</p>
               <p className="text-sm font-extrabold tabular-nums">{formatNPR(bill.totalAmount)}</p>
             </div>
           </div>
 
-          {bill.note && <p className="text-sm text-muted-foreground">📝 {bill.note}</p>}
+          {bill.note && (
+            <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
+              <StickyNote size={14} className="mt-0.5 shrink-0" aria-hidden />
+              <span>{bill.note}</span>
+            </p>
+          )}
 
           {bill.hasPhoto ? (
             <a href={`/api/bill-photo/${bill.id}`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-border">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/api/bill-photo/${bill.id}`} alt={`Photo of bill ${bill.vendorBillNo ?? bill.billNumber}`} className="max-h-64 w-full object-contain" />
+              <img src={`/api/bill-photo/${bill.id}`} alt={`Photo of bill ${bill.vendorBillNo ?? bill.billNumber}`} loading="lazy" className="max-h-64 w-full object-contain" />
             </a>
           ) : (
             <p className="flex items-center gap-1.5 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
@@ -568,7 +575,7 @@ function BillDetailDialog({
               <summary className="cursor-pointer px-3 py-2 text-xs font-bold text-muted-foreground select-none">
                 Raw QR data
               </summary>
-              <pre className="overflow-x-auto border-t-2 border-border px-3 py-2 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">{bill.rawPayload}</pre>
+              <pre className="overflow-x-auto border-t-2 border-border px-3 py-2 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">{bill.rawPayload}</pre>
             </details>
           )}
         </div>
@@ -588,9 +595,14 @@ function BillDetailDialog({
               <Trash2 data-icon="inline-start" /> Delete
             </Button>
           )}
-          <Button variant="outline" onClick={() => onEdit(bill)}>
-            Edit
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => onEdit(bill)}>
+              Edit
+            </Button>
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>
+              Close
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -600,7 +612,7 @@ function BillDetailDialog({
 function DetailRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div>
-      <p className="text-[10px] font-bold text-muted-foreground uppercase">{label}</p>
+      <p className="text-xs font-bold text-muted-foreground uppercase">{label}</p>
       <p className={cn("font-semibold", mono && "font-mono text-[13px]")}>{value}</p>
     </div>
   );

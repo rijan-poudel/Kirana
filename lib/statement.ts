@@ -46,20 +46,32 @@ export function buildReminderText(customer: CustomerOption): string {
 /**
  * Plain-text khata statement — for WhatsApp, clipboard or printing. Reads like
  * the paper notebook the shop replaced: entries newest first, then totals.
+ *
+ * The entry list is display-capped, so when the caller passes lifetime totals
+ * aggregated in the database they win — totalling a truncated list presented
+ * wrong "Total billed / paid" figures for every customer with more history
+ * than fits on the list.
  */
-export function buildStatementText(customer: CustomerOption, entries: HistoryEntry[]): string {
+export function buildStatementText(
+  customer: CustomerOption,
+  entries: HistoryEntry[],
+  totals?: { billed: number; paid: number; refunded: number },
+): string {
   const sales = entries.filter((e) => isSaleType(e.type));
-  const billed = round2(sales.reduce((sum, e) => sum + e.totalAmount, 0));
+  const billed = totals?.billed ?? round2(sales.reduce((sum, e) => sum + e.totalAmount, 0));
   // Everything the customer has actually handed over: cash at the counter plus
   // khata settlements. A bill's paidAmount also counts any advance spent on it,
   // so that part is backed out — they handed it over earlier, and it is already
   // reflected in the advance figure. A refund going back out is money leaving,
   // tracked on its own line and never netted into "paid".
-  const paid = round2(
-    sales.reduce((sum, e) => sum + (e.paidAmount - e.advanceApplied), 0) +
-      entries.filter((e) => isMoneyIn(e.type)).reduce((sum, e) => sum + e.totalAmount, 0),
-  );
-  const refunded = round2(entries.filter((e) => isMoneyOut(e.type)).reduce((sum, e) => sum + e.totalAmount, 0));
+  const paid =
+    totals?.paid ??
+    round2(
+      sales.reduce((sum, e) => sum + (e.paidAmount - e.advanceApplied), 0) +
+        entries.filter((e) => isMoneyIn(e.type)).reduce((sum, e) => sum + e.totalAmount, 0),
+    );
+  const refunded =
+    totals?.refunded ?? round2(entries.filter((e) => isMoneyOut(e.type)).reduce((sum, e) => sum + e.totalAmount, 0));
   const outstanding = round2(Math.max(customer.currentBalance, 0));
   const advance = round2(Math.max(-customer.currentBalance, 0));
 

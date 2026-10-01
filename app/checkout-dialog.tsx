@@ -110,8 +110,12 @@ export default function CheckoutDialog({
     if (wasOpenRef.current) return;
     wasOpenRef.current = true;
     setChoice("CASH");
-    setPaidText(String(total));
-    setTenderedText(String(total));
+    setPaidText("");
+    // Prefill the cash to collect: when the pinned customer holds advance, the
+    // till needs only the difference, not the full bill.
+    const preset = presetCustomerId ? customers.find((c) => c.id === presetCustomerId) ?? null : null;
+    const presetAdvance = preset ? round2(Math.max(-preset.currentBalance, 0)) : 0;
+    setTenderedText(String(round2(Math.max(total - Math.min(presetAdvance, total), 0))));
     setDiscountType("none");
     setDiscountText("");
     setDiscountNote("");
@@ -136,23 +140,36 @@ export default function CheckoutDialog({
 
   const discountedTotal = useMemo(() => round2(total - discountAmount), [total, discountAmount]);
 
+  const selectedCustomer = customers.find((c) => c.id === customerId) ?? null;
+
+  // The khata advance (negative balance) comes off the bill before cash is
+  // collected — matching the server, which spends advance on any customer bill
+  // with a due. Showing it here keeps the till figure honest: a regular with
+  // Rs. 500 in advance buying Rs. 300 of goods pays nothing, not Rs. 300.
+  const customerAdvance = selectedCustomer ? round2(Math.max(-selectedCustomer.currentBalance, 0)) : 0;
+  const advanceUsed = useMemo(() => {
+    if (customerAdvance <= 0) return 0;
+    if (choice === "CASH") return round2(Math.min(customerAdvance, discountedTotal));
+    const cashNow = choice === "PARTIAL" ? Math.max(num(paidText), 0) : 0;
+    return round2(Math.min(customerAdvance, round2(Math.max(discountedTotal - cashNow, 0))));
+  }, [choice, customerAdvance, discountedTotal, paidText]);
+  const cashDue = round2(Math.max(discountedTotal - advanceUsed, 0));
+
   const paidAmount = useMemo(() => {
-    if (choice === "CASH") return discountedTotal;
+    if (choice === "CASH") return cashDue;
     if (choice === "UDHARO") return 0;
     const value = num(paidText);
     if (value < 0) return 0;
     return Math.min(value, discountedTotal);
-  }, [choice, paidText, discountedTotal]);
+  }, [choice, paidText, discountedTotal, cashDue]);
 
   const tenderedAmount = useMemo(() => num(tenderedText), [tenderedText]);
   const changeAmount = useMemo(() => {
-    return choice === "CASH" && tenderedAmount > discountedTotal ? round2(tenderedAmount - discountedTotal) : 0;
-  }, [choice, tenderedAmount, discountedTotal]);
+    return choice === "CASH" && tenderedAmount > cashDue ? round2(tenderedAmount - cashDue) : 0;
+  }, [choice, tenderedAmount, cashDue]);
 
-  const dueAmount = round2(discountedTotal - paidAmount);
-  const needsCustomer = choice === "UDHARO" || (choice === "PARTIAL" && dueAmount > 0);
-
-  const selectedCustomer = customers.find((c) => c.id === customerId) ?? null;
+  const dueAmount = round2(Math.max(discountedTotal - paidAmount - advanceUsed, 0));
+  const needsCustomer = dueAmount > 0;
   const customerLabel =
     customerChoice === "new" ? newName.trim() || "the new customer" : selectedCustomer?.name ?? "the customer";
 
@@ -176,8 +193,8 @@ export default function CheckoutDialog({
 
   async function submit() {
     if (!validate()) return;
-    if (choice === "PARTIAL" && (paidAmount <= 0 || paidAmount >= discountedTotal)) {
-      toast.error("For a partial payment, enter the cash received now (less than the bill total).");
+    if (choice === "PARTIAL" && paidAmount <= 0) {
+      toast.error("For a partial payment, enter the cash received now.");
       return;
     }
     if (needsCustomer && customerChoice === "existing" && !customerId) {
@@ -190,51 +207,60 @@ export default function CheckoutDialog({
     }
 
     setSubmitting(true);
+    // The request itself can fail (offline blip, server restarting) — the
+    // button must never stay stuck on "Saving…" with no word of what happened.
     // A customer pinned on the counter travels with the bill even on a cash
     // sale, so the regular's purchases build up history in the khata.
     const customerAttached = customerChoice === "existing" && customerId !== "" ? customerId : null;
-    const response = await checkout({
-      isPanBill,
-      type: mode === "wholesale" ? "WHOLESALE" : "RETAIL",
-      customerId: customerAttached,
-      newCustomer:
-        needsCustomer && customerChoice === "new"
-          ? { name: newName.trim(), phone: newPhone.trim(), address: newAddress.trim() }
-          : null,
-      items: lines.map((line) => ({
-        productId: line.productId,
-        quantity: line.quantity,
-        unitName: line.unitName,
-        // The rate shown on the counter bill is the contract — send it so the
-        // ledger charges exactly what the shopkeeper and customer agreed on.
-        unitPrice: line.unitPrice,
-      })),
-      paidAmount,
-      discount:
-        discountAmount > 0
-          ? {
-              type: discountType === "percent" ? "percent" : "flat",
-              // The voidable clamp already depends on this value — keep the
-              // server's 0–100% guard in sync with what the dialog showed.
-              value:
-                discountType === "percent"
-                  ? Math.min(num(discountText), 100)
-                  : num(discountText),
-              note: discountNote.trim() || null,
-            }
-          : null,
-    });
-    setSubmitting(false);
+    let response: Awaited<ReturnType<typeof checkout>>;
+    try {
+      response = await checkout({
+        isPanBill,
+        type: mode === "wholesale" ? "WHOLESALE" : "RETAIL",
+        customerId: customerAttached,
+        newCustomer:
+          needsCustomer && customerChoice === "new"
+            ? { name: newName.trim(), phone: newPhone.trim(), address: newAddress.trim() }
+            : null,
+        items: lines.map((line) => ({
+          productId: line.productId,
+          quantity: line.quantity,
+          unitName: line.unitName,
+          // The rate shown on the counter bill is the contract — send it so the
+          // ledger charges exactly what the shopkeeper and customer agreed on.
+          unitPrice: line.unitPrice,
+        })),
+        paidAmount,
+        discount:
+          discountAmount > 0
+            ? {
+                type: discountType === "percent" ? "percent" : "flat",
+                // The voidable clamp already depends on this value — keep the
+                // server's 0–100% guard in sync with what the dialog showed.
+                value:
+                  discountType === "percent"
+                    ? Math.min(num(discountText), 100)
+                    : num(discountText),
+                note: discountNote.trim() || null,
+              }
+            : null,
+      });
+    } finally {
+      setSubmitting(false);
+    }
 
     if (response.ok) {
       setResult(response.data);
-      const { totalAmount, paidAmount: paid, dueAmount: due } = response.data;
+      const { totalAmount, paidAmount: paid, dueAmount: due, advanceApplied } = response.data;
+      const cashNow = round2(paid - advanceApplied);
       toast.success(
         due > 0
-          ? `Sale done — ${formatNPR(paid)} cash, ${formatNPR(due)} added to ${customerLabel}'s khata.`
-          : customerAttached
-            ? `Sale done — ${formatNPR(totalAmount)} cash received for ${customerLabel}.`
-            : `Sale done — ${formatNPR(totalAmount)} cash received.`,
+          ? `Sale done — ${formatNPR(cashNow)} cash, ${formatNPR(due)} added to ${customerLabel}'s khata.`
+          : advanceApplied > 0
+            ? `Sale done — ${formatNPR(cashNow)} cash + ${formatNPR(advanceApplied)} from their advance.`
+            : customerAttached
+              ? `Sale done — ${formatNPR(totalAmount)} cash received for ${customerLabel}.`
+              : `Sale done — ${formatNPR(totalAmount)} cash received.`,
       );
     } else {
       toast.error(response.error);
@@ -277,8 +303,8 @@ export default function CheckoutDialog({
                     subtotal: line.subtotal,
                   })),
                 }}
-                tenderedAmount={choice === "CASH" && tenderedAmount > result.totalAmount ? tenderedAmount : undefined}
-                changeAmount={choice === "CASH" && tenderedAmount > result.totalAmount ? round2(tenderedAmount - result.totalAmount) : undefined}
+                tenderedAmount={choice === "CASH" && tenderedAmount > cashDue ? tenderedAmount : undefined}
+                changeAmount={choice === "CASH" && tenderedAmount > cashDue ? round2(tenderedAmount - cashDue) : undefined}
               />
             </div>
             <div className="text-center">
@@ -320,13 +346,7 @@ export default function CheckoutDialog({
                     <span>Paid now ({mode === "wholesale" ? "Wholesale" : "Retail"})</span>
                     <span>{formatNPR(result.paidAmount - result.advanceApplied)}</span>
                   </div>
-                  {result.advanceApplied > 0 && (
-                    <div className="flex justify-between text-sky-700">
-                      <span>Advance applied from khata</span>
-                      <span>{formatNPR(result.advanceApplied)}</span>
-                    </div>
-                  )}
-                  {choice === "CASH" && tenderedAmount > result.totalAmount && (
+                  {choice === "CASH" && tenderedAmount > cashDue && (
                     <>
                       <div className="flex justify-between text-xs text-muted-foreground pt-1">
                         <span>{t("Cash tendered", "दिएको रकम")}</span>
@@ -334,7 +354,7 @@ export default function CheckoutDialog({
                       </div>
                       <div className="flex justify-between text-xs font-bold text-green-700 bg-green-50 px-2 py-1 rounded-md">
                         <span>{t("Change returned", "फिर्ता रकम")}</span>
-                        <span>{formatNPR(tenderedAmount - result.totalAmount)}</span>
+                        <span>{formatNPR(tenderedAmount - cashDue)}</span>
                       </div>
                     </>
                   )}
@@ -538,6 +558,12 @@ export default function CheckoutDialog({
                     </label>
                     <span className="text-xs text-muted-foreground">
                       Bill: <strong className="text-foreground">{formatNPR(discountedTotal)}</strong>
+                      {advanceUsed > 0 && (
+                        <>
+                          {" · "}
+                          Advance <strong className="text-sky-700">−{formatNPR(advanceUsed)}</strong>
+                        </>
+                      )}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -552,14 +578,14 @@ export default function CheckoutDialog({
                       onChange={(e) => setTenderedText(e.target.value)}
                       onFocus={(e) => e.target.select()}
                       className="text-lg font-bold tabular-nums bg-white"
-                      placeholder={String(discountedTotal)}
+                      placeholder={String(cashDue)}
                       aria-label="Cash tendered by customer"
                     />
                     <Button
                       type="button"
-                      variant={tenderedAmount === discountedTotal ? "default" : "outline"}
+                      variant={tenderedAmount === cashDue ? "default" : "outline"}
                       size="sm"
-                      onClick={() => setTenderedText(String(discountedTotal))}
+                      onClick={() => setTenderedText(String(cashDue))}
                       className="shrink-0 font-bold"
                     >
                       {t("Exact", "ठ्याक्कै")}
@@ -568,7 +594,7 @@ export default function CheckoutDialog({
                 </div>
 
                 {/* Change return calculation display */}
-                {tenderedAmount > discountedTotal ? (
+                {tenderedAmount > cashDue ? (
                   <div className="rounded-xl border border-green-500 bg-green-50 p-3 text-center shadow-sm">
                     <p className="text-xs font-bold text-green-800 uppercase tracking-wide">
                       Change to return
@@ -577,14 +603,14 @@ export default function CheckoutDialog({
                       {formatNPR(changeAmount)}
                     </p>
                   </div>
-                ) : tenderedAmount === discountedTotal ? (
+                ) : tenderedAmount === cashDue ? (
                   <div className="rounded-lg border border-green-300 bg-green-100/60 py-2 px-3 text-center text-xs font-bold text-green-800">
-                    ✓ {t("No change", "ठ्याक्कै भयो")}
+                    <CheckCircle2 size={13} className="-mt-0.5 inline" aria-hidden /> {t("No change", "ठ्याक्कै भयो")}
                   </div>
                 ) : tenderedAmount > 0 ? (
                   <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs">
                     <span className="font-bold text-amber-800">
-                      Short by {formatNPR(discountedTotal - tenderedAmount)}
+                      Short by {formatNPR(cashDue - tenderedAmount)}
                     </span>
                     <Button
                       type="button"
@@ -625,13 +651,23 @@ export default function CheckoutDialog({
                 </FormField>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Due after this payment: <strong className="text-amber-700">{formatNPR(dueAmount)}</strong>
+                  {advanceUsed > 0 && (
+                    <>
+                      {" · "}
+                      Advance <strong className="text-sky-700">−{formatNPR(advanceUsed)}</strong> applied
+                    </>
+                  )}
                 </p>
               </div>
             )}
 
             {choice === "UDHARO" && (
               <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
-                The full {formatNPR(discountedTotal)} goes on {customerLabel}&apos;s khata.
+                {advanceUsed > 0
+                  ? dueAmount > 0
+                    ? `Advance of ${formatNPR(advanceUsed)} comes off first — the remaining ${formatNPR(dueAmount)} goes on ${customerLabel}'s khata.`
+                    : `Their advance covers the whole bill — nothing goes on khata.`
+                  : `The full ${formatNPR(discountedTotal)} goes on ${customerLabel}'s khata.`}
               </p>
             )}
 

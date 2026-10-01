@@ -34,7 +34,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
           Go to Counter
         </Button>
       </div>
-      {error.digest && <p className="mt-4 font-mono text-[11px] text-muted-foreground/60">ref: {error.digest}</p>}
+      {error.digest && <p className="mt-4 font-mono text-xs text-muted-foreground/60">ref: {error.digest}</p>}
     </div>
   );
 }
