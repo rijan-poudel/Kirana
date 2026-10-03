@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CircleCheck, CircleAlert, ImageIcon, Loader2, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -61,6 +62,7 @@ export default function BillReviewDialog({
   photoFile: File | null;
   vendors: string[];
 }) {
+  const { t } = useLanguage();
   const [form, setForm] = useState<FormState>(() => emptyForm());
   const [attachPhoto, setAttachPhoto] = useState(true);
   const [replacePhoto, setReplacePhoto] = useState<File | null>(null);
@@ -306,7 +308,7 @@ export default function BillReviewDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{mode === "edit" ? "Edit bill" : rawPayload ? "Check the scanned bill" : "New bill"}</DialogTitle>
+          <DialogTitle>{mode === "edit" ? t("Edit bill", "बिल सच्याउनुहोस्") : rawPayload ? t("Check the scanned bill", "स्क्यान गरेको बिल जाँच्नुहोस्") : t("New bill", "नयाँ बिल")}</DialogTitle>
           <DialogDescription>
             {mode === "edit"
               ? "Correct anything the record got wrong — history stays honest."
@@ -342,13 +344,13 @@ export default function BillReviewDialog({
         )}
 
         <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-          <FormField label="Vendor (bill from)" htmlFor="bill-vendor">
+          <FormField label={t("Vendor (bill from)", "बिक्रेता (बिल कसको)")} htmlFor="bill-vendor">
             <Input
               id="bill-vendor"
               value={form.vendorName}
               onChange={(e) => set("vendorName", e.target.value)}
               list="vendor-name-options"
-              placeholder="e.g. Nepal Distribution"
+              placeholder={t("e.g. Nepal Distribution", "जस्तै नेपाल डिस्ट्रिब्युसन")}
               autoFocus={mode === "create" && !initialFields?.vendorName}
             />
             <datalist id="vendor-name-options">
@@ -358,7 +360,7 @@ export default function BillReviewDialog({
             </datalist>
           </FormField>
 
-          <FormField label="Vendor PAN" htmlFor="bill-pan" hint={form.vendorPan ? undefined : "9 digits, on the bill's header"}>
+          <FormField label={t("Vendor PAN", "बिक्रेताको PAN")} htmlFor="bill-pan" hint={form.vendorPan ? undefined : t("9 digits, on the bill's header", "९ अंक, बिलको टाउकीमा")}>
             <Input
               id="bill-pan"
               value={form.vendorPan}
@@ -370,7 +372,7 @@ export default function BillReviewDialog({
           </FormField>
 
           <FormField
-            label="Bill no. on vendor's bill"
+            label={t("Bill no. on vendor's bill", "बिक्रेताको बिल नं.")}
             htmlFor="vendor-bill-no"
             hint={mode === "create" ? "Scanned from the QR when possible — optional otherwise." : undefined}
           >
@@ -384,7 +386,7 @@ export default function BillReviewDialog({
           </FormField>
 
           <FormField
-            label="Bill number"
+            label={t("Bill number", "हाम्रो बिल नं.")}
             htmlFor="bill-number"
             hint="Assigned automatically. Never repeats, even if the vendor's own numbers do."
           >
@@ -398,7 +400,7 @@ export default function BillReviewDialog({
           </FormField>
 
           <FormField
-            label="Bill date (as printed, BS)"
+            label={t("Bill date (as printed, BS)", "बिल मिति (छापिएको, बि.स.)")}
             htmlFor="bill-bs"
             error={bsError}
             hint={fyPreview ? `Fiscal year ${fyPreview}` : "Shrawan–Ashadh year, e.g. 2082.05.12"}
@@ -412,11 +414,11 @@ export default function BillReviewDialog({
             />
           </FormField>
 
-          <FormField label="Date (AD, optional)" htmlFor="bill-ad">
+          <FormField label={t("Date (AD, optional)", "मिति (ई.स., ऐच्छिक)")} htmlFor="bill-ad">
             <Input id="bill-ad" type="date" value={form.billDateAd} onChange={(e) => set("billDateAd", e.target.value)} />
           </FormField>
 
-          <FormField label="Bill type" htmlFor="bill-type">
+          <FormField label={t("Bill type", "बिलको प्रकार")} htmlFor="bill-type">
             <Select
               value={form.isVatBill ? "vat" : "plain"}
               items={{ vat: "VAT bill (with 13% VAT)", plain: "Plain bill (no VAT)" }}
@@ -434,7 +436,7 @@ export default function BillReviewDialog({
 
           {form.isVatBill && (
             <>
-              <FormField label="Taxable amount (Rs.)" htmlFor="bill-taxable">
+              <FormField label={t("Taxable amount (Rs.)", "करयोग्य रकम (रु.)")} htmlFor="bill-taxable">
                 <Input
                   id="bill-taxable"
                   value={form.taxable}
@@ -445,7 +447,7 @@ export default function BillReviewDialog({
                 />
               </FormField>
               <FormField
-                label="VAT (Rs.)"
+                label={t("VAT (Rs.)", "भ्याट (रु.)")}
                 htmlFor="bill-vat"
                 error={vatCheck && !vatCheck.ok ? vatCheck.message : null}
                 hint={vatCheck?.ok ? vatCheck.message : undefined}
@@ -463,7 +465,7 @@ export default function BillReviewDialog({
           )}
 
           <FormField
-            label="Bill total (Rs.)"
+            label={t("Bill total (Rs.)", "बिल जम्मा (रु.)")}
             htmlFor="bill-total"
             error={totalCheck && !totalCheck.ok ? totalCheck.message : null}
             hint={totalCheck?.ok ? totalCheck.message : undefined}
@@ -478,7 +480,7 @@ export default function BillReviewDialog({
             />
           </FormField>
 
-          <FormField label="Note (optional)" htmlFor="bill-note" className="sm:col-span-2">
+          <FormField label={t("Note (optional)", "कैफियत (ऐच्छिक)")} htmlFor="bill-note" className="sm:col-span-2">
             <Textarea id="bill-note" value={form.note} onChange={(e) => set("note", e.target.value)} rows={2} placeholder="e.g. monthly stock from Sita Ram Bhai" />
           </FormField>
         </div>

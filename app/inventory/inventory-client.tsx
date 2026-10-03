@@ -37,6 +37,7 @@ import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/f
 import { BASE_UNITS, UNIT_PRESETS } from "@/lib/constants";
 import { formatDateTime, formatNPR, formatPercentage, formatQuantity, round2, formatDate } from "@/lib/format";
 import { cn, errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 import { adjustStock, createProduct, deleteProduct, receiveStock, updateProduct } from "@/actions/shop-actions";
 import type { ProductCardData, SellAs, StockMoveData, SupplierOption } from "@/lib/types";
 import QRCode from "qrcode";
@@ -101,6 +102,7 @@ export default function InventoryClient({
   receiveUnit: string;
 }) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const [formTarget, setFormTarget] = useState<"new" | ProductCardData | null>(null);
   const [stockTarget, setStockTarget] = useState<ProductCardData | null>(null);
@@ -184,7 +186,7 @@ export default function InventoryClient({
     }
     setDeleteBusy(false);
     if (response.ok) {
-      toast.success(`${deleteTarget.name} deleted.`);
+      toast.success(t(`${deleteTarget.name} deleted.`, `${deleteTarget.name} मेटियो.`));
       setDeleteTarget(null);
       router.refresh();
     } else {
@@ -195,8 +197,8 @@ export default function InventoryClient({
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
       <PageHeader
-        title="Stock"
-        subtitle={`${products.length} products • ${lowCount} low on stock. Purchases, damage and counts are all logged below.`}
+        title={t("Stock", "स्टक")}
+        subtitle={t(`${products.length} products • ${lowCount} low on stock. Purchases, damage and counts are all logged below.`, `${products.length} सामान • ${lowCount} कम स्टक। खरिद, नोक्सानी र गणना तल दर्ता हुन्छन्.`)}
         icon={<PackagePlus size={22} />}
         actions={
           <>
@@ -207,7 +209,7 @@ export default function InventoryClient({
               <Printer /> Print labels
             </Button>
             <Button onClick={() => setFormTarget("new")}>
-              <Plus /> Add product
+              <Plus /> {t("Add product", "सामान थप्नुहोस्")}
             </Button>
           </>
         }
@@ -219,14 +221,14 @@ export default function InventoryClient({
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search products…"
-            aria-label="Search products"
+            placeholder={t("Search products…", "सामान खोज्नुहोस्…")}
+            aria-label={t("Search products", "सामान खोज्नुहोस्")}
             className="pr-9 pl-10"
           />
           {query && (
             <button
               type="button"
-              aria-label="Clear search"
+              aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
               onClick={() => setQuery("")}
               className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
@@ -235,7 +237,7 @@ export default function InventoryClient({
           )}
         </div>
         <Select value={category} onValueChange={(v) => v && setCategory(v)}>
-          <SelectTrigger className="w-[170px]" aria-label="Filter by category">
+          <SelectTrigger className="w-[170px]" aria-label={t("Filter by category", "वर्गले छान्नुहोस्")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -247,12 +249,12 @@ export default function InventoryClient({
             ))}
           </SelectContent>
         </Select>
-        <Segmented aria-label="Stock filter" className="shrink-0">
+        <Segmented aria-label={t("Stock filter", "स्टक फिल्टर")} className="shrink-0">
           {([
-            { value: "all", label: "All" },
-            { value: "ok", label: "In stock" },
-            { value: "low", label: "Low" },
-            { value: "out", label: "Out" },
+            { value: "all", label: t("All", "सबै") },
+            { value: "ok", label: t("In stock", "स्टकमा") },
+            { value: "low", label: t("Low", "कम") },
+            { value: "out", label: t("Out", "सकिएको") },
           ] as const).map((opt) => (
             <SegmentedItem
               key={opt.value}
@@ -294,7 +296,7 @@ export default function InventoryClient({
               >
                 {products.length === 0 ? (
                   <Button onClick={() => setFormTarget("new")}>
-                    <Plus /> Add product
+                    <Plus /> {t("Add product", "सामान थप्नुहोस्")}
                   </Button>
                 ) : (
                   <Button
@@ -390,7 +392,7 @@ export default function InventoryClient({
             <p className="text-xs text-muted-foreground">Every purchase, sale, damage and count — newest first. Showing the newest 30; older moves stay in the database.</p>
           </div>
           <Select value={moveFilter} onValueChange={(v) => v && setMoveFilter(v)}>
-            <SelectTrigger className="w-[200px]" aria-label="Filter movements by product">
+            <SelectTrigger className="w-[200px]" aria-label={t("Filter movements by product", "सामानले चाल छान्नुहोस्")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -407,7 +409,7 @@ export default function InventoryClient({
           <div className="p-4">
             <EmptyState
               icon={<ArrowUpRight size={26} />}
-              title="No stock movements yet"
+              title={t("No stock movements yet", "अझै स्टक चाल छैन")}
               description="Every purchase, sale, damage and count lands here as it happens — the shop's audit trail."
               className="border-0 bg-transparent py-6"
             />
@@ -493,7 +495,7 @@ export default function InventoryClient({
       <Dialog open={!!deleteTarget} onOpenChange={(next) => !next && setDeleteTarget(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Delete {deleteTarget?.name}?</DialogTitle>
+            <DialogTitle>{t("Delete", "मेटाउनुहोस्")} {deleteTarget?.name}?</DialogTitle>
             <DialogDescription>
               Only a product that has never been stocked, sold or delivered can be deleted. Anything with history keeps
               its purchase record — adjust its stock to zero and stop selling it instead.
@@ -521,6 +523,7 @@ function toDateInputValue(iso: string | null): string {
 }
 
 function ProductFormDialog({ product, onClose }: { product: ProductCardData | null; onClose: () => void }) {
+  const { t } = useLanguage();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState(product?.name ?? "");
@@ -568,11 +571,11 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
 
     const retail = parseOptionalNumber(retailPrice);
     if ("error" in retail) errs.retail = retail.error;
-    else if (sellAs !== "WHOLESALE" && retail.value === null) errs.retail = "Retail price is required.";
+    else if (sellAs !== "WHOLESALE" && retail.value === null) errs.retail = "खुद्रा मूल्य चाहिन्छ.";
 
     const wholesale = parseOptionalNumber(wholesalePrice);
     if ("error" in wholesale) errs.wholesale = wholesale.error;
-    else if (sellAs === "WHOLESALE" && wholesale.value === null) errs.wholesale = "Wholesale price is required.";
+    else if (sellAs === "WHOLESALE" && wholesale.value === null) errs.wholesale = "थोक मूल्य चाहिन्छ.";
 
     const cost = parseOptionalNumber(costPrice);
     if ("error" in cost) errs.cost = cost.error;
@@ -636,7 +639,7 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
     }
     setBusy(false);
     if (response.ok) {
-      toast.success(product ? `${input.name} updated.` : `${input.name} added to stock.`);
+      toast.success(product ? t(`${input.name} updated.`, `${input.name} अद्यावधिक भयो.`) : t(`${input.name} added to stock.`, `${input.name} स्टकमा थपियो.`));
       router.refresh();
       onClose();
     } else {
@@ -649,7 +652,7 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
       <Dialog open onOpenChange={(next) => !next && onClose()}>
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{product ? `Edit ${product.name}` : "Add product"}</DialogTitle>
+            <DialogTitle>{product ? t(`Edit ${product.name}`, `${product.name} सच्याउनुहोस्`) : t("Add product", "सामान थप्नुहोस्")}</DialogTitle>
             <DialogDescription>
               Stock is counted in one base unit; pack sizes like Cartons convert automatically when selling.
             </DialogDescription>
@@ -663,7 +666,7 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
             className="space-y-4"
           >
             <div className="grid grid-cols-2 gap-3">
-              <FormField label="Name *" htmlFor="p-name" error={errors.name} className="col-span-2">
+              <FormField label={t("Name *", "नाम *")} htmlFor="p-name" error={errors.name} className="col-span-2">
                 <Input
                   id="p-name"
                   value={name}
@@ -677,12 +680,12 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
                 />
               </FormField>
 
-              <FormField label="Category" htmlFor="p-category" className="col-span-2">
+              <FormField label={t("Category", "वर्ग")} htmlFor="p-category" className="col-span-2">
                 <Input
                   id="p-category"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  placeholder="Staples, Snacks…"
+                  placeholder={t("Staples, Snacks…", "खाजा, चिया…")}
                 />
               </FormField>
 
@@ -700,14 +703,14 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
                     id="p-barcode"
                     value={barcode}
                     onChange={(e) => setBarcode(e.target.value)}
-                    placeholder="Scan or type…"
+                    placeholder={t("Scan or type…", "स्क्यान वा टाइप…")}
                     className="flex-1"
                   />
                   <Button
                     type="button"
                     variant="outline"
                     size="icon"
-                    aria-label="Scan barcode with the camera"
+                    aria-label={t("Scan barcode with the camera", "क्यामेराले बारकोड स्क्यान")}
                     onClick={() => setScanOpen(true)}
                   >
                     <ScanBarcode />
@@ -715,9 +718,9 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
                 </div>
               </FormField>
 
-              <FormField label="Base unit">
+              <FormField label={t("Base unit", "आधार एकाइ")}>
                 <Select value={baseUnit} onValueChange={(v) => v && setBaseUnit(v)}>
-                  <SelectTrigger className="w-full" aria-label="Base unit">
+                  <SelectTrigger className="w-full" aria-label={t("Base unit", "आधार एकाइ")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -752,15 +755,15 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
               </FormField>
 
               <FormField
-                label="Sold to"
+                label={t("Sold to", "कसलाई बिक्री")}
                 hint="Who is this product for? Prices only show for the places you sell it."
                 className="col-span-2"
               >
-                <Segmented aria-label="Sold to">
+                <Segmented aria-label={t("Sold to", "कसलाई बिक्री")}>
                   {([
-                    { value: "RETAIL", label: "Retail only" },
-                    { value: "BOTH", label: "Both" },
-                    { value: "WHOLESALE", label: "Wholesale only" },
+                    { value: "RETAIL", label: t("Retail only", "खुद्रा मात्र") },
+                    { value: "BOTH", label: t("Both", "दुवै") },
+                    { value: "WHOLESALE", label: t("Wholesale only", "थोक मात्र") },
                   ] as const).map((opt) => (
                     <SegmentedItem
                       key={opt.value}
@@ -776,7 +779,7 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
               </FormField>
 
               {sellAs !== "WHOLESALE" && (
-                <FormField label={`Retail price / ${baseUnit} *`} htmlFor="p-retail" error={errors.retail}>
+                <FormField label={`${t("Retail price", "खुद्रा मूल्य")} / ${baseUnit} *`} htmlFor="p-retail" error={errors.retail}>
                   <Input
                     id="p-retail"
                     type="number"
@@ -795,7 +798,7 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
               )}
 
               {sellAs !== "RETAIL" && (
-                <FormField label={`Wholesale price / ${baseUnit}${sellAs === "WHOLESALE" ? " *" : ""}`} htmlFor="p-wholesale" error={errors.wholesale}>
+                <FormField label={`${t("Wholesale price", "थोक मूल्य")} / ${baseUnit}${sellAs === "WHOLESALE" ? " *" : ""}`} htmlFor="p-wholesale" error={errors.wholesale}>
                   <Input
                     id="p-wholesale"
                     type="number"
@@ -814,7 +817,7 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
               )}
 
               <FormField
-                label={`Cost price / ${baseUnit}`}
+                label={`${t("Cost price", "लागत मूल्य")} / ${baseUnit}`}
                 htmlFor="p-cost"
                 error={errors.cost}
                 hint={
@@ -846,7 +849,7 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
               </FormField>
 
               <FormField
-                label="Manufactured on"
+                label={t("Manufactured on", "उत्पादन मिति")}
                 htmlFor="p-mfg"
                 hint="When this product was made (batch date)."
                 className="col-span-2"
@@ -860,7 +863,7 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
               </FormField>
 
               <FormField
-                label="Expires on"
+                label={t("Expires on", "म्याद सकिने")}
                 htmlFor="p-expiry"
                 error={errors.expiry}
                 hint="Optional — you'll be warned when stock is near expiry."
@@ -930,7 +933,7 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
                         <Input
                           value={u.name}
                           onChange={(e) => editUnit(index, { name: e.target.value })}
-                          placeholder="Name (Carton)"
+                          placeholder={t("Name (Carton)", "नाम (कार्टन)")}
                           className="flex-1"
                           aria-invalid={!!unitErrors[index]}
                         />
@@ -978,7 +981,7 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
               </Button>
               <Button type="submit" disabled={busy}>
                 {busy ? <Loader2 className="animate-spin" /> : null}
-                {product ? "Save changes" : "Add product"}
+                {product ? t("Save changes", "परिवर्तन सुरक्षित") : t("Add product", "सामान थप्नुहोस्")}
               </Button>
             </DialogFooter>
           </form>
@@ -1017,6 +1020,7 @@ function StockDialog({
   onClose: () => void;
   onSupplierCreated?: (supplier: SupplierOption) => void;
 }) {
+  const { t } = useLanguage();
   const router = useRouter();
   const [mode, setMode] = useState<string>("PURCHASE");
   const [unitName, setUnitName] = useState(product.baseUnit);
@@ -1093,7 +1097,7 @@ function StockDialog({
         supplierBillNo: mode === "PURCHASE" ? supplierBillNo.trim() : undefined,
       });
       if (response.ok) {
-        toast.success(`${product.name}: now ${formatQuantity(response.data.newStock)} ${product.baseUnit} in stock.`);
+        toast.success(t(`${product.name}: now ${formatQuantity(response.data.newStock)} ${product.baseUnit} in stock.`, `${product.name}: अहिले ${formatQuantity(response.data.newStock)} ${product.baseUnit} स्टकमा.`));
         router.refresh();
         onClose();
       } else {
@@ -1125,7 +1129,7 @@ function StockDialog({
           }}
           className="space-y-4"
         >
-          <FormField label="Type">
+          <FormField label={t("Type", "प्रकार")}>
             <Select
               value={mode}
               onValueChange={(v) => {
@@ -1136,13 +1140,20 @@ function StockDialog({
                 setErrors({});
               }}
             >
-              <SelectTrigger className="w-full" aria-label="Stock movement type">
+              <SelectTrigger className="w-full" aria-label={t("Stock movement type", "स्टक चालको प्रकार")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {STOCK_MODES.map((m) => (
                   <SelectItem key={m.value} value={m.value}>
-                    {m.label}
+                    {t(
+                      m.label,
+                      m.value === "PURCHASE" ? "खरिद (स्टक भित्री)" :
+                      m.value === "DAMAGE" ? "नोक्सानी / बासी (बाहिरी)" :
+                      m.value === "RETURN" ? "सप्लायरलाई फिर्ता (बाहिरी)" :
+                      m.value === "ADJUST" ? "सुधार (+/−)" :
+                      "गणना — ठ्याक्कै स्टक मिलाउनुहोस्",
+                    )}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -1169,7 +1180,7 @@ function StockDialog({
             </FormField>
           ) : (
             <div className="grid grid-cols-2 gap-3">
-              <FormField label="Quantity" htmlFor="s-qty" error={errors.quantity}>
+              <FormField label={t("Quantity", "मात्रा")} htmlFor="s-qty" error={errors.quantity}>
                 <Input
                   id="s-qty"
                   type="number"
@@ -1186,9 +1197,9 @@ function StockDialog({
                 />
               </FormField>
 
-              <FormField label="Unit">
+              <FormField label={t("Unit", "एकाइ")}>
                 <Select value={unitName} onValueChange={(v) => v && setUnitName(v)}>
-                  <SelectTrigger className="w-full" aria-label="Unit">
+                  <SelectTrigger className="w-full" aria-label={t("Unit", "एकाइ")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -1211,21 +1222,21 @@ function StockDialog({
 
           {mode === "PURCHASE" && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <FormField label="Supplier" hint="Optional — links this lot to what the shop owes them.">
+              <FormField label={t("Supplier", "सप्लायर")} hint={t("Optional — links this lot to what the shop owes them.", "ऐच्छिक — यो लट पसलले तिर्नुपर्नेसँग जोड्छ.")}>
                 <SupplierPicker
                   suppliers={suppliers}
                   selectedId={supplierId}
                   onSelect={setSupplierId}
                   onSupplierCreated={onSupplierCreated}
-                  label="No supplier"
+                  label={t("No supplier", "सप्लायर छैन")}
                 />
               </FormField>
-              <FormField label="Bill number" htmlFor="s-bill" hint="The vendor's own invoice number.">
+              <FormField label={t("Bill number", "बिल नं.")} htmlFor="s-bill" hint={t("The vendor's own invoice number.", "बिक्रेताकै बिल नम्बर.")}>
                 <Input
                   id="s-bill"
                   value={supplierBillNo}
                   onChange={(e) => setSupplierBillNo(e.target.value)}
-                  placeholder="Optional"
+                  placeholder={t("Optional", "ऐच्छिक")}
                   disabled={!supplierId}
                 />
               </FormField>
@@ -1234,7 +1245,7 @@ function StockDialog({
 
           {mode === "PURCHASE" && (
             <FormField
-              label="Total purchase cost (Rs.)"
+              label={t("Total purchase cost (Rs.)", "कुल खरिद लागत (रु.)")}
               htmlFor="s-cost"
               error={errors.cost}
               hint={
@@ -1254,7 +1265,7 @@ function StockDialog({
                   setCostTotal(e.target.value);
                   setErrors((prev) => ({ ...prev, cost: "" }));
                 }}
-                placeholder="Optional — updates cost price"
+                placeholder={t("Optional — updates cost price", "ऐच्छिक — लागत दर अद्यावधिक हुन्छ")}
                 aria-invalid={!!errors.cost}
               />
             </FormField>
@@ -1290,7 +1301,7 @@ function StockDialog({
           )}
 
           <FormField label="Note (supplier, reason…)" htmlFor="s-note">
-            <Input id="s-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" />
+            <Input id="s-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Optional", "ऐच्छिक")} />
           </FormField>
 
           <DialogFooter>
@@ -1344,6 +1355,7 @@ function ReceiveStockDialog({
   prefillQty?: number;
   prefillUnit?: string;
 }) {
+  const { t } = useLanguage();
   const router = useRouter();
   const [cue, setCue] = useState("");
   const [lines, setLines] = useState<ReceiveLine[]>([]);
@@ -1388,12 +1400,12 @@ function ReceiveStockDialog({
     const product = products.find((p) => (p.barcode ?? "").toLowerCase() === code.toLowerCase());
     if (product) {
       if (lines.some((l) => l.productId === product.id)) {
-        toast.info(`${product.name} is already in the list.`);
+        toast.info(t(`${product.name} is already in the list.`, `${product.name} पहिले नै सूचीमा छ.`));
       } else {
         addProduct(product);
       }
     } else {
-      toast.error(`No product has barcode ${code}.`);
+      toast.error(t(`No product has barcode ${code}.`, `${code} बारकोड भएको कुनै सामान छैन.`));
     }
     setScanOpen(false);
   }
@@ -1471,7 +1483,7 @@ function ReceiveStockDialog({
       return;
     }
     if (lines.length === 0) {
-      toast.error("Add at least one item to receive.");
+      toast.error(t("Add at least one item to receive.", "कम्तीमा एक सामान थप्नुहोस्."));
       return;
     }
 
@@ -1523,7 +1535,7 @@ function ReceiveStockDialog({
       <Dialog open onOpenChange={(next) => !next && onClose()}>
         <DialogContent className="flex max-h-[92vh] flex-col overflow-hidden sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Receive stock</DialogTitle>
+            <DialogTitle>{t("Receive stock", "स्टक भर्नुहोस्")}</DialogTitle>
             <DialogDescription>
               Everything that came in today, in one go — search each item or type its name, add the count, and hit Record
               at the end.
@@ -1542,7 +1554,7 @@ function ReceiveStockDialog({
               }}
               onFocus={() => setCueFocus(true)}
               onKeyDown={onCueKeyDown}
-              placeholder="Search a product, or type a new name…"
+              placeholder={t("Search a product, or type a new name…", "सामान खोज्नुहोस् वा नयाँ नाम टाइप गर्नुहोस्…")}
               className="pl-9 pr-12"
               autoFocus
             />
@@ -1552,7 +1564,7 @@ function ReceiveStockDialog({
               size="icon"
               className="absolute top-1/2 right-2 -translate-y-1/2"
               onClick={() => setScanOpen(true)}
-              aria-label="Scan barcode with camera"
+              aria-label={t("Scan barcode with camera", "क्यामेराले बारकोड स्क्यान")}
             >
               <ScanBarcode size={16} />
             </Button>
@@ -1622,7 +1634,7 @@ function ReceiveStockDialog({
                           step="0.01"
                           value={line.retailPrice}
                           onChange={(e) => updateLine(line.key, { retailPrice: e.target.value })}
-                          placeholder="Retail price / pcs"
+                          placeholder={t("Retail price / pcs", "खुद्रा मूल्य / पिस")}
                           className="mt-1 h-8 w-40 text-xs"
                           aria-label={`Retail price for ${line.name}`}
                         />
@@ -1638,7 +1650,7 @@ function ReceiveStockDialog({
                         value={line.quantity}
                         onChange={(e) => updateLine(line.key, { quantity: e.target.value })}
                         onKeyDown={onQtyKeyDown}
-                        placeholder="Qty"
+                        placeholder={t("Qty", "मात्रा")}
                         aria-label={`Quantity of ${line.name}`}
                         aria-invalid={!!error}
                         className="h-9 w-20 text-right"
@@ -1666,7 +1678,7 @@ function ReceiveStockDialog({
                         step="0.01"
                         value={line.costTotal}
                         onChange={(e) => updateLine(line.key, { costTotal: e.target.value })}
-                        placeholder="Cost Rs."
+                        placeholder={t("Cost Rs.", "लागत रु.")}
                         aria-label={`Total cost for ${line.name}`}
                         className="h-9 w-24 text-right font-mono text-xs"
                       />
@@ -1690,7 +1702,7 @@ function ReceiveStockDialog({
 
         <div className="grid grid-cols-1 gap-3 border-t border-border pt-3 sm:grid-cols-2">
           <FormField
-            label="Supplier"
+            label={t("Supplier", "सप्लायर")}
             hint={
               supplier
                 ? lotPayable > 0
@@ -1704,10 +1716,10 @@ function ReceiveStockDialog({
               selectedId={supplierId}
               onSelect={setSupplierId}
               onSupplierCreated={onSupplierCreated}
-              label="No supplier"
+              label={t("No supplier", "सप्लायर छैन")}
             />
           </FormField>
-          <FormField label="Bill number" htmlFor="lot-bill" hint="The vendor's own invoice number for this delivery.">
+          <FormField label={t("Bill number", "बिल नं.")} htmlFor="lot-bill" hint={t("The vendor's own invoice number for this delivery.", "यो डेलिभरीको बिक्रेताकै बिल नम्बर.")}>
             <Input
               id="lot-bill"
               value={supplierBillNo}
@@ -1719,10 +1731,10 @@ function ReceiveStockDialog({
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <FormField label="Manufactured on">
+          <FormField label={t("Manufactured on", "उत्पादन मिति")}>
             <Input type="date" value={lotMfg} onChange={(e) => setLotMfg(e.target.value)} />
           </FormField>
-          <FormField label="Expires on" error={errors.lot}>
+          <FormField label={t("Expires on", "म्याद सकिने")} error={errors.lot}>
             <Input
               type="date"
               value={lotExp}
@@ -1733,7 +1745,7 @@ function ReceiveStockDialog({
               aria-invalid={!!errors.lot}
             />
           </FormField>
-          <FormField label="Note" className="col-span-2 sm:col-span-2">
+          <FormField label={t("Note", "कैफियत")} className="col-span-2 sm:col-span-2">
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" />
           </FormField>
         </div>
@@ -1785,6 +1797,7 @@ function escapeHtml(value: string): string {
 
 /** Printable label sheet for thermal label printers (80mm/58mm). */
 function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[]; onClose: () => void }) {
+  const { t } = useLanguage();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<"all" | "no-barcode" | "low-stock">("all");
   const [sizeKey, setSizeKey] = useState<LabelSizeKey>("50x25");
@@ -1827,7 +1840,7 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
 
   async function print() {
     if (selected.size === 0) {
-      toast.error("Select at least one product.");
+      toast.error(t("Select at least one product.", "कम्तीमा एक सामान छान्नुहोस्."));
       return;
     }
     const printProducts = products.filter((p) => selected.has(p.id));
@@ -1845,7 +1858,7 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
     const html = renderLabels(itemsWithQr);
     const printWindow = window.open("", "_blank");
     if (!printWindow) {
-      toast.error("Popup blocked — allow popups for this site.");
+      toast.error(t("Popup blocked — allow popups for this site.", "पपअप रोकियो — यो साइटका लागि अनुमति दिनुहोस्."));
       return;
     }
     printWindow.document.write(html);
@@ -1859,7 +1872,7 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Print labels</DialogTitle>
+          <DialogTitle>{t("Print labels", "लेबल छाप्नुहोस्")}</DialogTitle>
           <DialogDescription>
             Select products to print QR labels for, then pick the size of the label stock on your roll.
           </DialogDescription>
@@ -1867,7 +1880,7 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
 
         <div className="space-y-4">
           <Select value={filter} onValueChange={(v) => v && setFilter(v)}>
-            <SelectTrigger className="w-full" aria-label="Filter products">
+            <SelectTrigger className="w-full" aria-label={t("Filter products", "सामान छान्नुहोस्")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -1878,7 +1891,7 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
           </Select>
 
           <Select value={sizeKey} onValueChange={(v) => v && setSizeKey(v as LabelSizeKey)}>
-            <SelectTrigger className="w-full" aria-label="Label size">
+            <SelectTrigger className="w-full" aria-label={t("Label size", "लेबल साइज")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

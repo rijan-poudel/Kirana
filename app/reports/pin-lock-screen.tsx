@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 import { unlockOwnerPin } from "@/actions/security-actions";
 
 /**
@@ -15,6 +16,7 @@ import { unlockOwnerPin } from "@/actions/security-actions";
  * shows no numbers, exports are refused, and the counter keeps working.
  */
 export default function PinLockScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,10 +48,9 @@ export default function PinLockScreen() {
         <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
           <LockKeyhole size={26} />
         </span>
-        <h1 className="mt-4 font-heading text-xl font-bold text-foreground">The books are locked</h1>
+        <h1 className="mt-4 font-heading text-xl font-bold text-foreground">{t("The books are locked", "खाता तालिएको छ")}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Reports, CSV exports and database backups open with the owner&apos;s PIN. Billing from the Counter keeps
-          working for everyone.
+          {t("Reports, CSV exports and database backups open with the owner's PIN. Billing from the Counter keeps working for everyone.", "रिपोर्ट, CSV र ब्याकअप मालिकको PIN ले खुल्छ। काउन्टरको बिक्री सबैका लागि खुला रहन्छ.")}
         </p>
         <form onSubmit={submit} className="mt-5 flex flex-col items-center gap-3">
           <Input
@@ -58,14 +59,14 @@ export default function PinLockScreen() {
             type="password"
             inputMode="numeric"
             autoComplete="off"
-            placeholder="Owner PIN"
+            placeholder={t("Owner PIN", "मालिकको PIN")}
             aria-label="Owner PIN"
             className="h-12 max-w-[200px] text-center text-lg font-bold tracking-[0.4em]"
             autoFocus
           />
           <Button type="submit" className="w-40" disabled={busy || pin.length < 4}>
             {busy ? <Loader2 className="animate-spin" /> : <ShieldCheck />}
-            Unlock
+            {t("Unlock", "खोल्नुहोस्")}
           </Button>
         </form>
         <Button
@@ -75,7 +76,7 @@ export default function PinLockScreen() {
           nativeButton={false}
           render={<Link href="/" />}
         >
-          <Store /> Go to Counter
+          <Store /> {t("Go to Counter", "काउन्टरमा जानुहोस्")}
         </Button>
       </div>
     </div>

@@ -38,6 +38,7 @@ import { deleteBill, pruneBillPhotos } from "@/actions/bill-actions";
 import { formatBytes, formatNPR } from "@/lib/format";
 import { calendarDateKey, formatCalendarDate } from "@/lib/calendar-date";
 import { cn, errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 import { parseVatQr, type VatQrFields } from "@/lib/vat-qr";
 import type { BillData } from "@/lib/types";
 import BillReviewDialog from "./bill-review-dialog";
@@ -69,6 +70,7 @@ export default function BillsClient({
   vendors: string[];
   photoStats: { count: number; bytes: number };
 }) {
+  const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const [fyFilter, setFyFilter] = useState("all");
   const [vatOnly, setVatOnly] = useState(false);
@@ -134,14 +136,14 @@ export default function BillsClient({
     setScanOpen(false);
     const parsed = parseVatQr(raw);
     if (parsed.kind === "payment") {
-      toast.error("That is a payment QR (Khalti / eSewa / Fonepay), not a bill QR.", {
+      toast.error(t("That is a payment QR (Khalti / eSewa / Fonepay), not a bill QR.", "यो भुक्तानी QR हो (Khalti/eSewa/Fonepay), बिल QR होइन."), {
         description: "Scan the square QR printed on the bill itself.",
       });
       return;
     }
     const empty = Object.keys(parsed.fields).length === 0;
     if (empty) {
-      toast.info("The QR data could not be read as bill data.", {
+      toast.info(t("The QR data could not be read as bill data.", "यो QR बाट बिलको जानकारी पढ्न मिलेन."), {
         description: "Fill the details by hand below — the raw scan is kept with the record.",
       });
     }
@@ -156,7 +158,7 @@ export default function BillsClient({
   async function cleanPhotosNow() {
     const result = await pruneBillPhotos(retentionDays);
     if (!result.ok) return toast.error(result.error);
-    if (result.data.removed === 0) return toast.info("Nothing to clean — every photo is inside the retention window.");
+    if (result.data.removed === 0) return toast.info(t("Nothing to clean — every photo is inside the retention window.", "खाली गर्न केही छैन — सबै फोटो अवधिभित्र छन्."));
     toast.success(`Removed ${result.data.removed} photo${result.data.removed === 1 ? "" : "s"} (${formatBytes(result.data.freedBytes)} freed).`);
   }
 
@@ -205,9 +207,9 @@ export default function BillsClient({
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8">
       <PageHeader
-        title="Bills"
+        title={t("Bills", "बिलहरू")}
         icon={<ReceiptText size={22} />}
-        subtitle="Every bill the shop receives — QR in, record kept, VAT tallied."
+        subtitle={t("Every bill the shop receives — QR in, record kept, VAT tallied.", "पसलले पाएका सबै बिल — QR बाट, रेकर्ड सुरक्षित, भ्याट जोडिएको.")}
         actions={
           <>
             <Button onClick={() => setScanOpen(true)}>
@@ -279,14 +281,14 @@ export default function BillsClient({
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search vendor, PAN, bill number…"
+            placeholder={t("Search vendor, PAN, bill number…", "बिक्रेता, PAN वा बिल नं. खोज्नुहोस्…")}
             className="pr-9 pl-9"
             aria-label="Search bills"
           />
           {query && (
             <button
               type="button"
-              aria-label="Clear search"
+              aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
               onClick={() => setQuery("")}
               className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
@@ -322,7 +324,7 @@ export default function BillsClient({
           <ScanLine size={13} /> VAT bills only
         </Button>
         <Button variant="ghost" size="sm" onClick={exportCsv} disabled={filtered.length === 0}>
-          <Download data-icon="inline-start" /> Export CSV
+          <Download data-icon="inline-start" /> {t("Export CSV", "CSV डाउनलोड")}
         </Button>
       </div>
 
@@ -499,6 +501,7 @@ function BillDetailDialog({
   onOpenChange: (open: boolean) => void;
   onEdit: (bill: BillData) => void;
 }) {
+  const { t } = useLanguage();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -517,7 +520,7 @@ function BillDetailDialog({
     try {
       const result = await deleteBill(bill.id);
       if (!result.ok) return toast.error(result.error);
-      toast.success("Bill deleted.");
+      toast.success(t("Bill deleted.", "बिल मेटियो."));
       onOpenChange(false);
     } catch (error) {
       toast.error(errorMessage(error));

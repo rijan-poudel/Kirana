@@ -9,9 +9,11 @@ import { saveBackup } from "@/actions/shop-actions";
 import { restoreBackup } from "@/actions/backup-actions";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 import type { BackupInfo } from "@/lib/types";
 
 export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
+  const { t } = useLanguage();
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   // Two-step restore: pick a snapshot, then confirm it on the row itself —
@@ -65,10 +67,10 @@ export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
       <div className="flex flex-wrap gap-2">
         <Button onClick={onSave} disabled={saving}>
           {saving ? <Loader2 className="animate-spin" /> : <DatabaseBackup />}
-          {saving ? "Saving…" : "Save backup to backups/ folder"}
+          {saving ? t("Saving…", "सुरक्षित हुँदै…") : t("Save backup to backups/ folder", "backups/ फोल्डरमा ब्याकअप")}
         </Button>
         <Button variant="outline" nativeButton={false} render={<a href="/api/backup" />}>
-          <Download /> Download database backup
+          <Download /> {t("Download database backup", "डाटाबेस ब्याकअप डाउनलोड")}
         </Button>
       </div>
 
@@ -97,19 +99,19 @@ export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
                       {confirming ? (
                         <span className="inline-flex items-center gap-2">
                           <span className="text-xs font-semibold text-amber-700">
-                            Replace everything with this snapshot?
+                            {t("Replace everything with this snapshot?", "सबै कुरा यो ब्याकअपले फेर्ने?")}
                           </span>
                           <Button variant="destructive" size="sm" onClick={onRestore} disabled={restoring}>
                             {restoring ? <Loader2 className="animate-spin" /> : <TriangleAlert />}
-                            {restoring ? "Restoring…" : "Restore"}
+                            {restoring ? t("Restoring…", "फेर्दै…") : t("Restore", "फेर्नुहोस्")}
                           </Button>
                           <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(null)} disabled={restoring}>
-                            Keep current
+                            {t("Keep current", "अहिलेकै राख्नुहोस्")}
                           </Button>
                         </span>
                       ) : (
                         <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(b)}>
-                          <RotateCcw /> Restore
+                          <RotateCcw /> {t("Restore", "फेर्नुहोस्")}
                         </Button>
                       )}
                     </td>

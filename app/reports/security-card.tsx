@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 import { clearOwnerPin, lockOwnerPin, setOwnerPin } from "@/actions/security-actions";
 
 /**
@@ -15,6 +16,7 @@ import { clearOwnerPin, lockOwnerPin, setOwnerPin } from "@/actions/security-act
  * remove it any time (this screen only exists while unlocked or unset).
  */
 export default function SecurityCard({ pinSet }: { pinSet: boolean }) {
+  const { t } = useLanguage();
   const router = useRouter();
   const [mode, setMode] = useState<"idle" | "set">("idle");
   const [pin, setPin] = useState("");
@@ -84,11 +86,11 @@ export default function SecurityCard({ pinSet }: { pinSet: boolean }) {
     <section className="card mt-6 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
-          <LockKeyhole size={18} /> Owner PIN
+          <LockKeyhole size={18} /> {t("Owner PIN", "मालिकको PIN")}
         </h2>
         {pinSet && (
           <Button variant="outline" size="sm" onClick={() => run(lockNow)} disabled={busy}>
-            <LockOpen size={14} /> Lock now
+            <LockOpen size={14} /> {t("Lock now", "अहिले ताल्नुहोस्")}
           </Button>
         )}
       </div>
@@ -109,11 +111,11 @@ export default function SecurityCard({ pinSet }: { pinSet: boolean }) {
               }}
               disabled={busy}
             >
-              <ShieldCheck size={16} /> {pinSet ? "Change PIN" : "Set owner PIN"}
+              <ShieldCheck size={16} /> {pinSet ? t("Change PIN", "PIN बदल्नुहोस्") : t("Set owner PIN", "मालिकको PIN राख्नुहोस्")}
             </Button>
             {pinSet && (
               <Button variant="destructive" onClick={remove} disabled={busy}>
-                Remove PIN
+                {t("Remove PIN", "PIN हटाउनुहोस्")}
               </Button>
             )}
           </div>
@@ -128,7 +130,7 @@ export default function SecurityCard({ pinSet }: { pinSet: boolean }) {
       ) : (
         <form onSubmit={save} className="mt-3 flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
-            New PIN (4–8 digits)
+            {t("New PIN (4–8 digits)", "नयाँ PIN (४–८ अंक)")}
             <Input
               value={pin}
               onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, "").slice(0, 8))}
@@ -140,7 +142,7 @@ export default function SecurityCard({ pinSet }: { pinSet: boolean }) {
             />
           </label>
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
-            Repeat it
+            {t("Repeat it", "फेरि टाइप गर्नुहोस्")}
             <Input
               value={confirm}
               onChange={(e) => setConfirm(e.target.value.replace(/[^0-9]/g, "").slice(0, 8))}
@@ -152,10 +154,10 @@ export default function SecurityCard({ pinSet }: { pinSet: boolean }) {
           </label>
           <Button type="submit" disabled={busy || pin.length < 4 || confirm.length < 4}>
             {busy ? <Loader2 className="animate-spin" /> : <ShieldCheck />}
-            Save PIN
+            {t("Save PIN", "PIN सुरक्षित")}
           </Button>
           <Button type="button" variant="ghost" onClick={reset} disabled={busy}>
-            Cancel
+            {t("Cancel", "रद्द")}
           </Button>
         </form>
       )}

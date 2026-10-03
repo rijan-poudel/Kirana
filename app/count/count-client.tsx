@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/page-header";
 import { countStock } from "@/actions/shop-actions";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { cn, errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 
 type CountRow = {
   id: string;
@@ -32,6 +33,7 @@ type CountRow = {
 };
 
 export default function CountClient({ products }: { products: CountRow[] }) {
+  const { t } = useLanguage();
   const router = useRouter();
   // Keyed by product id, holding the raw text so a half-typed "1" is not
   // rewritten under the shopkeeper's cursor as they type "12".
@@ -126,7 +128,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
 
   async function save() {
     if (counted.length === 0) {
-      toast.error("Enter at least one counted quantity first.");
+      toast.error(t("Enter at least one counted quantity first.", "पहिले कम्तीमा एक गणित मात्रा लेख्नुहोस्."));
       return;
     }
     const uncertain = products.filter((p) => {
@@ -134,7 +136,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
       return raw !== undefined && raw.trim() !== "" && (!Number.isFinite(Number(raw)) || Number(raw) < 0);
     });
     if (uncertain.length > 0) {
-      toast.error(`${uncertain[0].name} needs a number of zero or more.`);
+      toast.error(t(`${uncertain[0].name} needs a number of zero or more.`, `${uncertain[0].name} मा शून्य वा बढी संख्या चाहिन्छ.`));
       inputs.current.get(uncertain[0].id)?.focus();
       return;
     }
@@ -143,7 +145,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
     try {
       response = await countStock(
         counted.map((c) => ({ productId: c.row.id, counted: c.counted })),
-        `Shop count — ${counted.length} product${counted.length === 1 ? "" : "s"}`,
+        t(`Shop count — ${counted.length} product${counted.length === 1 ? "" : "s"}`, `पसल गणना — ${counted.length} सामान`),
       );
     } catch (error) {
       toast.error(errorMessage(error));
@@ -155,10 +157,10 @@ export default function CountClient({ products }: { products: CountRow[] }) {
       const changed = response.data.applied;
       toast.success(
         changed === 0
-          ? "Every count matched what was already recorded — nothing to change."
-          : `Count saved — ${changed} product${changed === 1 ? "" : "s"} adjusted${
+          ? t("Every count matched what was already recorded — nothing to change.", "सबै गणना दर्ता भएकै जस्तै मिले — केही फरक परेन.")
+          : t(`Count saved — ${changed} product${changed === 1 ? "" : "s"} adjusted${
               response.data.unchanged > 0 ? `, ${response.data.unchanged} already correct` : ""
-            }.`,
+            }.`, `गणना सुरक्षित — ${changed} सामान मिलाइयो${response.data.unchanged > 0 ? `, ${response.data.unchanged} पहिले नै ठीक` : ""}.`),
       );
       setEntries({});
       router.refresh();
@@ -184,35 +186,35 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
       <PageHeader
-        title="Stock Count"
-        subtitle="Walk the shelves and type what is actually there. Only the differences are written to the ledger."
+        title={t("Stock Count", "स्टक गणना")}
+        subtitle={t("Walk the shelves and type what is actually there. Only the differences are written to the ledger.", "सेल्फ हेरेर भएको मात्रा लेख्नुहोस्। फरक मात्र खातामा लेखिन्छ.")}
         icon={<ClipboardList size={22} />}
         actions={
           <>
             <Button variant="outline" onClick={acceptAllExpected} disabled={submitting}>
-              <CheckCircle2 /> Accept system figures
+              <CheckCircle2 /> {t("Accept system figures", "सिस्टमको मात्रा राख्नुहोस्")}
             </Button>
             <Button variant="outline" onClick={clearAll} disabled={submitting || counted.length === 0}>
-              <Eraser /> {confirmClear ? "Really clear?" : "Clear"}
+              <Eraser /> {confirmClear ? t("Really clear?", "पक्का खाली?") : t("Clear", "खाली")}
             </Button>
             <Button onClick={save} disabled={submitting || counted.length === 0}>
               {submitting ? <Loader2 className="animate-spin" /> : <Save />}
-              Save count
+              {t("Save count", "गणना सुरक्षित")}
             </Button>
           </>
         }
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Counted" value={`${counted.length}/${products.length}`} />
-        <Stat label="Still to walk" value={String(uncounted)} muted={uncounted > 0} />
+        <Stat label={t("Counted", "गनिएको")} value={`${counted.length}/${products.length}`} />
+        <Stat label={t("Still to walk", "अझै बाँकी")} value={String(uncounted)} muted={uncounted > 0} />
         <Stat
-          label="Differences"
+          label={t("Differences", "फरक")}
           value={String(mismatches.length)}
           tone={mismatches.length > 0 ? "warn" : "ok"}
         />
         <Stat
-          label="Shelf value change"
+          label={t("Shelf value change", "सेल्फ मूल्य फरक")}
           value={formatNPR(valueAtRisk)}
           tone={valueAtRisk === 0 ? "ok" : valueAtRisk < 0 ? "warn" : "info"}
         />
@@ -227,7 +229,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
           <Input
             value={term}
             onChange={(e) => setTerm(e.target.value)}
-            placeholder="Find a product, category or barcode…"
+            placeholder={t("Find a product, category or barcode…", "सामान, वर्ग वा बारकोड खोज्नुहोस्…")}
             className="pl-9"
           />
         </div>
@@ -235,18 +237,18 @@ export default function CountClient({ products }: { products: CountRow[] }) {
           variant={onlyUncounted ? "default" : "outline"}
           onClick={() => setOnlyUncounted((v) => !v)}
         >
-          {onlyUncounted ? "Showing uncounted" : "Only uncounted"}
+          {onlyUncounted ? t("Showing uncounted", "नगनिएको देखाउँदै") : t("Only uncounted", "नगनिएको मात्र")}
         </Button>
       </div>
 
       {visible.length === 0 ? (
         <EmptyState
           icon={<ClipboardList size={26} />}
-          title={products.length === 0 ? "Nothing to count yet" : "Nothing matches that search"}
+          title={products.length === 0 ? t("Nothing to count yet", "गणना गर्न केही छैन") : t("Nothing matches that search", "खोजीमा केही मिलेन")}
           description={
             products.length === 0
-              ? "Receive stock first — the count sheet lists whatever is on the shelf."
-              : "Try a different product name or barcode."
+              ? t("Receive stock first — the count sheet lists whatever is on the shelf.", "पहिले स्टक भर्नुहोस् — गणना सूचीमा सेल्फका सामान देखिन्छन्.")
+              : t("Try a different product name or barcode.", "अर्को सामानको नाम वा बारकोड खोज्नुहोस्.")
           }
         />
       ) : (
@@ -274,7 +276,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                 </div>
 
                 <div className="w-24 shrink-0 text-right text-xs text-muted-foreground">
-                  <div>system</div>
+                  <div>{t("system", "सिस्टम")}</div>
                   <div className="font-mono text-sm font-semibold text-foreground">
                     {formatQuantity(p.expected)}
                   </div>
@@ -294,7 +296,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                     }
                   }}
                   inputMode="decimal"
-                  placeholder="counted"
+                  placeholder={t("counted", "गनिएको")}
                   aria-label={`Counted quantity for ${p.name}`}
                   className={cn(
                     "w-28 shrink-0 text-right font-mono",
@@ -306,7 +308,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                   {!touched ? (
                     <span className="text-xs text-muted-foreground/60">—</span>
                   ) : delta === 0 ? (
-                    <Badge variant="default" className="text-xs">matches</Badge>
+                    <Badge variant="default" className="text-xs">{t("matches", "मिल्छ")}</Badge>
                   ) : (
                     <Badge
                       variant={delta < 0 ? "warning" : "destructive"}
@@ -327,11 +329,11 @@ export default function CountClient({ products }: { products: CountRow[] }) {
         <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
           <AlertTriangle size={14} className="mt-0.5 shrink-0" />
           <span>
-            {mismatches.length} product{mismatches.length === 1 ? "" : "s"} will change
+            {t("products will change", "सामानको मात्रा बदलिन्छ")} ({mismatches.length})
             {valueAtRisk !== 0
-              ? `, moving shelf value by ${formatNPR(valueAtRisk)} (missing stock reduces it).`
+              ? `, ${t("moving shelf value by", "सेल्फ मूल्य यति बदलिन्छ:")} ${formatNPR(valueAtRisk)}.`
               : "."}{" "}
-            Every difference is written to the stock ledger as a COUNT move so the change is traceable.
+            {t("Every difference is written to the stock ledger as a COUNT move so the change is traceable.", "हरेक फरक स्टक खातामा COUNT मुभको रूपमा लेखिन्छ — पछि हेर्न मिल्छ.")}
           </span>
         </p>
       )}

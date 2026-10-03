@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { CalendarClock, HardDrive, ReceiptText, ShieldCheck, Smartphone, TrendingUp } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useLanguage } from "@/components/language";
 
 /**
  * Reports' information architecture: one screen per concern instead of one
@@ -28,6 +29,7 @@ export function ReportsTabs({
   device: ReactNode;
   backupBadge?: ReactNode;
 }) {
+  const { t } = useLanguage();
   return (
     <Tabs defaultValue="overview">
       <TabsList
@@ -35,22 +37,22 @@ export function ReportsTabs({
         className="group-data-horizontal/tabs:h-10 w-full justify-start gap-1 overflow-x-auto rounded-none border-b border-border scrollbar-none"
       >
         <TabsTrigger value="overview" className="gap-1.5 px-3 py-1.5 text-sm font-bold">
-          <TrendingUp size={15} /> Overview
+          <TrendingUp size={15} /> {t("Overview", "सारांश")}
         </TabsTrigger>
         <TabsTrigger value="transactions" className="gap-1.5 px-3 py-1.5 text-sm font-bold">
-          <ReceiptText size={15} /> Transactions
+          <ReceiptText size={15} /> {t("Transactions", "कारोबार")}
         </TabsTrigger>
         <TabsTrigger value="closing" className="gap-1.5 px-3 py-1.5 text-sm font-bold">
-          <CalendarClock size={15} /> Closing &amp; Summaries
+          <CalendarClock size={15} /> {t("Closing & Summaries", "बन्दी र सार")}
         </TabsTrigger>
         <TabsTrigger value="backup" className="gap-1.5 px-3 py-1.5 text-sm font-bold">
-          <HardDrive size={15} /> Backup {backupBadge}
+          <HardDrive size={15} /> {t("Backup", "ब्याकअप")} {backupBadge}
         </TabsTrigger>
         <TabsTrigger value="security" className="gap-1.5 px-3 py-1.5 text-sm font-bold">
-          <ShieldCheck size={15} /> Security
+          <ShieldCheck size={15} /> {t("Security", "सुरक्षा")}
         </TabsTrigger>
         <TabsTrigger value="device" className="gap-1.5 px-3 py-1.5 text-sm font-bold">
-          <Smartphone size={15} /> Open on Phone
+          <Smartphone size={15} /> {t("Open on Phone", "फोनमा खोल्नुहोस्")}
         </TabsTrigger>
       </TabsList>
       <TabsContent value="overview" className="mt-5">

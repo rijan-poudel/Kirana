@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/page-header";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 import { formatDate, formatDateTime, formatQuantity, round2 } from "@/lib/format";
 import type { ProductCardData } from "@/lib/types";
+import { useLanguage } from "@/components/language";
 
 const LEAD_TIME_DAYS = 7;
 
@@ -25,6 +26,7 @@ export default function ReorderClient({
   products: ProductCardData[];
   velocity: VelocityMap;
 }) {
+  const { t } = useLanguage();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [reorderOnly, setReorderOnly] = useState(true);
@@ -100,12 +102,12 @@ export default function ReorderClient({
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
       <PageHeader
-        title="Reorder Sheet"
-        subtitle="Products below their low-stock threshold with suggested order quantities (7-day lead time)."
+        title={t("Reorder Sheet", "पुनः अर्डर फारम")}
+        subtitle={t("Products below their low-stock threshold with suggested order quantities (7-day lead time).", "कम स्टकका सामान र सुझाव गरिएको अर्डर परिमाण (७ दिनको अवधि).")}
         icon={<Boxes size={20} />}
         actions={
           <Button variant="outline" onClick={() => setPrinting(true)}>
-            <Printer /> Print Sheet
+            <Printer /> {t("Print Sheet", "फारम छाप्नुहोस्")}
           </Button>
         }
         filter={
@@ -115,14 +117,14 @@ export default function ReorderClient({
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search products to reorder…"
-                aria-label="Search products to reorder"
+                placeholder={t("Search products to reorder…", "अर्डर गर्ने सामान खोज्नुहोस्…")}
+                aria-label={t("Search products to reorder", "अर्डर गर्ने सामान खोज्नुहोस्")}
                 className="pr-9 pl-10"
               />
               {query && (
                 <button
                   type="button"
-                  aria-label="Clear search"
+                  aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
                   onClick={() => setQuery("")}
                   className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >
@@ -130,14 +132,14 @@ export default function ReorderClient({
                 </button>
               )}
             </div>
-            <Segmented aria-label="Reorder view" className="shrink-0">
+            <Segmented aria-label={t("Reorder view", "अर्डर दृश्य")} className="shrink-0">
               <SegmentedItem
                 type="button"
                 checked={reorderOnly}
                 onClick={() => setReorderOnly(true)}
                 className="text-xs"
               >
-                Needs Reorder ({reorderList.length})
+                {t("Needs Reorder", "अर्डर चाहिने")} ({reorderList.length})
               </SegmentedItem>
               <SegmentedItem
                 type="button"
@@ -147,14 +149,14 @@ export default function ReorderClient({
               >
                 {/* This screen only receives low/out stock from the server — the
                     label must not promise the full catalog. */}
-                All low &amp; out ({filtered.length})
+                {t("All low & out", "सबै कम/सकिएको")} ({filtered.length})
               </SegmentedItem>
             </Segmented>
             <Badge variant={outCount > 0 ? "destructive" : "muted"} className="px-2.5 py-1">
-              Out: {outCount}
+              {t("Out:", "सकिएको:")} {outCount}
             </Badge>
             <Badge variant={lowCount > 0 ? "warning" : "muted"} className="px-2.5 py-1">
-              Low: {lowCount}
+              {t("Low:", "कम:")} {lowCount}
             </Badge>
           </div>
         }
@@ -165,30 +167,30 @@ export default function ReorderClient({
           icon={<Boxes size={26} />}
           title={
             reorderOnly
-              ? "All products are well stocked"
+              ? t("All products are well stocked", "सबै सामान पर्याप्त छ")
               : products.length === 0
-                ? "No products in inventory"
-                : "No products match the search"
+                ? t("No products in inventory", "स्टकमा कुनै सामान छैन")
+                : t("No products match the search", "खोजीमा कुनै सामान मिलेन")
           }
           description={
             reorderOnly
-              ? "Nothing is below its low-stock threshold right now. Check back after a busy day or two."
+              ? t("Nothing is below its low-stock threshold right now. Check back after a busy day or two.", "अहिले कुनै सामान चेतावनी मुनि छैन। एक-दुई व्यस्त दिनपछि हेर्नुहोस्.")
               : products.length === 0
-                ? "Add products in Stock and they'll be watched for reordering automatically."
-                : "Try a different product name, category or barcode."
+                ? t("Add products in Stock and they'll be watched for reordering automatically.", "स्टकमा सामान थप्नुहोस् — पुनः अर्डरका लागि आफै निगरानी हुन्छ.")
+                : t("Try a different product name, category or barcode.", "अर्को नाम, वर्ग वा बारकोड खोज्नुहोस्.")
           }
           className="mt-4"
         />
       ) : (
         <div className="card mt-4 overflow-hidden">
           <div className="hidden border-b-2 border-border bg-muted/50 text-xs font-extrabold tracking-wider text-pencil-gray uppercase md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_auto] md:items-center md:gap-3 md:px-4 md:py-2.5">
-            <span>Product</span>
-            <span>Category</span>
-            <span className="text-right">On hand</span>
-            <span className="text-right">Alert</span>
-            <span className="text-right">Daily avg</span>
-            <span className="text-right">Suggested order</span>
-            <span className="text-right">Action</span>
+            <span>{t("Product", "सामान")}</span>
+            <span>{t("Category", "वर्ग")}</span>
+            <span className="text-right">{t("On hand", "सेल्फमा")}</span>
+            <span className="text-right">{t("Alert", "चेतावनी")}</span>
+            <span className="text-right">{t("Daily avg", "दैनिक औसत")}</span>
+            <span className="text-right">{t("Suggested order", "सुझाव अर्डर")}</span>
+            <span className="text-right">{t("Action", "काम")}</span>
           </div>
           <ul className="divide-y divide-border/60">
             {itemsToDisplay.map(({ p, daily, suggest }) => {
@@ -208,25 +210,25 @@ export default function ReorderClient({
                     <span className="hidden md:inline">{p.category}</span>
                   </div>
                   <div className="flex items-center justify-between md:justify-end">
-                    <span className="text-xs text-muted-foreground md:hidden">On hand</span>
+                    <span className="text-xs text-muted-foreground md:hidden">{t("On hand", "सेल्फमा")}</span>
                     <Badge variant={out ? "destructive" : low ? "warning" : "success"}>
                       {formatQuantity(p.stockQuantity)} {p.baseUnit}
                     </Badge>
                   </div>
                   <div className="flex items-center justify-between text-sm text-muted-foreground md:justify-end">
-                    <span className="text-xs md:hidden">Alert</span>
+                    <span className="text-xs md:hidden">{t("Alert", "चेतावनी")}</span>
                     <span className="whitespace-nowrap">
                       {formatQuantity(p.lowStockAt)} {p.baseUnit}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-xs text-muted-foreground md:block md:text-right">
-                    <span className="md:hidden">Avg</span>
+                    <span className="md:hidden">{t("Avg", "औसत")}</span>
                     <span className="whitespace-nowrap">
-                      {daily > 0 ? `${formatQuantity(round2(daily))} ${p.baseUnit}/day` : "—"}
+                      {daily > 0 ? `${formatQuantity(round2(daily))} ${p.baseUnit}/${t("day", "दिन")}` : "—"}
                     </span>
                   </div>
                   <div className="flex items-center justify-between md:justify-end">
-                    <span className="text-xs text-muted-foreground md:hidden">Suggested</span>
+                    <span className="text-xs text-muted-foreground md:hidden">{t("Suggested", "सुझाव")}</span>
                     {suggest > 0 ? (
                       <span className="rounded border border-green-200 bg-green-50 px-2 py-0.5 text-sm font-extrabold whitespace-nowrap text-green-700">
                         {formatQuantity(suggest)} {p.baseUnit}
@@ -241,12 +243,12 @@ export default function ReorderClient({
                       size="sm"
                       className="gap-1.5 md:w-full"
                       disabled={suggest <= 0}
-                      title={suggest <= 0 ? "Stock covers the alert level — nothing to order yet" : undefined}
+                      title={suggest <= 0 ? t("Stock covers the alert level — nothing to order yet", "स्टकले चेतावनी तह पुर्‍याउँछ — अर्डर गर्न केही छैन") : undefined}
                       onClick={() => {
                         router.push(`/inventory?receive=${p.id}&qty=${suggest}&unit=${p.baseUnit}`);
                       }}
                     >
-                      <PackagePlus /> Receive
+                      <PackagePlus /> {t("Receive", "स्टक भर्नुहोस्")}
                     </Button>
                   </div>
                 </li>
