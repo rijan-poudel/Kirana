@@ -20,6 +20,7 @@ import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/f
 import { BASE_UNITS, DEFAULT_LOW_STOCK_AT } from "@/lib/constants";
 import { formatNPR, round2 } from "@/lib/format";
 import { cn, errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 import { createProduct } from "@/actions/shop-actions";
 import type { ProductCardData, ProductInput, SellAs } from "@/lib/types";
 
@@ -56,6 +57,7 @@ export default function ProductQuickAddDialog({
   resumeScan: boolean;
 }) {
   const nameRef = useRef<HTMLInputElement>(null);
+  const { t } = useLanguage();
   const [step, setStep] = useState<1 | 2>(1);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -208,7 +210,7 @@ export default function ProductQuickAddDialog({
     }
     setBusy(false);
     if (result.ok) {
-      toast.success(`${name.trim()} added to stock.`);
+      toast.success(t(`${name.trim()} added to stock.`, `${name.trim()} स्टकमा थपियो.`));
       onCreated(
         {
           id: result.data.id,
@@ -248,12 +250,12 @@ export default function ProductQuickAddDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ScanBarcode size={18} />
-            New item — not in stock
+            {t("New item — not in stock", "नयाँ सामान — स्टकमा छैन")}
           </DialogTitle>
           <DialogDescription>
             {step === 1
-              ? "Enter the details once; next time this barcode is scanned it's instant."
-              : "Check everything looks right, then save."}
+              ? t("Enter the details once; next time this barcode is scanned it's instant.", "एकपटक विवरण भर्नुहोस् — अर्को पटक यही बारकोड स्क्यान गर्दा तुरुन्तै मिल्छ.")
+              : t("Check everything looks right, then save.", "सबै ठीक छ जाँची सुरक्षित गर्नुहोस्.")}
           </DialogDescription>
         </DialogHeader>
 
@@ -270,7 +272,7 @@ export default function ProductQuickAddDialog({
                 step === 1 ? "bg-primary" : "bg-green-500",
               )}
             />
-            <span className="text-xs text-muted-foreground">{step === 1 ? "Details" : "Review"}</span>
+            <span className="text-xs text-muted-foreground">{step === 1 ? t("Details", "विवरण") : t("Review", "जाँच")}</span>
           </div>
         </div>
 
@@ -337,7 +339,7 @@ export default function ProductQuickAddDialog({
               onClick={() => setStep(1)}
               disabled={busy}
             >
-              <ChevronLeft /> Back
+              <ChevronLeft /> {t("Back", "पछाडि")}
             </Button>
           ) : (
             <Button
@@ -346,7 +348,7 @@ export default function ProductQuickAddDialog({
               onClick={onCancel}
               disabled={busy}
             >
-              Cancel
+              {t("Cancel", "रद्द")}
             </Button>
           )}
 
@@ -356,7 +358,7 @@ export default function ProductQuickAddDialog({
               onClick={goStep2}
               className="shadow-md shadow-primary/25"
             >
-              Review <ArrowRight size={15} />
+              {t("Review", "जाँच")} <ArrowRight size={15} />
             </Button>
           ) : (
             <div className="flex gap-2">
@@ -367,7 +369,7 @@ export default function ProductQuickAddDialog({
                 disabled={busy}
               >
                 {busy ? <Loader2 className="animate-spin" /> : null}
-                Save only
+                {t("Save only", "सुरक्षित मात्र")}
               </Button>
               <Button
                 type="button"
@@ -378,7 +380,7 @@ export default function ProductQuickAddDialog({
                 {busy ? <Loader2 className="animate-spin" /> : (
                   <CheckCircle2 size={15} />
                 )}
-                Save &amp; add to bill
+                {t("Save & add to bill", "सुरक्षित गरी बिलमा थप्नुहोस्")}
               </Button>
             </div>
           )}
@@ -461,6 +463,7 @@ function DetailsStep({
   cost: { value: number } | { error: string };
   margin: { value: number } | { error: string };
 }) {
+  const { t } = useLanguage();
   const autoPrice =
     costValid && marginValid && !("error" in cost) && !("error" in margin)
       ? round2(cost.value * (1 + margin.value / 100))
@@ -469,7 +472,7 @@ function DetailsStep({
   return (
     <div className="space-y-4">
       {/* ── Name (most important — large, prominent) ────────────── */}
-      <FormField label={<span className="text-base font-semibold">Product name</span>} htmlFor="q-name" error={errors.name}>
+      <FormField label={<span className="text-base font-semibold">{t("Product name", "सामानको नाम")}</span>} htmlFor="q-name" error={errors.name}>
         <Input
           id="q-name"
           ref={nameRef}
@@ -478,7 +481,7 @@ function DetailsStep({
             setName(e.target.value);
             setErrors((prev) => ({ ...prev, name: "" }));
           }}
-          placeholder="What is the product?"
+          placeholder={t("What is the product?", "कुन सामान?")}
           className="h-12 text-base"
           aria-invalid={!!errors.name}
           required
@@ -486,12 +489,12 @@ function DetailsStep({
       </FormField>
 
       {/* ── Sold to (key business rule — must be quick) ──────────── */}
-      <FormField label="Sold to" hint="Who is this product for?">
-        <Segmented aria-label="Sold to" className="flex">
+      <FormField label={t("Sold to", "कसलाई बिक्री")} hint={t("Who is this product for?", "यो सामान कसका लागि?")}>
+        <Segmented aria-label={t("Sold to", "कसलाई बिक्री")} className="flex">
           {([
-            { value: "RETAIL", label: "Retail only", short: "Retail" },
-            { value: "BOTH", label: "Both", short: "Both" },
-            { value: "WHOLESALE", label: "Wholesale only", short: "Wholesale" },
+            { value: "RETAIL", label: t("Retail only", "खुद्रा मात्र"), short: t("Retail", "खुद्रा") },
+            { value: "BOTH", label: t("Both", "दुवै"), short: t("Both", "दुवै") },
+            { value: "WHOLESALE", label: t("Wholesale only", "थोक मात्र"), short: t("Wholesale", "थोक") },
           ] as const).map((opt) => (
             <SegmentedItem
               key={opt.value}
@@ -517,7 +520,7 @@ function DetailsStep({
           <FormField
             label={`Cost / ${unitLabel}`}
             htmlFor="q-cost"
-            hint="What you pay for it"
+            hint={t("What you pay for it", "तपाईंले तिर्ने मूल्य")}
           >
             <Input
               id="q-cost"
@@ -527,14 +530,14 @@ function DetailsStep({
               inputMode="decimal"
               value={costStr}
               onChange={(e) => setCostStr(e.target.value)}
-              placeholder="e.g. 100"
+              placeholder={t("e.g. 100", "जस्तै १००")}
             />
           </FormField>
 
           <FormField
-            label="Margin %"
+            label={t("Margin %", "नाफा %")}
             htmlFor="q-margin"
-            hint={autoPrice !== null ? `→ ${formatNPR(autoPrice)} per ${unitLabel}` : "Markup on cost"}
+            hint={autoPrice !== null ? `→ ${formatNPR(autoPrice)} / ${unitLabel}` : t("Markup on cost", "लागतमा थप")}
           >
             <Input
               id="q-margin"
@@ -554,7 +557,7 @@ function DetailsStep({
           <FormField
             label={
               <span className="inline-flex items-center gap-1.5">
-                Retail price / {unitLabel}
+                {t("Retail price", "खुद्रा मूल्य")} / {unitLabel}
                 {!retailTouched && autoPrice !== null && (
                   <span className="text-xs font-normal text-green-600 italic">auto</span>
                 )}
@@ -585,7 +588,7 @@ function DetailsStep({
           <FormField
             label={
               <span className="inline-flex items-center gap-1.5">
-                Wholesale price / {unitLabel}
+                {t("Wholesale price", "थोक मूल्य")} / {unitLabel}
                 {!wholesaleTouched && autoPrice !== null && (
                   <span className="text-xs font-normal text-green-600 italic">auto</span>
                 )}
@@ -614,12 +617,12 @@ function DetailsStep({
 
       {/* ── Secondary fields (less emphasis, collapsed row) ──────── */}
       <div className="grid grid-cols-2 gap-3">
-        <FormField label="Category" htmlFor="q-category">
+        <FormField label={t("Category", "वर्ग")} htmlFor="q-category">
           <Input
             id="q-category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            placeholder="General"
+            placeholder={t("General", "सामान्य")}
             list="q-category-list"
           />
           <datalist id="q-category-list">
@@ -629,9 +632,9 @@ function DetailsStep({
           </datalist>
         </FormField>
 
-        <FormField label="Base unit">
+        <FormField label={t("Base unit", "आधार एकाइ")}>
           <Select value={baseUnit} onValueChange={(v) => v && setBaseUnit(v)}>
-            <SelectTrigger className="w-full" aria-label="Base unit">
+            <SelectTrigger className="w-full" aria-label={t("Base unit", "आधार एकाइ")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -646,9 +649,9 @@ function DetailsStep({
       </div>
 
       <FormField
-        label="On shelf now"
+        label={t("On shelf now", "अहिले सेल्फमा")}
         htmlFor="q-stock"
-        hint="Stock to start with"
+        hint={t("Stock to start with", "सुरुको स्टक")}
       >
         <Input
           id="q-stock"
@@ -670,9 +673,9 @@ function DetailsStep({
 /* ────────────────────────────────────────────────────────────── */
 
 const SELL_AS_LABEL: Record<SellAs, string> = {
-  RETAIL: "Retail",
-  WHOLESALE: "Wholesale",
-  BOTH: "Retail + Wholesale",
+  RETAIL: "खुद्रा",
+  WHOLESALE: "थोक",
+  BOTH: "खुद्रा + थोक",
 };
 
 function PreviewStep({
@@ -698,6 +701,7 @@ function PreviewStep({
   openingStock: number;
   unitLabel: string;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="space-y-3">
       <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
@@ -718,24 +722,24 @@ function PreviewStep({
         <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 pt-2 border-t border-border/60">
           {costPrice > 0 && (
             <div className="flex items-baseline justify-between text-sm">
-              <span className="text-muted-foreground">Cost</span>
+              <span className="text-muted-foreground">{t("Cost", "लागत")}</span>
               <span className="font-semibold text-foreground">{formatNPR(costPrice)}</span>
             </div>
           )}
           {retailPrice > 0 && (
             <div className="flex items-baseline justify-between text-sm">
-              <span className="text-muted-foreground">Retail</span>
+              <span className="text-muted-foreground">{t("Retail", "खुद्रा")}</span>
               <span className="font-bold text-foreground">{formatNPR(retailPrice)}</span>
             </div>
           )}
           {wholesalePrice > 0 && (
             <div className="flex items-baseline justify-between text-sm">
-              <span className="text-muted-foreground">Wholesale</span>
+              <span className="text-muted-foreground">{t("Wholesale", "थोक")}</span>
               <span className="font-bold text-foreground">{formatNPR(wholesalePrice)}</span>
             </div>
           )}
           <div className="flex items-baseline justify-between text-sm">
-            <span className="text-muted-foreground">On shelf</span>
+            <span className="text-muted-foreground">{t("On shelf", "सेल्फमा")}</span>
             <span className="font-semibold text-foreground">
               {openingStock} {unitLabel}
             </span>
@@ -752,8 +756,7 @@ function PreviewStep({
       </div>
 
       <p className="px-1 text-xs leading-relaxed text-muted-foreground">
-        Scan this barcode again and it will appear instantly. The opening stock
-        is logged as a purchase in the stock ledger.
+        {t("Scan this barcode again and it will appear instantly. The opening stock is logged as a purchase in the stock ledger.", "यो बारकोड फेरि स्क्यान गर्दा तुरुन्तै देखिन्छ। सुरुको स्टक स्टक खातामा खरिदको रूपमा लेखिन्छ.")}
       </p>
     </div>
   );

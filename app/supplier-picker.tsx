@@ -7,6 +7,7 @@ import type { SupplierOption } from "@/lib/types";
 import { formatNPR } from "@/lib/format";
 import { createSupplier } from "@/actions/shop-actions";
 import { cn, errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 import { Input } from "@/components/ui/input";
 
 /**
@@ -32,6 +33,7 @@ export default function SupplierPicker({
   label?: string;
   className?: string;
 }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
@@ -89,7 +91,7 @@ export default function SupplierPicker({
       onSelect(response.data.id);
       onSupplierCreated?.({ id: response.data.id, name, phone: null, balance: 0 });
       setOpen(false);
-      toast.success(`${name} added to suppliers.`);
+      toast.success(t(`${name} added to suppliers.`, `${name} सप्लायरमा थपियो.`));
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -152,7 +154,7 @@ export default function SupplierPicker({
           <span className="min-w-0 flex-1 text-left">
             <span className="block truncate font-semibold text-foreground">{selected.name}</span>
             {selected.balance > 0 && (
-              <span className="block truncate text-xs text-muted-foreground">owes {formatNPR(selected.balance)}</span>
+              <span className="block truncate text-xs text-muted-foreground">{t("owes", "तिर्नु बाँकी")} {formatNPR(selected.balance)}</span>
             )}
           </span>
         ) : (
@@ -173,8 +175,8 @@ export default function SupplierPicker({
                 setHighlight(0);
               }}
               onKeyDown={handleKey}
-              placeholder="Search a supplier, or type a new name…"
-          aria-label="Search a supplier, or type a new name"
+              placeholder={t("Search a supplier, or type a new name…", "सप्लायर खोज्नुहोस् वा नयाँ नाम टाइप गर्नुहोस्…")}
+          aria-label={t("Search a supplier, or type a new name", "सप्लायर खोज्नुहोस् वा नयाँ नाम टाइप गर्नुहोस्")}
               className="h-9 pl-8 [&::-webkit-search-cancel-button]:hidden"
               role="combobox"
               aria-expanded
@@ -222,7 +224,7 @@ export default function SupplierPicker({
                   onClick={() => void createInline()}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-primary hover:bg-accent"
                 >
-                  {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add “{term}” as a supplier
+                  {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} {t("Add", "थप्नुहोस्")} “{term}” {t("as a supplier", "सप्लायरको रूपमा")}
                 </button>
               </li>
             )}

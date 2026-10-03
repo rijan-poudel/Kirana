@@ -22,22 +22,24 @@ import { useLanguage } from "@/components/language";
 
 const GROUPS = [
   {
-    label: "Billing",
+    en: "Billing",
+    ne: "बिलिङ",
     items: [
-      { id: "counter", href: "/", en: "Counter", ne: "काउन्टर", hint: "Scan, search & checkout [1]", icon: ShoppingCart },
+      { id: "counter", href: "/", en: "Counter", ne: "काउन्टर", hint: "Scan, search & checkout [1]", neHint: "स्क्यान, खोज र भुक्तानी [1]", icon: ShoppingCart },
     ],
   },
   {
-    label: "Manage",
+    en: "Manage",
+    ne: "व्यवस्थापन",
     items: [
-      { id: "stock", href: "/inventory", en: "Stock", ne: "स्टक", hint: "Products, purchases & levels [2]", icon: Package },
-      { id: "khata", href: "/khata", en: "Udharo Khata", ne: "खाता", hint: "Credit balances & payments [3]", icon: BookUser },
-      { id: "suppliers", href: "/suppliers", en: "Suppliers", ne: "सप्लायर", hint: "Vendors & payables [4]", icon: Warehouse },
-      { id: "delivery", href: "/delivery", en: "Deliveries", ne: "डेलिभरी", hint: "Wholesale dispatches [5]", icon: Truck },
-      { id: "bills", href: "/bills", en: "Bills & VAT", ne: "बिलहरू", hint: "Vendor bills, QR records & input VAT [6]", icon: ReceiptText },
-      { id: "reports", href: "/reports", en: "Reports", ne: "रिपोर्ट", hint: "Day & range reports, CSV, backups & phone QR [7]", icon: BarChart3 },
-      { id: "reorder", href: "/reorder", en: "Reorder Sheet", ne: "पुनः अर्डर", hint: "Low stock with suggested order quantities [8]", icon: PackagePlus },
-      { id: "count", href: "/count", en: "Stock Count", ne: "गणना", hint: "Walk the shelves and count what is there [9]", icon: ClipboardList },
+      { id: "stock", href: "/inventory", en: "Stock", ne: "स्टक", hint: "Products, purchases & levels [2]", neHint: "सामान, खरिद र मात्रा [2]", icon: Package },
+      { id: "khata", href: "/khata", en: "Udharo Khata", ne: "उधारो खाता", hint: "Credit balances & payments [3]", neHint: "उधारो बाँकी र भुक्तानी [3]", icon: BookUser },
+      { id: "suppliers", href: "/suppliers", en: "Suppliers", ne: "सप्लायर", hint: "Vendors & payables [4]", neHint: "बिक्रेता र तिर्नु पर्ने [4]", icon: Warehouse },
+      { id: "delivery", href: "/delivery", en: "Deliveries", ne: "डेलिभरी", hint: "Wholesale dispatches [5]", neHint: "थोक ढुवानी [5]", icon: Truck },
+      { id: "bills", href: "/bills", en: "Bills & VAT", ne: "बिलहरू", hint: "Vendor bills, QR records & input VAT [6]", neHint: "खरिद बिल, QR र भ्याट [6]", icon: ReceiptText },
+      { id: "reports", href: "/reports", en: "Reports", ne: "रिपोर्ट", hint: "Day & range reports, CSV, backups & phone QR [7]", neHint: "दिनिक/मिति रिपोर्ट, CSV, ब्याकअप [7]", icon: BarChart3 },
+      { id: "reorder", href: "/reorder", en: "Reorder Sheet", ne: "पुनः अर्डर", hint: "Low stock with suggested order quantities [8]", neHint: "कम स्टक र सुझाव गरिएको परिमाण [8]", icon: PackagePlus },
+      { id: "count", href: "/count", en: "Stock Count", ne: "स्टक गणना", hint: "Walk the shelves and count what is there [9]", neHint: "सेल्फ गनी बिल खडेरी मिलाउनु [9]", icon: ClipboardList },
     ],
   },
 ] as const;
@@ -62,14 +64,14 @@ export function CommandMenu() {
     <Command.Dialog
       open={open}
       onOpenChange={setOpen}
-      label="Jump to a screen"
+      label={t("Jump to a screen", "स्क्रिनमा जानुहोस्")}
       contentClassName="fixed inset-x-0 top-[10vh] z-[60] mx-auto flex w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl shadow-black/10"
       overlayClassName="fixed inset-0 z-[60] bg-foreground/40 backdrop-blur-[2px]"
     >
       <div className="flex items-center gap-2 border-b border-border px-4">
         <Search size={18} className="shrink-0 text-muted-foreground" />
         <Command.Input
-          placeholder={`Go to a screen… (${APP_NAME})`}
+          placeholder={`${t("Go to a screen…", "स्क्रिन खोज्नुहोस्…")} (${APP_NAME})`}
           className="h-14 w-full bg-transparent text-base placeholder:text-muted-foreground focus:outline-none"
         />
         <kbd className="shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 text-xs font-bold text-muted-foreground">
@@ -79,17 +81,17 @@ export function CommandMenu() {
 
       <Command.List className="max-h-[50vh] overflow-y-auto p-2">
         <Command.Empty className="px-4 py-8 text-center text-sm text-muted-foreground">
-          No screens match — try “stock” or “khata”.
+          {t("No screens match — try “stock” or “khata”.", "कुनै स्क्रिन मिलेन — “स्टक” वा “खाता” खोज्नुहोस्.")}
         </Command.Empty>
 
         {GROUPS.map((group) => (
-          <Command.Group key={group.label} heading={group.label}>
+          <Command.Group key={group.en} heading={t(group.en, group.ne)}>
             {group.items.map((item) => {
               const Icon = item.icon;
               return (
                 <Command.Item
                   key={item.id}
-                  value={`${t(item.en, item.ne)} ${item.hint}`}
+                  value={`${t(item.en, item.ne)} ${item.hint} ${item.neHint}`}
                   onMouseEnter={() => router.prefetch(item.href)}
                   onSelect={() => {
                     setOpen(false);
@@ -104,7 +106,7 @@ export function CommandMenu() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold">{t(item.en, item.ne)}</span>
-                    <span className="block text-xs text-muted-foreground">{item.hint}</span>
+                    <span className="block text-xs text-muted-foreground">{t(item.hint, item.neHint)}</span>
                   </span>
                 </Command.Item>
               );
@@ -117,7 +119,7 @@ export function CommandMenu() {
             <Store size={12} /> {APP_NAME} · {APP_LOCATION}
           </span>
           <span className="text-xs font-medium text-muted-foreground">
-            Press 1–9 anywhere, or ↑↓ Enter
+            {t("Press 1–9 anywhere, or ↑↓ Enter", "जहाँबाट पनि 1–9 थिच्नुहोस्, वा ↑↓ Enter")}
           </span>
         </div>
       </Command.List>

@@ -55,6 +55,7 @@ import {
 } from "@/actions/shop-actions";
 import { PageHeader } from "@/components/page-header";
 import { cn, errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 
 /* ── Status helpers ──────────────────────────────────────────────── */
 
@@ -141,6 +142,7 @@ export default function DeliveryClient({
   customers: CustomerOption[];
   products: ProductCardData[];
 }) {
+  const { t } = useLanguage();
   const router = useRouter();
   const [filter, setFilter] = useState<StatusFilter>("ALL");
   const [search, setSearch] = useState("");
@@ -241,7 +243,7 @@ export default function DeliveryClient({
     }
     setDeleteBusy(false);
     if (response.ok) {
-      toast.success(`Delivery to ${deleteTarget.destinationClient} deleted.`);
+      toast.success(t(`Delivery to ${deleteTarget.destinationClient} deleted.`, `${deleteTarget.destinationClient} को डेलिभरी मेटियो.`));
       setDeleteTarget(null);
     } else {
       toast.error(response.error);
@@ -252,8 +254,8 @@ export default function DeliveryClient({
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
       <PageHeader
-        title="Deliveries"
-        subtitle="Track every wholesale dispatch from the shop until the money is settled."
+        title={t("Deliveries", "डेलिभरी")}
+        subtitle={t("Track every wholesale dispatch from the shop until the money is settled.", "थोक ढुवानी सेटल नहुँदासम्म ट्र्याक गर्नुहोस्.")}
         icon={<Truck size={22} />}
       />
 
@@ -266,17 +268,17 @@ export default function DeliveryClient({
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by client, driver, phone, address, vehicle…"
+              placeholder={t("Search by client, driver, phone, address, vehicle…", "ग्राहक, चालक, फोन, ठेगाना वा गाडीले खोज्नुहोस्…")}
               className="h-9 pl-9 pr-8 text-sm"
-              aria-label="Search deliveries"
+              aria-label={t("Search deliveries", "डेलिभरी खोज्नुहोस्")}
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full hover:bg-muted"
-                title="Clear delivery search"
-                aria-label="Clear delivery search"
+                title={t("Clear delivery search", "खोजी खाली गर्नुहोस्")}
+                aria-label={t("Clear delivery search", "खोजी खाली गर्नुहोस्")}
               >
                 <X size={14} />
               </button>
@@ -469,7 +471,7 @@ export default function DeliveryClient({
                     {/* Proof of delivery indicator */}
                     {log.proofOfDelivery && (
                       <p className="mt-2 flex items-center gap-1 text-xs font-medium text-green-600">
-                        <CheckCircle2 size={12} /> Proof recorded
+                        <CheckCircle2 size={12} /> {t("Proof recorded", "प्रमाण दर्ता भयो")}
                       </p>
                     )}
 
@@ -492,20 +494,20 @@ export default function DeliveryClient({
                             className="h-9 text-xs"
                             onClick={() => setProofTarget(log)}
                           >
-                            <CheckCircle2 size={14} /> Deliver with Proof
+                            <CheckCircle2 size={14} /> {t("Deliver with Proof", "प्रमाणसहित डेलिभर")}
                           </Button>
                           <Button
                             variant="outline"
                             className="h-9 text-xs"
                             onClick={() => advance(log, "DELIVERED")}
                           >
-                            <PackageCheck size={14} /> Quick Deliver
+                            <PackageCheck size={14} /> {t("Quick Deliver", "छिटो डेलिभर")}
                           </Button>
                         </>
                       )}
                       {log.status === "DELIVERED" && (
                         <Button variant="default" className="h-9 text-xs" onClick={() => setSettleTarget(log)}>
-                          <Banknote size={14} /> Settle Payment
+                          <Banknote size={14} /> {t("Settle Payment", "भुक्तानी मिलाउनुहोस्")}
                         </Button>
                       )}
                       {!["SETTLED", "RETURNED", "CANCELLED"].includes(log.status) && (
@@ -514,7 +516,7 @@ export default function DeliveryClient({
                           className="h-9 text-xs text-amber-600 hover:bg-amber-50 hover:text-amber-700"
                           onClick={() => setReturnTarget(log)}
                         >
-                          <RotateCcw size={14} /> Return
+                          <RotateCcw size={14} /> {t("Return", "फिर्ता")}
                         </Button>
                       )}
                       {!["SETTLED", "RETURNED", "CANCELLED"].includes(log.status) && (
@@ -523,7 +525,7 @@ export default function DeliveryClient({
                           className="h-9 text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
                           onClick={() => setDeleteTarget(log)}
                         >
-                          <Trash2 size={14} /> Delete
+                          <Trash2 size={14} /> {t("Delete", "मेटाउनुहोस्")}
                         </Button>
                       )}
                     </div>
@@ -537,7 +539,7 @@ export default function DeliveryClient({
         {/* ── Form ──────────────────────────────────────── */}
         <section className="card h-fit self-start p-5 lg:col-start-1 lg:row-start-1">
           <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
-            <Truck size={18} /> New Dispatch
+            <Truck size={18} /> {t("New Dispatch", "नयाँ ढुवानी")}
           </h2>
           <DispatchForm customers={customers} products={products} />
         </section>
@@ -547,15 +549,15 @@ export default function DeliveryClient({
       <Dialog open={!!deleteTarget} onOpenChange={(next) => !next && setDeleteTarget(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Delete delivery to {deleteTarget?.destinationClient}?</DialogTitle>
+            <DialogTitle>{t("Delete delivery to", "डेलिभरी मेटाउनुहोस्")} {deleteTarget?.destinationClient}?</DialogTitle>
             <DialogDescription>
-              Stock will be returned to inventory. If the goods were already delivered, use Return or Settle instead.
+              {t("Stock will be returned to inventory. If the goods were already delivered, use Return or Settle instead.", "सामान स्टकमा फर्किन्छ। पहिले नै डेलिभर भएको भए फिर्ता वा सेटल प्रयोग गर्नुहोस्.")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteTarget(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>{t("Cancel", "रद्द")}</Button>
             <Button variant="destructive" onClick={handleDelete} disabled={deleteBusy}>
-              {deleteBusy ? <Loader2 className="animate-spin" /> : <Trash2 />} Delete
+              {deleteBusy ? <Loader2 className="animate-spin" /> : <Trash2 />} {t("Delete", "मेटाउनुहोस्")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -609,6 +611,7 @@ function DispatchForm({
   customers: CustomerOption[];
   products: ProductCardData[];
 }) {
+  const { t } = useLanguage();
   const router = useRouter();
   const [driverName, setDriverName] = useState("");
   const [driverPhone, setDriverPhone] = useState("");
@@ -740,7 +743,7 @@ function DispatchForm({
     }
     setSubmitting(false);
     if (response.ok) {
-      toast.success(`Dispatch to ${destination} logged — status PENDING.`);
+      toast.success(t(`Dispatch to ${destination} logged — status PENDING.`, `${destination} को ढुवानी दर्ता भयो — स्थिति PENDING.`));
       setDriverName("");
       setDriverPhone("");
       setVehicleNumber("");
@@ -761,12 +764,12 @@ function DispatchForm({
   return (
     <form onSubmit={handleSubmit} className="mt-4 space-y-3">
       {/* Driver */}
-      <FormField label="Driver name *" htmlFor="d-driver" error={errors.driver}>
+      <FormField label={t("Driver name *", "चालकको नाम *")} htmlFor="d-driver" error={errors.driver}>
         <Input
           id="d-driver"
           value={driverName}
           onChange={(e) => { setDriverName(e.target.value); setErrors((p) => ({ ...p, driver: "" })); }}
-          placeholder="e.g., Father"
+          placeholder={t("e.g., Father", "जस्तै, बुवा")}
           aria-invalid={!!errors.driver}
           required
         />
@@ -774,16 +777,16 @@ function DispatchForm({
 
       {/* Driver phone & vehicle */}
       <div className="grid grid-cols-2 gap-2">
-        <FormField label="Driver phone" htmlFor="d-phone">
-          <Input id="d-phone" value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} inputMode="tel" placeholder="Optional" />
+        <FormField label={t("Driver phone", "चालकको फोन")} htmlFor="d-phone">
+          <Input id="d-phone" value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} inputMode="tel" placeholder={t("Optional", "ऐच्छिक")} />
         </FormField>
-        <FormField label="Vehicle #" htmlFor="d-vehicle">
+        <FormField label={t("Vehicle #", "गाडी नं.")} htmlFor="d-vehicle">
           <Input id="d-vehicle" value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} placeholder="e.g., Ba 12 Pa 3456" />
         </FormField>
       </div>
 
       {/* Destination */}
-      <FormField label="Destination *" error={errors.destination}>
+      <FormField label={t("Destination *", "गन्तव्य *")} error={errors.destination}>
         {customers.length > 0 && (
           <div className="mb-2 flex items-center gap-2">
             <Button
@@ -838,7 +841,7 @@ function DispatchForm({
               setManualDestination(e.target.value);
               setErrors((p) => ({ ...p, destination: "" }));
             }}
-            placeholder="e.g., Bishal Store, Dumkibas"
+            placeholder={t("e.g., Bishal Store, Dumkibas", "जस्तै, विशाल स्टोर, डुम्किबास")}
             aria-invalid={!!errors.destination}
           />
         )}
@@ -857,7 +860,7 @@ function DispatchForm({
       </FormField>
 
       {/* Scheduled date */}
-      <FormField label="Scheduled delivery date" htmlFor="d-scheduled" hint="Optional — for planning">
+      <FormField label={t("Scheduled delivery date", "तोकिएको मिति")} htmlFor="d-scheduled" hint={t("Optional — for planning", "ऐच्छिक — योजनाका लागि")}>
         <Input
           id="d-scheduled"
           type="date"
@@ -868,12 +871,12 @@ function DispatchForm({
       </FormField>
 
       {/* Products */}
-      <FormField label="Add products" hint="Search by name">
+      <FormField label={t("Add products", "सामान थप्नुहोस्")} hint={t("Search by name", "नामले खोज्नुहोस्")}>
         <Input
           value={productSearch}
           onChange={(e) => setProductSearch(e.target.value)}
-          placeholder="Search products..."
-                        aria-label="Search products to add"
+          placeholder={t("Search products...", "सामान खोज्नुहोस्...")}
+                        aria-label={t("Search products to add", "थप्ने सामान खोज्नुहोस्")}
         />
         {filteredProducts.length > 0 && (
           <div className="mt-1 rounded-lg border border-border bg-popover max-h-40 overflow-y-auto">
@@ -953,7 +956,7 @@ function DispatchForm({
       )}
 
       {/* Items summary (free text fallback) */}
-      <FormField label="Items summary *" htmlFor="d-items" error={errors.items}>
+      <FormField label={t("Items summary *", "सामानको विवरण *")} htmlFor="d-items" error={errors.items}>
         <Textarea
           id="d-items"
           value={itemsSummary}
@@ -966,7 +969,7 @@ function DispatchForm({
 
       {/* Total value */}
       <FormField
-        label="Total estimated value (Rs.)"
+        label={t("Total estimated value (Rs.)", "कुल अनुमानित मूल्य (रु.)")}
         htmlFor="d-value"
         error={errors.value}
         hint={selectedItems.length > 0 ? `Auto: ${formatNPR(computeTotal())}` : "Optional — used for reference"}
@@ -1003,13 +1006,14 @@ function ProofDialog({
   onClose: () => void;
   onComplete: () => void;
 }) {
+  const { t } = useLanguage();
   const [proof, setProof] = useState("");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit() {
     if (!proof.trim()) {
-      toast.error("Enter proof of delivery (signature, OTP, or notes).");
+      toast.error(t("Enter proof of delivery (signature, OTP, or notes).", "डेलिभरीको प्रमाण लेख्नुहोस् (OTP, सही वा कैफियत)."));
       return;
     }
     setSubmitting(true);
@@ -1023,7 +1027,7 @@ function ProofDialog({
     }
     setSubmitting(false);
     if (response.ok) {
-      toast.success(`Delivery to ${log.destinationClient} confirmed.`);
+      toast.success(t(`Delivery to ${log.destinationClient} confirmed.`, `${log.destinationClient} को डेलिभरी पुष्टि भयो.`));
       onComplete();
     } else {
       toast.error(response.error);
@@ -1042,28 +1046,28 @@ function ProofDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <FormField label="Proof of delivery *" hint="OTP, signature description, or recipient name">
+          <FormField label={t("Proof of delivery *", "डेलिभरीको प्रमाण *")} hint={t("OTP, signature description, or recipient name", "OTP, सहीको विवरण वा लिनेको नाम")}>
             <Input
               value={proof}
               onChange={(e) => setProof(e.target.value)}
-              placeholder="e.g., OTP 1234, Received by Ram"
+              placeholder={t("e.g., OTP 1234, Received by Ram", "जस्तै, OTP 1234, रामले लिनुभयो")}
               autoFocus
             />
           </FormField>
-          <FormField label="Delivery notes" hint="Optional — damages, short items, etc.">
+          <FormField label={t("Delivery notes", "डेलिभरी कैफियत")} hint={t("Optional — damages, short items, etc.", "ऐच्छिक — बिग्रेका/कम सामान आदि.")}>
             <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g., 2 items damaged, partial delivery"
+              placeholder={t("e.g., 2 items damaged, partial delivery", "जस्तै, २ सामान बिग्रेको, आंशिक डेलिभरी")}
               className="min-h-[60px] resize-y"
             />
           </FormField>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
+          <Button variant="outline" onClick={onClose} disabled={submitting}>{t("Cancel", "रद्द")}</Button>
           <Button onClick={handleSubmit} disabled={submitting}>
             {submitting ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
-            Confirm Delivered
+            {t("Confirm Delivered", "डेलिभर भयो")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1082,6 +1086,7 @@ function SettleDialog({
   onClose: () => void;
   onComplete: () => void;
 }) {
+  const { t } = useLanguage();
   const [paymentType, setPaymentType] = useState<"CASH" | "KHATA" | "ONLINE">("CASH");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -1101,7 +1106,7 @@ function SettleDialog({
     }
     setSubmitting(false);
     if (response.ok) {
-      toast.success(`Delivery to ${log.destinationClient} settled (${paymentType}).`);
+      toast.success(t(`Delivery to ${log.destinationClient} settled (${paymentType}).`, `${log.destinationClient} को भुक्तानी मिल्यो (${paymentType}).`));
       onComplete();
     } else {
       toast.error(response.error);
@@ -1112,7 +1117,7 @@ function SettleDialog({
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Settle Payment — {log.destinationClient}</DialogTitle>
+          <DialogTitle>{t("Settle Payment", "भुक्तानी मिलाउनुहोस्")} — {log.destinationClient}</DialogTitle>
           <DialogDescription>
             Total: {formatNPR(log.totalValue)}
             {log.customerName && ` · ${log.customerName}'s khata balance: ${formatNPR(log.customerBalance)}`}
@@ -1149,32 +1154,31 @@ function SettleDialog({
               </p>
             ) : (
               <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950 dark:text-red-200">
-                This delivery isn&apos;t linked to a customer, so there&apos;s no khata to add to. Pick Cash or Online,
-                or link the customer to this order.
+                {t("This delivery isn't linked to a customer, so there's no khata to add to. Pick Cash or Online, or link the customer to this order.", "यो डेलिभरी ग्राहकसँग जोडिएको छैन — खातामा थप्न मिल्दैन। नगद वा अनलाइन रोज्नुहोस् वा ग्राहक जोड्नुहोस्.")}
               </p>
             )
           ) : (
             <p className="rounded-lg bg-green-50 px-3 py-2 text-xs text-green-800 dark:bg-green-950 dark:text-green-200">
-              Paid in full on delivery — raised as a numbered sales bill, with no change to{" "}
-              {log.customerName ?? "the customer"}&apos;s khata.
+              {t("Paid in full on delivery — raised as a numbered sales bill, with no change to", "डेलिभरीमै पूरा भुक्तानी — नम्बर सहितको बिल बन्छ,")}{" "}
+              {log.customerName ?? t("the customer", "ग्राहक")}{t("'s khata", "को खातामा कुनै परिवर्तन छैन.")}
             </p>
           )}
-          <FormField label="Notes" hint="Optional">
+          <FormField label={t("Notes", "कैफियत")} hint={t("Optional", "ऐच्छिक")}>
             <Input
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g., Paid in full, half paid..."
+              placeholder={t("e.g., Paid in full, half paid...", "जस्तै, पूरा तिरियो, आधा तिरियो...")}
             />
           </FormField>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
+          <Button variant="outline" onClick={onClose} disabled={submitting}>{t("Cancel", "रद्द")}</Button>
           <Button
             onClick={handleSubmit}
             disabled={submitting || (paymentType === "KHATA" && !log.customerName)}
           >
             {submitting ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
-            Settle {formatNPR(log.totalValue)}
+            {t("Settle", "मिलाउनुहोस्")} {formatNPR(log.totalValue)}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1193,12 +1197,13 @@ function ReturnDialog({
   onClose: () => void;
   onComplete: () => void;
 }) {
+  const { t } = useLanguage();
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit() {
     if (!notes.trim()) {
-      toast.error("Enter a reason for the return.");
+      toast.error(t("Enter a reason for the return.", "फिर्ताको कारण लेख्नुहोस्."));
       return;
     }
     setSubmitting(true);
@@ -1212,7 +1217,7 @@ function ReturnDialog({
     }
     setSubmitting(false);
     if (response.ok) {
-      toast.success(`Delivery to ${log.destinationClient} returned — stock restored.`);
+      toast.success(t(`Delivery to ${log.destinationClient} returned — stock restored.`, `${log.destinationClient} को डेलिभरी फिर्ता — स्टक फर्कियो.`));
       onComplete();
     } else {
       toast.error(response.error);
@@ -1224,13 +1229,13 @@ function ReturnDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-red-600">
-            <RotateCcw size={18} /> Return Delivery?
+            <RotateCcw size={18} /> {t("Return Delivery?", "डेलिभरी फिर्ता?")}
           </DialogTitle>
           <DialogDescription>
-            All {log.items.length} item{log.items.length !== 1 ? "s" : ""} will be restored to inventory. This action cannot be undone.
+            {t("All", "सबै")} {log.items.length} {t("items will be restored to inventory. This action cannot be undone.", "सामान स्टकमा फर्किन्छ। यो काम फिर्ता गर्न मिल्दैन.")}
           </DialogDescription>
         </DialogHeader>
-        <FormField label="Return reason *" hint="Why is this being returned?">
+        <FormField label={t("Return reason *", "फिर्ताको कारण *")} hint={t("Why is this being returned?", "किन फिर्ता गरिँदैछ?")}>
           <Textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}

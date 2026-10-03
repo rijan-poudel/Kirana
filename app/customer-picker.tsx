@@ -5,6 +5,7 @@ import { ChevronDown, Search, Star, UserRound, X } from "lucide-react";
 import type { CustomerOption } from "@/lib/types";
 import { formatNPR } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 import { Input } from "@/components/ui/input";
 
 /**
@@ -27,6 +28,7 @@ export default function CustomerPicker({
   label?: string;
   popoverWidth?: string;
 }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
@@ -152,8 +154,8 @@ export default function CustomerPicker({
                 setHighlight(0);
               }}
               onKeyDown={handleKey}
-              placeholder="Search name, phone or area…"
-          aria-label="Search name, phone or area"
+              placeholder={t("Search name, phone or area…", "नाम, फोन वा क्षेत्र खोज्नुहोस्…")}
+          aria-label={t("Search name, phone or area", "नाम, फोन वा क्षेत्र खोज्नुहोस्")}
               className="h-9 pl-8 pr-8 [&::-webkit-search-cancel-button]:hidden"
               role="combobox"
               aria-expanded
@@ -166,8 +168,8 @@ export default function CustomerPicker({
                   searchRef.current?.focus();
                 }}
                 className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full hover:bg-muted"
-                title="Clear customer search"
-                aria-label="Clear customer search"
+                title={t("Clear customer search", "खोजी खाली गर्नुहोस्")}
+                aria-label={t("Clear customer search", "खोजी खाली गर्नुहोस्")}
               >
                 <X size={14} />
               </button>

@@ -18,6 +18,7 @@ import { updateProductPrices } from "@/actions/shop-actions";
 import type { ProductCardData } from "@/lib/types";
 import { formatNPR, round2 } from "@/lib/format";
 import { cn, errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 
 /**
  * Today's-rate editor for the counter shelf. Sugar, potato and friends change
@@ -32,6 +33,7 @@ export default function PriceEditorDialog({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [retailText, setRetailText] = useState(product.retailPrice ? String(product.retailPrice) : "");
   const [wholesaleText, setWholesaleText] = useState(product.wholesalePrice ? String(product.wholesalePrice) : "");
   const [saving, setSaving] = useState(false);
@@ -63,7 +65,7 @@ export default function PriceEditorDialog({
         wholesalePrice: wholesaleText.trim() === "" ? product.wholesalePrice : wholesale,
       });
       if (response.ok) {
-        toast.success(`${product.name} — today's prices saved.`);
+        toast.success(t(`${product.name} — today's prices saved.`, `${product.name} — आजका दर सुरक्षित भयो.`));
         router.refresh();
         onClose();
       } else {
@@ -87,13 +89,13 @@ export default function PriceEditorDialog({
             <Tag size={16} className="text-eager-green" /> {product.name}
           </DialogTitle>
           <DialogDescription>
-            Per {product.baseUnit}. Stock on hand: {product.stockQuantity} {product.baseUnit}.
+            {t("Per", "प्रति")} {product.baseUnit}. {t("Stock on hand:", "सेल्फमा:")} {product.stockQuantity} {product.baseUnit}.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
           <label className="block">
-            <span className="mb-1 block text-xs font-extrabold tracking-wider text-pencil-gray uppercase">Retail rate</span>
+            <span className="mb-1 block text-xs font-extrabold tracking-wider text-pencil-gray uppercase">{t("Retail rate", "खुद्रा दर")}</span>
             <Input
               ref={retailRef}
               value={retailText}
@@ -109,11 +111,11 @@ export default function PriceEditorDialog({
               aria-invalid={retailInvalid}
               className={cn("h-11 text-lg font-bold", retailInvalid && "border-destructive")}
             />
-            <span className="mt-1 block text-xs text-pencil-gray">Walk-in counter price per {product.baseUnit}.</span>
+            <span className="mt-1 block text-xs text-pencil-gray">{t("Walk-in counter price per", "काउन्टरको खुद्रा दर प्रति")} {product.baseUnit}.</span>
           </label>
 
           <label className="block">
-            <span className="mb-1 block text-xs font-extrabold tracking-wider text-pencil-gray uppercase">Wholesale rate</span>
+            <span className="mb-1 block text-xs font-extrabold tracking-wider text-pencil-gray uppercase">{t("Wholesale rate", "थोक दर")}</span>
             <Input
               value={wholesaleText}
               onChange={(e) => setWholesaleText(e.target.value)}
@@ -128,13 +130,13 @@ export default function PriceEditorDialog({
               aria-invalid={wholesaleInvalid}
               className={cn("h-11 text-lg font-bold", wholesaleInvalid && "border-destructive")}
             />
-            <span className="mt-1 block text-xs text-pencil-gray">Bulk / bora buyers per {product.baseUnit}.</span>
+            <span className="mt-1 block text-xs text-pencil-gray">{t("Bulk / bora buyers per", "थोक/बोरा किन्नेको दर प्रति")} {product.baseUnit}.</span>
           </label>
 
           {Number.isFinite(retailValue) && (
             <div className="rounded-xl border border-charcoal/10 bg-storybook-green/30 px-3 py-2.5 text-xs space-y-1.5">
               <div className="flex items-center justify-between font-bold text-charcoal">
-                <span>New shelf price:</span>
+                <span>{t("New shelf price:", "नयाँ सेल्फ दर:")}</span>
                 <span className="text-sm font-black text-eager-green">{formatNPR(retailValue)} / {product.baseUnit}</span>
               </div>
               {product.costPrice > 0 && (
@@ -158,15 +160,15 @@ export default function PriceEditorDialog({
                   </div>
                   {Number.isFinite(wholesale) && wholesale > 0 && wholesale !== retailValue && (
                     <div className="flex items-center justify-between text-xs font-bold">
-                      <span className="text-pencil-gray">Wholesale margin:</span>
+                      <span className="text-pencil-gray">{t("Wholesale margin:", "थोक नाफा:")}</span>
                       {wholesale < product.costPrice ? (
                         <span className="text-destructive font-extrabold flex items-center gap-1">
                           <TriangleAlert size={13} aria-hidden />
-                          Loss {formatNPR(product.costPrice - wholesale)}
+                          {t("Loss", "नोक्सानी")} {formatNPR(product.costPrice - wholesale)}
                         </span>
                       ) : (
                         <span className="text-green-700">
-                          +{formatNPR(wholesale - product.costPrice)} ({Math.round(((wholesale - product.costPrice) / (wholesale || 1)) * 100)}% margin)
+                          +{formatNPR(wholesale - product.costPrice)} ({Math.round(((wholesale - product.costPrice) / (wholesale || 1)) * 100)}% {t("margin", "नाफा")})
                         </span>
                       )}
                     </div>
@@ -177,17 +179,17 @@ export default function PriceEditorDialog({
           )}
           {(retailInvalid || wholesaleInvalid) && (
             <p role="alert" className="text-xs font-bold text-destructive">
-              Enter a valid amount (0 or more).
+              {t("Enter a valid amount (0 or more).", "मान्य रकम लेख्नुहोस् (० वा बढी).")}
             </p>
           )}
         </div>
 
         <DialogFooter className="mt-2">
           <Button variant="outline" onClick={onClose} disabled={saving}>
-            Cancel
+            {t("Cancel", "रद्द")}
           </Button>
           <Button onClick={save} disabled={saving || retailInvalid || wholesaleInvalid} className="min-w-28">
-            {saving ? <Loader2 className="animate-spin" /> : null} Save prices
+            {saving ? <Loader2 className="animate-spin" /> : null} {t("Save prices", "दर सुरक्षित")}
           </Button>
         </DialogFooter>
       </DialogContent>
