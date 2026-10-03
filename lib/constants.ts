@@ -6,6 +6,13 @@
 export const APP_NAME = "Milan Grocery";
 export const APP_LOCATION = "Gaindakot, Nawalparasi, Nepal";
 
+/**
+ * The running version, shown in the sidebar footer — the "what am I on?" when
+ * an update is discussed. Bump this with every release (the update runbook in
+ * README.md steps through it); keep in step with package.json's version.
+ */
+export const APP_VERSION = "1.1.0";
+
 /** Base units a product's stock can be tracked in. */
 export const BASE_UNITS = ["pcs", "kg", "liter"] as const;
 

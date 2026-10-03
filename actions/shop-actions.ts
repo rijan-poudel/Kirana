@@ -5,10 +5,11 @@ import { revalidatePath } from "next/cache";
 import prisma from "@/lib/prisma";
 import { createBackupFile } from "@/lib/backup";
 import { errorMessage } from "@/lib/utils";
-import { formatQuantity, round2 } from "@/lib/format";
+import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { isBillNoCollision, padBillNo, receiptLabel } from "@/lib/bill-number";
 import { MONEY_IN_TYPE, MONEY_OUT_TYPE, SALE_TYPES, isMoneyMovement, isMoneyOut } from "@/lib/transaction-types";
 import { assertBooksUnlocked } from "@/lib/pin";
+import { describeItems, writeAudit, writeAuditTx } from "@/lib/audit";
 import type {
   ActionResult,
   CheckoutInput,
@@ -286,6 +287,17 @@ export async function updateProductPrices(
     data.sellAs = sellAs;
 
     await prisma.product.update({ where: { id }, data });
+    await writeAudit(
+      "price_change",
+      `${product.name}: retail ${formatNPR(product.retailPrice)} → ${formatNPR(retailPrice)}, wholesale ${formatNPR(product.wholesalePrice)} → ${formatNPR(wholesalePrice)}`,
+      {
+        product: product.name,
+        oldRetail: product.retailPrice,
+        newRetail: retailPrice,
+        oldWholesale: product.wholesalePrice,
+        newWholesale: wholesalePrice,
+      },
+    );
     refreshShopPaths(["/", "/inventory", "/reports", "/reorder"]);
     return { ok: true, data: { id } };
   } catch (error) {
@@ -318,6 +330,7 @@ export async function deleteProduct(id: string): Promise<ActionResult<null>> {
     }
 
     await prisma.product.delete({ where: { id } });
+    await writeAudit("delete_product", `Removed ${product.name} from the catalog (no stock or sales history)`);
     refreshShopPaths(["/", "/inventory", "/reports", "/reorder"]);
     return { ok: true, data: null };
   } catch (error) {
@@ -403,6 +416,11 @@ export async function countStock(
       return { applied, unchanged };
     });
 
+    await writeAudit(
+      "stock_count",
+      `Stock count sheet saved — ${result.applied} product${result.applied === 1 ? "" : "s"} corrected${sharedNote ? ` — ${sharedNote}` : ""}`,
+      { applied: result.applied, unchanged: result.unchanged, note: sharedNote },
+    );
     refreshShopPaths(["/", "/inventory", "/reports", "/reorder"]);
     return { ok: true, data: result };
   } catch (error) {
@@ -418,9 +436,11 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
       throw new Error("Unknown stock adjustment type.");
     }
 
+    let adjustedProductName = "";
     const newStock = await prisma.$transaction(async (tx) => {
       const product = await tx.product.findUnique({ where: { id: productId }, include: { units: true } });
       if (!product) throw new Error("Product not found — it may have already been deleted.");
+      adjustedProductName = product.name;
 
       const { unitName, factor } = resolveUnit(product, input.unitName);
       const quantity = Number(input.quantity);
@@ -549,6 +569,11 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
       return updated.stockQuantity;
     });
 
+    await writeAudit(
+      "stock_adjust",
+      `${mode === "COUNT" ? "Counted" : mode === "PURCHASE" ? "Received" : mode === "DAMAGE" ? "Wrote off" : mode === "RETURN" ? "Returned" : "Adjusted"} ${adjustedProductName}: ${mode === "COUNT" ? "shelf set to" : "delta"} ${formatQuantity(input.quantity)}${(input.note ?? "").trim() ? ` — ${(input.note ?? "").trim()}` : ""}`,
+      { mode, productId, quantity: input.quantity, note: input.note ?? null },
+    );
     refreshShopPaths(["/", "/inventory", "/reports", "/reorder"]);
     return { ok: true, data: { newStock: round2(newStock) } };
   } catch (error) {
@@ -910,10 +935,12 @@ export async function recordSupplierPayment(input: {
   try {
     const amount = round2(Number(input.amount));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("Payment amount must be greater than zero.");
+    let supplierNameForPayment = "";
 
     const newBalance = await prisma.$transaction(async (tx) => {
       const supplier = await tx.supplier.findUnique({ where: { id: input.supplierId } });
       if (!supplier) throw new Error("Supplier not found — they may have already been removed.");
+      supplierNameForPayment = supplier.name;
 
       const updated = await tx.supplier.update({
         where: { id: supplier.id },
@@ -929,6 +956,11 @@ export async function recordSupplierPayment(input: {
       return updated.balance;
     });
 
+    await writeAudit(
+      "supplier_payment",
+      `Paid ${formatNPR(amount)} to ${supplierNameForPayment}${input.note?.trim() ? ` — ${input.note.trim()}` : ""}`,
+      { supplierId: input.supplierId, amount, note: input.note ?? null },
+    );
     refreshShopPaths(["/suppliers"]);
     return { ok: true, data: { newBalance: round2(newBalance) } };
   } catch (error) {
@@ -1030,7 +1062,10 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
     await prisma.$transaction(async (tx) => {
       const transaction = await tx.transaction.findUnique({
         where: { id: transactionId },
-        include: { items: true },
+        include: {
+          items: { include: { product: { select: { name: true } } } },
+          customer: { select: { name: true } },
+        },
       });
       if (!transaction) throw new Error("This transaction was already removed.");
 
@@ -1081,6 +1116,26 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
         }
       }
 
+      // The trail rides the same transaction as the destruction — a void that
+      // commits without its audit row is a hole in the books.
+      const who = transaction.customer?.name ? ` for ${transaction.customer.name}` : "";
+      await writeAuditTx(
+        tx,
+        "void",
+        isMoneyMovement(transaction.type)
+          ? `Voided a khata ${isMoneyOut(transaction.type) ? "refund" : "payment"} of ${formatNPR(transaction.totalAmount)}${who}`
+          : `Voided ${transaction.type.toLowerCase()} bill ${receiptLabel(transaction.billNumber, transaction.id)}${who} — ${formatNPR(transaction.totalAmount)}; ${describeItems(transaction.items.map((i) => ({ quantity: i.quantity, unitName: i.unitName, productName: i.product.name })))} back on the shelf`,
+        {
+          type: transaction.type,
+          billNumber: transaction.billNumber,
+          totalAmount: transaction.totalAmount,
+          paidAmount: transaction.paidAmount,
+          advanceApplied: transaction.advanceApplied,
+          customer: transaction.customer?.name ?? null,
+          items: transaction.items.map((i) => ({ name: i.product.name, quantity: i.quantity, unitName: i.unitName })),
+        },
+      );
+
       await tx.transaction.delete({ where: { id: transaction.id } });
     });
 
@@ -1114,7 +1169,10 @@ export async function editTransaction(
     const result = await prisma.$transaction(async (tx) => {
       const original = await tx.transaction.findUnique({
         where: { id: input.transactionId },
-        include: { items: true },
+        include: {
+          items: { include: { product: { select: { name: true } } } },
+          customer: { select: { name: true } },
+        },
       });
       if (!original) throw new Error("This bill was already removed.");
       if (isMoneyMovement(original.type)) {
@@ -1174,7 +1232,9 @@ export async function editTransaction(
         const defaultUnitPrice = type === "WHOLESALE" ? product.wholesalePrice : product.retailPrice;
         let unitPrice = defaultUnitPrice;
         if (item.unitPrice != null && Number.isFinite(Number(item.unitPrice))) {
-          const override = round2(Number(item.unitPrice));
+          // Full precision, exactly like checkout — a pack billed at Rs.
+          // 100/dozen must land as Rs. 100 here too, not 8.33 × 12.
+          const override = Number(item.unitPrice);
           if (override < 0) throw new Error(`Rate for ${product.name} cannot be negative.`);
           unitPrice = override;
         }
@@ -1324,6 +1384,17 @@ export async function editTransaction(
         }
       }
 
+      await writeAuditTx(tx, "edit_bill", `Corrected bill ${receiptLabel(original.billNumber, original.id)}${original.customer?.name ? ` for ${original.customer.name}` : ""} — ${formatNPR(oldTotal)} → ${formatNPR(newTotal)}`, {
+        billNumber: original.billNumber,
+        oldTotal,
+        newTotal,
+        oldPaid,
+        newPaid,
+        newDue,
+        oldItems: original.items.map((i) => ({ name: i.product.name, quantity: i.quantity, unitName: i.unitName })),
+        newItems: lines.map((l) => ({ name: l.name, quantity: l.quantity, unitName: l.unitName })),
+      });
+
       return {
         transactionId: original.id,
         totalAmount: newTotal,
@@ -1438,7 +1509,10 @@ export async function deleteCustomer(id: string): Promise<ActionResult<null>> {
 async function highestSalesBillNo(client: Prisma.TransactionClient | typeof prisma = prisma): Promise<number> {
   const rows = await client.$queryRaw<{ max_no: number | null }[]>`
     SELECT MAX(CAST("billNumber" AS INTEGER)) AS max_no FROM "Transaction" WHERE "billNumber" IS NOT NULL`;
-  return rows[0]?.max_no ?? 0;
+  // SQLite INTEGER arrives as a BigInt through $queryRaw — a bare `+ 1` on it
+  // throws "Cannot mix BigInt and other types", which made the SECOND sale of
+  // the shop's life fail at the till (the first saw MAX = NULL → 0).
+  return Number(rows[0]?.max_no ?? 0);
 }
 
 /**
@@ -1719,10 +1793,12 @@ export async function recordPayment(input: {
   try {
     const amount = round2(Number(input.amount));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("Payment amount must be greater than zero.");
+    let customerNameForPayment = "";
 
     const newBalance = await prisma.$transaction(async (tx) => {
       const customer = await tx.customer.findUnique({ where: { id: input.customerId } });
       if (!customer) throw new Error("Customer not found — they may have already been removed.");
+      customerNameForPayment = customer.name;
 
       const updated = await tx.customer.update({
         where: { id: customer.id },
@@ -1742,6 +1818,10 @@ export async function recordPayment(input: {
       return updated.currentBalance;
     });
 
+    await writeAudit("payment", `Received ${formatNPR(amount)} on ${customerNameForPayment}'s khata`, {
+      customerId: input.customerId,
+      amount,
+    });
     refreshShopPaths(["/", "/khata", "/reports"]);
     return { ok: true, data: { newBalance: round2(newBalance) } };
   } catch (error) {
@@ -1773,10 +1853,12 @@ export async function recordCustomerPayout(input: {
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("Refund amount must be greater than zero.");
 
     const note = (input.note ?? "").trim() || null;
+    let customerNameForRefund = "";
 
     const newBalance = await prisma.$transaction(async (tx) => {
       const customer = await tx.customer.findUnique({ where: { id: input.customerId } });
       if (!customer) throw new Error("Customer not found — they may have already been removed.");
+      customerNameForRefund = customer.name;
 
       const advance = round2(-customer.currentBalance);
       if (advance <= 0.01) {
@@ -1813,6 +1895,11 @@ export async function recordCustomerPayout(input: {
       return updated.currentBalance;
     });
 
+    await writeAudit(
+      "payout",
+      `Refunded ${formatNPR(amount)} of advance back to ${customerNameForRefund}${note ? ` — ${note}` : ""}`,
+      { customerId: input.customerId, amount, note },
+    );
     refreshShopPaths(["/", "/khata", "/reports"]);
     return { ok: true, data: { newBalance: round2(newBalance) } };
   } catch (error) {

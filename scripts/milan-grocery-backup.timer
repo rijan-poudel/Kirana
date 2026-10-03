@@ -1,0 +1,14 @@
+# Nightly snapshot at 21:30, catching up if the PC was off at that time
+# (Persistent=true). Install with:
+#   cp scripts/milan-grocery-backup.{service,timer} ~/.config/systemd/system/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now milan-grocery-backup.timer
+[Unit]
+Description=Milan Grocery nightly backup schedule
+
+[Timer]
+OnCalendar=*-*-* 21:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 
 type BarcodeDetectorLike = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
 type BarcodeDetectorCtor = new (options: { formats: string[] }) => BarcodeDetectorLike;
@@ -77,6 +78,7 @@ export default function ScanDialog({
   /** Inline: called by the card's "Done" (collapse) button. */
   onDeactivate?: () => void;
 }) {
+  const { t } = useLanguage();
   // The camera runs when the modal is open, or (inline) when the card is shown
   // and the shopkeeper has switched the scanner on.
   const camOn = open && (inline ? active : true);
@@ -189,11 +191,11 @@ export default function ScanDialog({
       secure
         ? null
         : [
-            "The camera is hidden by the browser on http:// addresses.",
+            t("The camera is hidden by the browser on http:// addresses.", "http:// ठेगानामा ब्राउजरले क्यामेरा लुकाउँछ।"),
             "",
-            "Fix: on the shop computer run  npm run phone  and open the https://…:3443",
-            "address it prints (accept the one-time certificate warning).",
-            "Billing keeps working on the http:// address — only the camera needs https.",
+            t("Fix: on the shop computer run  npm run phone  and open the https://…:3443", "समाधान: सपिङ कम्प्युटरमा  npm run phone  चलाउनुहोस् र https://…:3443 खोल्नुहोस्"),
+            t("address it prints (accept the one-time certificate warning).", "(एकपटकको सर्टिफिकेट चेतावनी स्वीकार गर्नुहोस्।)"),
+            t("Billing keeps working on the http:// address — only the camera needs https.", "http:// मा बिलिङ चल्छ — क्यामेरालाई मात्र https चाहिन्छ।"),
           ].join("\n"),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -483,14 +485,14 @@ export default function ScanDialog({
       {!camOn && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70 text-white/70">
           <CameraOff className="opacity-70" />
-          <p className="text-sm">Scanner parked</p>
+          <p className="text-sm">{t("Scanner parked", "स्क्यानर बन्द छ")}</p>
         </div>
       )}
 
       {camOn && status === "starting" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/80">
           <Loader2 className="animate-spin" />
-          <p className="text-sm">Starting camera…</p>
+          <p className="text-sm">{t("Starting camera…", "क्यामेरा खुल्दै…")}</p>
         </div>
       )}
 
@@ -508,7 +510,7 @@ export default function ScanDialog({
           {!frameCode && (
             <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center">
               <span className="rounded-full bg-black/55 px-3 py-1 text-xs font-semibold text-white/90 backdrop-blur-sm">
-                Point the camera at any barcode
+                {t("Point the camera at any barcode", "बारकोडतर्फ क्यामेरा देखाउनुहोस्")}
               </span>
             </div>
           )}
@@ -527,7 +529,7 @@ export default function ScanDialog({
           {/* Live "what's in frame" strip — proves the scanner is looking. */}
           <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-1.5 bg-black/55 px-3 py-1.5 text-xs text-white/90 backdrop-blur-sm">
             <span className={cn("size-2 shrink-0 rounded-full", frameCode ? "animate-pulse bg-green-400" : "bg-white/50")} />
-            <span className="font-semibold">{frameCode ? "Reading" : "Scanning"}</span>
+            <span className="font-semibold">{frameCode ? t("Reading", "पढ्दै") : t("Scanning", "स्क्यान हुँदै")}</span>
             {frameCode && (
               <span className="min-w-0 flex-1 truncate font-mono tabular-nums">{labelForCode?.(frameCode) ?? frameCode}</span>
             )}
@@ -626,7 +628,13 @@ export default function ScanDialog({
         <span className={cn("size-2.5 shrink-0 rounded-full", camOn && status === "scanning" ? "animate-pulse bg-eager-green" : "bg-faded-gray")} />
         <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-extrabold text-charcoal">
           <ScanBarcode size={16} className="shrink-0 text-eager-green" />
-          {camOn ? (status === "scanning" ? "Scanning" : status === "starting" ? "Starting…" : "Camera error") : "Scanner parked"}
+          {camOn
+            ? status === "scanning"
+              ? t("Scanning", "स्क्यान हुँदै")
+              : status === "starting"
+                ? t("Starting…", "खुल्दै…")
+                : t("Camera error", "क्यामेरा त्रुटि")
+            : t("Scanner parked", "स्क्यानर बन्द छ")}
         </span>
         {camOn && hasTorch && (
           <Button
@@ -678,11 +686,11 @@ export default function ScanDialog({
           onChange={(e) => setManualCode(e.target.value)}
           inputMode="numeric"
           placeholder="Type a barcode…"
-          aria-label="Type a barcode"
+          aria-label={t("Type a barcode", "बारकोड टाइप गर्नुहोस्")}
           className="h-9 flex-1 text-sm"
         />
         <Button type="submit" variant="outline" size="sm" disabled={!manualCode.trim()}>
-          Add
+          {t("Add", "थप्नुहोस्")}
         </Button>
       </form>
     </div>
@@ -698,14 +706,15 @@ function ManualEntry({
   onChange: (value: string) => void;
   onSubmit: (event: React.FormEvent) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <form onSubmit={onSubmit} className="flex items-center gap-2">
       <Input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         inputMode="numeric"
-        placeholder="Camera not reading? Type the barcode…"
-        aria-label="Type a barcode"
+        placeholder={t("Camera not reading? Type the barcode…", "क्यामेराले पढेन? बारकोड टाइप गर्नुहोस्…")}
+        aria-label={t("Type a barcode", "बारकोड टाइप गर्नुहोस्")}
         className="flex-1"
       />
       <Button type="submit" variant="outline" disabled={!value.trim()}>

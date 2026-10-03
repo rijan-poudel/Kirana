@@ -399,10 +399,10 @@ export default function CounterClient({
           toast.error(
             [
               droppedLines > 0
-                ? `${droppedLines} line${droppedLines === 1 ? "" : "s"} of the saved bill left off — no longer on the shelf.`
+                ? t(`${droppedLines} line${droppedLines === 1 ? "" : "s"} of the saved bill left off — no longer on the shelf.`, `सुरक्षित बिलको ${droppedLines} लाइन हटाइयो — सेल्फमा छैन।`)
                 : "",
               shortLines > 0
-                ? `${shortLines} line${shortLines === 1 ? "" : "s"} reduced to what's on the shelf.`
+                ? t(`${shortLines} line${shortLines === 1 ? "" : "s"} reduced to what's on the shelf.`, `${shortLines} लाइन सेल्फको मात्रामा घटाइयो।`)
                 : "",
             ]
               .filter(Boolean)
@@ -452,7 +452,7 @@ export default function CounterClient({
       persistenceBlockedRef.current = true;
       if (!toldTabRef.current) {
         toldTabRef.current = true;
-        toast("This counter is also open in another tab — bills save from the tab you last touch.");
+        toast(t("This counter is also open in another tab — bills save from the tab you last touch.", "यो काउन्टर अर्को ट्याबमा पनि खुला छ — अन्तिममा छुने ट्याबबाट मात्र बिल सुरक्षित हुन्छ।"));
       }
     };
     const claim = () => {
@@ -752,7 +752,10 @@ export default function CounterClient({
     toldMissingRef.current = missing;
     if (fresh.length > 0) {
       toast.error(
-        `${fresh.length === 1 ? "1 line was" : `${fresh.length} lines were`} removed from the bill — no longer on the shelf.`,
+        t(
+          `${fresh.length === 1 ? "1 line was" : `${fresh.length} lines were`} removed from the bill — no longer on the shelf.`,
+          `बिलबाट ${fresh.length} लाइन हटाइयो — सेल्फमा छैन।`,
+        ),
       );
     }
   }, [cart, workingProductMap]);
@@ -780,7 +783,7 @@ export default function CounterClient({
     const shelf = product.stockQuantity / factor;
     const existing = cart.find((l) => l.productId === productId && l.unitName === unit);
     if (!existing && shelf <= 0) {
-      toast.error(`${product.name} is out of stock.`);
+      toast.error(t(`${product.name} is out of stock.`, `${product.name} सेल्फमा छैन।`));
       return;
     }
     // A tap past the shelf is refused loudly — silently clamping hid short
@@ -788,7 +791,7 @@ export default function CounterClient({
     const requested = (existing?.quantity ?? 0) + 1;
     if (requested > shelf) {
       toast.error(
-        `Only ${formatQuantity(shelf)} ${unit} of ${product.name} on the shelf — the bill stays at ${formatQuantity(shelf)}.`,
+        t(`Only ${formatQuantity(shelf)} ${unit} of ${product.name} on the shelf — the bill stays at ${formatQuantity(shelf)}.`, `${product.name} सेल्फमा ${formatQuantity(shelf)} ${unit} मात्र छ — बिल ${formatQuantity(shelf)} मै रहन्छ।`),
       );
       return;
     }
@@ -822,7 +825,7 @@ export default function CounterClient({
     if (quantity > shelf) {
       // Typed past the shelf — say so instead of snapping the input back with
       // no explanation.
-      toast.error(`Only ${formatQuantity(shelf)} ${unitName} of ${product.name} on the shelf.`);
+      toast.error(t(`Only ${formatQuantity(shelf)} ${unitName} of ${product.name} on the shelf.`, `सेल्फमा ${product.name} ${formatQuantity(shelf)} ${unitName} मात्र छ।`));
     }
     const capped = Math.min(quantity, shelf);
     setCart((prev) => {
@@ -860,7 +863,7 @@ export default function CounterClient({
       const merged = target.quantity + movedBase / toFactor;
       const capped = Math.min(merged, product.stockQuantity / toFactor);
       if (capped < merged) {
-        toast.error(`Only ${formatQuantity(capped)} ${toUnit} of ${product.name} on the shelf — the merged line was clamped.`);
+        toast.error(t(`Only ${formatQuantity(capped)} ${toUnit} of ${product.name} on the shelf — the merged line was clamped.`, `सेल्फमा ${product.name} ${formatQuantity(capped)} ${toUnit} मात्र छ — लाइन घटाइयो।`));
       }
       setCart(
         prev
@@ -895,7 +898,7 @@ export default function CounterClient({
         return product ? { ...l, rate: defaultRate(product, l.unitName, mode) } : l;
       }),
     );
-    toast(`Rates set to ${mode === "wholesale" ? "wholesale" : "retail"} prices.`);
+    toast(t(`Rates set to ${mode === "wholesale" ? "wholesale" : "retail"} prices.`, `दरहरू ${mode === "wholesale" ? "थोक" : "खुद्रा"} मा मिलाइयो।`));
   }, [mode, workingProductMap]);
 
   function addFromSearch(product: ProductCardData) {
@@ -934,9 +937,12 @@ export default function CounterClient({
     }
     if (!isSoldInMode(product)) {
       toast.error(
-        `${product.name} is not sold ${mode === "wholesale" ? "at wholesale" : "at retail"} price. Switch to ${
-          mode === "wholesale" ? "Retail" : "Wholesale"
-        } mode first.`,
+        t(
+          `${product.name} is not sold ${mode === "wholesale" ? "at wholesale" : "at retail"} price. Switch to ${
+            mode === "wholesale" ? "Retail" : "Wholesale"
+          } mode first.`,
+          `${product.name} ${mode === "wholesale" ? "थोक" : "खुद्रा"} दरमा बिक्री हुँदैन। पहिले ${mode === "wholesale" ? "खुद्रा" : "थोक"} मा जानुहोस्।`,
+        ),
       );
       return;
     }
@@ -948,7 +954,7 @@ export default function CounterClient({
     // on the item and its quantity box is right there to correct.
     flashLine(`${product.id}-${product.baseUnit}`);
     // Quiet in the scanner path — the bill visibly updates, no toast per item.
-    if (!quiet) toast.success(`${product.name} added to the bill.`);
+    if (!quiet) toast.success(t(`${product.name} added to the bill.`, `${product.name} बिलमा थपियो।`));
   }
 
   // After picking an item with the keyboard (search), return focus to the search
@@ -1021,7 +1027,7 @@ export default function CounterClient({
       { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, label, mode, cart, total, heldAt: Date.now(), customerId: pinnedCustomerId },
     ]);
     setCart([]);
-    toast.success(`“${label}” parked — the next customer is up.`);
+    toast.success(t(`“${label}” parked — the next customer is up.`, `“${label}” राखियो — अर्को ग्राहक कतारमा।`));
   }
   holdBillRef.current = holdBill;
 
@@ -1079,17 +1085,17 @@ export default function CounterClient({
       held.customerId && customers.some((c) => c.id === held.customerId) ? held.customerId : null,
     );
     setCart(restored);
-    toast.success(`“${held.label}” is back on the counter.`);
+    toast.success(t(`“${held.label}” is back on the counter.`, `“${held.label}” काउन्टरमा फर्कियो।`));
     // A parked bill can outlive its stock — returning it short with no word
     // short-changes the customer at the till.
     if (droppedLines > 0 || shortLines > 0) {
       toast.error(
         [
           droppedLines > 0
-            ? `${droppedLines} line${droppedLines === 1 ? "" : "s"} left off — no longer on the shelf.`
+            ? t(`${droppedLines} line${droppedLines === 1 ? "" : "s"} left off — no longer on the shelf.`, `${droppedLines} लाइन हटाइयो — सेल्फमा छैन।`)
             : "",
           shortLines > 0
-            ? `${shortLines} line${shortLines === 1 ? "" : "s"} reduced to what's on the shelf.`
+            ? t(`${shortLines} line${shortLines === 1 ? "" : "s"} reduced to what's on the shelf.`, `${shortLines} लाइन सेल्फको मात्रामा घटाइयो।`)
             : "",
         ]
           .filter(Boolean)
@@ -1104,7 +1110,7 @@ export default function CounterClient({
     setHeldBills((prev) => prev.filter((h) => h.id !== id));
     // The parked basket is a half-built bill — one mis-tap on the trash icon
     // used to erase it for good. Keep it recoverable for a few seconds.
-    toast(`Parked bill “${held.label}” removed.`, {
+    toast(t(`Parked bill “${held.label}” removed.`, `राखेको बिल “${held.label}” हटाइयो।`), {
       duration: 6000,
       action: { label: "Undo", onClick: () => setHeldBills((prev) => [...prev, held]) },
     });
@@ -1135,7 +1141,10 @@ export default function CounterClient({
         ]);
       } else {
         toast.error(
-          `${product.name} is not sold ${mode === "wholesale" ? "at wholesale" : "at retail"} price — switch mode to add it to the bill.`,
+          t(
+            `${product.name} is not sold ${mode === "wholesale" ? "at wholesale" : "at retail"} price — switch mode to add it to the bill.`,
+            `${product.name} ${mode === "wholesale" ? "थोक" : "खुद्रा"} दरमा बिक्री हुँदैन — मोड बदलेर बिलमा थप्नुहोस्।`,
+          ),
         );
       }
     }
@@ -1618,7 +1627,7 @@ export default function CounterClient({
                 </div>
                 {pinnedCustomerId && (
                   <span className="hidden sm:inline-flex items-center rounded-md bg-green-50 px-2 py-0.5 text-xs font-bold text-green-800 border border-green-200">
-                    Pinned Regular
+                    {t("Pinned Regular", "नियमित ग्राहक")}
                   </span>
                 )}
               </div>
@@ -1636,7 +1645,7 @@ export default function CounterClient({
                   </span>
                   <p className="text-sm font-extrabold text-slate-800">The bill is empty</p>
                   <p className="max-w-[34ch] text-xs leading-relaxed text-slate-500">
-                    Scan a barcode or tap any item on the shelf — it lands here as bill row 1.
+                    {t("Scan a barcode or tap any item on the shelf — it lands here as bill row 1.", "बारकोड स्क्यान गर्नुहोस् वा सेल्फको सामान थिच्नुहोस् — बिलको पहिलो लाइन बन्छ।")}
                   </p>
                 </div>
               ) : (
@@ -1977,12 +1986,12 @@ export default function CounterClient({
             >
               <span>
                 {totalLines === 0
-                  ? "Bill is empty"
-                  : `${totalLines} line${totalLines === 1 ? "" : "s"} · ${formatQuantity(cartCount)} qty`}
+                  ? t("Bill is empty", "बिल खाली छ")
+                  : `${totalLines} ${t("lines", "लाइन")} · ${formatQuantity(cartCount)} ${t("qty", "परिमाण")}`}
               </span>
               {mobileTab !== "bill" && totalLines > 0 && (
                 <span className="rounded bg-eager-green/10 px-1.5 py-0.5 text-xs font-bold text-eager-green">
-                  View bill
+                  {t("View bill", "बिल हेर्नुहोस्")}
                 </span>
               )}
             </button>
@@ -1995,7 +2004,7 @@ export default function CounterClient({
               onClick={holdBill}
               disabled={totalLines === 0}
             >
-              <Pause /> Hold
+              <Pause /> {t("Hold", "राख्नुहोस्")}
             </Button>
             <Button
               variant="default"
@@ -2005,7 +2014,7 @@ export default function CounterClient({
               disabled={totalLines === 0}
             >
               <span className="flex items-center gap-1.5">
-                <Check /> Checkout
+                <Check /> {t("Checkout", "भुक्तानी")}
               </span>
               <NprFlow value={cartTotal} className="text-base" willChange />
             </Button>

@@ -12,6 +12,7 @@ import { padBillNo, withUniqueBillNo } from "@/lib/bill-number";
 import { fiscalYearForBs } from "@/lib/vat-qr";
 import { parseCalendarDate } from "@/lib/calendar-date";
 import { errorMessage } from "@/lib/utils";
+import { writeAudit } from "@/lib/audit";
 import type { ActionResult, BillInput, SaveBillResult } from "@/lib/types";
 
 /* ------------------------------------------------------------------ */
@@ -101,7 +102,9 @@ function refreshBills() {
 async function highestBillNumber(): Promise<number> {
   const rows = await prisma.$queryRaw<{ max_no: number | null }[]>`
     SELECT MAX(CAST("billNumber" AS INTEGER)) AS max_no FROM "PurchaseBill" WHERE "billNumber" IS NOT NULL`;
-  return rows[0]?.max_no ?? 0;
+  // Number(): SQLite INTEGER arrives as a BigInt through $queryRaw, and the
+  // bare `+ 1` on the caller side would throw on the second vendor bill.
+  return Number(rows[0]?.max_no ?? 0);
 }
 
 /** The number the next saved bill will get — shown in the form as a preview. */
@@ -212,7 +215,14 @@ export async function updateBill(id: string, input: BillInput): Promise<ActionRe
     }
     // `parsed` deliberately carries no billNumber — the assigned number is a
     // permanent filing reference, so editing a bill never renumbers it.
+    const before = await prisma.purchaseBill.findUnique({ where: { id } });
+    if (!before) throw new Error("Bill not found — it may have already been removed.");
     await prisma.purchaseBill.update({ where: { id }, data: parsed });
+    await writeAudit(
+      "update_bill",
+      `Corrected ${parsed.vendorName}'s bill ${before.billNumber} — total ${before.totalAmount.toFixed(2)} → ${parsed.totalAmount.toFixed(2)}, VAT ${before.vatAmount.toFixed(2)} → ${parsed.vatAmount.toFixed(2)}`,
+      { billId: id, before: { total: before.totalAmount, vat: before.vatAmount, taxable: before.taxableAmount }, after: { total: parsed.totalAmount, vat: parsed.vatAmount, taxable: parsed.taxableAmount } },
+    );
     refreshBills();
     return { ok: true, data: { id } };
   } catch (error) {
@@ -227,6 +237,11 @@ export async function deleteBill(id: string): Promise<ActionResult<null>> {
   try {
     const bill = await prisma.purchaseBill.delete({ where: { id } });
     deleteBillPhoto(bill.photoPath);
+    await writeAudit(
+      "delete_bill",
+      `Deleted ${bill.vendorName}'s bill ${bill.billNumber} (${bill.totalAmount.toFixed(2)}, VAT ${bill.vatAmount.toFixed(2)}) from the VAT records`,
+      { vendor: bill.vendorName, billNumber: bill.billNumber, total: bill.totalAmount, vat: bill.vatAmount },
+    );
     refreshBills();
     return { ok: true, data: null };
   } catch (error) {

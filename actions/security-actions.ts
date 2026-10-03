@@ -2,6 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import type { ActionResult } from "@/lib/types";
+import { writeAudit } from "@/lib/audit";
 import {
   PIN_COOKIE,
   PIN_TTL_MS,
@@ -59,6 +60,7 @@ export async function setOwnerPin(pin: string, confirm: string): Promise<ActionR
   }
   await storePin(pin);
   await clearPinFailures();
+  await writeAudit("pin", "Owner PIN was set or changed");
   // Mint a fresh unlock so the owner isn't locked out the moment they set it.
   const secret = await getPinSecret();
   if (secret) {
@@ -111,5 +113,6 @@ export async function clearOwnerPin(): Promise<ActionResult<null>> {
   }
   await deletePin();
   (await cookies()).delete(PIN_COOKIE);
+  await writeAudit("pin", "Owner PIN removed — the books are open to everyone");
   return { ok: true, data: null };
 }

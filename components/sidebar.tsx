@@ -16,7 +16,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { APP_LOCATION, APP_NAME } from "@/lib/constants";
+import { APP_LOCATION, APP_NAME, APP_VERSION } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { LanguageToggle, useLanguage } from "@/components/language";
 
@@ -248,7 +248,15 @@ export default function Sidebar() {
 
         <div className="flex items-center justify-between border-t border-sidebar-border px-4 py-3">
           <p className="text-xs font-semibold text-sidebar-foreground/65">{t("Language", "भाषा")}</p>
-          <LanguageToggle />
+          <div className="flex items-center gap-2">
+            <span
+              className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-500"
+              title={`Milan Grocery v${APP_VERSION}`}
+            >
+              v{APP_VERSION}
+            </span>
+            <LanguageToggle />
+          </div>
         </div>
       </aside>
     </>

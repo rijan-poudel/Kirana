@@ -220,3 +220,18 @@ model AppSetting {
   value     String
   updatedAt DateTime @updatedAt
 }
+
+/// Who/when/what for the actions that rewrite the books (ROADMAP #23). One
+/// shop, one owner — there are no user accounts, so the trail records WHAT
+/// happened and WHY, in plain sentences a shopkeeper can reread a month later.
+/// Voids and edits write their row inside the same transaction as the change
+/// itself, so the trail can never disagree with the books.
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String // void | edit_bill | price_change | product_update | stock_adjust | stock_count | payment | payout | supplier_payment | delete_product | delete_bill | update_bill | restore | pin
+  summary   String // one human-readable line: what changed, for whom, how much
+  detail    String? // JSON of precise before/after where the numbers matter
+  createdAt DateTime @default(now())
+
+  @@index([createdAt]) // the Reports trail reads newest-first
+}

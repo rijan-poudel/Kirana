@@ -215,7 +215,7 @@ export default function CheckoutDialog({
     if (submitting) return;
     if (!validate()) return;
     if (choice === "PARTIAL" && paidAmount <= 0) {
-      toast.error("For a partial payment, enter the cash received now.");
+      toast.error(t("For a partial payment, enter the cash received now.", "आंशिक भुक्तानीका लागि अहिले पाएको नगद लेख्नुहोस्."));
       return;
     }
     // A short cash tender must never silently book the full amount as
@@ -223,16 +223,16 @@ export default function CheckoutDialog({
     // shortfall has to be made explicit (put on khata) or the amount fixed.
     if (choice === "CASH" && cashDue > 0 && tenderedAmount < cashDue) {
       toast.error(
-        `Cash received is short by ${formatNPR(round2(cashDue - tenderedAmount))} — tap “Put on khata” to record the shortfall, or fix the amount.`,
+        `${t("Cash received is short by", "नगद कम पर्यो")} ${formatNPR(round2(cashDue - tenderedAmount))} — ${t("tap Put on khata to record the shortfall, or fix the amount.", "खातामा राख्नुहोस् थिच्नुहोस् वा रकम मिलाउनुहोस्.")}`,
       );
       return;
     }
     if (needsCustomer && customerChoice === "existing" && !customerId) {
-      toast.error("Select a customer for the udharo amount, or create a new one.");
+      toast.error(t("Select a customer for the udharo amount, or create a new one.", "उधारोका लागि ग्राहक छान्नुहोस् वा नयाँ बनाउनुहोस्."));
       return;
     }
     if (needsCustomer && customerChoice === "new" && !newName.trim()) {
-      toast.error("Enter the new customer's name.");
+      toast.error(t("Enter the new customer's name.", "नयाँ ग्राहकको नाम लेख्नुहोस्."));
       return;
     }
 
@@ -347,7 +347,7 @@ export default function CheckoutDialog({
                 <CheckCircle2 size={44} className="text-green-600" />
               </span>
               <DialogTitle render={<h2 className="mt-3 text-2xl font-bold text-foreground" />}>
-                Sale complete!
+                {t("Sale complete!", "बिक्री सम्पन्न!")}
               </DialogTitle>
               <p className="mt-1 text-sm text-muted-foreground">
                 Receipt #{receiptLabel(result.billNumber, result.transactionId)}
@@ -369,16 +369,16 @@ export default function CheckoutDialog({
                 <div className="mt-2 space-y-1 border-t border-dashed border-border pt-2 text-sm">
                   {result.discountAmount > 0 && (
                     <div className="flex justify-between text-rose-600">
-                      <span>Discount{result.discountNote ? ` (${result.discountNote})` : ""}</span>
+                      <span>{t("Discount", "छूट")}{result.discountNote ? ` (${result.discountNote})` : ""}</span>
                       <span>−{formatNPR(result.discountAmount)}</span>
                     </div>
                   )}
                   <div className="flex justify-between font-semibold text-foreground">
-                    <span>Total</span>
+                    <span>{t("Total", "जम्मा")}</span>
                     <span>{formatNPR(result.totalAmount)}</span>
                   </div>
                   <div className="flex justify-between text-green-700">
-                    <span>Paid now ({mode === "wholesale" ? "Wholesale" : "Retail"})</span>
+                    <span>{t("Paid now", "अहिले तिरेको")} ({mode === "wholesale" ? t("Wholesale", "थोक") : t("Retail", "खुद्रा")})</span>
                     <span>{formatNPR(result.paidAmount - result.advanceApplied)}</span>
                   </div>
                   {choice === "CASH" && tenderedAmount > cashDue && (
@@ -395,13 +395,13 @@ export default function CheckoutDialog({
                   )}
                   {result.advanceApplied > 0 && (
                     <div className="flex justify-between font-semibold text-sky-700">
-                      <span>Advance used from khata</span>
+                      <span>{t("Advance used from khata", "खाताको अग्रिमबाट")}</span>
                       <span>−{formatNPR(result.advanceApplied)}</span>
                     </div>
                   )}
                   {result.dueAmount > 0 && (
                     <div className="flex justify-between font-semibold text-red-600">
-                      <span>Added to {customerLabel}&apos;s khata</span>
+                      <span>{t("Added to", "थपियो")} {customerLabel}{t("'s khata", "को खातामा")}</span>
                       <span>{formatNPR(result.dueAmount)}</span>
                     </div>
                   )}
@@ -410,10 +410,10 @@ export default function CheckoutDialog({
             </div>
             <DialogFooter className="mt-4 gap-2 sm:grid-cols-2">
               <Button variant="outline" onClick={() => window.print()}>
-                <Printer /> Print receipt
+                <Printer /> {t("Print receipt", "रसिद छाप्नुहोस्")}
               </Button>
               <Button autoFocus onClick={() => onSuccess()}>
-                New sale <span className="font-normal opacity-70">(Enter)</span>
+                {t("New sale", "नयाँ बिक्री")} <span className="font-normal opacity-70">(Enter)</span>
               </Button>
             </DialogFooter>
           </>
@@ -426,13 +426,13 @@ export default function CheckoutDialog({
           >
             <DialogHeader>
               <div className="flex items-center justify-between">
-                <DialogTitle>Checkout</DialogTitle>
+                <DialogTitle>{t("Checkout", "भुक्तानी")}</DialogTitle>
                 <Badge variant={mode === "wholesale" ? "wholesale" : "secondary"}>
                   {mode === "wholesale" ? t("Wholesale rate", "थोक दर") : t("Retail", "खुद्रा")}
                 </Badge>
               </div>
               <DialogDescription>
-                {lines.length} item{lines.length === 1 ? "" : "s"}
+                {lines.length} {t("items", "वटा सामान")}
               </DialogDescription>
             </DialogHeader>
 
@@ -453,7 +453,7 @@ export default function CheckoutDialog({
             </div>
 
             <div className="mt-4">
-              <FormField label="Bhaansi">
+              <FormField label={t("Bhaansi", "भाँसी")}>
                 <Segmented aria-label="Discount type" className="grid h-11 grid-cols-3">
                   <SegmentedItem
                     type="button"
@@ -464,7 +464,7 @@ export default function CheckoutDialog({
                       setErrors((prev) => ({ ...prev, discount: "" }));
                     }}
                   >
-                    None
+                    {t("None", "कुनै छैन")}
                   </SegmentedItem>
                   <SegmentedItem
                     type="button"
@@ -474,7 +474,7 @@ export default function CheckoutDialog({
                       setErrors((prev) => ({ ...prev, discount: "" }));
                     }}
                   >
-                    <IndianRupee size={15} /> Rs. off
+                    <IndianRupee size={15} /> {t("Rs. off", "रु. छूट")}
                   </SegmentedItem>
                   <SegmentedItem
                     type="button"
@@ -484,7 +484,7 @@ export default function CheckoutDialog({
                       setErrors((prev) => ({ ...prev, discount: "" }));
                     }}
                   >
-                    <BadgePercent size={15} /> % off
+                    <BadgePercent size={15} /> {t("% off", "% छूट")}
                   </SegmentedItem>
                 </Segmented>
 
@@ -515,8 +515,8 @@ export default function CheckoutDialog({
                     <Input
                       value={discountNote}
                       onChange={(e) => setDiscountNote(e.target.value)}
-                      placeholder="Note (optional)"
-                      aria-label="Discount note"
+                      placeholder={t("Note (optional)", "कैफियत (ऐच्छिक)")}
+                      aria-label={t("Discount note", "छूट कैफियत")}
                     />
                   </div>
                 )}
@@ -524,7 +524,7 @@ export default function CheckoutDialog({
             </div>
 
             <div className="mt-4">
-              <FormField label="Payment">
+              <FormField label={t("Payment", "भुक्तानी")}>
                 <div className="grid grid-cols-3 gap-2">
                   <Button
                     type="button"
@@ -589,14 +589,14 @@ export default function CheckoutDialog({
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label htmlFor="tendered-cash" className="text-xs font-bold text-foreground">
-                      Cash received
+                      {t("Cash received", "नगद पाइयो")}
                     </label>
                     <span className="text-xs text-muted-foreground">
-                      Bill: <strong className="text-foreground">{formatNPR(discountedTotal)}</strong>
+                      {t("Bill:", "बिल:")} <strong className="text-foreground">{formatNPR(discountedTotal)}</strong>
                       {advanceUsed > 0 && (
                         <>
                           {" · "}
-                          Advance <strong className="text-sky-700">−{formatNPR(advanceUsed)}</strong>
+                          {t("Advance", "अग्रिम")} <strong className="text-sky-700">−{formatNPR(advanceUsed)}</strong>
                         </>
                       )}
                     </span>
@@ -638,7 +638,7 @@ export default function CheckoutDialog({
                 {tenderedAmount > cashDue ? (
                   <div className="rounded-xl border border-green-500 bg-green-50 p-3 text-center shadow-sm">
                     <p className="text-xs font-bold text-green-800 uppercase tracking-wide">
-                      Change to return
+                      {t("Change to return", "फिर्ता गर्ने")}
                     </p>
                     <p className="font-heading text-3xl font-extrabold text-green-700">
                       {formatNPR(changeAmount)}
@@ -651,7 +651,7 @@ export default function CheckoutDialog({
                 ) : tenderedAmount > 0 ? (
                   <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs">
                     <span className="font-bold text-amber-800">
-                      Short by {formatNPR(cashDue - tenderedAmount)}
+                      {t("Short by", "कम पर्यो")} {formatNPR(cashDue - tenderedAmount)}
                     </span>
                     <Button
                       type="button"
@@ -663,7 +663,7 @@ export default function CheckoutDialog({
                         setPaidText(String(tenderedAmount));
                       }}
                     >
-                      Put on khata
+                      {t("Put on khata", "खातामा राख्नुहोस्")}
                     </Button>
                   </div>
                 ) : null}
@@ -672,7 +672,7 @@ export default function CheckoutDialog({
 
             {choice === "PARTIAL" && (
               <div className="mt-3">
-                <FormField label="Cash received now" htmlFor="paid-now" error={errors.paid}>
+                <FormField label={t("Cash received now", "अहिले नगद पाइयो")} htmlFor="paid-now" error={errors.paid}>
                   <Input
                     id="paid-now"
                     type="number"
@@ -691,7 +691,7 @@ export default function CheckoutDialog({
                   />
                 </FormField>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Due after this payment: <strong className="text-amber-700">{formatNPR(dueAmount)}</strong>
+                  {t("Due after this payment:", "यो भुक्तानीपछि बाँकी:")} <strong className="text-amber-700">{formatNPR(dueAmount)}</strong>
                   {advanceUsed > 0 && (
                     <>
                       {" · "}
@@ -714,7 +714,7 @@ export default function CheckoutDialog({
 
             {needsCustomer && (
               <div className="mt-4 rounded-xl border border-red-200 bg-red-50/50 p-3">
-                <FormField label="Khata customer">
+                <FormField label={t("Khata customer", "खाता ग्राहक")}>
                   <Segmented aria-label="Khata customer" className="grid h-11 grid-cols-2">
                     <SegmentedItem
                       type="button"
@@ -722,14 +722,14 @@ export default function CheckoutDialog({
                       checked={customerChoice === "existing"}
                       onClick={() => setCustomerChoice("existing")}
                     >
-                      Existing customer
+                      {t("Existing customer", "पुरानो ग्राहक")}
                     </SegmentedItem>
                     <SegmentedItem
                       type="button"
                       checked={customerChoice === "new"}
                       onClick={() => setCustomerChoice("new")}
                     >
-                      <UserPlus size={15} /> New customer
+                      <UserPlus size={15} /> {t("New customer", "नयाँ ग्राहक")}
                     </SegmentedItem>
                   </Segmented>
                 </FormField>
@@ -741,23 +741,23 @@ export default function CheckoutDialog({
                       selectedId={customerId || null}
                       onSelect={(id) => setCustomerId(id ?? "")}
                       allowClear
-                      label="Search or pick the khata customer"
+                      label={t("Search or pick the khata customer", "खाता ग्राहक खोज्नुहोस्")}
                       popoverWidth="100%"
                     />
                   </div>
                 ) : (
                   <div className="mt-3 space-y-2">
-                    <FormField label="Customer name *">
-                      <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Customer name *" />
+                    <FormField label={t("Customer name *", "ग्राहकको नाम *")}>
+                      <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t("Customer name *", "ग्राहकको नाम *")} />
                     </FormField>
                     <div className="grid grid-cols-2 gap-2">
                       <Input
                         value={newPhone}
                         onChange={(e) => setNewPhone(e.target.value)}
-                        placeholder="Phone (optional)"
+                        placeholder={t("Phone (optional)", "फोन (ऐच्छिक)")}
                         inputMode="tel"
                       />
-                      <Input value={newAddress} onChange={(e) => setNewAddress(e.target.value)} placeholder="Ward / area" />
+                      <Input value={newAddress} onChange={(e) => setNewAddress(e.target.value)} placeholder={t("Ward / area", "वडा / क्षेत्र")} />
                     </div>
                   </div>
                 )}
@@ -768,7 +768,7 @@ export default function CheckoutDialog({
               <div className="mt-4 rounded-xl border border-primary/20 bg-primary/5 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm text-foreground">
-                    Selling to <span className="font-bold">{selectedCustomer?.name ?? "the selected customer"}</span>
+                    {t("Selling to", "बिक्री")} <span className="font-bold">{selectedCustomer?.name ?? t("the selected customer", "छानिएको ग्राहक")}</span>
                   </p>
                   <Button
                     type="button"
@@ -782,13 +782,13 @@ export default function CheckoutDialog({
                 </div>
                 {selectedCustomer?.currentBalance != null && selectedCustomer.currentBalance > 0 && (
                   <p className="mt-1 text-xs font-medium text-amber-700">
-                    They already owe {formatNPR(selectedCustomer.currentBalance)} on khata.
+                    {t("They already owe", "उनीहरूको बाँकी")} {formatNPR(selectedCustomer.currentBalance)} {t("on khata.", "खातामा छ.")}
                   </p>
                 )}
                 {selectedCustomer?.currentBalance != null && selectedCustomer.currentBalance < -0.01 && (
                   <p className="mt-1 text-xs font-medium text-sky-700">
-                    They are holding {formatNPR(-selectedCustomer.currentBalance)} in advance — it will come off
-                    this bill automatically, so only pay the difference in cash.
+                    {t("They are holding", "उनीहरूसँग")} {formatNPR(-selectedCustomer.currentBalance)}{" "}
+                    {t("in advance — it will come off this bill automatically, so only pay the difference in cash.", "अग्रिम छ — यो बिलबाट आफै घट्छ, त्यसैले फरक मात्र नगदमा तिर्नुहोस्.")}
                   </p>
                 )}
                 <div className="mt-2">
@@ -815,10 +815,10 @@ export default function CheckoutDialog({
             >
               {submitting ? <Loader2 className="animate-spin" /> : null}
               {submitting
-                ? "Saving…"
+                ? t("Saving…", "सुरक्षित हुँदै…")
                 : dueAmount > 0
-                  ? `Complete sale — ${formatNPR(discountedTotal)} (${formatNPR(dueAmount)} udharo)`
-                  : `Complete sale — ${formatNPR(discountedTotal)}`}
+                  ? `${t("Complete sale —", "बिक्री पूरा —")} ${formatNPR(discountedTotal)} (${formatNPR(dueAmount)} ${t("udharo", "उधारो")})`
+                  : `${t("Complete sale —", "बिक्री पूरा —")} ${formatNPR(discountedTotal)}`}
             </Button>
           </form>
         )}

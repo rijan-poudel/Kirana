@@ -10,7 +10,7 @@
     "start": "next start",
     "start:phone": "node scripts/phone.mjs --prod",
     "build": "next build",
-    "test": "node scripts/test-vat-qr.ts && node scripts/test-calendar-date.ts && node scripts/test-pin-crypto.ts && node scripts/test-format.ts && node --import ./scripts/register-alias.mjs scripts/test-khata-advance.ts",
+    "test": "node scripts/test-vat-qr.ts && node scripts/test-calendar-date.ts && node scripts/test-pin-crypto.ts && node scripts/test-format.ts && KIRANA_TEST_STUBS=1 node --import ./scripts/register-alias.mjs scripts/test-checkout-void.ts && node --import ./scripts/register-alias.mjs scripts/test-khata-advance.ts",
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
     "db:seed": "node prisma/seed.js",

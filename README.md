@@ -133,6 +133,41 @@ sudo loginctl enable-linger $USER   # optional: start even before anyone logs in
 `bash scripts/install-service.sh --remove` undoes it. Logs: `journalctl --user -u milan-grocery`.
 For phone camera access alongside it, run `npm run start:phone` (HTTPS proxy on :3443).
 
+### Backups even when the PC was off (optional timer)
+
+The app snapshots the database at least once a day whenever Reports is opened.
+If the shop PC might be off at closing time, add the nightly timer as a second
+net (21:30, catches up on the next boot if missed):
+
+```bash
+cp scripts/milan-grocery-backup.{service,timer} ~/.config/systemd/system/
+systemctl --user daemon-reload
+systemctl --user enable --now milan-grocery-backup.timer
+```
+
+Restoring: Reports → Backup tab → **Restore** on any snapshot. It verifies the
+file, keeps a `pre-restore-…` copy of the live books, swaps the snapshot in,
+and asks for one restart. To bring a copy from a pen drive, drop the `.db`
+file into the `backups/` folder first — it appears in the list.
+
+## Updating the app
+
+The sidebar footer shows the running version (`v1.1.0`). A safe update, in
+order, on the shop PC:
+
+```bash
+git pull                 # or copy the project folder from the dev machine
+npm install              # only if package.json changed
+npx prisma db push       # only if the schema changed (it says so)
+npm run build            # production build (dev-only changes skip this)
+sudo systemctl --user restart milan-grocery   # or just restart the running app
+```
+
+Never `git pull` over a running sale — finish the bill first, the cart
+survives a restart. `npm test` runs the full money/parser test suite if
+anything looks off. The version constant lives in `lib/constants.ts`
+(`APP_VERSION`) — bump it with every release so the footer stays honest.
+
 ## Scripts
 
 | Command | Purpose |

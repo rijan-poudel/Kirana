@@ -26,6 +26,7 @@ import { formatNPR, formatPercentage, formatQuantity, round2 } from "@/lib/forma
 import { CountUpNpr } from "@/components/number-flow";
 import { describeRange, startOfDay, startOfToday, toDateKey } from "@/lib/utils";
 import BackupPanel from "./backup-panel";
+import AuditTrailSection from "./audit-trail-section";
 import DateNav, { type ReportsView } from "./date-nav";
 import DaySummaryPrint, { type DaySummaryData } from "./day-summary-print";
 import PinLockScreen from "./pin-lock-screen";
@@ -102,7 +103,7 @@ export default async function ReportsPage({
   // backup age badge catches up on the next visit.
   void autoBackupIfNeeded();
 
-  const [sales, payments, payouts, outstanding, products, allCustomers, purchases] = await Promise.all([
+  const [sales, payments, payouts, outstanding, products, allCustomers, purchases, auditLogs] = await Promise.all([
     prisma.transaction.findMany({
       where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, type: { in: ["RETAIL", "WHOLESALE"] } },
       orderBy: { createdAt: "desc" },
@@ -150,6 +151,8 @@ export default async function ReportsPage({
       _count: { _all: true },
       where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive } },
     }),
+    // The books' change trail (ROADMAP #23) — global, not range-filtered.
+    prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),
   ]);
 
   const backups = listBackups();
@@ -752,18 +755,22 @@ export default async function ReportsPage({
   );
 
   const backup = (
-    <section className="card p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold text-foreground">Database backup</h2>
-      </div>
-      <p className="mt-1 text-sm text-muted-foreground">
-        A safety copy is taken automatically at least once a day when this page is opened — the age badge in the list
-        below always shows how fresh the newest one is. Copies land in the{" "}
-        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">backups/</code> folder next to the app —
-        copy that folder to a pen drive weekly.
-      </p>
-      <BackupPanel backups={backups} />
-    </section>
+    <>
+      <section className="card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-foreground">Database backup</h2>
+        </div>
+        <p className="mt-1 text-sm text-muted-foreground">
+          A safety copy is taken automatically at least once a day when this page is opened — the age badge in the list
+          below always shows how fresh the newest one is. Copies land in the{" "}
+          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">backups/</code> folder next to the app —
+          copy that folder to a pen drive weekly.
+        </p>
+        <BackupPanel backups={backups} />
+      </section>
+
+      <AuditTrailSection logs={auditLogs} />
+    </>
   );
 
   const device = (

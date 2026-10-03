@@ -29,9 +29,10 @@ function num(s: string): number {
   return "error" in r || r.value === null ? 0 : r.value;
 }
 
-/** Per-line rate per base unit, for the ledger — mirrors the counter's math. */
+/** Per-line rate per base unit, for the ledger — mirrors the counter's math,
+ *  kept at full precision so round2(rate × qty) charges what was shown. */
 function lineUnitPrice(rate: number, factor: number): number {
-  return factor === 1 ? round2(rate) : round2(rate / factor);
+  return factor === 1 ? round2(rate) : rate / factor;
 }
 
 /**

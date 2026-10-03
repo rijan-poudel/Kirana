@@ -10,7 +10,9 @@
  * `navigator.mediaDevices` doesn't even exist and scanning can never work.
  * This script fronts the app with a self-signed HTTPS certificate so the phone
  * can open https://<LAN-IP>:3443 and use the camera. The phone shows a one-time
- * certificate warning — that is expected for a self-signed cert.
+ * certificate warning — that is expected for a self-signed cert. When mkcert is
+ * installed, the script issues a locally-trusted certificate instead, and the
+ * warning disappears once the phone has the root CA installed.
  *
  * Env overrides: PHONE_PORT (default 3443), UPSTREAM (default http://127.0.0.1:3000),
  * PHONE_LAN_IP (pin the advertised IP), CERT_DIR (default ./certs).
@@ -44,6 +46,27 @@ function lanIp() {
 function ensureCerts(ip) {
   if (fs.existsSync(KEY_PATH) && fs.existsSync(CERT_PATH)) return;
   fs.mkdirSync(CERT_DIR, { recursive: true });
+
+  // mkcert, when installed, issues a certificate signed by a local CA the
+  // computer trusts — install its root on the phone once and the warning
+  // disappears for good. Falls back to plain self-signed otherwise.
+  const mkcert = spawnSyncSafe("mkcert", ["-CAROOT"]);
+  if (mkcert.status === 0) {
+    console.log("mkcert found — generating a locally-trusted certificate (one-time)…");
+    const made = spawnSyncSafe("mkcert", [
+      "-cert-file", CERT_PATH,
+      "-key-file", KEY_PATH,
+      "localhost", "127.0.0.1", ip,
+    ]);
+    if (made.status === 0) {
+      const caRoot = (mkcert.stdout || "").trim();
+      console.log("  Warning-free on the phone: install the root CA once.");
+      console.log(`  Send ${caRoot}/rootCA.pem to the phone and open it (Android: Settings → trust a certificate).`);
+      return;
+    }
+    console.log("  mkcert failed — falling back to a self-signed certificate.");
+  }
+
   console.log("Generating a self-signed certificate (one-time)…");
   const san = `DNS:localhost,IP:127.0.0.1,IP:${ip}`;
   // -days 825: the longest validity iOS Safari accepts without extra ceremony.
@@ -61,6 +84,8 @@ function ensureCerts(ip) {
     console.error(result.stderr || result.error?.message || "");
     process.exit(1);
   }
+  console.log("  The phone shows a one-time certificate warning — that is expected for a self-signed cert.");
+  console.log("  Install mkcert (brew install mkcert && mkcert -install) and delete certs/ for a warning-free option.");
 }
 
 function spawnSyncSafe(cmd, args) {
