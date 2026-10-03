@@ -733,9 +733,12 @@ function DispatchForm({
           unitPrice: i.price,
         })),
       });
-    } finally {
+    } catch (error) {
+      toast.error(errorMessage(error));
       setSubmitting(false);
+      return;
     }
+    setSubmitting(false);
     if (response.ok) {
       toast.success(`Dispatch to ${destination} logged — status PENDING.`);
       setDriverName("");
@@ -1091,9 +1094,12 @@ function SettleDialog({
     let response: Awaited<ReturnType<typeof settleDelivery>>;
     try {
       response = await settleDelivery(log.id, notes, paymentType);
-    } finally {
+    } catch (error) {
+      toast.error(errorMessage(error));
       setSubmitting(false);
+      return;
     }
+    setSubmitting(false);
     if (response.ok) {
       toast.success(`Delivery to ${log.destinationClient} settled (${paymentType}).`);
       onComplete();
@@ -1112,6 +1118,12 @@ function SettleDialog({
             {log.customerName && ` · ${log.customerName}'s khata balance: ${formatNPR(log.customerBalance)}`}
           </DialogDescription>
         </DialogHeader>
+        {log.items.length === 0 && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+            This order was logged as a text summary only — settling it raises a bill with no item lines, which shows in
+            Reports as revenue with no cost of goods. Itemised deliveries keep the profit figures honest.
+          </p>
+        )}
         <div className="space-y-3">
           <FormField label="Payment type">
             <div className="flex gap-2">

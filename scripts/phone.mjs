@@ -138,9 +138,12 @@ async function main() {
     { key: fs.readFileSync(KEY_PATH), cert: fs.readFileSync(CERT_PATH) },
     (req, res) => {
       const target = new URL(req.url ?? "/", upstream);
+      // Tell the app the request arrived over TLS so secure cookies (the owner
+      // PIN unlock) are offered instead of dropped.
+      const headers = { ...req.headers, host: upstreamUrl.host, "x-forwarded-proto": "https" };
       const forwarded = http.request(
         target,
-        { method: req.method, headers: { ...req.headers, host: upstreamUrl.host } },
+        { method: req.method, headers },
         (up) => {
           res.writeHead(up.statusCode ?? 502, up.headers);
           up.pipe(res);

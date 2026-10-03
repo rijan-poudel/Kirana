@@ -44,7 +44,7 @@ import { FormField, parseInputNumber } from "@/components/form-field";
 import type { CustomerHistoryData, CustomerHistoryTotals, CustomerOption, HistoryEntry } from "@/lib/types";
 import { formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { CountUpNpr } from "@/components/number-flow";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import {
   createCustomer,
@@ -71,6 +71,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
   const [paymentFor, setPaymentFor] = useState<CustomerOption | null>(null);
   const [payoutFor, setPayoutFor] = useState<CustomerOption | null>(null);
   const [deleteFor, setDeleteFor] = useState<CustomerOption | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const term = query.trim().toLowerCase();
   const filtered = term
@@ -90,17 +91,22 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
   const withAdvance = customers.filter((c) => c.currentBalance < -0.01).length;
 
   async function handleDelete() {
-    if (!deleteFor) return;
-    const response = await books.run(() => deleteCustomer(deleteFor.id), {
-      what: `Removing ${deleteFor.name} from the khata`,
-      onDone: () => {
-        toast.success(`${deleteFor.name} removed from the khata.`);
-        setDeleteFor(null);
-        router.refresh();
-      },
-    });
-    if (!response.ok && response.code !== "LOCKED") {
-      toast.error(response.error);
+    if (!deleteFor || deleting) return;
+    setDeleting(true);
+    try {
+      const response = await books.run(() => deleteCustomer(deleteFor.id), {
+        what: `Removing ${deleteFor.name} from the khata`,
+        onDone: () => {
+          toast.success(`${deleteFor.name} removed from the khata.`);
+          setDeleteFor(null);
+          router.refresh();
+        },
+      });
+      if (!response.ok && response.code !== "LOCKED") {
+        toast.error(response.error);
+      }
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -117,8 +123,11 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
       <PageHeader
-        title="Udharo Khata"
-        subtitle={`${customers.length} customers • ${withDues} with outstanding credit`}
+        title={t("Udharo Khata", "उधारो खाता")}
+        subtitle={t(
+          `${customers.length} customers • ${withDues} with outstanding credit`,
+          `${customers.length} ग्राहक • ${withDues} को उधारो बाँकी`,
+        )}
         icon={<BookOpen size={22} />}
         actions={
           <Button onClick={() => setFormTarget({ mode: "new" })}>
@@ -133,7 +142,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
             <Wallet size={22} />
           </span>
           <div>
-            <p className="text-sm font-semibold text-muted-foreground">Total outstanding udharo</p>
+            <p className="text-sm font-semibold text-muted-foreground">{t("Total outstanding udharo", "कुल बाँकी उधारो")}</p>
             <CountUpNpr value={totalOutstanding} className="text-2xl font-bold text-red-600" />
           </div>
         </div>
@@ -321,8 +330,8 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
             <Button variant="outline" onClick={() => setDeleteFor(null)}>
               Cancel
             </Button>
-            <Button variant="destructive" onClick={handleDelete}>
-              <Trash2 /> Remove
+            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
+              {deleting ? <Loader2 className="animate-spin" /> : <Trash2 />} Remove
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -483,13 +492,18 @@ function HistoryDialog({ customer, onClose }: { customer: CustomerOption; onClos
 
   useEffect(() => {
     let cancelled = false;
-    getCustomerHistory(customer.id).then((response) => {
-      if (cancelled) return;
-      if (response.ok) {
-        setEntries(response.data.entries);
-        setTotals(response.data.totals);
-      } else setError(response.error);
-    });
+    getCustomerHistory(customer.id)
+      .then((response) => {
+        if (cancelled) return;
+        if (response.ok) {
+          setEntries(response.data.entries);
+          setTotals(response.data.totals);
+        } else setError(response.error);
+      })
+      .catch((error: unknown) => {
+        // A dropped call must not leave "Loading history…" on screen forever.
+        if (!cancelled) setError(errorMessage(error));
+      });
     return () => {
       cancelled = true;
     };
@@ -525,7 +539,10 @@ function HistoryDialog({ customer, onClose }: { customer: CustomerOption; onClos
             <p className="py-10 text-center text-sm text-muted-foreground">No transactions yet for this customer.</p>
           )}
           {entries !== null && entries.length > 0 && (
-            <HistoryTotals totals={totals} visits={entries.filter((e) => isSaleType(e.type)).length} />
+            <HistoryTotals
+              totals={totals}
+              visits={totals?.visits ?? entries.filter((e) => isSaleType(e.type)).length}
+            />
           )}
           {entries !== null &&
             entries.map((entry) => {

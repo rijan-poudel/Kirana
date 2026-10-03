@@ -91,6 +91,19 @@ export default function CustomerPicker({
 
   return (
     <div ref={rootRef} className="relative" data-customer-picker style={popoverWidth ? { width: popoverWidth } : undefined}>
+      {allowClear && selected && (
+        <button
+          type="button"
+          aria-label={`Clear customer ${selected.name}`}
+          className="absolute top-1/2 right-8 z-10 flex h-5 w-5 -translate-y-1/2 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 hover:bg-background hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect(null);
+          }}
+        >
+          <X size={13} />
+        </button>
+      )}
       <button
         type="button"
         data-picker-trigger
@@ -123,27 +136,6 @@ export default function CustomerPicker({
           </span>
         ) : (
           <span className="min-w-0 flex-1 text-left">{label}</span>
-        )}
-        {allowClear && selected && (
-          <span
-            role="button"
-            tabIndex={0}
-            aria-label={`Clear customer ${selected.name}`}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 hover:bg-background hover:text-red-600"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelect(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                e.stopPropagation();
-                onSelect(null);
-              }
-            }}
-          >
-            <X size={13} />
-          </span>
         )}
         <ChevronDown size={16} className={cn("shrink-0 transition-transform", open && "rotate-180")} />
       </button>

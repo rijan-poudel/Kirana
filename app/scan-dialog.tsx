@@ -199,14 +199,20 @@ export default function ScanDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camOn, secure]);
 
-  // Load a saved card position once.
+  // Load a saved card position once. Clamp it to the current viewport — a
+  // position saved on a bigger screen (or an attached monitor) used to park
+  // the card entirely off-window with no way to reach it.
   useEffect(() => {
     if (!inline) return;
     try {
       const raw = window.localStorage.getItem(CARD_STORAGE_KEY);
       if (raw) {
         const p = JSON.parse(raw) as CardPos;
-        if (Number.isFinite(p.x) && Number.isFinite(p.y)) setCardPos(p);
+        if (Number.isFinite(p.x) && Number.isFinite(p.y)) {
+          const x = Math.min(Math.max(4, p.x), Math.max(4, window.innerWidth - CARD_WIDTH - 4));
+          const y = Math.min(Math.max(4, p.y), Math.max(4, window.innerHeight - 240 - 4));
+          setCardPos({ x, y });
+        }
       }
     } catch {
       /* ignore a corrupt position */

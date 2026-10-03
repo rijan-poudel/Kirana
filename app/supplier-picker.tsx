@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import type { SupplierOption } from "@/lib/types";
 import { formatNPR } from "@/lib/format";
 import { createSupplier } from "@/actions/shop-actions";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 
 /**
@@ -80,16 +80,21 @@ export default function SupplierPicker({
     const name = term.trim();
     if (!name || creating) return;
     setCreating(true);
-    const response = await createSupplier({ name });
-    setCreating(false);
-    if (!response.ok) {
-      toast.error(response.error);
-      return;
+    try {
+      const response = await createSupplier({ name });
+      if (!response.ok) {
+        toast.error(response.error);
+        return;
+      }
+      onSelect(response.data.id);
+      onSupplierCreated?.({ id: response.data.id, name, phone: null, balance: 0 });
+      setOpen(false);
+      toast.success(`${name} added to suppliers.`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setCreating(false);
     }
-    onSelect(response.data.id);
-    onSupplierCreated?.({ id: response.data.id, name, phone: null, balance: 0 });
-    setOpen(false);
-    toast.success(`${name} added to suppliers.`);
   }
 
   function handleKey(event: KeyboardEvent<HTMLInputElement>) {
@@ -115,6 +120,19 @@ export default function SupplierPicker({
 
   return (
     <div ref={rootRef} className={cn("relative", className)} data-supplier-picker>
+      {selected && (
+        <button
+          type="button"
+          aria-label={`Clear supplier ${selected.name}`}
+          className="absolute top-1/2 right-8 z-10 flex h-5 w-5 -translate-y-1/2 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 hover:bg-background hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect(null);
+          }}
+        >
+          <X size={13} />
+        </button>
+      )}
       <button
         type="button"
         data-picker-trigger
@@ -139,27 +157,6 @@ export default function SupplierPicker({
           </span>
         ) : (
           <span className="min-w-0 flex-1 text-left">{label}</span>
-        )}
-        {selected && (
-          <span
-            role="button"
-            tabIndex={0}
-            aria-label={`Clear supplier ${selected.name}`}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 hover:bg-background hover:text-red-600"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelect(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                e.stopPropagation();
-                onSelect(null);
-              }
-            }}
-          >
-            <X size={13} />
-          </span>
         )}
         <ChevronDown size={16} className={cn("shrink-0 transition-transform", open && "rotate-180")} />
       </button>

@@ -84,12 +84,21 @@ export async function pinLockRemainingMs(): Promise<number> {
 }
 
 export async function registerPinFailure(): Promise<number> {
-  const attempts = (Number(await getSetting("pinFailCount")) || 0) + 1;
+  // Increment atomically: two parallel scripted guesses (the exact threat this
+  // guard exists for) both doing read-then-write used to land on the same
+  // count and slip past the 5-attempt cap. SQLite's RETURNING hands back the
+  // post-increment value, so every failure is counted exactly once.
+  const rows = await prisma.$queryRaw<{ value: string }[]>`
+    INSERT INTO "AppSetting" ("key", "value", "updatedAt")
+    VALUES ('pinFailCount', '1', CURRENT_TIMESTAMP)
+    ON CONFLICT("key") DO UPDATE SET
+      "value" = CAST(CAST("value" AS INTEGER) + 1 AS TEXT),
+      "updatedAt" = CURRENT_TIMESTAMP
+    RETURNING "value"`;
+  const attempts = Number(rows[0]?.value ?? 1) || 1;
   if (attempts >= PIN_MAX_ATTEMPTS) {
     await putSetting("pinLockUntil", String(Date.now() + PIN_LOCKOUT_MS));
     await putSetting("pinFailCount", "0");
-  } else {
-    await putSetting("pinFailCount", String(attempts));
   }
   return attempts;
 }

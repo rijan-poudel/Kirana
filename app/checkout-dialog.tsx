@@ -28,10 +28,12 @@ import { Input } from "@/components/ui/input";
 import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/form-field";
 import type { CheckoutResult, CustomerOption, PriceMode } from "@/lib/types";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { errorMessage } from "@/lib/utils";
 import { receiptLabel } from "@/lib/bill-number";
 import { NprFlow } from "@/components/number-flow";
 import { checkout } from "@/actions/shop-actions";
 import Receipt from "./receipt";
+import ReceiptPrintPortal from "./receipt-print";
 import CustomerPicker from "./customer-picker";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
@@ -115,6 +117,7 @@ export default function CheckoutDialog({
     // till needs only the difference, not the full bill.
     const preset = presetCustomerId ? customers.find((c) => c.id === presetCustomerId) ?? null : null;
     const presetAdvance = preset ? round2(Math.max(-preset.currentBalance, 0)) : 0;
+    tenderedDirtyRef.current = false;
     setTenderedText(String(round2(Math.max(total - Math.min(presetAdvance, total), 0))));
     setDiscountType("none");
     setDiscountText("");
@@ -164,6 +167,15 @@ export default function CheckoutDialog({
   }, [choice, paidText, discountedTotal, cashDue]);
 
   const tenderedAmount = useMemo(() => num(tenderedText), [tenderedText]);
+  // The tendered field is prefilled to the cash due; until the shopkeeper
+  // edits it, it follows the bill (a discount typed after opening used to
+  // leave the old figure in place and suggest wrong change).
+  const tenderedDirtyRef = useRef(false);
+  useEffect(() => {
+    if (open && choice === "CASH" && !tenderedDirtyRef.current) {
+      setTenderedText(String(cashDue));
+    }
+  }, [open, choice, cashDue]);
   const changeAmount = useMemo(() => {
     return choice === "CASH" && tenderedAmount > cashDue ? round2(tenderedAmount - cashDue) : 0;
   }, [choice, tenderedAmount, cashDue]);
@@ -172,6 +184,14 @@ export default function CheckoutDialog({
   const needsCustomer = dueAmount > 0;
   const customerLabel =
     customerChoice === "new" ? newName.trim() || "the new customer" : selectedCustomer?.name ?? "the customer";
+  // The name only prints on the receipt when a customer is genuinely on the
+  // bill — a walk-in cash sale used to print the literal placeholder below.
+  const attachedCustomerName =
+    customerId !== "" && selectedCustomer
+      ? selectedCustomer.name
+      : customerChoice === "new" && needsCustomer && newName.trim()
+        ? newName.trim()
+        : null;
 
   /** Validate discount + paid fields; returns null when everything is fine. */
   function validate(): boolean {
@@ -192,9 +212,19 @@ export default function CheckoutDialog({
   }
 
   async function submit() {
+    if (submitting) return;
     if (!validate()) return;
     if (choice === "PARTIAL" && paidAmount <= 0) {
       toast.error("For a partial payment, enter the cash received now.");
+      return;
+    }
+    // A short cash tender must never silently book the full amount as
+    // received — the day's "cash in" would disagree with the drawer. The
+    // shortfall has to be made explicit (put on khata) or the amount fixed.
+    if (choice === "CASH" && cashDue > 0 && tenderedAmount < cashDue) {
+      toast.error(
+        `Cash received is short by ${formatNPR(round2(cashDue - tenderedAmount))} — tap “Put on khata” to record the shortfall, or fix the amount.`,
+      );
       return;
     }
     if (needsCustomer && customerChoice === "existing" && !customerId) {
@@ -245,6 +275,9 @@ export default function CheckoutDialog({
               }
             : null,
       });
+    } catch (error) {
+      toast.error(errorMessage(error));
+      return;
     } finally {
       setSubmitting(false);
     }
@@ -279,7 +312,7 @@ export default function CheckoutDialog({
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg" showCloseButton={!result}>
         {result ? (
           <>
-            <div id="receipt-print" className="hidden print:block">
+            <ReceiptPrintPortal>
               <Receipt
                 data={{
                   id: result.transactionId,
@@ -293,20 +326,22 @@ export default function CheckoutDialog({
                   paidAmount: result.paidAmount,
                   advanceApplied: result.advanceApplied,
                   paymentStatus: result.paymentStatus,
-                  customerLabel: customerLabel,
+                  customerLabel: attachedCustomerName,
                   items: result.lines.map((line) => ({
                     name: line.name,
-                    quantity: line.baseQuantity,
-                    unitName: "",
+                    // Print the line as it was billed — chosen unit and the
+                    // rate per that unit — not the base-unit decomposition.
+                    quantity: line.quantity,
+                    unitName: line.unitName,
                     baseUnit: line.baseUnit,
-                    unitPrice: line.unitPrice,
+                    unitPrice: line.quantity > 0 ? line.subtotal / line.quantity : line.unitPrice,
                     subtotal: line.subtotal,
                   })),
                 }}
                 tenderedAmount={choice === "CASH" && tenderedAmount > cashDue ? tenderedAmount : undefined}
                 changeAmount={choice === "CASH" && tenderedAmount > cashDue ? round2(tenderedAmount - cashDue) : undefined}
               />
-            </div>
+            </ReceiptPrintPortal>
             <div className="text-center">
               <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-100 shadow-lg shadow-green-600/15">
                 <CheckCircle2 size={44} className="text-green-600" />
@@ -575,7 +610,10 @@ export default function CheckoutDialog({
                       step="any"
                       autoFocus
                       value={tenderedText}
-                      onChange={(e) => setTenderedText(e.target.value)}
+                      onChange={(e) => {
+                        tenderedDirtyRef.current = true;
+                        setTenderedText(e.target.value);
+                      }}
                       onFocus={(e) => e.target.select()}
                       className="text-lg font-bold tabular-nums bg-white"
                       placeholder={String(cashDue)}
@@ -585,7 +623,10 @@ export default function CheckoutDialog({
                       type="button"
                       variant={tenderedAmount === cashDue ? "default" : "outline"}
                       size="sm"
-                      onClick={() => setTenderedText(String(cashDue))}
+                      onClick={() => {
+                        tenderedDirtyRef.current = false;
+                        setTenderedText(String(cashDue));
+                      }}
                       className="shrink-0 font-bold"
                     >
                       {t("Exact", "ठ्याक्कै")}

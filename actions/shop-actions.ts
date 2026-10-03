@@ -214,6 +214,24 @@ export async function updateProduct(id: string, input: ProductInput): Promise<Ac
   try {
     const data = parseProductInput(input);
     await prisma.$transaction(async (tx) => {
+      // Changing the base unit re-denominates the whole shelf: 100 recorded
+      // pieces silently become 100 kg, every pack factor is rebuilt against
+      // the new base, and the ledger keeps quoting the old meaning. Once a
+      // product has history, that has to be a deliberate zero-and-recreate —
+      // not a side effect of an edit.
+      const existing = await tx.product.findUnique({
+        where: { id },
+        select: { baseUnit: true, stockQuantity: true, _count: { select: { stockMoves: true } } },
+      });
+      if (!existing) throw new Error("Product not found — it may have been removed.");
+      if (
+        data.baseUnit.toLowerCase() !== existing.baseUnit.toLowerCase() &&
+        (existing.stockQuantity !== 0 || existing._count.stockMoves > 0)
+      ) {
+        throw new Error(
+          `The base unit can't change from ${existing.baseUnit} to ${data.baseUnit} while the product has stock or ledger history — the whole shelf would silently re-denominate. Sell or count the stock down first, or create a new product.`,
+        );
+      }
       await tx.product.update({
         where: { id },
         data: {
@@ -599,7 +617,7 @@ export async function receiveStock(
           if (delta <= 0) throw new Error(`Quantity for “${displayName}” must be greater than zero.`);
 
           const costTotal = Number(raw.costTotal ?? 0);
-          if (Number.isFinite(costTotal) && costTotal < 0) {
+          if (!Number.isFinite(costTotal) || costTotal < 0) {
             throw new Error(`Cost for “${displayName}” must be zero or more.`);
           }
 
@@ -652,14 +670,15 @@ export async function receiveStock(
             throw new Error(`Expiry cannot be before the manufacturing date for “${name}”.`);
           }
 
-          const newCost = round2(Number(raw.costTotal ?? 0));
-          if (Number.isFinite(newCost) && newCost < 0) {
+          const rawNewCost = Number(raw.costTotal ?? 0);
+          if (!Number.isFinite(rawNewCost) || rawNewCost < 0) {
             throw new Error(`Cost for “${name}” must be zero or more.`);
           }
           // A brand-new product starts with zero stock, so its weighted average is
           // just what this lot cost per base unit. Without this it kept the
           // schema default of 0 and every sale of it reported pure profit.
-          const unitCost = Number.isFinite(newCost) && newCost > 0 ? round2(newCost / quantity) : 0;
+          const newCost = round2(rawNewCost);
+          const unitCost = newCost > 0 ? round2(newCost / quantity) : 0;
 
           await tx.product.create({
             data: {
@@ -846,21 +865,26 @@ export async function deleteSupplier(id: string): Promise<ActionResult<{ id: str
   const guard = await assertBooksUnlocked();
   if (!guard.ok) return guard;
   try {
-    const supplier = await prisma.supplier.findUnique({
-      where: { id },
-      include: { _count: { select: { stockMoves: true, payments: true } } },
+    // Re-read, check and delete inside one transaction: a PURCHASE landing
+    // between the balance check and the delete used to be able to remove a
+    // vendor that owed money, silently dropping the payable (the ledger rows
+    // only keep their cost note).
+    await prisma.$transaction(async (tx) => {
+      const supplier = await tx.supplier.findUnique({
+        where: { id },
+        include: { _count: { select: { stockMoves: true, payments: true } } },
+      });
+      if (!supplier) throw new Error("Supplier not found — they may have already been removed.");
+      if (Math.abs(supplier.balance) > 0.01) {
+        throw new Error(
+          `${supplier.name}'s balance is ${round2(supplier.balance).toFixed(2)} — settle or adjust it before removing them.`,
+        );
+      }
+      // Removing the contact detaches the payments (and the stock ledger already
+      // does the same) rather than deleting them — a record of cash handed over
+      // has to outlive the vendor's entry in the list.
+      await tx.supplier.delete({ where: { id } });
     });
-    if (!supplier) throw new Error("Supplier not found — they may have already been removed.");
-    if (Math.abs(supplier.balance) > 0.01) {
-      throw new Error(
-        `${supplier.name}'s balance is ${round2(supplier.balance).toFixed(2)} — settle or adjust it before removing them.`,
-      );
-    }
-
-    // Removing the contact detaches the payments (and the stock ledger already
-    // does the same) rather than deleting them — a record of cash handed over
-    // has to outlive the vendor's entry in the list.
-    await prisma.supplier.delete({ where: { id } });
     refreshShopPaths(["/suppliers", "/inventory"]);
     return { ok: true, data: { id } };
   } catch (error) {
@@ -1486,12 +1510,16 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         if (baseQuantity <= 0) throw new Error(`Quantity for ${product.name} must be greater than zero.`);
 
         // Price from the database by default, but honour an explicit per-line
-        // customer's rate…) handed up from the counter. The charged rate is
-        // what actually lands on the ledger.
+        // override (a counter-negotiated rate, or a pack price the shopkeeper
+        // set on the bill) handed up from the counter. The charged rate is
+        // what actually lands on the ledger. The override is kept at full
+        // precision — rounding a pack's per-base rate first (Rs. 100/dozen →
+        // 8.33) recomputed the line as 8.33 × 12 = Rs. 99.96 and silently
+        // charged the customer less than the counter showed.
         const defaultUnitPrice = type === "WHOLESALE" ? product.wholesalePrice : product.retailPrice;
         let unitPrice = defaultUnitPrice;
         if (item.unitPrice != null && Number.isFinite(Number(item.unitPrice))) {
-          const override = round2(Number(item.unitPrice));
+          const override = Number(item.unitPrice);
           if (override < 0) throw new Error(`Rate for ${product.name} cannot be negative.`);
           unitPrice = override;
         }
@@ -1809,6 +1837,7 @@ export async function getCustomerHistory(customerId: string): Promise<ActionResu
       prisma.transaction.aggregate({
         where: { customerId, type: { in: [...SALE_TYPES] } },
         _sum: { totalAmount: true, paidAmount: true, advanceApplied: true },
+        _count: { _all: true },
       }),
       prisma.transaction.aggregate({ where: { customerId, type: MONEY_IN_TYPE }, _sum: { totalAmount: true } }),
       prisma.transaction.aggregate({ where: { customerId, type: MONEY_OUT_TYPE }, _sum: { totalAmount: true } }),
@@ -1837,12 +1866,15 @@ export async function getCustomerHistory(customerId: string): Promise<ActionResu
     // "Paid" is cash at the counter + khata settlements, with advance spent on
     // bills backed out — the customer handed that over earlier, and it already
     // shows as their advance, not as money handed over on the bill's day.
+    // Visits counts every sale ever — the entry list is capped for display,
+    // this figure is not.
     const totals = {
       billed: round2(salesAgg._sum.totalAmount ?? 0),
       paid: round2(
         (salesAgg._sum.paidAmount ?? 0) - (salesAgg._sum.advanceApplied ?? 0) + (paymentsAgg._sum.totalAmount ?? 0),
       ),
       refunded: round2(payoutsAgg._sum.totalAmount ?? 0),
+      visits: salesAgg._count._all,
     };
 
     return { ok: true, data: { entries, totals } };
@@ -2027,8 +2059,11 @@ export async function updateDeliveryStatus(id: string, status: string): Promise<
 
 export async function setDeliveryProof(id: string, proof: string, notes?: string): Promise<ActionResult<null>> {
   try {
-    await prisma.deliveryLog.update({
-      where: { id },
+    // Claim the DELIVERED flip the same way settle does: a proof dialog left
+    // open across a settle (or a stale tab) must not flip a SETTLED order back
+    // to DELIVERED — that re-armed settlement and billed the delivery twice.
+    const claimed = await prisma.deliveryLog.updateMany({
+      where: { id, status: "IN_TRANSIT" },
       data: {
         proofOfDelivery: proof,
         deliveryNotes: notes ? (notes.trim() || null) : undefined,
@@ -2036,6 +2071,9 @@ export async function setDeliveryProof(id: string, proof: string, notes?: string
         deliveredAt: new Date(),
       },
     });
+    if (claimed.count === 0) {
+      throw new Error("Only an in-transit order can be marked delivered with proof.");
+    }
     refreshShopPaths(["/delivery", "/reports"]);
     return { ok: true, data: null };
   } catch (error) {
@@ -2164,6 +2202,15 @@ export async function returnDelivery(id: string, notes: string): Promise<ActionR
     }
 
     await prisma.$transaction(async (tx) => {
+      // Claim the RETURNED flip inside the transaction before touching stock:
+      // two devices returning at once both pass the pre-check above, but only
+      // one can win this update — the loser aborts before it can restock twice.
+      const claimed = await tx.deliveryLog.updateMany({
+        where: { id, status: { notIn: ["RETURNED", "CANCELLED", "SETTLED"] } },
+        data: { status: "RETURNED" },
+      });
+      if (claimed.count === 0) throw new Error("Already returned or cancelled.");
+
       // Return stock
       for (const item of log.items) {
         await tx.product.update({
@@ -2185,7 +2232,7 @@ export async function returnDelivery(id: string, notes: string): Promise<ActionR
       }
       await tx.deliveryLog.update({
         where: { id },
-        data: { status: "RETURNED", deliveryNotes: notes },
+        data: { deliveryNotes: notes },
       });
     });
 
@@ -2212,6 +2259,16 @@ export async function cancelDelivery(id: string): Promise<ActionResult<null>> {
     }
 
     await prisma.$transaction(async (tx) => {
+      // Claim the CANCELLED flip inside the transaction before touching stock —
+      // same double-restock race as returnDelivery.
+      const claimed = await tx.deliveryLog.updateMany({
+        where: { id, status: { in: ["PENDING", "ASSIGNED", "LOADED", "IN_TRANSIT"] } },
+        data: { status: "CANCELLED" },
+      });
+      if (claimed.count === 0) {
+        throw new Error("Only an order that hasn't been delivered, returned or settled can be cancelled.");
+      }
+
       // Return stock
       for (const item of log.items) {
         await tx.product.update({
@@ -2231,7 +2288,6 @@ export async function cancelDelivery(id: string): Promise<ActionResult<null>> {
           },
         });
       }
-      await tx.deliveryLog.update({ where: { id }, data: { status: "CANCELLED" } });
     });
 
     refreshShopPaths(["/delivery", "/reports", "/inventory"]);

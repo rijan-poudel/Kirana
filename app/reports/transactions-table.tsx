@@ -27,6 +27,7 @@ import { receiptLabel } from "@/lib/bill-number";
 import type { CustomerOption, ProductCardData, ReportRowData } from "@/lib/types";
 import { isMoneyIn, isMoneyMovement, isMoneyOut, isSaleType } from "@/lib/transaction-types";
 import Receipt from "../receipt";
+import ReceiptPrintPortal from "../receipt-print";
 import EditBillDialog from "./edit-bill-dialog";
 
 const moneyBadgeVariant = (typeLabel: string) =>
@@ -307,7 +308,9 @@ export default function TransactionsTable({
           {printTarget && (
             <>
               <div className="max-h-[50vh] overflow-y-auto rounded-lg border border-border bg-white p-3">
-                <div id="receipt-print">
+                {/* Screen preview; the print copy goes through ReceiptPrintPortal so
+                    long receipts paginate instead of being cut off. */}
+                <div>
                   <Receipt
                     data={{
                       id: printTarget.id,
@@ -326,6 +329,24 @@ export default function TransactionsTable({
                   />
                 </div>
               </div>
+              <ReceiptPrintPortal>
+                <Receipt
+                  data={{
+                    id: printTarget.id,
+                    billNumber: printTarget.billNumber,
+                    isPanBill: printTarget.isPanBill,
+                    createdAt: printTarget.time,
+                    type: printTarget.typeLabel,
+                    totalAmount: printTarget.totalAmount,
+                    discountAmount: printTarget.discountAmount,
+                    discountNote: printTarget.discountNote,
+                    paidAmount: printTarget.paidAmount,
+                    paymentStatus: printTarget.paymentStatus,
+                    customerLabel: printTarget.customerName,
+                    items: printTarget.items,
+                  }}
+                />
+              </ReceiptPrintPortal>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setPrintTarget(null)}>
                   Close

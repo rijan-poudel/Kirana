@@ -9,6 +9,21 @@ const nextConfig: NextConfig = {
   // stale chunks behind that made every dev page load unstyled and dead
   // (hydration 404s) until the folder was deleted by hand.
   distDir: process.env.NODE_ENV === "production" ? ".next-prod" : ".next-dev",
+  // A single-shop LAN app doesn't advertise its framework, and the PIN-gated
+  // screens must not be framable (clickjacking against an unlocked session).
+  poweredByHeader: false,
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "same-origin" },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

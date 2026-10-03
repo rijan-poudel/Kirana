@@ -7,6 +7,7 @@ import { Loader2, LockKeyhole, ShieldCheck, Store } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { errorMessage } from "@/lib/utils";
 import { unlockOwnerPin } from "@/actions/security-actions";
 
 /**
@@ -22,15 +23,21 @@ export default function PinLockScreen() {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
-    const result = await unlockOwnerPin(pin.trim());
-    setBusy(false);
-    if (!result.ok) {
-      toast.error(result.error);
-      setPin("");
-      return;
+    try {
+      const result = await unlockOwnerPin(pin.trim());
+      if (!result.ok) {
+        toast.error(result.error);
+        setPin("");
+        return;
+      }
+      toast.success("The books are open.");
+      router.refresh();
+    } catch (error) {
+      // A dropped call must not leave the wall un-unlockable until a reload.
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(false);
     }
-    toast.success("The books are open.");
-    router.refresh();
   }
 
   return (

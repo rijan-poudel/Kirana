@@ -387,7 +387,7 @@ export default function InventoryClient({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
           <div>
             <h2 className="text-lg font-bold text-foreground">Recent stock movements</h2>
-            <p className="text-xs text-muted-foreground">Every purchase, sale, damage and count — newest first.</p>
+            <p className="text-xs text-muted-foreground">Every purchase, sale, damage and count — newest first. Showing the newest 30; older moves stay in the database.</p>
           </div>
           <Select value={moveFilter} onValueChange={(v) => v && setMoveFilter(v)}>
             <SelectTrigger className="w-[200px]" aria-label="Filter movements by product">
@@ -1040,8 +1040,14 @@ function StockDialog({
   const preview = useMemo(() => {
     if (!Number.isFinite(qty) || quantity === "") return null;
     if (mode === "COUNT") return `${formatQuantity(qty)} ${product.baseUnit} on shelf`;
+    // ADJUST keeps the typed sign; PURCHASE is always up, DAMAGE/RETURN down.
     const delta = Math.round(qty * factor * 100) / 100;
-    const signed = mode === "DAMAGE" || mode === "RETURN" ? -Math.abs(delta) : delta;
+    const signed =
+      mode === "DAMAGE" || mode === "RETURN"
+        ? -Math.abs(delta)
+        : mode === "ADJUST"
+          ? delta
+          : Math.abs(delta);
     return `${signed >= 0 ? "+" : "−"}${formatQuantity(Math.abs(signed))} ${product.baseUnit}`;
   }, [qty, quantity, mode, factor, product.baseUnit]);
 
@@ -1052,7 +1058,8 @@ function StockDialog({
       errs.quantity = qtyParsed.error;
     } else {
       if (mode === "COUNT" && qtyParsed.value < 0) errs.quantity = "Counted stock cannot be negative.";
-      else if (mode !== "COUNT" && qtyParsed.value <= 0) errs.quantity = "Enter a positive quantity.";
+      else if (mode === "ADJUST" && qtyParsed.value === 0) errs.quantity = "Enter a non-zero quantity.";
+      else if (mode !== "COUNT" && mode !== "ADJUST" && qtyParsed.value <= 0) errs.quantity = "Enter a positive quantity.";
     }
 
     if (mode === "PURCHASE") {
@@ -1072,25 +1079,30 @@ function StockDialog({
   async function submit() {
     if (!validate()) return;
     setBusy(true);
-    const response = await adjustStock({
-      productId: product.id,
-      mode: mode as "PURCHASE" | "DAMAGE" | "RETURN" | "ADJUST" | "COUNT",
-      quantity: qty,
-      unitName: mode === "COUNT" ? product.baseUnit : unitName,
-      note,
-      costTotal: mode === "PURCHASE" ? num(costTotal) : undefined,
-      manufacturingDate: mode === "PURCHASE" ? (manufacturingDate || null) : undefined,
-      expiryDate: mode === "PURCHASE" ? (expiryDate || null) : undefined,
-      supplierId: mode === "PURCHASE" ? supplierId : undefined,
-      supplierBillNo: mode === "PURCHASE" ? supplierBillNo.trim() : undefined,
-    });
-    setBusy(false);
-    if (response.ok) {
-      toast.success(`${product.name}: now ${formatQuantity(response.data.newStock)} ${product.baseUnit} in stock.`);
-      router.refresh();
-      onClose();
-    } else {
-      toast.error(response.error);
+    try {
+      const response = await adjustStock({
+        productId: product.id,
+        mode: mode as "PURCHASE" | "DAMAGE" | "RETURN" | "ADJUST" | "COUNT",
+        quantity: qty,
+        unitName: mode === "COUNT" ? product.baseUnit : unitName,
+        note,
+        costTotal: mode === "PURCHASE" ? num(costTotal) : undefined,
+        manufacturingDate: mode === "PURCHASE" ? (manufacturingDate || null) : undefined,
+        expiryDate: mode === "PURCHASE" ? (expiryDate || null) : undefined,
+        supplierId: mode === "PURCHASE" ? supplierId : undefined,
+        supplierBillNo: mode === "PURCHASE" ? supplierBillNo.trim() : undefined,
+      });
+      if (response.ok) {
+        toast.success(`${product.name}: now ${formatQuantity(response.data.newStock)} ${product.baseUnit} in stock.`);
+        router.refresh();
+        onClose();
+      } else {
+        toast.error(response.error);
+      }
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -1464,9 +1476,8 @@ function ReceiveStockDialog({
     }
 
     setBusy(true);
-    let response: Awaited<ReturnType<typeof receiveStock>>;
     try {
-      response = await receiveStock(
+      const response = await receiveStock(
         lines.map((l) => ({
           name: l.name,
           productId: l.productId ?? undefined,
@@ -1478,22 +1489,26 @@ function ReceiveStockDialog({
         })),
         { manufacturingDate: lotMfg || null, expiryDate: lotExp || null, note: note || null, supplierId, supplierBillNo: supplierBillNo.trim() || null },
       );
+      if (response.ok) {
+        const newCount = response.data.newProducts;
+        const supplier = suppliers.find((s) => s.id === supplierId);
+        toast.success(
+          `Logged ${lines.length} item${lines.length === 1 ? "" : "s"} on the shelf` +
+            (supplier ? ` from ${supplier.name}` : "") +
+            (newCount > 0 ? ` • ${newCount} new product${newCount === 1 ? "" : "s"} created` : "") +
+            ".",
+        );
+        router.refresh();
+        onClose();
+      } else {
+        toast.error(response.error);
+      }
+    } catch (error) {
+      // A dropped connection used to leave the dialog with no word at all,
+      // inviting a second press that would double-receive the delivery.
+      toast.error(errorMessage(error));
     } finally {
       setBusy(false);
-    }
-    if (response.ok) {
-      const newCount = response.data.newProducts;
-      const supplier = suppliers.find((s) => s.id === supplierId);
-      toast.success(
-        `Logged ${lines.length} item${lines.length === 1 ? "" : "s"} on the shelf` +
-          (supplier ? ` from ${supplier.name}` : "") +
-          (newCount > 0 ? ` • ${newCount} new product${newCount === 1 ? "" : "s"} created` : "") +
-          ".",
-      );
-      router.refresh();
-      onClose();
-    } else {
-      toast.error(response.error);
     }
   }
 
@@ -1789,11 +1804,24 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
     });
   }
 
+  // "Select all" reads the visible set, not the selection size — size equal to
+  // the filtered count used to lie once the filter changed (hidden products
+  // stayed selected, and the label showed the wrong state).
+  const allVisibleSelected = filtered.length > 0 && filtered.every((p) => selected.has(p.id));
+
   function selectAll() {
-    if (selected.size === filtered.length) {
-      setSelected(new Set());
+    if (allVisibleSelected) {
+      setSelected((prev) => {
+        const next = new Set(prev);
+        for (const p of filtered) next.delete(p.id);
+        return next;
+      });
     } else {
-      setSelected(new Set(filtered.map((p) => p.id)));
+      setSelected((prev) => {
+        const next = new Set(prev);
+        for (const p of filtered) next.add(p.id);
+        return next;
+      });
     }
   }
 
@@ -1894,9 +1922,12 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
           </div>
 
           <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <span>{selected.size} selected</span>
+            <span>
+              {selected.size} selected
+              {selected.size > filtered.length && ` • ${selected.size - filtered.length} outside this filter`}
+            </span>
             <Button variant="ghost" size="sm" onClick={selectAll}>
-              {selected.size === filtered.length ? "Deselect all" : "Select all"}
+              {allVisibleSelected ? "Deselect all" : "Select all"}
             </Button>
           </div>
         </div>

@@ -21,6 +21,9 @@ export type RangeSummaryData = {
   purchasesTotal: number | null; // vendor bills recorded in the range, if any
   outstandingTotal: number;
   days: RangeDayRow[];
+  /** Active days left out of the day-by-day table for space — the totals
+   *  below always cover the whole range. */
+  daysOmitted?: number;
 };
 
 /**
@@ -125,6 +128,14 @@ function RangeSummarySheet({ summary }: { summary: RangeSummaryData }) {
             <tr>
               <td colSpan={7} className="py-2 text-center text-black/60">
                 No transactions recorded in this range.
+              </td>
+            </tr>
+          )}
+          {(summary.daysOmitted ?? 0) > 0 && (
+            <tr>
+              <td colSpan={7} className="py-1 text-xs text-black/60">
+                … plus {summary.daysOmitted ?? 0} older active day{(summary.daysOmitted ?? 0) === 1 ? "" : "s"} not listed —
+                every total below still covers the whole range.
               </td>
             </tr>
           )}

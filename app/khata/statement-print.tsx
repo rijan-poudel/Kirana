@@ -129,12 +129,12 @@ function StatementSheet({
                     {outgoing ? "Advance refunded to customer" : "Payment received — thank you"}
                   </td>
                   <td className="py-1 text-right">—</td>
+                  {/* A refund is money handed back out — it shows as a negative
+                      in the Paid column, never as a Due the customer owes. */}
                   <td className="py-1 text-right whitespace-nowrap">
-                    {outgoing ? "—" : formatNPR(entry.totalAmount)}
+                    {outgoing ? `−${formatNPR(entry.totalAmount)}` : formatNPR(entry.totalAmount)}
                   </td>
-                  <td className="py-1 text-right whitespace-nowrap">
-                    {outgoing ? formatNPR(entry.totalAmount) : "—"}
-                  </td>
+                  <td className="py-1 text-right whitespace-nowrap">—</td>
                 </tr>
               );
             }
@@ -160,6 +160,13 @@ function StatementSheet({
             <tr>
               <td colSpan={5} className="py-2 text-center text-black/60">
                 No transactions on this khata yet.
+              </td>
+            </tr>
+          )}
+          {entries.length >= 100 && (
+            <tr>
+              <td colSpan={5} className="py-1 text-xs text-black/60">
+                The newest 100 entries are listed — the totals below cover the khata&apos;s full history.
               </td>
             </tr>
           )}

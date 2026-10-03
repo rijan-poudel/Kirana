@@ -11,8 +11,11 @@ export function round2(value: number): number {
 
 /** "Rs. 1,234.50" — Nepali rupees with comma grouping. */
 export function formatNPR(value: number): string {
-  const sign = value < 0 ? "-" : "";
-  const [int, dec] = Math.abs(round2(value)).toFixed(2).split(".");
+  // Sign is decided on the rounded value, so a hair-negative number never
+  // prints as "-Rs. 0.00".
+  const rounded = round2(value);
+  const sign = rounded < 0 ? "-" : "";
+  const [int, dec] = Math.abs(rounded).toFixed(2).split(".");
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return `${sign}Rs. ${grouped}.${dec}`;
 }

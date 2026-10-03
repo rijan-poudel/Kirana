@@ -37,7 +37,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { deleteBill, pruneBillPhotos } from "@/actions/bill-actions";
 import { formatBytes, formatNPR } from "@/lib/format";
 import { calendarDateKey, formatCalendarDate } from "@/lib/calendar-date";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 import { parseVatQr, type VatQrFields } from "@/lib/vat-qr";
 import type { BillData } from "@/lib/types";
 import BillReviewDialog from "./bill-review-dialog";
@@ -161,8 +161,14 @@ export default function BillsClient({
   }
 
   function exportCsv() {
-    const escape = (value: string | number | null | undefined) =>
-      `"${String(value ?? "").replace(/"/g, '""')}"`;
+    // Same guard as the server's /api/export: vendor names, numbers and notes
+    // can begin with = + - @ (typed by hand or scanned off a QR), and Excel
+    // would execute them as formulas when the accountant opens the file.
+    const escape = (value: string | number | null | undefined) => {
+      const text = String(value ?? "");
+      const guarded = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+      return `"${guarded.replace(/"/g, '""')}"`;
+    };
     const header = ["Fiscal Year", "Bill Date (BS)", "Bill Date (AD)", "Vendor", "Vendor PAN", "Bill No", "Vendor's Bill No", "Taxable", "VAT", "Total", "VAT Bill", "Source", "Note"];
     const rows = filtered.map((b) =>
       [
@@ -506,13 +512,18 @@ function BillDetailDialog({
   if (!bill) return null;
 
   async function handleDelete() {
-    if (!bill) return;
+    if (!bill || deleting) return;
     setDeleting(true);
-    const result = await deleteBill(bill.id);
-    setDeleting(false);
-    if (!result.ok) return toast.error(result.error);
-    toast.success("Bill deleted.");
-    onOpenChange(false);
+    try {
+      const result = await deleteBill(bill.id);
+      if (!result.ok) return toast.error(result.error);
+      toast.success("Bill deleted.");
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (

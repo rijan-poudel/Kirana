@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, memo, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   Boxes,
@@ -54,6 +54,9 @@ type HeldBill = {
   cart: CartLine[];
   total: number; // computed when held — display only
   heldAt: number;
+  /** The regular pinned when this bill was parked — restoring must not
+   *  re-bill the parked basket to whoever happens to be pinned now. */
+  customerId?: string | null;
 };
 
 /** All sellable units of a product: the base unit plus every configured pack size. */
@@ -303,6 +306,10 @@ export default function CounterClient({
   const scanRouteRef = useRef((_code: string) => {});
   const scanCueRef = useRef<() => void>(() => {});
   const scanGuardRef = useRef(false);
+  // Shelf tiles memoize against product+mode, so their tap handlers go through
+  // this ref instead of closing over a render's cart — the dispatch is always
+  // the freshest addOne.
+  const addOneRef = useRef<(productId: string, unitName?: string) => void>(() => {});
   // The last barcode the camera read — seeded into the scan dialog's presence
   // guard each time it opens, so an item still in frame doesn't double-add.
   const lastScanCodeRef = useRef<string | null>(null);
@@ -415,6 +422,7 @@ export default function CounterClient({
             cart: bill.cart,
             total: Number(bill.total) || 0,
             heldAt: Number(bill.heldAt) || Date.now(),
+            customerId: typeof bill.customerId === "string" ? bill.customerId : null,
           });
         }
         setHeldBills(held);
@@ -427,9 +435,77 @@ export default function CounterClient({
   }, [workingProductMap, customers]);
 
   // Persist every cart change so the bill (and any parked bills) survive refreshes.
+  // Two counter tabs in the same browser share localStorage — without a lock the
+  // idle one used to overwrite the saved bill (and parked bills) with its stale
+  // copy on its next change, and a refresh resurrected the wrong basket. The
+  // tab writing a bill claims the heartbeat lock and persists; the other one is
+  // warned once and keeps its bill in memory only (last active tab wins).
+  const COUNTER_LOCK_KEY = "mg-counter-tab-lock";
+  const tabIdRef = useRef(Math.random().toString(36).slice(2));
+  const toldTabRef = useRef(false);
+  const persistenceBlockedRef = useRef(false);
+
+  useEffect(() => {
+    const HEARTBEAT_MS = 4000;
+    const STALE_MS = 12_000;
+    const markBlocked = () => {
+      persistenceBlockedRef.current = true;
+      if (!toldTabRef.current) {
+        toldTabRef.current = true;
+        toast("This counter is also open in another tab — bills save from the tab you last touch.");
+      }
+    };
+    const claim = () => {
+      window.localStorage.setItem(COUNTER_LOCK_KEY, JSON.stringify({ id: tabIdRef.current, ts: Date.now() }));
+    };
+    const tryAcquire = () => {
+      try {
+        const raw = window.localStorage.getItem(COUNTER_LOCK_KEY);
+        const lock = raw ? (JSON.parse(raw) as { id?: string; ts?: number }) : null;
+        const foreignFresh = lock && lock.id !== tabIdRef.current && typeof lock.ts === "number" && Date.now() - lock.ts < STALE_MS;
+        if (foreignFresh) {
+          markBlocked();
+          return;
+        }
+        claim();
+        persistenceBlockedRef.current = false;
+      } catch {
+        // Storage unavailable — persistence is already best-effort.
+      }
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === COUNTER_LOCK_KEY && event.newValue) {
+        try {
+          const lock = JSON.parse(event.newValue) as { id?: string; ts?: number };
+          if (lock.id && lock.id !== tabIdRef.current) markBlocked();
+        } catch {
+          // Malformed heartbeat — ignore.
+        }
+      }
+    };
+    tryAcquire();
+    const heartbeat = window.setInterval(tryAcquire, HEARTBEAT_MS);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.clearInterval(heartbeat);
+      window.removeEventListener("storage", onStorage);
+      try {
+        const raw = window.localStorage.getItem(COUNTER_LOCK_KEY);
+        const lock = raw ? (JSON.parse(raw) as { id?: string }) : null;
+        if (lock?.id === tabIdRef.current) window.localStorage.removeItem(COUNTER_LOCK_KEY);
+      } catch {
+        // Nothing to release.
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (!cartHydrated) return;
     try {
+      // Claim first so the other tab hears it lost the lock before the bill
+      // lands; its storage listener flags it before it can clobber back.
+      window.localStorage.setItem(COUNTER_LOCK_KEY, JSON.stringify({ id: tabIdRef.current, ts: Date.now() }));
+      persistenceBlockedRef.current = false;
       window.localStorage.setItem(
         CART_STORAGE_KEY,
         JSON.stringify({ mode, cart, held: heldBills, customerId: pinnedCustomerId }),
@@ -453,11 +529,17 @@ export default function CounterClient({
       return;
     }
     let live = true;
-    void previewSalesBillNumber().then((r) => {
-      if (!live) return;
-      setNextBillNo(r.ok ? r.data : null);
-      setNextBillNoFailed(!r.ok);
-    });
+    previewSalesBillNumber()
+      .then((r) => {
+        if (!live) return;
+        setNextBillNo(r.ok ? r.data : null);
+        setNextBillNoFailed(!r.ok);
+      })
+      .catch(() => {
+        // A transport failure (server restarting) must not leave the PAN chip
+        // showing "…" forever — the chip has an explicit failed state for it.
+        if (live) setNextBillNoFailed(true);
+      });
     return () => {
       live = false;
     };
@@ -648,7 +730,10 @@ export default function CounterClient({
         factor,
         baseUnit: product.baseUnit,
         baseQuantity,
-        unitPrice: factor === 1 ? line.rate : round2(line.rate / factor),
+        // Full precision — the server charges round2(rate × quantity) from
+        // this, so a pack line billed at Rs. 100/dozen lands as exactly
+        // Rs. 100 on the ledger instead of 8.33 × 12 = Rs. 99.96.
+        unitPrice: factor === 1 ? line.rate : line.rate / factor,
         subtotal,
         rate: line.rate,
       });
@@ -657,6 +742,20 @@ export default function CounterClient({
   }, [cart, workingProductMap]);
 
   const cartTotal = round2(cartLines.reduce((sum, line) => sum + line.subtotal, 0));
+
+  // A product deleted on another screen vanishes from the working set on the
+  // next router.refresh — say so instead of silently shrinking the bill.
+  const toldMissingRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const missing = new Set(cart.filter((l) => !workingProductMap.get(l.productId)).map((l) => l.productId));
+    const fresh = [...missing].filter((id) => !toldMissingRef.current.has(id));
+    toldMissingRef.current = missing;
+    if (fresh.length > 0) {
+      toast.error(
+        `${fresh.length === 1 ? "1 line was" : `${fresh.length} lines were`} removed from the bill — no longer on the shelf.`,
+      );
+    }
+  }, [cart, workingProductMap]);
 
   const wholesaleSavings = useMemo(() => {
     if (mode !== "wholesale") return 0;
@@ -749,29 +848,30 @@ export default function CounterClient({
   function setLineUnit(productId: string, fromUnit: string, toUnit: string) {
     const product = workingProductMap.get(productId);
     if (!product) return;
-    setCart((prev) => {
-      const existing = prev.find((l) => l.productId === productId && l.unitName === fromUnit);
-      if (!existing) return prev;
-      // Merge into the target unit line if one exists (e.g. 3 pcs + 1 Carton).
-      const target = prev.find((l) => l.productId === productId && l.unitName === toUnit && l !== existing);
-      if (target) {
-        const fromFactor = unitFactor(product, fromUnit);
-        const toFactor = unitFactor(product, toUnit);
-        const movedBase = existing.quantity * fromFactor;
-        return prev
-          .filter((l) => l !== existing)
-          .map((l) =>
-            l === target
-              ? { ...l, quantity: Math.min(l.quantity + movedBase / toFactor, product.stockQuantity / toFactor) }
-              : l,
-          );
+    const prev = cartRef.current;
+    const existing = prev.find((l) => l.productId === productId && l.unitName === fromUnit);
+    if (!existing) return;
+    // Merge into the target unit line if one exists (e.g. 3 pcs + 1 Carton).
+    const target = prev.find((l) => l.productId === productId && l.unitName === toUnit && l !== existing);
+    if (target) {
+      const fromFactor = unitFactor(product, fromUnit);
+      const toFactor = unitFactor(product, toUnit);
+      const movedBase = existing.quantity * fromFactor;
+      const merged = target.quantity + movedBase / toFactor;
+      const capped = Math.min(merged, product.stockQuantity / toFactor);
+      if (capped < merged) {
+        toast.error(`Only ${formatQuantity(capped)} ${toUnit} of ${product.name} on the shelf — the merged line was clamped.`);
       }
-      // The rate was per the old unit — reset it to the shelf price of the new
-      // one rather than silently mispricing a Dozen at a pcs rate.
-      return prev.map((l) =>
-        l === existing ? { ...l, unitName: toUnit, rate: defaultRate(product, toUnit, mode) } : l,
+      setCart(
+        prev
+          .filter((l) => l !== existing)
+          .map((l) => (l === target ? { ...l, quantity: capped } : l)),
       );
-    });
+      return;
+    }
+    // The rate was per the old unit — reset it to the shelf price of the new
+    // one rather than silently mispricing a Dozen at a pcs rate.
+    setCart(prev.map((l) => (l === existing ? { ...l, unitName: toUnit, rate: defaultRate(product, toUnit, mode) } : l)));
   }
 
   // Switching retail/wholesale re-prices the bill to the new shelf rates —
@@ -841,7 +941,8 @@ export default function CounterClient({
       return;
     }
     lastScanCodeRef.current = normalized;
-    playScanBeep();
+    // No beep here — the camera card and the hardware-scanner cue each ring
+    // once already, and this used to overlap them into a double blip.
     addOne(product.id);
     // Point at the row that changed and scroll it into view, so the eye lands
     // on the item and its quantity box is right there to correct.
@@ -917,7 +1018,7 @@ export default function CounterClient({
     const { label, total } = describeCart();
     setHeldBills((prev) => [
       ...prev,
-      { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, label, mode, cart, total, heldAt: Date.now() },
+      { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, label, mode, cart, total, heldAt: Date.now(), customerId: pinnedCustomerId },
     ]);
     setCart([]);
     toast.success(`“${label}” parked — the next customer is up.`);
@@ -932,7 +1033,7 @@ export default function CounterClient({
       const { label, total } = describeCart();
       setHeldBills((prev) => [
         ...prev.filter((h) => h.id !== id),
-        { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, label, mode, cart, total, heldAt: Date.now() },
+        { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, label, mode, cart, total, heldAt: Date.now(), customerId: pinnedCustomerId },
       ]);
     } else {
       setHeldBills((prev) => prev.filter((h) => h.id !== id));
@@ -964,9 +1065,19 @@ export default function CounterClient({
       });
     }
     // The parked bill keeps its own rates — don't let the mode-change effect
-    // re-price it to the new mode's shelf.
-    suppressRepriceRef.current = true;
-    setMode(held.mode);
+    // re-price it to the new mode's shelf. The suppression must only engage
+    // when the mode actually changes: leaving it set on a same-mode restore
+    // silently swallowed the shopkeeper's next genuine retail/wholesale
+    // switch, leaving old rates on the bill while the UI showed the new mode.
+    if (held.mode !== mode) {
+      suppressRepriceRef.current = true;
+      setMode(held.mode);
+    }
+    // The bill goes back to the customer it was built for — restoring into
+    // whoever is pinned now re-billed the parked basket to the wrong regular.
+    setPinnedCustomerId(
+      held.customerId && customers.some((c) => c.id === held.customerId) ? held.customerId : null,
+    );
     setCart(restored);
     toast.success(`“${held.label}” is back on the counter.`);
     // A parked bill can outlive its stock — returning it short with no word
@@ -1014,10 +1125,19 @@ export default function CounterClient({
     setLocalProducts((prev) => [...prev, product]);
     setQuickAdd(null);
     if (addToBill && product.stockQuantity > 0) {
-      setCart((prev) => [
-        ...prev,
-        { productId: product.id, quantity: Math.min(1, product.stockQuantity), unitName: product.baseUnit, rate: defaultRate(product, product.baseUnit, mode) },
-      ]);
+      // Every other entry point refuses a product that isn't sold in the
+      // current price mode — quick-add used to bill a retail-only item at a
+      // wholesale-derived rate.
+      if (isSoldInMode(product)) {
+        setCart((prev) => [
+          ...prev,
+          { productId: product.id, quantity: Math.min(1, product.stockQuantity), unitName: product.baseUnit, rate: defaultRate(product, product.baseUnit, mode) },
+        ]);
+      } else {
+        toast.error(
+          `${product.name} is not sold ${mode === "wholesale" ? "at wholesale" : "at retail"} price — switch mode to add it to the bill.`,
+        );
+      }
     }
     // Resume scanning the basket, or return focus to the search box.
     if (quickAddResumeScan) {
@@ -1030,6 +1150,7 @@ export default function CounterClient({
   const totalLines = cartLines.length;
   const cartCount = cartLines.reduce((sum, l) => sum + l.quantity, 0);
   scanRouteRef.current = addFromScan;
+  addOneRef.current = addOne;
   scanCueRef.current = () => {
     playScanBeep();
     setScanFlash(true);
@@ -1315,7 +1436,7 @@ export default function CounterClient({
               </div>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4">
                 {quickProducts.map((p) => (
-                  <ProductTile key={`quick-${p.id}`} product={p} mode={mode} onAdd={() => addOne(p.id)} onEditPrice={() => setPriceEdit(p)} />
+                  <ProductTile key={`quick-${p.id}`} product={p} mode={mode} onAdd={() => addOneRef.current(p.id)} onEditPrice={() => setPriceEdit(p)} />
                 ))}
               </div>
             </section>
@@ -1362,7 +1483,7 @@ export default function CounterClient({
               ) : (
                 <div className="grid max-h-[60vh] grid-cols-2 gap-2.5 overflow-y-auto pr-0.5 sm:grid-cols-3 xl:max-h-none xl:overflow-visible xl:grid-cols-3 2xl:grid-cols-4">
                   {browseProducts.map((p) => (
-                    <ProductTile key={p.id} product={p} mode={mode} onAdd={() => addOne(p.id)} onEditPrice={() => setPriceEdit(p)} />
+                    <ProductTile key={p.id} product={p} mode={mode} onAdd={() => addOneRef.current(p.id)} onEditPrice={() => setPriceEdit(p)} />
                   ))}
                 </div>
               )}
@@ -1896,7 +2017,11 @@ export default function CounterClient({
 }
 
 /* ── Shelf tile: tap the tile to add one, tap the pencil to fix today's rate ── */
-function ProductTile({
+/* Memoized on product+mode: a keystroke in a bill cell re-renders the counter,
+   and the shelf (hundreds of tiles) must not re-render with it. The callbacks
+   are excluded from the comparison because they dispatch through refs, so a
+   tile that skips a re-render still reaches the freshest cart logic. */
+const ProductTile = memo(function ProductTile({
   product,
   mode,
   onAdd,
@@ -1994,4 +2119,4 @@ function ProductTile({
       ) : null}
     </div>
   );
-}
+}, (a, b) => a.product === b.product && a.mode === b.mode);

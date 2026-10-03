@@ -145,7 +145,9 @@ export default function ReorderClient({
                 onClick={() => setReorderOnly(false)}
                 className="text-xs"
               >
-                All Products ({filtered.length})
+                {/* This screen only receives low/out stock from the server — the
+                    label must not promise the full catalog. */}
+                All low &amp; out ({filtered.length})
               </SegmentedItem>
             </Segmented>
             <Badge variant={outCount > 0 ? "destructive" : "muted"} className="px-2.5 py-1">

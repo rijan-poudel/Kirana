@@ -1,12 +1,13 @@
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 import { receiptLabel } from "@/lib/bill-number";
-import { formatDateTime, formatNPR, formatQuantity } from "@/lib/format";
+import { formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
 import type { ReceiptData } from "@/lib/types";
 
 /**
  * The 80mm thermal receipt body. Pure markup so both the checkout success
- * dialog and the Reports "print again" dialog can render it; the print CSS in
- * globals.css makes `#receipt-print` the only visible thing on paper.
+ * dialog and the Reports "print again" dialog can render it; printing goes
+ * through ReceiptPrintPortal (globals.css hides everything but #receipt-print
+ * on paper and lets long receipts span pages).
  */
 export default function Receipt({
   data,
@@ -31,14 +32,24 @@ export default function Receipt({
       <p className="text-center font-bold tracking-wider">{data.type === "WHOLESALE" ? "WHOLESALE (थोक)" : "RETAIL (खुद्रा)"}</p>
       {data.customerLabel && <p className="text-center font-bold">Customer: {data.customerLabel}</p>}
       <div className="my-1 border-t border-dashed border-black/40" />
-      {data.items.map((item, index) => (
-        <div key={index} className="flex justify-between gap-2">
-          <span className="min-w-0">
-            {formatQuantity(item.quantity)} {item.unitName || item.baseUnit} × {formatNPR(item.unitPrice)} {item.name}
-          </span>
-          <span className="shrink-0">{formatNPR(item.subtotal)}</span>
-        </div>
-      ))}
+      {data.items.map((item, index) => {
+        // The "× rate" segment only prints when it reconciles with the line
+        // subtotal at two decimals. A pack billed at Rs. 100/dozen stores a
+        // repeating per-piece rate (8.3333…) — printing "12 pcs × Rs. 8.33"
+        // above "100.00" would read as a maths error on paper.
+        const priceShown = round2(item.unitPrice);
+        const priceAddsUp = Math.abs(round2(priceShown * item.quantity) - round2(item.subtotal)) < 0.005;
+        return (
+          <div key={index} className="flex justify-between gap-2">
+            <span className="min-w-0">
+              {formatQuantity(item.quantity)} {item.unitName || item.baseUnit}{" "}
+              {priceAddsUp ? <>× {formatNPR(item.unitPrice)} </> : null}
+              {item.name}
+            </span>
+            <span className="shrink-0">{formatNPR(item.subtotal)}</span>
+          </div>
+        );
+      })}
       <div className="my-1 border-t border-dashed border-black/40" />
       {(data.discountAmount ?? 0) > 0 && (
         <div className="flex justify-between">

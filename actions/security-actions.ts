@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { ActionResult } from "@/lib/types";
 import {
   PIN_COOKIE,
@@ -23,6 +23,28 @@ import {
  * that the gated pages and actions re-check server-side.
  */
 
+/**
+ * The unlock cookie carries a 1-hour books-open grant, so it only crosses the
+ * air when the request itself is TLS (the phone proxy marks itself with
+ * x-forwarded-proto). On plain-HTTP LAN serving the cookie stays non-secure —
+ * Secure cookies are dropped by the browser, which would break unlocking —
+ * but the security card tells the owner to prefer the HTTPS proxy.
+ */
+async function requestIsHttps(): Promise<boolean> {
+  const h = await headers();
+  return (h.get("x-forwarded-proto") ?? "").split(",")[0].trim() === "https";
+}
+
+async function setUnlockCookie(secret: string): Promise<void> {
+  (await cookies()).set(PIN_COOKIE, makeUnlockCookieValue(secret), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: await requestIsHttps(),
+    maxAge: PIN_TTL_MS / 1000,
+    path: "/",
+  });
+}
+
 /** Set the PIN (first time, or change while unlocked). */
 export async function setOwnerPin(pin: string, confirm: string): Promise<ActionResult<null>> {
   if (!isValidPin(pin)) {
@@ -40,12 +62,7 @@ export async function setOwnerPin(pin: string, confirm: string): Promise<ActionR
   // Mint a fresh unlock so the owner isn't locked out the moment they set it.
   const secret = await getPinSecret();
   if (secret) {
-    (await cookies()).set(PIN_COOKIE, makeUnlockCookieValue(secret), {
-      httpOnly: true,
-      sameSite: "lax",
-      maxAge: PIN_TTL_MS / 1000,
-      path: "/",
-    });
+    await setUnlockCookie(secret);
   }
   return { ok: true, data: null };
 }
@@ -76,12 +93,7 @@ export async function unlockOwnerPin(pin: string): Promise<ActionResult<null>> {
     };
   }
   await clearPinFailures();
-  (await cookies()).set(PIN_COOKIE, makeUnlockCookieValue(secret), {
-    httpOnly: true,
-    sameSite: "lax",
-    maxAge: PIN_TTL_MS / 1000,
-    path: "/",
-  });
+  await setUnlockCookie(secret);
   return { ok: true, data: null };
 }
 

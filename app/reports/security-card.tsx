@@ -6,6 +6,7 @@ import { Loader2, LockKeyhole, LockOpen, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { errorMessage } from "@/lib/utils";
 import { clearOwnerPin, lockOwnerPin, setOwnerPin } from "@/actions/security-actions";
 
 /**
@@ -29,48 +30,54 @@ export default function SecurityCard({ pinSet }: { pinSet: boolean }) {
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    const result = await setOwnerPin(pin.trim(), confirm.trim());
-    setBusy(false);
-    if (!result.ok) {
-      toast.error(result.error);
-      return;
-    }
-    toast.success("PIN saved — the books are locked to the owner now.");
-    reset();
-    router.refresh();
+    await run(async () => {
+      const result = await setOwnerPin(pin.trim(), confirm.trim());
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("PIN saved — the books are locked to the owner now.");
+      reset();
+      router.refresh();
+    });
   }
 
   async function lockNow() {
-    setBusy(true);
-    const result = await lockOwnerPin();
-    setBusy(false);
-    if (!result.ok) {
-      toast.error(result.error);
-      return;
-    }
-    toast.success("Locked — the books close until the PIN is typed again.");
-    router.refresh();
+    await run(async () => {
+      const result = await lockOwnerPin();
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Locked — the books close until the PIN is typed again.");
+      router.refresh();
+    });
   }
 
   async function remove() {
-    setBusy(true);
-    const result = await clearOwnerPin();
-    setBusy(false);
-    if (!result.ok) {
-      toast.error(result.error);
-      return;
-    }
-    toast.success("PIN removed — the books are open to everyone again.");
-    router.refresh();
+    await run(async () => {
+      const result = await clearOwnerPin();
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("PIN removed — the books are open to everyone again.");
+      router.refresh();
+    });
   }
 
+  /** Every action gets the busy flag, a word on failure, and its spinner back —
+   *  one rejected call used to wedge the card's buttons until a reload. */
   async function run(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
-    await action();
-    setBusy(false);
+    try {
+      await action();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

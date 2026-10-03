@@ -25,7 +25,14 @@ export function saveBillPhoto(billId: string, dataUrl: string): string {
   const match = dataUrl.match(/^data:image\/(webp|jpeg|png);base64,(.+)$/);
   if (!match) throw new Error("The photo is not in a supported format (WebP/JPEG/PNG).");
   const [, ext, base64] = match;
-  const bytes = Buffer.from(base64, "base64");
+  // Buffer.from strips invalid base64 characters silently, so a mangled
+  // payload used to decode to a few stray bytes and get written as a "photo".
+  // Insist on well-formed base64 before decoding.
+  const body = base64.replace(/\s/g, "");
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(body) || body.length % 4 !== 0) {
+    throw new Error("The photo data is corrupted — retake the picture.");
+  }
+  const bytes = Buffer.from(body, "base64");
   if (bytes.length === 0) throw new Error("The photo is empty.");
   if (bytes.length > MAX_PHOTO_BYTES) {
     throw new Error("The photo is too large even after compression — retake it closer to the bill.");

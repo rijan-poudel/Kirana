@@ -103,7 +103,11 @@ export async function GET(request: NextRequest) {
           t.discountNote ?? "",
           t.totalAmount.toFixed(2),
           round2(t.paidAmount - t.advanceApplied).toFixed(2),
-          round2(t.totalAmount - t.paidAmount).toFixed(2),
+          // An overpay parks the extra as advance (paidAmount runs past the
+          // total); the owed figure can never be negative — the change is in
+          // the drawer, not on the khata. Also keeps the leading-'-' injection
+          // guard from turning the cell into spreadsheet text.
+          Math.max(round2(t.totalAmount - t.paidAmount), 0).toFixed(2),
           t.paymentStatus,
         ]
           .map(csvCell)
@@ -180,6 +184,9 @@ export async function GET(request: NextRequest) {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${filename}"`,
+      // Locked-books data must not linger in browser/proxy caches on shared
+      // hardware, same as the backup download.
+      "Cache-Control": "no-store",
     },
   });
 }

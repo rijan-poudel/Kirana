@@ -132,10 +132,14 @@ export function parsePrintedDate(input: string): { bs?: string; ad?: string } {
   const year = Number(yRaw);
   const month = Number(mRaw);
   const day = Number(dRaw);
+  // A date whose month/day cannot exist must never be offered as BS — a
+  // mis-scan like 2082.99.99 used to derive a bogus fiscal year and file the
+  // bill into the wrong VAT period. The review form just gets no suggestion.
+  if (month < 1 || month > 12 || day < 1 || day > 32) return {};
   const bs = `${yRaw}.${mRaw.padStart(2, "0")}.${dRaw.padStart(2, "0")}`;
   if (input.includes(".")) return { bs };
   if (year >= 2043 && year <= 2100) return { bs };
-  if (month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 1900) return { ad: `${yRaw}-${mRaw.padStart(2, "0")}-${dRaw.padStart(2, "0")}` };
+  if (day <= 31 && year >= 1900) return { ad: `${yRaw}-${mRaw.padStart(2, "0")}-${dRaw.padStart(2, "0")}` };
   return { bs };
 }
 
@@ -151,11 +155,13 @@ export function fiscalYearForBs(bs: string): string | undefined {
   return `${start}/${String((start + 1) % 100).padStart(2, "0")}`;
 }
 
-/** "2073.074" / "2080-81" / "2074/75" → "2073/74". */
-function normalizeFiscalYear(input: string): string | undefined {
-  const match = input.trim().match(/^(\d{4})[\s.\-/]?(\d{2})$/);
+/** "2073.074" / "2080-81" / "2074/75" → "2073/74". Some CBMS payloads write
+ *  the fiscal year as a three-digit tail ("2073.074" = 2073/74), so any
+ *  two-or-three-digit tail is accepted and its last two digits kept. */
+export function normalizeFiscalYear(input: string): string | undefined {
+  const match = input.trim().match(/^(\d{4})[\s.\-/]?(\d{2,3})$/);
   if (!match) return undefined;
-  return `${match[1]}/${match[2]}`;
+  return `${match[1]}/${match[2].slice(-2)}`;
 }
 
 /* ------------------------------------------------------------------ */

@@ -191,6 +191,12 @@ export default function BillReviewDialog({
       setFormError("Enter at least the bill total (or taxable + VAT).");
       return null;
     }
+    // A plain kachcha bill with no amount at all used to save as a Rs. 0
+    // record — silent junk in the purchase register.
+    if (!form.isVatBill && total <= 0) {
+      setFormError("Enter the bill total — even a plain bill records what the shop paid.");
+      return null;
+    }
     return {
       vendorName: form.vendorName.trim(),
       vendorPan: pan || null,

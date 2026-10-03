@@ -13,7 +13,10 @@ import type { BackupInfo } from "@/lib/types";
 
 export const BACKUPS_DIR = path.join(process.cwd(), "backups");
 
-export async function createBackupFile(): Promise<BackupInfo> {
+/** The newest backups that survive a sweep — manual downloads included. */
+const BACKUP_KEEP = 30;
+
+async function doCreateBackupFile(): Promise<BackupInfo> {
   if (!fs.existsSync(BACKUPS_DIR)) {
     fs.mkdirSync(BACKUPS_DIR, { recursive: true });
   }
@@ -38,8 +41,29 @@ export async function createBackupFile(): Promise<BackupInfo> {
   const sqlPath = filepath.split(path.sep).join("/").replace(/'/g, "''");
   await prisma.$executeRawUnsafe(`VACUUM INTO '${sqlPath}'`);
 
+  // Every snapshot — auto or a burst of manual downloads — prunes to the same
+  // cap, so the backups folder can't grow without bound between Reports opens.
+  for (const old of listBackups().slice(BACKUP_KEEP)) {
+    try {
+      fs.unlinkSync(path.join(BACKUPS_DIR, old.filename));
+    } catch {
+      // An undeletable old backup is harmless — keep going.
+    }
+  }
+
   const sizeBytes = fs.statSync(filepath).size;
   return { filename, sizeBytes, createdAt: now.toISOString() };
+}
+
+// VACUUM INTO refuses an existing target, and two callers picking the same
+// name between the existsSync check and the write used to 500 the loser.
+// Serializing every snapshot through one promise chain makes the check honest.
+let lastBackupRun: Promise<unknown> = Promise.resolve();
+
+export function createBackupFile(): Promise<BackupInfo> {
+  const run = lastBackupRun.then(doCreateBackupFile, doCreateBackupFile);
+  lastBackupRun = run;
+  return run;
 }
 
 export function listBackups(): BackupInfo[] {
@@ -55,9 +79,9 @@ export function listBackups(): BackupInfo[] {
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
 
-/** Take an automatic snapshot at most once every 20 hours; keep the newest 30. */
+/** Take an automatic snapshot at most once every 20 hours; snapshots prune
+ *  themselves to the newest 30 (createBackupFile owns the sweep). */
 const AUTO_BACKUP_MIN_INTERVAL_MS = 20 * 60 * 60 * 1000;
-const AUTO_BACKUP_KEEP = 30;
 
 /**
  * Runs when the Reports page is opened (the shop's nightly closing stop): if
@@ -84,15 +108,7 @@ async function runAutoBackup(): Promise<BackupInfo | null> {
     const newest = listBackups()[0];
     const fresh = newest && Date.now() - new Date(newest.createdAt).getTime() < AUTO_BACKUP_MIN_INTERVAL_MS;
     if (fresh) return null;
-    const created = await createBackupFile();
-    for (const old of listBackups().slice(AUTO_BACKUP_KEEP)) {
-      try {
-        fs.unlinkSync(path.join(BACKUPS_DIR, old.filename));
-      } catch {
-        // An undeletable old backup is harmless — keep going.
-      }
-    }
-    return created;
+    return await createBackupFile();
   } catch {
     return null;
   }

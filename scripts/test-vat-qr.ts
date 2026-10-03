@@ -3,7 +3,7 @@
  * (v23+ strips types natively):  node scripts/test-vat-qr.ts
  */
 import assert from "node:assert/strict";
-import { fiscalYearForBs, parsePrintedDate, parseVatQr } from "../lib/vat-qr.ts";
+import { fiscalYearForBs, normalizeFiscalYear, parsePrintedDate, parseVatQr } from "../lib/vat-qr.ts";
 
 // 1. Official CBMS API payload shape (from IRD's documentation).
 const cbms = parseVatQr(
@@ -91,11 +91,31 @@ assert.deepEqual(parsePrintedDate("2026-09-19T10:30:00"), { ad: "2026-09-19" });
 assert.deepEqual(parsePrintedDate("2082/5/12"), { bs: "2082.05.12" });
 assert.deepEqual(parsePrintedDate("2015-03-02"), { ad: "2015-03-02" });
 
+// 9b. A month/day that cannot exist is never offered as a date — a mis-scanned
+//     2082.99.99 used to slip through and derive a bogus fiscal year.
+assert.deepEqual(parsePrintedDate("2082.99.99"), {});
+assert.deepEqual(parsePrintedDate("2082.00.10"), {});
+assert.deepEqual(parsePrintedDate("2082.05.99"), {});
+assert.deepEqual(parsePrintedDate("2081.03.32"), { bs: "2081.03.32" }); // BS months can run 32 days
+
 // 10. Messy numbers still parse.
 const messy = parseVatQr('{"seller_pan":"9 digits only","invoice_number":"77","taxable_sales_vat":"1,000.00","vat":"Rs. 130.00","total_sales":" 1130 "}');
 assert.equal(messy.fields.taxableAmount, 1000);
 assert.equal(messy.fields.vatAmount, 130);
 assert.equal(messy.fields.totalAmount, 1130);
 assert.equal(messy.fields.vendorPan, undefined); // "9 digits only" → "9" is too short → dropped
+
+// 11. Fiscal-year field parsing: the CBMS three-digit tail ("2073.074") used
+//     to fail the shape check and silently drop the fiscal year.
+assert.equal(normalizeFiscalYear("2073.074"), "2073/74");
+assert.equal(normalizeFiscalYear("2080-81"), "2080/81");
+assert.equal(normalizeFiscalYear("2074/75"), "2074/75");
+assert.equal(normalizeFiscalYear("2075/76"), "2075/76");
+assert.equal(normalizeFiscalYear("junk"), undefined);
+
+// 11b. …and end-to-end: a payload with only fiscal_year (no parseable date)
+//      still files under a fiscal year.
+const fyOnly = parseVatQr('{"seller_pan":"999999999","invoice_number":"5","fiscal_year":"2073.074"}');
+assert.equal(fyOnly.fields.fiscalYear, "2073/74");
 
 console.log("vat-qr: all tests passed");

@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { updateProductPrices } from "@/actions/shop-actions";
 import type { ProductCardData } from "@/lib/types";
 import { formatNPR, round2 } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 
 /**
  * Today's-rate editor for the counter shelf. Sugar, potato and friends change
@@ -57,17 +57,23 @@ export default function PriceEditorDialog({
       return;
     }
     setSaving(true);
-    const response = await updateProductPrices(product.id, {
-      retailPrice: retailText.trim() === "" ? product.retailPrice : retail,
-      wholesalePrice: wholesaleText.trim() === "" ? product.wholesalePrice : wholesale,
-    });
-    setSaving(false);
-    if (response.ok) {
-      toast.success(`${product.name} — today's prices saved.`);
-      router.refresh();
-      onClose();
-    } else {
-      toast.error(response.error);
+    try {
+      const response = await updateProductPrices(product.id, {
+        retailPrice: retailText.trim() === "" ? product.retailPrice : retail,
+        wholesalePrice: wholesaleText.trim() === "" ? product.wholesalePrice : wholesale,
+      });
+      if (response.ok) {
+        toast.success(`${product.name} — today's prices saved.`);
+        router.refresh();
+        onClose();
+      } else {
+        toast.error(response.error);
+      }
+    } catch (error) {
+      // A dropped connection must not wedge the dialog on its spinner.
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
     }
   }
 

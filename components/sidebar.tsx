@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -70,22 +70,55 @@ export default function Sidebar() {
     return () => clearTimeout(timer);
   }, [router]);
 
-  // Numbered screen shortcuts (1–9)
+  // Numbered screen shortcuts (1–9). A hardware scanner types its whole
+  // barcode as a keystroke burst from wherever focus is, and its first digit
+  // used to fire the matching screen's navigation mid-scan. A navigation is
+  // therefore deferred a beat and cancelled by any further keypress (or the
+  // counter pulling focus into its search box) — a human's single tap still
+  // navigates, a scanner's stream never does.
+  const digitNavTimer = useRef<number | null>(null);
+
   useEffect(() => {
-    function onKey(event: globalThis.KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable='true'], [role='combobox']")) return;
-      const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.shortcut === event.key);
-      if (!item) return;
-      event.preventDefault();
-      if (!isActive(item, pathname)) {
-        setPendingHref(item.href);
-        router.push(item.href);
+    function cancelPendingDigitNav() {
+      if (digitNavTimer.current !== null) {
+        window.clearTimeout(digitNavTimer.current);
+        digitNavTimer.current = null;
       }
     }
+    function onKey(event: globalThis.KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        cancelPendingDigitNav();
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true'], [role='combobox']")) {
+        // Focus moved into a field (the counter's scan detector does this on
+        // the second burst character) — whatever digit started the countdown
+        // was a scanner, not a shortcut.
+        cancelPendingDigitNav();
+        return;
+      }
+      const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.shortcut === event.key);
+      if (!item) {
+        // Any other key mid-burst (letters, the scanner's trailing Enter)
+        // also cancels the pending navigation.
+        cancelPendingDigitNav();
+        return;
+      }
+      event.preventDefault();
+      cancelPendingDigitNav();
+      if (isActive(item, pathname)) return;
+      digitNavTimer.current = window.setTimeout(() => {
+        digitNavTimer.current = null;
+        setPendingHref(item.href);
+        router.push(item.href);
+      }, 80);
+    }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      cancelPendingDigitNav();
+      window.removeEventListener("keydown", onKey);
+    };
   }, [router, pathname]);
 
   const targetPath = pendingHref ?? pathname;

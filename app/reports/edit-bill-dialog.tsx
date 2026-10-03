@@ -126,8 +126,20 @@ export default function EditBillDialog({
     setLines(draft);
     setCustomerId(bill.customerId);
     if (bill.discountAmount > 0) {
-      setDiscountType("flat");
-      setDiscountText(String(bill.discountAmount));
+      // The ledger stores only the discount's rupee amount, not its kind. If
+      // the amount is (near enough) a clean percent of the bill's stored gross,
+      // restore it as a percent — a flat restore used to bake a stale rupee
+      // figure in, so fixing one line stopped the bhaansi from scaling.
+      const storedGross = round2(bill.items.reduce((sum, item) => sum + item.subtotal, 0));
+      const percent = storedGross > 0 ? (bill.discountAmount / storedGross) * 100 : 0;
+      const cleanPercent = round2(percent);
+      if (cleanPercent > 0 && cleanPercent <= 100 && Math.abs(percent - cleanPercent) < 0.005) {
+        setDiscountType("percent");
+        setDiscountText(String(cleanPercent));
+      } else {
+        setDiscountType("flat");
+        setDiscountText(String(bill.discountAmount));
+      }
     } else {
       setDiscountType("none");
       setDiscountText("");

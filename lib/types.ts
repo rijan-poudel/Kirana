@@ -150,8 +150,8 @@ export type HistoryEntry = {
 };
 
 /** Lifetime money totals for one customer, aggregated in the database — the
- *  entry list is capped for display, these figures are not. */
-export type CustomerHistoryTotals = { billed: number; paid: number; refunded: number };
+ *  entry list is capped for display, these figures (and the visit count) are not. */
+export type CustomerHistoryTotals = { billed: number; paid: number; refunded: number; visits: number };
 export type CustomerHistoryData = { entries: HistoryEntry[]; totals: CustomerHistoryTotals };
 
 /** Stock-ledger adjustment, entered in a product unit (COUNT = absolute base-unit stock).

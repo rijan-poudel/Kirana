@@ -97,8 +97,12 @@ export default async function ReportsPage({
     rangeEndExclusive.setTime(rangeStart.getTime() + DAY_MS);
   }
 
-  const [autoBackup, sales, payments, payouts, outstanding, products, allCustomers, purchases] = await Promise.all([
-    autoBackupIfNeeded(),
+  // Kick off the nightly snapshot without blocking the render — waiting for
+  // the whole VACUUM INTO used to hold the first Reports paint hostage. The
+  // backup age badge catches up on the next visit.
+  void autoBackupIfNeeded();
+
+  const [sales, payments, payouts, outstanding, products, allCustomers, purchases] = await Promise.all([
     prisma.transaction.findMany({
       where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, type: { in: ["RETAIL", "WHOLESALE"] } },
       orderBy: { createdAt: "desc" },
@@ -287,7 +291,7 @@ export default async function ReportsPage({
       const dayKey = toDateKey(p.createdAt);
       paymentByDay.set(dayKey, (paymentByDay.get(dayKey) ?? 0) - p.totalAmount);
     }
-    for (let time = rangeStart.getTime(); time < rangeEndExclusive.getTime() && dayRows.length < BREAKDOWN_DAY_CAP; time += DAY_MS) {
+    for (let time = rangeStart.getTime(); time < rangeEndExclusive.getTime(); time += DAY_MS) {
       const dayKey = toDateKey(new Date(time));
       const acc = byDay.get(dayKey);
       const credit = paymentByDay.get(dayKey) ?? 0;
@@ -303,6 +307,12 @@ export default async function ReportsPage({
       });
     }
   }
+
+  // The screen keeps the breakdown readable by showing only the newest 100
+  // days of a long range — but the Total row and the printed sheet always sum
+  // the whole range, so nothing silently disappears from the money.
+  const daysOmitted = Math.max(dayRows.length - BREAKDOWN_DAY_CAP, 0);
+  const shownDays = daysOmitted > 0 ? dayRows.slice(-BREAKDOWN_DAY_CAP) : dayRows;
 
   // "What sold" — per-product quantity and revenue across the range, with
   // category subtotals. Costs give a rough per-product profit where set.
@@ -350,7 +360,8 @@ export default async function ReportsPage({
     profitToday: sales.length > 0 && missingCostProducts === 0 ? profit : null,
     purchasesTotal: purchasesCount > 0 ? purchasesTotal : null,
     outstandingTotal,
-    days: dayRows,
+    days: shownDays,
+    daysOmitted,
   };
 
   const daySummary: DaySummaryData = {
@@ -576,14 +587,21 @@ export default async function ReportsPage({
                 All products are well stocked.
               </p>
             ) : (
-              lowStock.slice(0, 6).map((p) => (
-                <div key={p.id} className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2">
-                  <span className="text-sm font-semibold text-foreground">{p.name}</span>
-                  <Badge variant={p.stockQuantity <= 0 ? "destructive" : "warning"}>
-                    {formatQuantity(p.stockQuantity)} {p.baseUnit} left
-                  </Badge>
-                </div>
-              ))
+              <>
+                {lowStock.slice(0, 6).map((p) => (
+                  <div key={p.id} className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2">
+                    <span className="text-sm font-semibold text-foreground">{p.name}</span>
+                    <Badge variant={p.stockQuantity <= 0 ? "destructive" : "warning"}>
+                      {formatQuantity(p.stockQuantity)} {p.baseUnit} left
+                    </Badge>
+                  </div>
+                ))}
+                {lowStock.length > 6 && (
+                  <p className="px-3 text-xs text-muted-foreground">
+                    +{lowStock.length - 6} more on the Stock screen.
+                  </p>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -620,7 +638,7 @@ export default async function ReportsPage({
 
   const closing = isRange ? (
     <>
-      {dayRows.length > 0 && (
+      {shownDays.length > 0 && (
         <section className="card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
             <div>
@@ -645,7 +663,7 @@ export default async function ReportsPage({
                 </tr>
               </thead>
               <tbody>
-                {dayRows.map((day) => (
+                {shownDays.map((day) => (
                   <tr key={day.dateKey} className="border-b border-border/40 last:border-0 hover:bg-storybook-green/20">
                     <td className="px-4 py-2.5 whitespace-nowrap">
                       <Link
@@ -666,7 +684,9 @@ export default async function ReportsPage({
                       {day.udharoAdded > 0 ? formatNPR(day.udharoAdded) : "—"}
                     </td>
                     <td className="px-4 py-2.5 text-right whitespace-nowrap text-green-700">
-                      {day.creditPayments > 0 ? formatNPR(day.creditPayments) : "—"}
+                      {/* A day where refunds ran past payments shows the outflow —
+                          a "—" would make the column refuse to reconcile. */}
+                      {day.creditPayments !== 0 ? formatNPR(day.creditPayments) : "—"}
                     </td>
                   </tr>
                 ))}
@@ -684,9 +704,15 @@ export default async function ReportsPage({
               </tfoot>
             </table>
           </div>
+          {daysOmitted > 0 && (
+            <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
+              Showing the newest {BREAKDOWN_DAY_CAP} active days of {shownDays.length + daysOmitted} — the Total row and the
+              printed sheet cover every day in the range.
+            </p>
+          )}
         </section>
       )}
-      {dayRows.length === 0 && (
+      {shownDays.length === 0 && (
         <section className="card p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -731,10 +757,8 @@ export default async function ReportsPage({
         <h2 className="text-lg font-bold text-foreground">Database backup</h2>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        {autoBackup
-          ? "An automatic safety copy was saved just now when you opened this page. "
-          : "A safety copy is taken automatically at least once a day when this page is opened. "}
-        Copies land in the{" "}
+        A safety copy is taken automatically at least once a day when this page is opened — the age badge in the list
+        below always shows how fresh the newest one is. Copies land in the{" "}
         <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">backups/</code> folder next to the app —
         copy that folder to a pen drive weekly.
       </p>

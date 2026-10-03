@@ -43,8 +43,10 @@ function parseBillInput(input: BillInput) {
 
   // The number printed on the vendor's bill is captured when we can read it
   // (QR) or the shopkeeper types it for a plain bill. It is NOT required — our
-  // own billNumber is what makes a record unique.
-  const vendorBillNo = (input.vendorBillNo ?? "").trim() || null;
+  // own billNumber is what makes a record unique. One canonical case: the same
+  // physical bill rendering "inv-001" once and "INV-001" the next must not
+  // become two records with the VAT counted twice.
+  const vendorBillNo = ((input.vendorBillNo ?? "").trim().toUpperCase()) || null;
 
   const taxableAmount = round2(Number(input.taxableAmount) || 0);
   const vatAmount = round2(Number(input.vatAmount) || 0);
@@ -125,6 +127,13 @@ function toActionError(error: unknown): string {
  *  filter, so name matching happens on the small result set. The `match` kind
  *  decides whether "save anyway" can ever succeed: the DB's unique index
  *  enforces the PAN identity, the name match is advisory only. */
+/** The CBMS identity compares case-insensitively: the same physical bill can
+ *  scan in once as "inv-001" and once as "INV-001", and records saved before
+ *  the store-side normalization carry the old casing. */
+function normalizedBillNo(value: string | null): string {
+  return (value ?? "").trim().toUpperCase();
+}
+
 async function findDuplicate(
   values: { vendorName: string; vendorPan: string | null; vendorBillNo: string | null },
   ignoreId?: string,
@@ -132,9 +141,13 @@ async function findDuplicate(
   if (!values.vendorBillNo) return null; // nothing to compare against
   const notIgnored = ignoreId ? { id: { not: ignoreId } } : {};
   if (values.vendorPan) {
-    const byPan = await prisma.purchaseBill.findFirst({
-      where: { vendorPan: values.vendorPan, vendorBillNo: values.vendorBillNo, ...notIgnored },
+    const candidates = await prisma.purchaseBill.findMany({
+      where: { vendorPan: values.vendorPan, vendorBillNo: { not: null }, ...notIgnored },
+      take: 200,
+      select: { id: true, vendorName: true, vendorBillNo: true, createdAt: true },
     });
+    const wanted = normalizedBillNo(values.vendorBillNo);
+    const byPan = candidates.find((bill) => normalizedBillNo(bill.vendorBillNo) === wanted);
     if (byPan) return { bill: byPan, match: "pan" };
   }
   if (values.vendorName) {
@@ -187,6 +200,9 @@ export async function saveBill(input: BillInput, options?: { allowDuplicate?: bo
 }
 
 export async function updateBill(id: string, input: BillInput): Promise<ActionResult<{ id: string }>> {
+  // Rewriting a VAT bill's figures is a books change, exactly like deleting it.
+  const guard = await assertBooksUnlocked();
+  if (!guard.ok) return guard;
   try {
     const parsed = parseBillInput(input);
     const duplicate = await findDuplicate(parsed, id);
@@ -223,10 +239,15 @@ export async function attachBillPhoto(id: string, dataUrl: string): Promise<Acti
   try {
     // Validate the bill before the file write — a bogus id would strand an
     // orphan photo on disk.
-    const exists = await prisma.purchaseBill.findUnique({ where: { id }, select: { id: true } });
-    if (!exists) throw new Error("Bill not found.");
+    const existing = await prisma.purchaseBill.findUnique({ where: { id }, select: { id: true, photoPath: true } });
+    if (!existing) throw new Error("Bill not found.");
     const filename = saveBillPhoto(id, dataUrl);
     await prisma.purchaseBill.update({ where: { id }, data: { photoPath: filename } });
+    // Re-attaching over an old photo (say a WebP over a JPEG) must not leave
+    // the previous file orphaned on disk with no record pointing at it.
+    if (existing.photoPath && existing.photoPath !== filename) {
+      deleteBillPhoto(existing.photoPath);
+    }
     refreshBills();
     return { ok: true, data: { photoPath: filename } };
   } catch (error) {
@@ -236,8 +257,12 @@ export async function attachBillPhoto(id: string, dataUrl: string): Promise<Acti
 
 export async function removeBillPhoto(id: string): Promise<ActionResult<null>> {
   try {
-    const bill = await prisma.purchaseBill.update({ where: { id }, data: { photoPath: null } });
-    deleteBillPhoto(bill.photoPath);
+    // Prisma's update returns the post-update row, so photoPath would already
+    // be null here — read the old value first or the file lives on forever.
+    const existing = await prisma.purchaseBill.findUnique({ where: { id }, select: { photoPath: true } });
+    if (!existing) throw new Error("Bill not found.");
+    await prisma.purchaseBill.update({ where: { id }, data: { photoPath: null } });
+    deleteBillPhoto(existing.photoPath);
     refreshBills();
     return { ok: true, data: null };
   } catch (error) {
@@ -249,22 +274,28 @@ export async function removeBillPhoto(id: string): Promise<ActionResult<null>> {
  * Storage keeps itself small: photos older than the retention window are
  * deleted, the bill records stay forever. Runs on page open with the
  * shopkeeper's saved choice (0 or less = keep forever, nothing happens).
+ *
+ * Age is the photo file's own mtime, not the bill's createdAt — a photo
+ * attached to a years-old bill today is a fresh photo and must survive its
+ * full retention window.
  */
 export async function pruneBillPhotos(retentionDays: number): Promise<ActionResult<{ removed: number; freedBytes: number }>> {
   try {
     if (!Number.isFinite(retentionDays) || retentionDays <= 0) {
       return { ok: true, data: { removed: 0, freedBytes: 0 } };
     }
-    const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
-    const stale = await prisma.purchaseBill.findMany({
-      where: { photoPath: { not: null }, createdAt: { lt: cutoff } },
+    const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+    const attached = await prisma.purchaseBill.findMany({
+      where: { photoPath: { not: null } },
       select: { id: true, photoPath: true },
     });
     let removed = 0;
     let freedBytes = 0;
-    for (const bill of stale) {
+    for (const bill of attached) {
+      const photoPath = path.join(BILL_PHOTOS_DIR, path.basename(bill.photoPath ?? ""));
       try {
-        freedBytes += fs.statSync(path.join(BILL_PHOTOS_DIR, path.basename(bill.photoPath ?? ""))).size;
+        if (fs.statSync(photoPath).mtimeMs >= cutoff) continue; // still inside the window
+        freedBytes += fs.statSync(photoPath).size;
       } catch {
         // The file may already be gone; the record still gets cleaned.
       }

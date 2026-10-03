@@ -171,13 +171,21 @@
   body * {
     visibility: hidden;
   }
-  #receipt-print,
-  #receipt-print * {
-    visibility: visible;
+  /* Receipt: portalled to <body> and marked with body.print-receipt so it
+     prints in normal document flow — a position:fixed receipt can't paginate,
+     and a long wholesale basket used to cut off after page 1, totals and all.
+     Everything else is display:none (not just visibility) so hidden app
+     layout can't spill onto extra printed pages. */
+  body.print-receipt > *:not(#receipt-print) {
+    display: none !important;
   }
-  #receipt-print {
-    position: fixed;
-    inset: 0 auto auto 0;
+  body.print-receipt #receipt-print,
+  body.print-receipt #receipt-print * {
+    visibility: visible !important;
+  }
+  body.print-receipt #receipt-print {
+    display: block;
+    position: static;
     width: 76mm;
     padding: 4mm 2mm;
     color: black;
