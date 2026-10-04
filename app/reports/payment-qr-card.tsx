@@ -11,9 +11,9 @@ import { errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
 /**
- * Owner setting for the payment QR printed on receipts: paste the Fonepay /
- * Khalti / eSewa static-QR link once and every receipt carries it, so
- * customers can scan-to-pay at the till.
+ * Owner settings for what prints on receipts: the payment QR (paste the
+ * Fonepay / Khalti / eSewa static-QR link once, customers scan-to-pay) and
+ * the paper width (58/76/80 mm) the printer actually takes.
  */
 export default function PaymentQrCard({ currentUrl, widthMm = 76 }: { currentUrl: string | null; widthMm?: number }) {
   const router = useRouter();
@@ -62,7 +62,7 @@ export default function PaymentQrCard({ currentUrl, widthMm = 76 }: { currentUrl
   return (
     <section className="card p-5">
       <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
-        <QrCode size={18} /> {t("Payment QR on receipts", "रसिदमा भुक्तानी QR")}
+        <QrCode size={18} /> {t("Receipts", "रसिद")}
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
         {t(
