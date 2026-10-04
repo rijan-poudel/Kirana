@@ -1517,6 +1517,31 @@ export default function CounterClient({
 
         {/* ── Column 2: The Bill (Sticky receipt register, actions, parked bills) ── */}
         <aside className={cn("min-w-0", mobileTab !== "bill" && "hidden xl:block")}>
+          {/* One-tap re-add for the shop's fastest movers — on the phone the
+              bill tab used to mean re-scanning items bought over and over. */}
+          {quickProducts.length > 0 && (
+            <div className="xl:hidden" aria-label={t("One-tap add", "एक थिच्नेमा थप्नुहोस्")}>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="px-1 text-xs font-extrabold tracking-wider text-slate-500 uppercase">
+                  {t("Tap to add", "थिचेर थप्नुहोस्")}
+                </h2>
+              </div>
+              <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {quickProducts.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => addOneRef.current(p.id)}
+                    disabled={p.stockQuantity <= 0}
+                    className="shrink-0 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-2xs transition hover:border-emerald-400 hover:bg-emerald-50 active:scale-95 disabled:opacity-50 cursor-pointer coarse:min-h-11"
+                    aria-label={t(`Add 1 ${p.name}`, `${p.name} १ थप्नुहोस्`)}
+                  >
+                    + {p.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div
             className={cn(
               "overflow-hidden rounded-2xl border bg-white transition-all duration-200 shadow-sm",

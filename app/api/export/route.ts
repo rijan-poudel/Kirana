@@ -156,7 +156,7 @@ export async function GET(request: NextRequest) {
         };
         row.qty = round2(row.qty + item.quantity);
         row.revenue = round2(row.revenue + item.subtotal);
-        row.cogs = round2(row.cogs + item.quantity * item.product.costPrice);
+        row.cogs = round2(row.cogs + item.quantity * (item.costAtSale ?? item.product.costPrice));
         byProduct.set(item.productId, row);
       }
     }

@@ -68,6 +68,10 @@ try {
   eq("walk-in cash total", cash.ok && cash.data.totalAmount, 30);
   eq("shelf decremented", (await prisma.product.findUnique({ where: { id: product.id } }))?.stockQuantity, 97);
 
+  // Per-line cost is frozen at sale time: restocking at a new cost must
+  // never rewrite the profit a past bill reported.
+  eq("cost frozen at sale", (await prisma.transactionItem.findFirst({ where: { productId: product.id } }))?.costAtSale, 6);
+
   // ── 2. Pack line billed at a round rate: the drift test ──
   console.log("checkout — pack drift");
   const pack = await checkout({
@@ -82,6 +86,14 @@ try {
   });
   eq("a dozen at Rs. 100 charges exactly Rs. 100", pack.ok && pack.data.totalAmount, 100);
   eq("pack line drew 12 base units", (await prisma.product.findUnique({ where: { id: product.id } }))?.stockQuantity, 85);
+
+  // A later sale after a cost change captures the NEW cost; the old line
+  // keeps the old one.
+  await prisma.product.update({ where: { id: product.id }, data: { costPrice: 9 } });
+  await checkout({ type: "RETAIL", customerId: null, newCustomer: null, items: [{ productId: product.id, quantity: 1 }], paidAmount: 10 });
+  const costs = await prisma.transactionItem.findMany({ where: { productId: product.id }, orderBy: { id: "asc" } });
+  eq("old line keeps its sale-time cost", costs[0]?.costAtSale, 6);
+  eq("new line captures the new cost", costs[costs.length - 1]?.costAtSale, 9);
 
   // ── 3. Udharo sale lands on the khata ──
   console.log("checkout — khata");

@@ -1322,6 +1322,9 @@ export async function editTransaction(
               unitName: line.unitName === line.baseUnit ? "" : line.unitName,
               unitPrice: line.unitPrice,
               subtotal: line.subtotal,
+              // Freeze this lot's cost onto the line: restocking at a new cost
+              // must never rewrite the profit the shop made today.
+              costAtSale: productMap.get(line.productId)?.costPrice ?? null,
             })),
           },
         },
@@ -1711,6 +1714,8 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
               unitName: line.unitName === line.baseUnit ? "" : line.unitName,
               unitPrice: line.unitPrice,
               subtotal: line.subtotal,
+              // The corrected goods are sold at today's cost.
+              costAtSale: productMap.get(line.productId)?.costPrice ?? null,
             })),
           },
         },
@@ -2223,6 +2228,15 @@ export async function settleDelivery(
       }
       const dueForBill = onCredit ? round2(log.totalValue - advanceApplied) : 0;
 
+      // Stamp the delivery's goods with their cost at settlement, same as a
+      // counter sale, so this bill's profit is fixed no matter what the shelf
+      // costs later.
+      const saleProducts = await tx.product.findMany({
+        where: { id: { in: log.items.map((item) => item.productId) } },
+        select: { id: true, costPrice: true },
+      });
+      const costById = new Map(saleProducts.map((p) => [p.id, p.costPrice]));
+
       await tx.transaction.create({
         data: {
           customerId: log.customerId ?? undefined,
@@ -2245,6 +2259,7 @@ export async function settleDelivery(
               unitName: item.unitName,
               unitPrice: item.unitPrice,
               subtotal: item.subtotal,
+              costAtSale: costById.get(item.productId) ?? null,
             })),
           },
         },

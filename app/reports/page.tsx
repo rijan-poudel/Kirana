@@ -212,12 +212,16 @@ export default async function ReportsPage({
   const salesTotal = round2(sales.reduce((sum, t) => sum + t.totalAmount, 0));
   const discountsGiven = round2(sales.reduce((sum, t) => sum + t.discountAmount, 0));
   const cogs = round2(
-    sales.reduce((sum, t) => sum + t.items.reduce((lineSum, i) => lineSum + i.quantity * i.product.costPrice, 0), 0),
+    sales.reduce(
+      (sum, t) =>
+        sum + t.items.reduce((lineSum, i) => lineSum + i.quantity * (i.costAtSale ?? i.product.costPrice), 0),
+      0,
+    ),
   );
   const profit = round2(salesTotal - cogs);
   const profitMargin = salesTotal > 0 ? formatPercentage(profit / salesTotal) : null;
   const missingCostProducts = new Set(
-    sales.flatMap((t) => t.items.filter((i) => i.product.costPrice <= 0).map((i) => i.product.name)),
+    sales.flatMap((t) => t.items.filter((i) => (i.costAtSale ?? i.product.costPrice) <= 0).map((i) => i.product.name)),
   ).size;
   const outstandingTotal = round2(outstanding._sum.currentBalance ?? 0);
   const lowStock = products.filter((p) => p.stockQuantity <= p.lowStockAt);
@@ -347,7 +351,9 @@ export default async function ReportsPage({
       }
       row.quantitySold = round2(row.quantitySold + item.quantity);
       row.revenue = round2(row.revenue + item.subtotal);
-      row.cogs = round2(row.cogs + item.quantity * item.product.costPrice);
+      // Cost frozen at sale time wins; old rows and uncosted goods fall back
+      // to the product's current cost price.
+      row.cogs = round2(row.cogs + item.quantity * (item.costAtSale ?? item.product.costPrice));
     }
   }
   productSales.sort((x, y) => y.revenue - x.revenue);
