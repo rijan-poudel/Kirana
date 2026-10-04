@@ -6,6 +6,7 @@ import Sidebar from "@/components/sidebar";
 import { CommandMenu } from "@/components/command-menu";
 import { PageProgress } from "@/components/page-progress";
 import { LanguageProvider } from "@/components/language";
+import PwaRegister from "@/components/pwa";
 import { Toaster } from "@/components/ui/sonner";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 
@@ -29,6 +30,7 @@ export const metadata: Metadata = {
     template: `%s — ${APP_NAME}`,
   },
   description: `Offline billing, khata, inventory and delivery management for ${APP_NAME}, ${APP_LOCATION}.`,
+  manifest: "/manifest.webmanifest",
 };
 
 export const viewport: Viewport = {
@@ -52,6 +54,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </main>
           </div>
           <CommandMenu />
+          <PwaRegister />
           <Toaster richColors position="top-center" />
         </LanguageProvider>
       </body>

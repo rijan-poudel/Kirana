@@ -1,0 +1,55 @@
+/* Milan Grocery service worker — the offline shell.
+ *
+ * Deliberately tiny and conservative:
+ *  - static build assets and the app icon: cache-first (they are content-hashed);
+ *  - page navigations: network-first, falling back to a friendly /offline page
+ *    when the shop PC is unreachable — never serving a stale billing screen;
+ *  - /api/* and everything else: untouched, so books data is never cached.
+ */
+const CACHE = "milan-grocery-v1";
+const OFFLINE_URL = "/offline";
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE).then((cache) => cache.addAll([OFFLINE_URL, "/icon.svg"])),
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/")) return; // books data — never cached
+
+  if (url.pathname.startsWith("/_next/static/") || url.pathname === "/icon.svg") {
+    event.respondWith(
+      caches.match(request).then(
+        (hit) =>
+          hit ??
+          fetch(request)
+            .then((response) => {
+              const copy = response.clone();
+              caches.open(CACHE).then((cache) => cache.put(request, copy));
+              return response;
+            })
+            .catch(() => hit),
+      ),
+    );
+    return;
+  }
+
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request).catch(() => caches.match(OFFLINE_URL)));
+  }
+});

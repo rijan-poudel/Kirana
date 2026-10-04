@@ -69,6 +69,7 @@ export default function CheckoutDialog({
   customers,
   presetCustomerId,
   isPanBill = false,
+  paymentQrDataUrl,
   onClose,
   onSuccess,
 }: {
@@ -80,6 +81,8 @@ export default function CheckoutDialog({
   presetCustomerId?: string | null;
   /** Issued as a tax invoice; the server still assigns the number. */
   isPanBill?: boolean;
+  /** The shop's payment QR for the printed receipt. */
+  paymentQrDataUrl?: string | null;
   onClose: () => void;
   onSuccess: () => void;
 }) {
@@ -340,6 +343,7 @@ export default function CheckoutDialog({
                 }}
                 tenderedAmount={choice === "CASH" && tenderedAmount > cashDue ? tenderedAmount : undefined}
                 changeAmount={choice === "CASH" && tenderedAmount > cashDue ? round2(tenderedAmount - cashDue) : undefined}
+                paymentQrDataUrl={paymentQrDataUrl}
               />
             </ReceiptPrintPortal>
             <div className="text-center">

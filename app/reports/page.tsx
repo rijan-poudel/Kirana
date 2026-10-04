@@ -23,6 +23,8 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { autoBackupIfNeeded, listBackups } from "@/lib/backup";
 import { getLang, tFor } from "@/lib/server-lang";
+import { getPaymentQrDataUrl, getPaymentQrUrl } from "@/actions/payment-qr-actions";
+import PaymentQrCard from "./payment-qr-card";
 import { formatNPR, formatPercentage, formatQuantity, round2 } from "@/lib/format";
 import { CountUpNpr } from "@/components/number-flow";
 import { describeRange, startOfDay, startOfToday, toDateKey } from "@/lib/utils";
@@ -107,7 +109,7 @@ export default async function ReportsPage({
   // backup age badge catches up on the next visit.
   void autoBackupIfNeeded();
 
-  const [sales, payments, payouts, outstanding, products, allCustomers, purchases, auditLogs] = await Promise.all([
+  const [sales, payments, payouts, outstanding, products, allCustomers, purchases, auditLogs, paymentQrDataUrl, paymentQrUrl] = await Promise.all([
     prisma.transaction.findMany({
       where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, type: { in: ["RETAIL", "WHOLESALE"] } },
       orderBy: { createdAt: "desc" },
@@ -157,6 +159,8 @@ export default async function ReportsPage({
     }),
     // The books' change trail (ROADMAP #23) — global, not range-filtered.
     prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),
+    getPaymentQrDataUrl(),
+    getPaymentQrUrl(),
   ]);
 
   const backups = listBackups();
@@ -647,7 +651,7 @@ export default async function ReportsPage({
           )}
         </div>
       </div>
-      <TransactionsTable rows={visibleRows} products={productData} customers={customerData} />
+      <TransactionsTable rows={visibleRows} products={productData} customers={customerData} paymentQrDataUrl={paymentQrDataUrl} />
     </section>
   );
 
@@ -779,6 +783,7 @@ export default async function ReportsPage({
         <BackupPanel backups={backups} />
       </section>
 
+      <PaymentQrCard currentUrl={paymentQrUrl} />
       <AuditTrailSection logs={auditLogs} />
     </>
   );

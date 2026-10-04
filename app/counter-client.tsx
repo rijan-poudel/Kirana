@@ -221,11 +221,14 @@ export default function CounterClient({
   customers,
   quickIds,
   todayStats,
+  paymentQrDataUrl,
 }: {
   products: ProductCardData[];
   customers: CustomerOption[];
   quickIds: string[];
   todayStats: { bills: number; salesValue: number; cashCollected: number };
+  /** The shop's payment QR, printed on checkout receipts when set. */
+  paymentQrDataUrl?: string | null;
 }) {
   const router = useRouter();
   const { t } = useLanguage();
@@ -1952,6 +1955,7 @@ export default function CounterClient({
         customers={customers}
         presetCustomerId={pinnedCustomerId}
         isPanBill={panMode}
+        paymentQrDataUrl={paymentQrDataUrl}
         onClose={() => {
           setCheckoutOpen(false);
           browseRefocus();

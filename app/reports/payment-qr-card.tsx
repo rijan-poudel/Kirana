@@ -1,0 +1,71 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2, QrCode } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { savePaymentQrUrl } from "@/actions/payment-qr-actions";
+import { errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
+
+/**
+ * Owner setting for the payment QR printed on receipts: paste the Fonepay /
+ * Khalti / eSewa static-QR link once and every receipt carries it, so
+ * customers can scan-to-pay at the till.
+ */
+export default function PaymentQrCard({ currentUrl }: { currentUrl: string | null }) {
+  const router = useRouter();
+  const { t } = useLanguage();
+  const [value, setValue] = useState(currentUrl ?? "");
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const response = await savePaymentQrUrl(value);
+      if (response.ok) {
+        toast.success(
+          value.trim()
+            ? t("Payment QR saved — receipts print it from now on.", "भुक्तानी QR सुरक्षित — अबका रसिदमा छापिनेछ.")
+            : t("Payment QR removed from receipts.", "रसिदबाट भुक्तानी QR हटाइयो."),
+        );
+        router.refresh();
+      } else {
+        toast.error(response.error);
+      }
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="card p-5">
+      <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
+        <QrCode size={18} /> {t("Payment QR on receipts", "रसिदमा भुक्तानी QR")}
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {t(
+          "Paste the shop's Fonepay / Khalti / eSewa QR link and every receipt prints the code, so customers can scan-to-pay at the till. Leave empty to print receipts without it.",
+          "पसलको Fonepay/Khalti/eSewa QR लिंक टाँस्नुहोस् — हरेक रसिदमा कोड छापिन्छ, ग्राहकले स्क्यान गरी तिर्न मिल्छ। खाली छोडे रसिदमा छापिँदैन।",
+        )}
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Input
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="https://fonepay.com/..."
+          className="min-w-[240px] flex-1 font-mono text-xs"
+          aria-label={t("Payment QR link", "भुक्तानी QR लिंक")}
+        />
+        <Button onClick={save} disabled={saving}>
+          {saving ? <Loader2 className="animate-spin" /> : null} {t("Save", "सुरक्षित")}
+        </Button>
+      </div>
+    </section>
+  );
+}

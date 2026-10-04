@@ -13,10 +13,14 @@ export default function Receipt({
   data,
   tenderedAmount,
   changeAmount,
+  paymentQrDataUrl,
 }: {
   data: ReceiptData;
   tenderedAmount?: number;
   changeAmount?: number;
+  /** The shop's payment QR, pre-rendered server-side — printed so the
+   *  customer can scan-to-pay at the till. */
+  paymentQrDataUrl?: string | null;
 }) {
   const dueAmount = Math.max(data.totalAmount - data.paidAmount, 0);
   const advanceApplied = data.advanceApplied ?? 0;
@@ -87,6 +91,13 @@ export default function Receipt({
         <div className="flex justify-between font-bold">
           <span>UDHARO{data.customerLabel ? ` (${data.customerLabel})` : ""}</span>
           <span>{formatNPR(dueAmount)}</span>
+        </div>
+      )}
+      {paymentQrDataUrl && data.totalAmount > 0 && (
+        <div className="mt-2 border-t border-dashed border-black/40 pt-2 text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={paymentQrDataUrl} alt="Payment QR" className="mx-auto h-24 w-24" />
+          <p className="font-bold tracking-wider">SCAN TO PAY (फोनपे/खल्ती)</p>
         </div>
       )}
       <p className="mt-2 text-center">धन्यवाद! Please come again.</p>
