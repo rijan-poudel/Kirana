@@ -234,10 +234,12 @@ verified; ☐ items are next, roughly in priority order within each phase.
     starts the production server on boot, and restarts on crashes, with the
     README runbook (2026-09-20). ☐ still to do on the actual shop PC: run the
     script once + `sudo loginctl enable-linger $USER` (needs the owner's sudo).
-21. ◐ **Auto-backup** — ✅ automatic daily snapshot when Reports is opened,
-    keeping the newest 30 files (2026-09-13). ☐ still missing: a visible
-    "last backup: when" age badge and backups that survive the PC being off
-    at closing time (systemd timer).
+21. ✅ **Auto-backup** — automatic daily snapshot when Reports is opened,
+    keeping the newest 30 files (2026-09-13); the age badge shows how fresh the
+    newest copy is, every snapshot (manual downloads included) self-prunes,
+    and a systemd timer (`milan-grocery-backup.timer`, 21:30, Persistent) snapshots
+    even when the PC was off at closing time (2026-10-03). Restoring is a
+    two-tap flow from the same screen (#24).
 22. ✅ **PIN lock** — a single 4–8 digit owner PIN (no user accounts: one
     shop, one owner) locks the books while the Counter stays open to everyone,
     which is the actual job split (2026-09-30).
@@ -260,25 +262,44 @@ verified; ☐ items are next, roughly in priority order within each phase.
     - Reports gains an Owner PIN card (set / change / Lock now / remove).
     - Verified: locked screen + 403s + unlock + forged/tampered cookies over real
       HTTP; crypto covered by `scripts/test-pin-crypto.ts` in `npm test`.
-23. ☐ **Audit trail** — record who/when/why for voids, price edits, stock
-    corrections (single-user today, still worth writing down).
-24. ☐ Restore-from-backup button (upload a .db → verify → swap with automatic
-    safety copy), instead of the manual file copy.
+23. ✅ **Audit trail** (2026-10-03) — every books rewrite (voids, bill
+    edits, payments, payouts, vendor payments, price/product changes, stock
+    corrections, count sheets, vendor-bill delete/edit, PIN changes, restores)
+    writes a plain-sentence AuditLog row — voids and edits inside the same
+    transaction as the change — readable as the "Books change trail" on
+    Reports.
+24. ✅ Restore-from-backup (2026-10-03) — Reports → Backup → Restore on any
+    snapshot in backups/: verifies it (integrity check + shop-table sanity),
+    keeps a pre-restore-*.db safety copy of the live books, swaps atomically,
+    and asks for one restart. PIN-gated, two-step confirm, audited.
 25. ✅ **Friendly error pages** (2026-09-30): a crashed route shows the
     "This screen hit a snag" boundary with Try again / Go to Counter and the
     cart untouched (2026-09-20), and a lost URL now gets the shop's own 404
     (`app/not-found.tsx`, same shell and voice). Before a service worker
     exists, "server unreachable" stays the browser's own offline page.
-26. ☐ Optional mkcert flow for warning-free phone TLS.
+26. ✅ mkcert flow (2026-10-03) — `npm run phone` prefers an installed
+    mkcert (warning-free TLS once the phone trusts the root CA) and falls back
+    to the self-signed cert otherwise; the proxy also marks requests
+    x-forwarded-proto so the owner-PIN cookie goes Secure over TLS.
 
 ## Phase 7 — Long-term quality
 
-27. ☐ Automated tests: checkout math + void reversal unit tests; Playwright
-    smoke of one full billing round-trip on every release.
-28. ☐ Virtualize the product grid past ~200 products; keep the counter instant.
-29. ☐ Nepali language toggle for labels (the shop's first language).
+27. ✅ Automated tests (2026-10-03) — `npm test` runs the VAT-QR/BS-date/PIN/
+    format suites plus DB-backed money tests (checkout, advance, overpay, void,
+    edit against a scratch SQLite — these caught the BigInt bill-number P0);
+    `npm run test:e2e` is the Playwright smoke: a real billing round-trip
+    (sell → receipt → void from Reports) on a scratch dev server.
+28. ◐ Virtualize the product grid past ~200 products — the shelf tiles are
+    memoized so typing stays instant at the shop's current size (~35 products);
+    windowing only becomes worth it as the catalog grows past ~200.
+29. ✅ Nepali language toggle (2026-10-03) — the EN/ने switch covers every
+    interactive screen and the server-rendered Reports too (the choice rides a
+    cookie that server components read). Stored audit-trail summaries stay in
+    the record language, like ledger entries.
 30. ☐ Dark mode (tokens already prepared).
-31. ☐ App update runbook: version number shown in the sidebar, safe update steps.
+31. ✅ App update runbook (2026-10-03) — the sidebar shows the running
+    version (APP_VERSION in lib/constants.ts) and README has the safe-update
+    steps plus the backup-timer install.
 
 ---
 
