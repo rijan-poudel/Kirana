@@ -182,6 +182,7 @@ anything looks off. The version constant lives in `lib/constants.ts`
 | `npm run db:studio` | Browse raw data in Prisma Studio (http://localhost:5555) |
 | `node scripts/clean-test-data.js` | Wipe test transactions/customers, keep products |
 | `node scripts/test-vat-qr.ts` | Run the deterministic bill-QR parser tests (plain node) |
+| `npm run test:e2e` | Playwright smoke: one full billing round-trip (sell → receipt → void) on a scratch dev server |
 
 ## Troubleshooting
 

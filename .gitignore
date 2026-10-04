@@ -36,3 +36,7 @@ yarn-error.log*
 
 # bill photos (live data — records live in the db, photos are prunable extras)
 /data/
+
+# Playwright
+/test-results/
+/playwright-report/
