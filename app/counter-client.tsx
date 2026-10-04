@@ -1708,7 +1708,7 @@ export default function CounterClient({
                           <button
                             type="button"
                             onClick={() => setQuantity(line.productId, line.unitName, Math.max(0, round2(line.quantity - 1)))}
-                            className="flex h-8 w-6 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-90 transition-transform cursor-pointer"
+                            className="flex h-8 w-6 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-90 transition-transform cursor-pointer coarse:h-11 coarse:w-9 coarse:text-sm"
                             title="Decrease quantity by 1"
                             aria-label={`Decrease ${line.name} quantity`}
                           >
@@ -1734,7 +1734,7 @@ export default function CounterClient({
                           <button
                             type="button"
                             onClick={() => setQuantity(line.productId, line.unitName, round2(line.quantity + 1))}
-                            className="flex h-8 w-6 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-90 transition-transform cursor-pointer"
+                            className="flex h-8 w-6 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-90 transition-transform cursor-pointer coarse:h-11 coarse:w-9 coarse:text-sm"
                             title="Increase quantity by 1"
                             aria-label={`Increase ${line.name} quantity`}
                           >
@@ -1788,7 +1788,7 @@ export default function CounterClient({
                           variant="ghost"
                           size="icon-sm"
                           aria-label={`Remove ${line.name} from the bill`}
-                          className="h-8 w-8 text-slate-400 hover:text-destructive"
+                          className="h-8 w-8 text-slate-400 hover:text-destructive coarse:h-11 coarse:w-11"
                           onClick={() => setQuantity(line.productId, line.unitName, 0)}
                         >
                           <Trash2 size={15} />
@@ -2088,7 +2088,7 @@ const ProductTile = memo(function ProductTile({
         <span className="flex min-w-0 flex-1 items-start gap-1.5">
           <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", categoryTone(product.category).dot)} />
           <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-bold text-slate-900">
-            {product.name}
+            {product.name?.trim() || "—"}
           </span>
         </span>
         <button
