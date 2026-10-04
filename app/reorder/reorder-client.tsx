@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
-import { Boxes, PackagePlus, Printer, Search, X } from "lucide-react";
+import { Boxes, MessageCircle, PackagePlus, Printer, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -99,6 +99,25 @@ export default function ReorderClient({
     }));
   }, [filtered, velocity, reorderOnly, reorderList]);
 
+  const orderItems = useMemo(() => reorderList.filter((item) => item.suggest > 0), [reorderList]);
+
+  /** The order as a message the owner can fire off to the distributor —
+   *  the same list the sheet prints, one line per item. */
+  const orderText = useMemo(() => {
+    const lines = [
+      `${APP_NAME} — ${t("order", "अर्डर")} (${formatDate(new Date())})`,
+      ...orderItems.map(
+        (item, i) =>
+          `${i + 1}. ${item.p.name} — ${formatQuantity(item.suggest)} ${item.p.baseUnit} (${t("on hand", "सेल्फमा")} ${formatQuantity(item.p.stockQuantity)})`,
+      ),
+      "",
+      `${orderItems.length} ${t("items", "सामान")} · ${APP_NAME}, ${APP_LOCATION}`,
+    ];
+    return lines.join("\n");
+  }, [orderItems, t]);
+
+  const whatsappOrderLink = `https://wa.me/?text=${encodeURIComponent(orderText)}`;
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
       <PageHeader
@@ -106,9 +125,20 @@ export default function ReorderClient({
         subtitle={t("Products below their low-stock threshold with suggested order quantities (7-day lead time).", "कम स्टकका सामान र सुझाव गरिएको अर्डर परिमाण (७ दिनको अवधि).")}
         icon={<Boxes size={20} />}
         actions={
-          <Button variant="outline" onClick={() => setPrinting(true)}>
-            <Printer /> {t("Print Sheet", "फारम छाप्नुहोस्")}
-          </Button>
+          <>
+            {orderItems.length > 0 && (
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<a href={whatsappOrderLink} target="_blank" rel="noopener noreferrer" />}
+              >
+                <MessageCircle /> {t("Send order on WhatsApp", "WhatsApp मा अर्डर पठाउनुहोस्")}
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => setPrinting(true)}>
+              <Printer /> {t("Print Sheet", "फारम छाप्नुहोस्")}
+            </Button>
+          </>
         }
         filter={
           <div className="flex flex-wrap items-center gap-2">
