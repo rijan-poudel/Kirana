@@ -214,7 +214,7 @@ function playModeSwitchSound(m: PriceMode) {
 /** Column rhythm for the bill sheet — header and every row share it, so the
  *  bill lines up like a real paper bill. */
 const BILL_GRID =
-  "grid grid-cols-[1.5rem_minmax(0,1fr)_9.75rem_4.25rem_4.75rem_1.75rem] items-center gap-1.5";
+  "grid grid-cols-[2.5rem_minmax(0,1fr)_9.75rem_4.25rem_4.75rem_1.75rem] items-center gap-1.5";
 
 export default function CounterClient({
   products,
@@ -1649,7 +1649,8 @@ export default function CounterClient({
                   </p>
                 </div>
               ) : (
-                <div className="min-w-[24rem] px-3">
+                <div className="max-md:overflow-x-auto">
+                  <div className="px-3 max-md:min-w-[26rem] md:min-w-[24rem]">
                   <div
                     className={cn(
                       BILL_GRID,
@@ -1790,6 +1791,7 @@ export default function CounterClient({
                     );
                   })}
                 </div>
+                </div>
               )}
             </div>
 
@@ -1907,14 +1909,19 @@ export default function CounterClient({
       </div>
 
       {/* Floating scan button — parked in the bottom-right corner on every
-          screen; on mobile it rides above the fixed tab bar. */}
+          screen; on mobile it rides above the fixed tab bar. Below xl it
+          steps aside while the bill tab is up: a scan belongs on the shelf
+          tab, and the button used to sit on top of the bill's Checkout. */}
       {!checkoutOpen && !scanOpen && !quickAdd && !priceEdit && (
         <button
           type="button"
           aria-label="Scan a barcode with the camera"
           title="Scan barcode"
           onClick={openScanCard}
-          className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] xl:right-6 xl:bottom-6 z-40 flex h-12 w-12 items-center justify-center rounded-full border border-eager-green bg-white text-eager-green shadow-xl shadow-charcoal/20 transition hover:scale-105 hover:bg-eager-green hover:text-white active:scale-95 sm:h-14 sm:w-14"
+          className={cn(
+            "fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] xl:right-6 xl:bottom-6 z-40 flex h-12 w-12 items-center justify-center rounded-full border border-eager-green bg-white text-eager-green shadow-xl shadow-charcoal/20 transition hover:scale-105 hover:bg-eager-green hover:text-white active:scale-95 sm:h-14 sm:w-14",
+            mobileTab === "bill" && "max-xl:hidden",
+          )}
         >
           <ScanBarcode size={24} />
         </button>
