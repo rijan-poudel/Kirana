@@ -6,7 +6,7 @@ import { Loader2, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { savePaymentQrUrl } from "@/actions/payment-qr-actions";
+import { savePaymentQrUrl, saveReceiptWidthMm } from "@/actions/payment-qr-actions";
 import { errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
@@ -15,11 +15,27 @@ import { useLanguage } from "@/components/language";
  * Khalti / eSewa static-QR link once and every receipt carries it, so
  * customers can scan-to-pay at the till.
  */
-export default function PaymentQrCard({ currentUrl }: { currentUrl: string | null }) {
+export default function PaymentQrCard({ currentUrl, widthMm = 76 }: { currentUrl: string | null; widthMm?: number }) {
   const router = useRouter();
   const { t } = useLanguage();
   const [value, setValue] = useState(currentUrl ?? "");
   const [saving, setSaving] = useState(false);
+  const [width, setWidth] = useState(widthMm);
+
+  async function saveWidth(next: number) {
+    setWidth(next);
+    try {
+      const response = await saveReceiptWidthMm(next);
+      if (response.ok) {
+        toast.success(t("Receipt width saved — the next printout uses it.", "रसिदको चौडाइ सुरक्षित — अर्को छापामा लागू हुन्छ."));
+        router.refresh();
+      } else {
+        toast.error(response.error);
+      }
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
 
   async function save() {
     if (saving) return;
@@ -65,6 +81,24 @@ export default function PaymentQrCard({ currentUrl }: { currentUrl: string | nul
         <Button onClick={save} disabled={saving}>
           {saving ? <Loader2 className="animate-spin" /> : null} {t("Save", "सुरक्षित")}
         </Button>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+          {t("Receipt paper width", "रसिद कागजको चौडाइ")}
+        </span>
+        <div className="flex gap-1.5">
+          {[58, 76, 80].map((mm) => (
+            <Button
+              key={mm}
+              size="sm"
+              variant={width === mm ? "default" : "outline"}
+              onClick={() => saveWidth(mm)}
+              aria-pressed={width === mm}
+            >
+              {mm} mm
+            </Button>
+          ))}
+        </div>
       </div>
     </section>
   );

@@ -51,3 +51,35 @@ export async function savePaymentQrUrl(url: string): Promise<ActionResult<null>>
     return { ok: false, error: errorMessage(error) };
   }
 }
+
+/* ── Receipt paper width ───────────────────────────────────────────────────
+ * 58mm compact rolls, 76mm workhorses, 80mm wide rolls — the print CSS reads
+ * this so the receipt fills whatever paper is actually in the printer. */
+
+const WIDTH_KEY = "receiptWidthMm";
+const WIDTHS = [58, 76, 80] as const;
+
+export async function getReceiptWidthMm(): Promise<number> {
+  const row = await prisma.appSetting.findUnique({ where: { key: WIDTH_KEY } });
+  const value = Number(row?.value);
+  return (WIDTHS as readonly number[]).includes(value) ? value : 76;
+}
+
+export async function saveReceiptWidthMm(mm: number): Promise<ActionResult<null>> {
+  const guard = await assertBooksUnlocked();
+  if (!guard.ok) return guard;
+  try {
+    if (!(WIDTHS as readonly number[]).includes(mm)) {
+      return { ok: false, error: "Receipt width must be 58, 76 or 80 mm." };
+    }
+    await prisma.appSetting.upsert({
+      where: { key: WIDTH_KEY },
+      update: { value: String(mm) },
+      create: { key: WIDTH_KEY, value: String(mm) },
+    });
+    revalidatePath("/reports");
+    return { ok: true, data: null };
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
+}

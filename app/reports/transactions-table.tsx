@@ -47,11 +47,13 @@ export default function TransactionsTable({
   products,
   customers,
   paymentQrDataUrl,
+  receiptWidthMm,
 }: {
   rows: ReportRowData[];
   products: ProductCardData[];
   customers: CustomerOption[];
   paymentQrDataUrl?: string | null;
+  receiptWidthMm?: number;
 }) {
   const { t } = useLanguage();
   const router = useRouter();
@@ -333,7 +335,7 @@ export default function TransactionsTable({
                   />
                 </div>
               </div>
-              <ReceiptPrintPortal>
+              <ReceiptPrintPortal widthMm={receiptWidthMm}>
                 <Receipt
                   paymentQrDataUrl={paymentQrDataUrl}
                   data={{

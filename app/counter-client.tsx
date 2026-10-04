@@ -222,6 +222,7 @@ export default function CounterClient({
   quickIds,
   todayStats,
   paymentQrDataUrl,
+  receiptWidthMm,
 }: {
   products: ProductCardData[];
   customers: CustomerOption[];
@@ -229,6 +230,8 @@ export default function CounterClient({
   todayStats: { bills: number; salesValue: number; cashCollected: number };
   /** The shop's payment QR, printed on checkout receipts when set. */
   paymentQrDataUrl?: string | null;
+  /** Receipt paper width for the printer (58/76/80 mm). */
+  receiptWidthMm?: number;
 }) {
   const router = useRouter();
   const { t } = useLanguage();
@@ -1956,6 +1959,7 @@ export default function CounterClient({
         presetCustomerId={pinnedCustomerId}
         isPanBill={panMode}
         paymentQrDataUrl={paymentQrDataUrl}
+        receiptWidthMm={receiptWidthMm}
         onClose={() => {
           setCheckoutOpen(false);
           browseRefocus();

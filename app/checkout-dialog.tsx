@@ -70,6 +70,7 @@ export default function CheckoutDialog({
   presetCustomerId,
   isPanBill = false,
   paymentQrDataUrl,
+  receiptWidthMm,
   onClose,
   onSuccess,
 }: {
@@ -83,6 +84,8 @@ export default function CheckoutDialog({
   isPanBill?: boolean;
   /** The shop's payment QR for the printed receipt. */
   paymentQrDataUrl?: string | null;
+  /** Receipt paper width for the printer (58/76/80 mm). */
+  receiptWidthMm?: number;
   onClose: () => void;
   onSuccess: () => void;
 }) {
@@ -315,7 +318,7 @@ export default function CheckoutDialog({
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg" showCloseButton={!result}>
         {result ? (
           <>
-            <ReceiptPrintPortal>
+            <ReceiptPrintPortal widthMm={receiptWidthMm}>
               <Receipt
                 data={{
                   id: result.transactionId,

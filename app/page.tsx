@@ -4,7 +4,7 @@ import type { CustomerOption, ProductCardData } from "@/lib/types";
 import { round2 } from "@/lib/format";
 import { startOfToday } from "@/lib/utils";
 import { MONEY_IN_TYPE, MONEY_OUT_TYPE } from "@/lib/transaction-types";
-import { getPaymentQrDataUrl } from "@/actions/payment-qr-actions";
+import { getPaymentQrDataUrl, getReceiptWidthMm } from "@/actions/payment-qr-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ export const metadata = { title: "Counter" };
 
 export default async function CounterPage() {
   const dayStart = startOfToday();
-  const [products, customers, topSellers, todaySales, todayPayments, todayPayouts, paymentQrDataUrl] = await Promise.all([
+  const [products, customers, topSellers, todaySales, todayPayments, todayPayouts, paymentQrDataUrl, receiptWidthMm] = await Promise.all([
     prisma.product.findMany({
       orderBy: [{ category: "asc" }, { name: "asc" }],
       include: { units: { orderBy: { factor: "desc" } } },
@@ -42,6 +42,7 @@ export default async function CounterPage() {
     }),
     // The shop's payment QR, pre-rendered for receipt printing.
     getPaymentQrDataUrl(),
+    getReceiptWidthMm(),
   ]);
 
   const todayStats = {
@@ -92,6 +93,7 @@ export default async function CounterPage() {
       quickIds={quickIds}
       todayStats={todayStats}
       paymentQrDataUrl={paymentQrDataUrl}
+      receiptWidthMm={receiptWidthMm}
     />
   );
 }

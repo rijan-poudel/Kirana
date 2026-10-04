@@ -186,8 +186,8 @@
   body.print-receipt #receipt-print {
     display: block;
     position: static;
-    width: 76mm;
-    padding: 4mm 2mm;
+    width: var(--receipt-width, 76mm);
+    padding: 3mm 2mm;
     color: black;
     background: white;
   }
