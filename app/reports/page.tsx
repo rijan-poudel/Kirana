@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { autoBackupIfNeeded, listBackups } from "@/lib/backup";
+import { getLang, tFor } from "@/lib/server-lang";
 import { formatNPR, formatPercentage, formatQuantity, round2 } from "@/lib/format";
 import { CountUpNpr } from "@/components/number-flow";
 import { describeRange, startOfDay, startOfToday, toDateKey } from "@/lib/utils";
@@ -77,6 +78,9 @@ export default async function ReportsPage({
   searchParams: Promise<{ date?: string; from?: string; to?: string }>;
 }) {
   const params = await searchParams;
+  // Server-side language: the EN/ने toggle writes the milan-lang cookie and
+  // refreshes, so these strings follow it just like the client ones.
+  const t = tFor(await getLang());
   const dateRe = /^\d{4}-\d{2}-\d{2}$/;
   const view: ReportsView =
     params.from && params.to && dateRe.test(params.from) && dateRe.test(params.to)
@@ -161,10 +165,10 @@ export default async function ReportsPage({
   const newestBackup = backups[0] ?? null;
   const backupAgeHours = newestBackup ? (Date.now() - new Date(newestBackup.createdAt).getTime()) / 3600000 : null;
   function backupAgeLabel(): string {
-    if (backupAgeHours === null) return "No backup yet";
-    if (backupAgeHours < 1) return "Last backup: just now";
-    if (backupAgeHours < 26) return `Last backup: ${Math.round(backupAgeHours)}h ago`;
-    return `Last backup: ${Math.round(backupAgeHours / 24)}d ago`;
+    if (backupAgeHours === null) return t("No backup yet", "अझै ब्याकअप छैन");
+    if (backupAgeHours < 1) return t("Last backup: just now", "पछिल्लो ब्याकअप: अहिले");
+    if (backupAgeHours < 26) return `${t("Last backup:", "पछिल्लो ब्याकअप:")} ${Math.round(backupAgeHours)}${t("h ago", " घण्टा अघि")}`;
+    return `${t("Last backup:", "पछिल्लो ब्याकअप:")} ${Math.round(backupAgeHours / 24)}${t("d ago", " दिन अघि")}`;
   }
 
   const productData: ProductCardData[] = products.map((p) => ({
@@ -395,38 +399,41 @@ export default async function ReportsPage({
     valueClass: string;
   }[] = [
     {
-      label: "Cash from Sales",
+      label: t("Cash from Sales", "बिक्रीबाट नगद"),
       value: cashFromSales,
-      sub: `${sales.length} bill${sales.length === 1 ? "" : "s"}`,
+      sub: `${sales.length} ${t("bills", "बिल")}`,
       icon: <Banknote size={20} />,
       iconClass: "bg-green-100 text-green-700",
       valueClass: "text-foreground",
     },
     {
-      label: isRange ? "Profit in Range" : "Profit Today",
+      label: isRange ? t("Profit in Range", "अवधिको नाफा") : t("Profit Today", "आजको नाफा"),
       value: profit,
       sub:
         missingCostProducts > 0
-          ? `set cost prices — ${missingCostProducts} product${missingCostProducts === 1 ? "" : "s"} sold have none`
+          ? t(
+              `set cost prices — ${missingCostProducts} product${missingCostProducts === 1 ? "" : "s"} sold have none`,
+              `लागत दर राख्नुहोस् — ${missingCostProducts} सामानको लागत छैन`,
+            )
           : profitMargin
-            ? `≈ ${profitMargin} margin, after COGS`
-            : "no sales to report",
+            ? `≈ ${profitMargin} ${t("margin, after COGS", "नाफा, लागत पछाडि")}`
+            : t("no sales to report", "देखाउन कुनै बिक्री छैन"),
       icon: <TrendingUp size={20} />,
       iconClass: "bg-green-100 text-green-700",
       valueClass: "text-green-700",
     },
     {
-      label: "Udharo Added",
+      label: t("Udharo Added", "उधारो थपियो"),
       value: udharoAdded,
-      sub: isRange ? "credit given in range" : "credit given this day",
+      sub: isRange ? t("credit given in range", "अवधिमा दिइएको उधारो") : t("credit given this day", "आज दिइएको उधारो"),
       icon: <HandCoins size={20} />,
       iconClass: "bg-amber-100 text-amber-700",
       valueClass: "text-amber-600",
     },
     {
-      label: "Credit Payments",
+      label: t("Credit Payments", "खाता भुक्तानी"),
       value: creditPayments,
-      sub: `${payments.length} khata settlement${payments.length === 1 ? "" : "s"}`,
+      sub: `${payments.length} ${t("khata settlements", "खाता भुक्तानी")}`,
       icon: <Wallet size={20} />,
       iconClass: "bg-green-100 text-green-700",
       valueClass: "text-green-700",
@@ -435,9 +442,9 @@ export default async function ReportsPage({
     ...(advanceRefunded > 0
       ? [
           {
-            label: "Advance Refunded",
+            label: t("Advance Refunded", "अग्रिम फिर्ता"),
             value: advanceRefunded,
-            sub: `${payouts.length} refund${payouts.length === 1 ? "" : "s"} paid back out`,
+            sub: `${payouts.length} ${t("refunds paid back out", "फिर्ता तिरियो")}`,
             icon: <Undo2 size={20} />,
             iconClass: "bg-sky-100 text-sky-700",
             valueClass: "text-sky-700",
@@ -445,17 +452,17 @@ export default async function ReportsPage({
         ]
       : []),
     {
-      label: "Discounts Given",
+      label: t("Discounts Given", "दिइएको छूट"),
       value: discountsGiven,
-      sub: isRange ? "bhaansi off in range" : "bhaansi off this day",
+      sub: isRange ? t("bhaansi off in range", "अवधिको छूट") : t("bhaansi off this day", "आजको छूट"),
       icon: <BadgePercent size={20} />,
       iconClass: "bg-rose-100 text-rose-600",
       valueClass: "text-rose-600",
     },
     {
-      label: "Total Cash in Hand",
+      label: t("Total Cash in Hand", "जम्मा हातमा नगद"),
       value: totalCash,
-      sub: isRange ? "cash collected across the range" : "count this in the cash drawer",
+      sub: isRange ? t("cash collected across the range", "अवधिभर उठाइएको नगद") : t("count this in the cash drawer", "नगद दराजमा गन्नुहोस्"),
       icon: <CircleDollarSign size={20} />,
       iconClass: "bg-primary/10 text-primary",
       valueClass: "text-primary",
@@ -495,18 +502,24 @@ export default async function ReportsPage({
             </span>
             <div>
               <p className="text-sm font-semibold text-foreground">
-                Purchases recorded in this range: {formatNPR(purchasesTotal)}
-                {purchasesVat > 0 ? <span className="font-normal text-muted-foreground"> (input VAT {formatNPR(purchasesVat)})</span> : null}
+                {t("Purchases recorded in this range:", "यो अवधिका खरिद:")} {formatNPR(purchasesTotal)}
+                {purchasesVat > 0 ? <span className="font-normal text-muted-foreground"> ({t("input VAT", "भ्याट")} {formatNPR(purchasesVat)})</span> : null}
               </p>
               <p className="text-xs text-muted-foreground">
                 {purchasesCount > 0
-                  ? `${purchasesCount} vendor bill${purchasesCount === 1 ? "" : "s"} captured on the Bills screen.`
-                  : "No vendor bills captured in this range yet — scan them on the Bills screen."}
+                  ? t(
+                      `${purchasesCount} vendor bill${purchasesCount === 1 ? "" : "s"} captured on the Bills screen.`,
+                      `${purchasesCount} बिल Bills स्क्रिनमा दर्ता छ।`,
+                    )
+                  : t(
+                      "No vendor bills captured in this range yet — scan them on the Bills screen.",
+                      "यो अवधिमा अझै कुनै बिल दर्ता छैन — Bills स्क्रिनमा स्क्यान गर्नुहोस्।",
+                    )}
               </p>
             </div>
           </div>
           <Button variant="outline" render={<Link href="/bills" />}>
-            <ReceiptText /> Open Bills
+            <ReceiptText /> {t("Open Bills", "Bills खोल्नुहोस्")}
           </Button>
         </section>
       )}
@@ -515,9 +528,9 @@ export default async function ReportsPage({
         <section className="card p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-lg font-bold text-foreground">What sold</h2>
+              <h2 className="text-lg font-bold text-foreground">{t("What sold", "के बिक्री भयो")}</h2>
               <p className="text-xs text-muted-foreground">
-                {productSales.length} product{productSales.length === 1 ? "" : "s"} moved in {rangeSummary.label} — sorted by revenue, to see what actually sells.
+                {productSales.length} {t("products moved in", "सामान बिक्री भयो —")} {rangeSummary.label} — {t("sorted by revenue, to see what actually sells.", "आम्दानीका आधारमा — के साँच्चै बिक्छ।")}
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -532,11 +545,11 @@ export default async function ReportsPage({
             <table className="w-full text-left text-sm md:min-w-[560px]">
               <thead>
                 <tr className="border-b-2 border-border bg-muted/50 text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
-                  <th className="px-3 py-2.5 text-left font-extrabold">Product</th>
-                  <th className="px-3 py-2.5 text-left font-extrabold">Category</th>
-                  <th className="px-3 py-2.5 text-right font-extrabold">Qty sold</th>
-                  <th className="px-3 py-2.5 text-right font-extrabold">Revenue</th>
-                  <th className="px-3 py-2.5 text-right font-extrabold">Gross profit*</th>
+                  <th className="px-3 py-2.5 text-left font-extrabold">{t("Product", "सामान")}</th>
+                  <th className="px-3 py-2.5 text-left font-extrabold">{t("Category", "वर्ग")}</th>
+                  <th className="px-3 py-2.5 text-right font-extrabold">{t("Qty sold", "बिक्री मात्रा")}</th>
+                  <th className="px-3 py-2.5 text-right font-extrabold">{t("Revenue", "आम्दानी")}</th>
+                  <th className="px-3 py-2.5 text-right font-extrabold">{t("Gross profit*", "खुद नाफा*")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -555,39 +568,39 @@ export default async function ReportsPage({
             </table>
             {productSales.length > 25 && (
               <p className="mt-2 text-xs text-muted-foreground">
-                Showing the top 25 by revenue — {productSales.length - 25} more in the CSV export.
+                {t("Showing the top 25 by revenue —", "आम्दानीका आधारमा उच्च 25 —")} {productSales.length - 25} {t("more in the CSV export.", "बाँकी CSV मा।")}
               </p>
             )}
             <p className="mt-1 text-xs text-muted-foreground">
-              *Gross profit needs cost prices set on products (Stock → Edit); "—" means the cost is unknown.
+              {t("*Gross profit needs cost prices set on products (Stock → Edit); “—” means the cost is unknown.", "*खुद नाफाका लागि लागत दर चाहिन्छ (स्टक → सच्याउनुहोस्); “—” को अर्थ लागत थाहा छैन।")}
             </p>
           </div>
         </section>
       )}
 
       <section className="card p-5">
-        <h2 className="text-lg font-bold text-foreground">Stock health</h2>
+        <h2 className="text-lg font-bold text-foreground">{t("Stock health", "स्टक स्वास्थ्य")}</h2>
         <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
           <div className="rounded-lg border border-border px-3 py-2.5">
-            <p className="text-xs text-muted-foreground">Outstanding khata</p>
+            <p className="text-xs text-muted-foreground">{t("Outstanding khata", "बाँकी उधारो")}</p>
             <p className="mt-0.5 text-lg font-bold text-red-600">
               <CountUpNpr value={outstandingTotal} />
             </p>
           </div>
           <div className="rounded-lg border border-border px-3 py-2.5">
-            <p className="text-xs text-muted-foreground">Stock value</p>
+            <p className="text-xs text-muted-foreground">{t("Stock value", "स्टक मूल्य")}</p>
             <p className="mt-0.5 text-lg font-bold">
               <CountUpNpr value={stockValue} />
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">retail • cost {formatNPR(stockValueCost)}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t("retail", "खुद्रा")} • {t("cost", "लागत")} {formatNPR(stockValueCost)}</p>
           </div>
         </div>
         <div className="mt-3">
-          <p className="text-sm font-semibold text-foreground">Low stock ({lowStock.length})</p>
+          <p className="text-sm font-semibold text-foreground">{t("Low stock", "कम स्टक")} ({lowStock.length})</p>
           <div className="mt-2 space-y-1.5">
             {lowStock.length === 0 ? (
               <p className="rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-700">
-                All products are well stocked.
+                {t("All products are well stocked.", "सबै सामान पर्याप्त छ।")}
               </p>
             ) : (
               <>
@@ -595,13 +608,13 @@ export default async function ReportsPage({
                   <div key={p.id} className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2">
                     <span className="text-sm font-semibold text-foreground">{p.name}</span>
                     <Badge variant={p.stockQuantity <= 0 ? "destructive" : "warning"}>
-                      {formatQuantity(p.stockQuantity)} {p.baseUnit} left
+                      {formatQuantity(p.stockQuantity)} {p.baseUnit} {t("left", "बाँकी")}
                     </Badge>
                   </div>
                 ))}
                 {lowStock.length > 6 && (
                   <p className="px-3 text-xs text-muted-foreground">
-                    +{lowStock.length - 6} more on the Stock screen.
+                    +{lowStock.length - 6} {t("more on the Stock screen.", "अरु स्टक स्क्रिनमा।")}
                   </p>
                 )}
               </>
@@ -616,21 +629,20 @@ export default async function ReportsPage({
     <section className="card overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
         <div>
-          <h2 className="text-lg font-bold text-foreground">{isRange ? "Transactions in the range" : "Transactions of the day"}</h2>
+          <h2 className="text-lg font-bold text-foreground">{isRange ? t("Transactions in the range", "अवधिका कारोबार") : t("Transactions of the day", "आजका कारोबार")}</h2>
           <p className="text-xs text-muted-foreground">
-            {rows.length} record{rows.length === 1 ? "" : "s"} • sales worth {formatNPR(salesTotal)}
-            {discountsGiven > 0 ? ` • ${formatNPR(discountsGiven)} bhaansi given` : ""} • use the ⋯ menu to edit a
-            bill&apos;s lines, print a receipt again, or void a wrong bill.
-            {isRange && rows.length > visibleRows.length ? ` Showing the newest ${RANGE_ROW_CAP} — the CSV export has all ${rows.length}.` : ""}
+            {rows.length} {t("records", "अभिलेख")} • {t("sales worth", "बिक्री")} {formatNPR(salesTotal)}
+            {discountsGiven > 0 ? ` • ${formatNPR(discountsGiven)} ${t("bhaansi given", "छूट दिइयो")}` : ""} • {t("use the ⋯ menu to edit a bill's lines, print a receipt again, or void a wrong bill.", "⋯ मेनुबाट बिल सच्याउन, रसिद फेरि छाप्न वा गलत बिल रद्द गर्न मिल्छ।")}
+            {isRange && rows.length > visibleRows.length ? ` ${t("Showing the newest", "नयाँ")} ${RANGE_ROW_CAP} — CSV ${t("has all", "मा सबै")} ${rows.length}.` : ""}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" nativeButton={false} render={<a href={csvHref} download />}>
-            <Download /> Transactions CSV
+            <Download /> {t("Transactions CSV", "कारोबार CSV")}
           </Button>
           {isRange && (
             <Button variant="outline" nativeButton={false} render={<a href={csvProductsHref} download />}>
-              <Download /> Products CSV
+              <Download /> {t("Products CSV", "सामान CSV")}
             </Button>
           )}
         </div>
@@ -645,9 +657,9 @@ export default async function ReportsPage({
         <section className="card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
             <div>
-              <h2 className="text-lg font-bold text-foreground">Day-by-day</h2>
+              <h2 className="text-lg font-bold text-foreground">{t("Day-by-day", "दिन-दर-दिन")}</h2>
               <p className="text-xs text-muted-foreground">
-                The monthly-closing breakdown — every day with activity in {rangeSummary.label}.
+                {t("The monthly-closing breakdown — every day with activity in", "मासिक बन्दीको विवरण — कारोबार भएका दिनहरू:")} {rangeSummary.label}.
               </p>
             </div>
             <RangeSummaryPrint summary={rangeSummary} />
@@ -656,13 +668,13 @@ export default async function ReportsPage({
             <table className="w-full text-left text-sm md:min-w-[640px]">
               <thead>
                 <tr className="border-b-2 border-border bg-muted/50 text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
-                  <th className="px-4 py-2.5 font-extrabold">Date</th>
-                  <th className="px-4 py-2.5 text-right font-extrabold">Bills</th>
-                  <th className="px-4 py-2.5 text-right font-extrabold">Sales</th>
-                  <th className="px-4 py-2.5 text-right font-extrabold">Bhaansi</th>
-                  <th className="px-4 py-2.5 text-right font-extrabold">Cash in</th>
-                  <th className="px-4 py-2.5 text-right font-extrabold">Udharo added</th>
-                  <th className="px-4 py-2.5 text-right font-extrabold">Credit payments</th>
+                  <th className="px-4 py-2.5 font-extrabold">{t("Date", "मिति")}</th>
+                  <th className="px-4 py-2.5 text-right font-extrabold">{t("Bills", "बिल")}</th>
+                  <th className="px-4 py-2.5 text-right font-extrabold">{t("Sales", "बिक्री")}</th>
+                  <th className="px-4 py-2.5 text-right font-extrabold">{t("Bhaansi", "छूट")}</th>
+                  <th className="px-4 py-2.5 text-right font-extrabold">{t("Cash in", "नगद")}</th>
+                  <th className="px-4 py-2.5 text-right font-extrabold">{t("Udharo added", "उधारो थपियो")}</th>
+                  <th className="px-4 py-2.5 text-right font-extrabold">{t("Credit payments", "खाता भुक्तानी")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -696,7 +708,7 @@ export default async function ReportsPage({
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-border bg-muted/40 font-bold">
-                  <td className="px-4 py-2.5">Total</td>
+                  <td className="px-4 py-2.5">{t("Total", "जम्मा")}</td>
                   <td className="px-4 py-2.5 text-right">{sales.length}</td>
                   <td className="px-4 py-2.5 text-right whitespace-nowrap">{formatNPR(salesTotal)}</td>
                   <td className="px-4 py-2.5 text-right whitespace-nowrap text-rose-600">{formatNPR(discountsGiven)}</td>
@@ -709,8 +721,7 @@ export default async function ReportsPage({
           </div>
           {daysOmitted > 0 && (
             <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
-              Showing the newest {BREAKDOWN_DAY_CAP} active days of {shownDays.length + daysOmitted} — the Total row and the
-              printed sheet cover every day in the range.
+              {t("Showing the newest", "नयाँ")} {BREAKDOWN_DAY_CAP} {t("active days of", "क्रियाशील दिन मध्ये —")} {shownDays.length + daysOmitted} — {t("the Total row and the printed sheet cover every day in the range.", "जम्मा पंक्ति र छापिएको पानाले अवधिका सबै दिन समेट्छ।")}
             </p>
           )}
         </section>
@@ -719,8 +730,8 @@ export default async function ReportsPage({
         <section className="card p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-lg font-bold text-foreground">Day-by-day</h2>
-              <p className="text-xs text-muted-foreground">No transactions were recorded in {rangeSummary.label}.</p>
+              <h2 className="text-lg font-bold text-foreground">{t("Day-by-day", "दिन-दर-दिन")}</h2>
+              <p className="text-xs text-muted-foreground">{t("No transactions were recorded in", "यो अवधिमा कुनै कारोबार भएन:")} {rangeSummary.label}.</p>
             </div>
             <RangeSummaryPrint summary={rangeSummary} />
           </div>
@@ -731,19 +742,19 @@ export default async function ReportsPage({
     <section className="card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-bold text-foreground">Close the day</h2>
+          <h2 className="text-lg font-bold text-foreground">{t("Close the day", "दिनको बन्दी")}</h2>
           <p className="text-xs text-muted-foreground">
-            Count the drawer, match it against these numbers, then file the printed closing sheet.
+            {t("Count the drawer, match it against these numbers, then file the printed closing sheet.", "दराज गन्नुहोस्, यी संख्यासँग मिलाउनुहोस्, अनि छापिएको बन्दी पाना फाइल गर्नुहोस्।")}
           </p>
         </div>
         <DaySummaryPrint summary={daySummary} rows={visibleRows} />
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { label: "Cash in hand", value: formatNPR(totalCash) },
-          { label: "Udharo added", value: formatNPR(udharoAdded) },
-          { label: "Credit payments", value: formatNPR(creditPayments) },
-          { label: "Bhaansi given", value: formatNPR(discountsGiven) },
+          { label: t("Cash in hand", "हातमा नगद"), value: formatNPR(totalCash) },
+          { label: t("Udharo added", "उधारो थपियो"), value: formatNPR(udharoAdded) },
+          { label: t("Credit payments", "खाता भुक्तानी"), value: formatNPR(creditPayments) },
+          { label: t("Bhaansi given", "छूट दिइयो"), value: formatNPR(discountsGiven) },
         ].map((s) => (
           <div key={s.label} className="rounded-lg border border-border px-3 py-2.5">
             <p className="text-xs text-muted-foreground">{s.label}</p>
@@ -758,13 +769,12 @@ export default async function ReportsPage({
     <>
       <section className="card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold text-foreground">Database backup</h2>
+          <h2 className="text-lg font-bold text-foreground">{t("Database backup", "डाटाबेस ब्याकअप")}</h2>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
-          A safety copy is taken automatically at least once a day when this page is opened — the age badge in the list
-          below always shows how fresh the newest one is. Copies land in the{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">backups/</code> folder next to the app —
-          copy that folder to a pen drive weekly.
+          {t("A safety copy is taken automatically at least once a day when this page is opened — the age badge in the list below always shows how fresh the newest one is. Copies land in the", "यो पेज खोल्दा दिनमा कम्तीमा एकपटक सुरक्षा प्रति आफै बन्छ — सूचीको उमेर ब्याजले कति ताजा छ देखाउँछ। प्रतिहरू एप छेउको")}{" "}
+          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">backups/</code>{" "}
+          {t("folder next to the app — copy that folder to a pen drive weekly.", "फोल्डरमा बस्छन् — हप्तामा एकपटक पेनड्राइभमा कपी गर्नुहोस्।")}
         </p>
         <BackupPanel backups={backups} />
       </section>
@@ -775,11 +785,13 @@ export default async function ReportsPage({
 
   const device = (
     <section className="card p-5">
-      <h2 className="text-lg font-bold text-foreground">Open on phone</h2>
+      <h2 className="text-lg font-bold text-foreground">{t("Open on phone", "फोनमा खोल्नुहोस्")}</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Scan this with the shop phone (same WiFi). For <strong>camera barcode scanning</strong>, run{" "}
-        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">npm run phone</code> on the computer and
-        open the <strong>https://</strong> address it prints — browsers hide the camera on http:// addresses.
+        {t("Scan this with the shop phone (same WiFi). For", "पसलको फोनले यो स्क्यान गर्नुहोस् (एउटै WiFi)।")} <strong>{t("camera barcode scanning", "क्यामेरा बारकोड स्क्यान")}</strong>
+        {t(", run", "का लागि")}{" "}
+        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">npm run phone</code>{" "}
+        {t("on the computer and open the", "कम्प्युटरमा चलाएर यसले देखाउने")} <strong>https://</strong>{" "}
+        {t("address it prints — browsers hide the camera on http:// addresses.", "ठेगाना खोल्नुहोस् — http:// मा ब्राउजरले क्यामेरा लुकाउँछ।")}
       </p>
       <div className="mt-3 flex items-center gap-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -794,11 +806,11 @@ export default async function ReportsPage({
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
       <PageHeader
-        title={isRange ? "Range Report" : "Reports"}
+        title={isRange ? t("Range Report", "अवधि रिपोर्ट") : t("Reports", "रिपोर्ट")}
         subtitle={
           isRange
-            ? "Weeks, months or any custom span — totals, the day-by-day closing sheet, and CSV export."
-            : "Day-by-day record of everything the shop did — match the cash numbers against the drawer."
+            ? t("Weeks, months or any custom span — totals, the day-by-day closing sheet, and CSV export.", "हप्ता, महिना वा कुनै पनि अवधि — जम्मा, दिन-दर-दिन बन्दी पाना र CSV।")
+            : t("Day-by-day record of everything the shop did — match the cash numbers against the drawer.", "पसलले गरेका सबै कामको दैनिक अभिलेख — नगद संख्या दराजसँग मिलाउनुहोस्।")
         }
         icon={<BarChart3 size={22} />}
         actions={<DateNav view={view} />}

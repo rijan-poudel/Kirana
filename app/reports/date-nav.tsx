@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/format";
 import { describeRange, startOfToday, toDateKey } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -40,6 +41,7 @@ export type ReportsView = { mode: "day"; dateKey: string } | { mode: "range"; fr
  * (week/month/custom) that switch the page into range mode via ?from=&to=.
  */
 export default function DateNav({ view }: { view: ReportsView }) {
+  const { t } = useLanguage();
   const router = useRouter();
 
   function goDay(next: Date) {
@@ -58,10 +60,10 @@ export default function DateNav({ view }: { view: ReportsView }) {
     const canGoNext = picked.getTime() < today.getTime();
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="icon" aria-label="Previous day" onClick={() => goDay(new Date(picked.getTime() - 86400000))}>
+        <Button variant="outline" size="icon" aria-label={t("Previous day", "अघिल्लो दिन")} onClick={() => goDay(new Date(picked.getTime() - 86400000))}>
           <ChevronLeft />
         </Button>
-        <Button variant="outline" size="icon" aria-label="Next day" disabled={!canGoNext} onClick={() => goDay(new Date(picked.getTime() + 86400000))}>
+        <Button variant="outline" size="icon" aria-label={t("Next day", "अर्को दिन")} disabled={!canGoNext} onClick={() => goDay(new Date(picked.getTime() + 86400000))}>
           <ChevronRight />
         </Button>
         <div className="relative">
@@ -71,22 +73,22 @@ export default function DateNav({ view }: { view: ReportsView }) {
             max={key(today)}
             value={view.dateKey}
             onChange={(e) => e.target.value && goDay(new Date(e.target.value + "T00:00:00"))}
-            aria-label="Pick a day"
+            aria-label={t("Pick a day", "मिति छान्नुहोस्")}
             className="w-[170px] pl-8"
           />
         </div>
         {isToday ? (
-          <span className="rounded-lg bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground">Today</span>
+          <span className="rounded-lg bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground">{t("Today", "आज")}</span>
         ) : (
           <Button variant="outline" onClick={() => goDay(today)} className="font-semibold">
-            Today
+            {t("Today", "आज")}
           </Button>
         )}
         <Button variant="outline" onClick={() => goRange(startOfWeek(picked), picked)}>
-          <CalendarRange /> Range view
+          <CalendarRange /> {t("Range view", "अवधि दृश्य")}
         </Button>
         <p className="w-full text-sm text-muted-foreground sm:w-auto">
-          Showing {WEEKDAYS[picked.getDay()]}, {formatDate(picked)}
+          {t("Showing", "देखाइँदै")} {WEEKDAYS[picked.getDay()]}, {formatDate(picked)}
         </p>
       </div>
     );

@@ -19,6 +19,7 @@ import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/f
 import type { BillDiscount, CustomerOption, ProductCardData, ReportRowData } from "@/lib/types";
 import { formatNPR, round2 } from "@/lib/format";
 import { receiptLabel } from "@/lib/bill-number";
+import { useLanguage } from "@/components/language";
 import { editTransaction } from "@/actions/shop-actions";
 import type { BooksAction } from "@/components/use-books-action";
 import CustomerPicker from "../customer-picker";
@@ -82,6 +83,7 @@ export default function EditBillDialog({
   onSaved: () => void;
   run: BooksAction;
 }) {
+  const { t } = useLanguage();
   const [lines, setLines] = useState<LineDraft[]>([]);
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [discountType, setDiscountType] = useState<DiscountKind>("none");
@@ -278,7 +280,7 @@ export default function EditBillDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Edit bill #{bill ? receiptLabel(bill.billNumber, bill.id) : ""}</DialogTitle>
+          <DialogTitle>{t("Edit bill", "बिल सच्याउनुहोस्")} #{bill ? receiptLabel(bill.billNumber, bill.id) : ""}</DialogTitle>
           <DialogDescription>
             Fix the lines below — the same receipt number is kept, and stock + khata adjust by exactly the difference.
             Rates start as they were charged; tap the ↺ next to a rate to use today&apos;s shelf price.
