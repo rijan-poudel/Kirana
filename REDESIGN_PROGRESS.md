@@ -125,8 +125,20 @@
   - [x] Hardened test suites (`test-hardening.ts`, `test-credit-limit.ts`, `test-returns-void-consistency.ts`) to run on ephemeral scratch SQLite databases in `os.tmpdir()`, guaranteeing that `npm test` never writes into or alters `prisma/shop.db`.
   - [x] Integrated `scripts/verify-real-data.ts` into `npm test` suite.
   - [x] Tagged `verify-6-done`.
-- [ ] **Verify 7: Offline + Self-hosted Fonts**
-- [ ] **Verify 7: Offline + Self-hosted Fonts**
+- [x] **Verify 7: Offline + Self-hosted Fonts**
+  - [x] Verified font loading in `app/layout.tsx` uses Next.js self-hosted fonts (`Plus_Jakarta_Sans` & `Noto_Sans_Devanagari`) bundled at build time; verified zero Google Fonts runtime requests.
+  - [x] Audited `app/globals.css`, `public/`, and components for external CDN assets, scripts, or styles: zero external CDN dependencies exist.
+  - [x] Verified PWA service worker (`public/sw.js`) and manifest (`public/manifest.webmanifest`) for offline capability and local asset caching.
+  - [x] Implemented and executed automated Playwright offline test suite (`tests/offline.spec.ts`) blocking all non-localhost network traffic; verified that all pages (`/`, `/inventory`, `/customers`, `/suppliers`, `/reports`, `/reorder`) load cleanly with zero network aborts and verified computed font-family.
+  - [x] Tagged `verify-7-done`.
+- [ ] **Verify 8: Visual QA & Screen States**
+- [x] **Verify 7: Offline + Self-hosted Fonts**
+  - [x] Verified font loading in `app/layout.tsx` uses Next.js self-hosted fonts (`Plus_Jakarta_Sans` & `Noto_Sans_Devanagari`) bundled at build time; verified zero Google Fonts runtime requests.
+  - [x] Audited `app/globals.css`, `public/`, and components for external CDN assets, scripts, or styles: zero external CDN dependencies exist.
+  - [x] Verified PWA service worker (`public/sw.js`) and manifest (`public/manifest.webmanifest`) for offline capability and local asset caching.
+  - [x] Implemented and executed automated Playwright offline test suite (`tests/offline.spec.ts`) blocking all non-localhost network traffic; verified that all pages (`/`, `/inventory`, `/customers`, `/suppliers`, `/reports`, `/reorder`) load cleanly with zero network aborts and verified computed font-family.
+  - [x] Tagged `verify-7-done`.
+- [ ] **Verify 8: Visual QA & Screen States**
 - [ ] **Verify 8: Visual QA & Screen States**
 - [ ] **Verify 9: Final Verification & Report**
 
