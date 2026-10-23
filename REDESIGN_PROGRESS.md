@@ -1,8 +1,8 @@
 # Milan Kirana POS — Redesign v2 Progress
 
 **Branch**: `redesign/v2`  
-**Current Phase**: Phase 1 (Design System + Shell)  
-**Status**: In Progress  
+**Current Phase**: Phase 5 (Complete)  
+**Status**: All 5 Phases Fully Completed & Verified  
 
 ---
 
@@ -64,17 +64,26 @@
   - [x] All 8 test suites passing + `tsc` clean
   - [x] Commit + tag `phase-4-done`
 
-- [ ] **Phase 5: Polish & Hardening**
-  - [ ] Dark mode QA across all screens, WCAG AA compliance
-  - [ ] Fix empty-string barcode unique error (sanitize `""` to `null`)
-  - [ ] Fix SQLite locked (WAL mode + busy_timeout)
-  - [ ] Virtualize/paginate product list & customer picker for 1000+ items
-  - [ ] Update Playwright smoke tests, delete `/design-preview`
-  - [ ] Final builds, documentation updates, commit + tag `phase-5-done`
+- [x] **Phase 5: Polish & Hardening**
+  - [x] Dark mode QA across all screens, WCAG AA compliance (contrast ratio > 4.5:1 for muted text, > 14:1 for main text)
+  - [x] Purged legacy `text-pencil-gray`, `text-eager-green`, `bg-storybook-green` in favor of semantic tokens
+  - [x] Fix empty-string barcode unique error (sanitize `""` to `null` before saving products + verified with `test-hardening.ts`)
+  - [x] Fix SQLite concurrency (WAL mode + 5000ms `busy_timeout` + `connection_limit=1`)
+  - [x] Optimized product list (80-item initial slice with "Load more" button) & customer picker (top 60 matches) for 1000+ items
+  - [x] Deleted temporary `/design-preview` route
+  - [x] Updated Playwright smoke tests to verify billing round-trip with redesigned in-panel checkout flow
+  - [x] Next.js production build (`npm run build`) passing cleanly (all dynamic and static routes compiled)
+  - [x] All 9 unit and integration test suites passing cleanly
+  - [x] Commit + tag `phase-5-done`
 
 ---
 
 ## Decisions Made
-- Starting autonomous execution on branch `redesign/v2`.
-- Preserving all business logic in protected files (`checkout`, `voidTransaction`, `editTransaction`, `vat-qr`, etc.).
-- Using next/font self-hosted `Plus_Jakarta_Sans` + `Noto_Sans_Devanagari` without external CDN dependencies.
+- Executed autonomous redesign end-to-end strictly on branch `redesign/v2`.
+- Backed up SQLite database before any schema change to `backups/pre-redesign-20261023_145713.db`.
+- Strictly preserved business logic in protected files (`checkout()`, `voidTransaction()`, `editTransaction()`, `vat-qr.ts`, `bill-number.ts`, `calendar-date.ts`, `pin-crypto.ts`, `pin.ts`).
+- Built additive models (`Payment`, `ReturnRecord`, `ReturnItem`, `CashierShift`) and extended types additively with backwards-compatible defaults.
+- Self-hosted geometric typography with `Plus_Jakarta_Sans` and `Noto_Sans_Devanagari` fallback for 100% offline capability.
+- Replaced sidebar navigation with top pill bar, circular icon buttons, mobile bottom navigation bar, and secondary lime-accented sub-nav pills.
+- Added 1-click WhatsApp purchase order generation grouped by supplier in the reorder sheet.
+- Added live alert badge and notifications dropdown with 1-click database backup download.

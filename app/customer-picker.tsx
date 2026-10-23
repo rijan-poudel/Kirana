@@ -47,7 +47,9 @@ export default function CustomerPicker({
             c.address.toLowerCase().includes(term),
         )
       : customers;
-    return [...filtered].sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite));
+    return [...filtered]
+      .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite))
+      .slice(0, 60);
   }, [customers, query]);
 
   // Close on outside tap or Escape.

@@ -555,7 +555,7 @@ export default async function ReportsPage({
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-sm md:min-w-[560px]">
               <thead>
-                <tr className="border-b-2 border-border bg-muted/50 text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
+                <tr className="border-b-2 border-border bg-surface-muted/50 text-xs font-semibold tracking-wider text-ink-muted uppercase">
                   <th className="px-3 py-2.5 text-left font-extrabold">{t("Product", "सामान")}</th>
                   <th className="px-3 py-2.5 text-left font-extrabold">{t("Category", "वर्ग")}</th>
                   <th className="px-3 py-2.5 text-right font-extrabold">{t("Qty sold", "बिक्री मात्रा")}</th>
@@ -565,7 +565,7 @@ export default async function ReportsPage({
               </thead>
               <tbody>
                 {productSales.slice(0, 25).map((p) => (
-                  <tr key={p.productId} className="border-b border-border/40 last:border-0 hover:bg-storybook-green/20">
+                  <tr key={p.productId} className="border-b border-border/40 last:border-0 hover:bg-surface-muted/50">
                     <td className="px-3 py-2.5 font-semibold text-foreground">{p.name}</td>
                     <td className="px-3 py-2.5 text-muted-foreground">{p.category}</td>
                     <td className="px-3 py-2.5 text-right whitespace-nowrap">{formatQuantity(p.quantitySold)}</td>
@@ -678,7 +678,7 @@ export default async function ReportsPage({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm md:min-w-[640px]">
               <thead>
-                <tr className="border-b-2 border-border bg-muted/50 text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
+                <tr className="border-b-2 border-border bg-surface-muted/50 text-xs font-semibold tracking-wider text-ink-muted uppercase">
                   <th className="px-4 py-2.5 font-extrabold">{t("Date", "मिति")}</th>
                   <th className="px-4 py-2.5 text-right font-extrabold">{t("Bills", "बिल")}</th>
                   <th className="px-4 py-2.5 text-right font-extrabold">{t("Sales", "बिक्री")}</th>
@@ -690,7 +690,7 @@ export default async function ReportsPage({
               </thead>
               <tbody>
                 {shownDays.map((day) => (
-                  <tr key={day.dateKey} className="border-b border-border/40 last:border-0 hover:bg-storybook-green/20">
+                  <tr key={day.dateKey} className="border-b border-border/40 last:border-0 hover:bg-surface-muted/50">
                     <td className="px-4 py-2.5 whitespace-nowrap">
                       <Link
                         href={`/reports?date=${day.dateKey}`}

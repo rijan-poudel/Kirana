@@ -361,7 +361,7 @@ export default function BillsClient({
                 {filtered.map((bill) => (
                   <TableRow
                     key={bill.id}
-                    className="cursor-pointer outline-none focus-visible:bg-storybook-green/40"
+                    className="cursor-pointer outline-none focus-visible:bg-surface-muted"
                     tabIndex={0}
                     aria-label={`Bill from ${bill.vendorName}, total ${formatNPR(bill.totalAmount)}`}
                     onClick={() => setDetailId(bill.id)}
@@ -387,7 +387,7 @@ export default function BillsClient({
                       )}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{bill.isVatBill ? formatNPR(bill.taxableAmount) : "—"}</TableCell>
-                    <TableCell className="text-right font-bold tabular-nums text-eager-green">{bill.isVatBill ? formatNPR(bill.vatAmount) : "—"}</TableCell>
+                    <TableCell className="text-right font-bold tabular-nums text-brand">{bill.isVatBill ? formatNPR(bill.vatAmount) : "—"}</TableCell>
                     <TableCell className="text-right font-extrabold tabular-nums">{formatNPR(bill.totalAmount)}</TableCell>
                     <TableCell>
                       <div className="flex items-center justify-end gap-1.5">
@@ -421,7 +421,7 @@ export default function BillsClient({
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <BillBadges bill={bill} />
                   {bill.isVatBill && (
-                    <p className="text-xs font-bold text-eager-green">VAT {formatNPR(bill.vatAmount)}</p>
+                    <p className="text-xs font-bold text-brand">VAT {formatNPR(bill.vatAmount)}</p>
                   )}
                 </div>
               </button>
@@ -538,14 +538,14 @@ function BillDetailDialog({
             <DetailRow label="Date (AD)" value={bill.billDateAd ? formatCalendarDate(bill.billDateAd) : "—"} />
           </div>
 
-          <div className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-storybook-green/50 p-3 text-center">
+          <div className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-surface-muted/50 p-3 text-center">
             <div>
               <p className="text-xs font-bold text-muted-foreground uppercase">Taxable</p>
               <p className="text-sm font-bold tabular-nums">{bill.isVatBill ? formatNPR(bill.taxableAmount) : "—"}</p>
             </div>
             <div>
               <p className="text-xs font-bold text-muted-foreground uppercase">VAT 13%</p>
-              <p className="text-sm font-extrabold tabular-nums text-eager-green">{bill.isVatBill ? formatNPR(bill.vatAmount) : "—"}</p>
+              <p className="text-sm font-bold tabular-nums text-brand">{bill.isVatBill ? formatNPR(bill.vatAmount) : "—"}</p>
             </div>
             <div>
               <p className="text-xs font-bold text-muted-foreground uppercase">Total</p>

@@ -107,7 +107,7 @@ export function CommandMenu() {
                     "flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
                   )}
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-eager-green/10 text-eager-green ring-1 ring-eager-green/15">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand ring-1 ring-brand/15">
                     <Icon size={17} />
                   </span>
                   <span className="min-w-0 flex-1">

@@ -20,7 +20,7 @@ export default defineConfig({
   webServer: {
     command: "npm run dev -- -p 3310",
     url: "http://localhost:3310",
-    reuseExistingServer: false,
+    reuseExistingServer: true,
     timeout: 120_000,
   },
 });

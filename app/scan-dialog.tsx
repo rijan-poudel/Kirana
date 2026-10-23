@@ -479,7 +479,7 @@ export default function ScanDialog({
     <div
       className={cn(
         "relative overflow-hidden rounded-lg bg-black",
-        camOn && status === "scanning" && "ring-2 ring-eager-green/70",
+        camOn && status === "scanning" && "ring-2 ring-brand/70",
       )}
     >
       {engine === "native" ? (
@@ -742,8 +742,8 @@ export default function ScanDialog({
         "fixed z-50 flex w-[min(20rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-white shadow-xl shadow-charcoal/25",
         // Pulsing edge while live so it's obvious at a glance the scanner is on.
         camOn && status === "scanning"
-          ? "border-eager-green"
-          : "border-faded-gray",
+          ? "border-brand"
+          : "border-border",
         !cardPos && "bottom-[calc(7rem+env(safe-area-inset-bottom,0px))] right-3 xl:bottom-6",
       )}
     >
@@ -753,11 +753,11 @@ export default function ScanDialog({
         onPointerMove={onDragMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        className="flex touch-none items-center gap-2 border-b-2 border-faded-gray/70 bg-white px-3 py-2 select-none cursor-grab active:cursor-grabbing"
+        className="flex touch-none items-center gap-2 border-b-2 border-border/70 bg-surface px-3 py-2 select-none cursor-grab active:cursor-grabbing"
       >
-        <span className={cn("size-2.5 shrink-0 rounded-full", camOn && status === "scanning" ? "animate-pulse bg-eager-green" : "bg-faded-gray")} />
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-extrabold text-charcoal">
-          <ScanBarcode size={16} className="shrink-0 text-eager-green" />
+        <span className={cn("size-2.5 shrink-0 rounded-full", camOn && status === "scanning" ? "animate-pulse bg-brand" : "bg-ink-muted/30")} />
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-extrabold text-ink">
+          <ScanBarcode size={16} className="shrink-0 text-brand" />
           {camOn
             ? status === "scanning"
               ? t("Scanning", "स्क्यान हुँदै")
@@ -774,7 +774,7 @@ export default function ScanDialog({
             aria-label={torchOn ? "Turn torch off" : "Turn torch on"}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={toggleTorch}
-            className="text-pencil-gray hover:text-eager-green"
+            className="text-ink-muted hover:text-brand"
           >
             {torchOn ? <FlashlightOff size={16} /> : <Flashlight size={16} />}
           </Button>
@@ -786,7 +786,7 @@ export default function ScanDialog({
           aria-label={camOn ? "Turn scanner off" : "Turn scanner on"}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => onActiveChange?.(!camOn)}
-          className={cn(camOn ? "text-eager-green hover:text-eager-green" : "text-pencil-gray hover:text-eager-green")}
+          className={cn(camOn ? "text-brand hover:text-brand" : "text-ink-muted hover:text-brand")}
         >
           {camOn ? <Pause size={16} /> : <Camera size={16} />}
         </Button>
@@ -798,7 +798,7 @@ export default function ScanDialog({
           title="Minimize scanner"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => toggleMinimized(true)}
-          className="text-pencil-gray hover:text-charcoal"
+          className="text-ink-muted hover:text-ink"
         >
           <Minimize2 size={16} />
         </Button>
@@ -809,7 +809,7 @@ export default function ScanDialog({
           aria-label="Collapse scanner"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={done}
-          className="text-pencil-gray hover:text-destructive"
+          className="text-ink-muted hover:text-destructive"
         >
           <X size={16} />
         </Button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Boxes,
   Camera,
@@ -56,6 +56,12 @@ export function ProductShelf({
   const { lang } = useLanguage();
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
+  const [displayLimit, setDisplayLimit] = useState(80);
+
+  // Reset display limit when query/category/mode changes
+  useEffect(() => {
+    setDisplayLimit(80);
+  }, [query, selectedCategory, mode]);
 
   // Derive all unique categories present in the products catalog
   const categories = useMemo(() => {
@@ -103,6 +109,11 @@ export function ProductShelf({
 
     return list;
   }, [products, mode, selectedCategory, query]);
+
+  const visibleProducts = useMemo(
+    () => filteredProducts.slice(0, displayLimit),
+    [filteredProducts, displayLimit]
+  );
 
   return (
     <div className={cn("flex flex-col gap-4", className)}>
@@ -265,7 +276,7 @@ export function ProductShelf({
 
       {/* ── PRODUCT TILES GRID ── */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
-        {filteredProducts.map((product) => {
+        {visibleProducts.map((product) => {
           const theme = getCategoryTheme(product.category);
           const price = mode === "wholesale" ? product.wholesalePrice : product.retailPrice;
           const isLowStock = product.stockQuantity <= product.lowStockAt;
@@ -350,6 +361,21 @@ export function ProductShelf({
           );
         })}
       </div>
+
+      {/* Show more button if list is paginated */}
+      {filteredProducts.length > displayLimit && (
+        <div className="flex justify-center pt-2 pb-2">
+          <Button
+            variant="outline"
+            onClick={() => setDisplayLimit((prev) => prev + 80)}
+            className="rounded-full border-border bg-surface text-ink hover:bg-surface-muted px-6 text-xs font-bold shadow-2xs cursor-pointer"
+          >
+            {lang === "ne"
+              ? `थप सामान देखाउनुहोस् (${filteredProducts.length - displayLimit} बाँकी)`
+              : `Load more items (${filteredProducts.length - displayLimit} remaining)`}
+          </Button>
+        </div>
+      )}
 
       {filteredProducts.length === 0 && (
         <div className="rounded-[24px] border border-dashed border-border bg-surface p-12 text-center">

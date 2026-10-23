@@ -47,11 +47,11 @@ export function PageProgress() {
 
   return (
     <div
-      className="pointer-events-none fixed top-0 left-0 right-0 z-[100] h-[2.5px] overflow-hidden bg-eager-green/20"
+      className="pointer-events-none fixed top-0 left-0 right-0 z-[100] h-[2.5px] overflow-hidden bg-brand/20"
       role="progressbar"
       aria-label="Loading page"
     >
-      <div className="h-full w-full bg-eager-green transition-transform duration-300 ease-out animate-[page-progress_1.2s_ease-in-out_infinite]" />
+      <div className="h-full w-full bg-accent transition-transform duration-300 ease-out animate-[page-progress_1.2s_ease-in-out_infinite]" />
     </div>
   );
 }

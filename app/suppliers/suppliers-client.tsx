@@ -417,7 +417,7 @@ function SupplierDetailDialog({ supplier, onClose }: { supplier: SupplierData; o
                   <span
                     className={cn(
                       "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
-                      row.kind === "payment" ? "bg-storybook-green text-eager-green" : "bg-muted text-muted-foreground",
+                      row.kind === "payment" ? "bg-brand/10 text-brand" : "bg-muted text-muted-foreground",
                     )}
                   >
                     {row.kind === "payment" ? <Banknote size={13} /> : <PackageGlyph />}
@@ -432,7 +432,7 @@ function SupplierDetailDialog({ supplier, onClose }: { supplier: SupplierData; o
                   <span
                     className={cn(
                       "shrink-0 text-sm font-bold",
-                      row.kind === "payment" ? "text-eager-green" : "text-foreground",
+                      row.kind === "payment" ? "text-brand" : "text-foreground",
                     )}
                   >
                     {row.amount !== null
@@ -640,7 +640,7 @@ export default function SuppliersClient({
           {filtered.map((supplier) => (
             <li key={supplier.id}>
               <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-eager-green/10 text-eager-green ring-1 ring-eager-green/15">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand ring-1 ring-brand/15">
                   <Truck size={18} />
                 </span>
 

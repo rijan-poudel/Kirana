@@ -86,7 +86,7 @@ export default function PriceEditorDialog({
       <DialogContent className="sm:max-w-sm" showCloseButton={!saving}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Tag size={16} className="text-eager-green" /> {product.name}
+            <Tag size={16} className="text-brand" /> {product.name}
           </DialogTitle>
           <DialogDescription>
             {t("Per", "प्रति")} {product.baseUnit}. {t("Stock on hand:", "सेल्फमा:")} {product.stockQuantity} {product.baseUnit}.
@@ -95,7 +95,7 @@ export default function PriceEditorDialog({
 
         <div className="space-y-3">
           <label className="block">
-            <span className="mb-1 block text-xs font-extrabold tracking-wider text-pencil-gray uppercase">{t("Retail rate", "खुद्रा दर")}</span>
+            <span className="mb-1 block text-xs font-semibold tracking-wider text-ink-muted uppercase">{t("Retail rate", "खुद्रा दर")}</span>
             <Input
               ref={retailRef}
               value={retailText}
@@ -111,11 +111,11 @@ export default function PriceEditorDialog({
               aria-invalid={retailInvalid}
               className={cn("h-11 text-lg font-bold", retailInvalid && "border-destructive")}
             />
-            <span className="mt-1 block text-xs text-pencil-gray">{t("Walk-in counter price per", "काउन्टरको खुद्रा दर प्रति")} {product.baseUnit}.</span>
+            <span className="mt-1 block text-xs text-ink-muted">{t("Walk-in counter price per", "काउन्टरको खुद्रा दर प्रति")} {product.baseUnit}.</span>
           </label>
 
           <label className="block">
-            <span className="mb-1 block text-xs font-extrabold tracking-wider text-pencil-gray uppercase">{t("Wholesale rate", "थोक दर")}</span>
+            <span className="mb-1 block text-xs font-semibold tracking-wider text-ink-muted uppercase">{t("Wholesale rate", "थोक दर")}</span>
             <Input
               value={wholesaleText}
               onChange={(e) => setWholesaleText(e.target.value)}
@@ -130,44 +130,44 @@ export default function PriceEditorDialog({
               aria-invalid={wholesaleInvalid}
               className={cn("h-11 text-lg font-bold", wholesaleInvalid && "border-destructive")}
             />
-            <span className="mt-1 block text-xs text-pencil-gray">{t("Bulk / bora buyers per", "थोक/बोरा किन्नेको दर प्रति")} {product.baseUnit}.</span>
+            <span className="mt-1 block text-xs text-ink-muted">{t("Bulk / bora buyers per", "थोक/बोरा किन्नेको दर प्रति")} {product.baseUnit}.</span>
           </label>
 
           {Number.isFinite(retailValue) && (
-            <div className="rounded-xl border border-charcoal/10 bg-storybook-green/30 px-3 py-2.5 text-xs space-y-1.5">
-              <div className="flex items-center justify-between font-bold text-charcoal">
+            <div className="rounded-xl border border-border bg-surface-muted px-3 py-2.5 text-xs space-y-1.5">
+              <div className="flex items-center justify-between font-bold text-ink">
                 <span>{t("New shelf price:", "नयाँ सेल्फ दर:")}</span>
-                <span className="text-sm font-black text-eager-green">{formatNPR(retailValue)} / {product.baseUnit}</span>
+                <span className="text-sm font-bold text-brand">{formatNPR(retailValue)} / {product.baseUnit}</span>
               </div>
               {product.costPrice > 0 && (
                 <>
-                  <div className="flex items-center justify-between text-pencil-gray text-xs pt-1 border-t border-charcoal/10">
+                  <div className="flex items-center justify-between text-ink-muted text-xs pt-1 border-t border-border">
                     <span>Purchase cost:</span>
-                    <span className="font-semibold text-charcoal">{formatNPR(product.costPrice)} / {product.baseUnit}</span>
+                    <span className="font-semibold text-ink">{formatNPR(product.costPrice)} / {product.baseUnit}</span>
                   </div>
                   <div className="flex items-center justify-between font-bold text-xs">
                     <span>Retail margin:</span>
                     {retailValue < product.costPrice ? (
-                      <span className="text-destructive font-extrabold flex items-center gap-1">
+                      <span className="text-status-danger-text font-bold flex items-center gap-1">
                         <TriangleAlert size={13} aria-hidden />
                         Loss {formatNPR(product.costPrice - retailValue)} ({Math.round(((retailValue - product.costPrice) / product.costPrice) * 100)}%)
                       </span>
                     ) : (
-                      <span className="text-green-700">
+                      <span className="text-status-success-text">
                         +{formatNPR(retailValue - product.costPrice)} ({Math.round(((retailValue - product.costPrice) / (retailValue || 1)) * 100)}% margin)
                       </span>
                     )}
                   </div>
                   {Number.isFinite(wholesale) && wholesale > 0 && wholesale !== retailValue && (
                     <div className="flex items-center justify-between text-xs font-bold">
-                      <span className="text-pencil-gray">{t("Wholesale margin:", "थोक नाफा:")}</span>
+                      <span className="text-ink-muted">{t("Wholesale margin:", "थोक नाफा:")}</span>
                       {wholesale < product.costPrice ? (
-                        <span className="text-destructive font-extrabold flex items-center gap-1">
+                        <span className="text-status-danger-text font-bold flex items-center gap-1">
                           <TriangleAlert size={13} aria-hidden />
                           {t("Loss", "नोक्सानी")} {formatNPR(product.costPrice - wholesale)}
                         </span>
                       ) : (
-                        <span className="text-green-700">
+                        <span className="text-status-success-text">
                           +{formatNPR(wholesale - product.costPrice)} ({Math.round(((wholesale - product.costPrice) / (wholesale || 1)) * 100)}% {t("margin", "नाफा")})
                         </span>
                       )}

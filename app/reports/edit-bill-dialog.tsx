@@ -318,8 +318,8 @@ export default function EditBillDialog({
                       </div>
                       <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-2 sm:grid sm:grid-cols-[auto_auto_minmax(0,1fr)_6.5rem] sm:gap-2">
                         <div className="shrink-0">
-                          <span className="mb-1 block text-xs font-extrabold tracking-wider text-pencil-gray uppercase">Qty</span>
-                          <div className="flex shrink-0 items-center rounded-lg border border-faded-gray bg-white">
+                          <span className="mb-1 block text-xs font-semibold tracking-wider text-ink-muted uppercase">Qty</span>
+                          <div className="flex shrink-0 items-center rounded-lg border border-border bg-surface">
                             <Button
                               type="button"
                               variant="ghost"
@@ -328,7 +328,7 @@ export default function EditBillDialog({
                               onClick={() =>
                                 setLineQuantity(line, line.quantity > 0 ? round2(line.quantity - 1) : 0)
                               }
-                              className="size-9 rounded-l-lg text-muted-foreground"
+                              className="size-9 rounded-l-lg text-ink-muted"
                             >
                               <Minus size={14} />
                             </Button>
@@ -346,7 +346,7 @@ export default function EditBillDialog({
                               onFocus={(e) => e.currentTarget.select()}
                               onBlur={commit}
                               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                              className="h-9 w-14 border-x-2 border-faded-gray text-center text-sm font-semibold text-foreground focus:outline-none focus-visible:border-eager-green focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30"
+                              className="h-9 w-14 border-x border-border text-center text-sm font-semibold text-ink focus:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/30"
                             />
                             <Button
                               type="button"
@@ -354,16 +354,16 @@ export default function EditBillDialog({
                               size="icon"
                               aria-label={`Increase ${line.name}`}
                               onClick={() => setLineQuantity(line, line.quantity + 1)}
-                              className="size-9 rounded-r-lg text-muted-foreground"
+                              className="size-9 rounded-r-lg text-ink-muted"
                             >
                               <Plus size={14} />
                             </Button>
                           </div>
                         </div>
                         <div className="w-28 shrink-0 sm:w-auto">
-                          <span className="mb-1 block text-xs font-extrabold tracking-wider text-pencil-gray uppercase">Unit</span>
+                          <span className="mb-1 block text-xs font-semibold tracking-wider text-ink-muted uppercase">Unit</span>
                           <Select value={line.unitName} onValueChange={(v) => v && setLineUnit(line, v)}>
-                            <SelectTrigger size="sm" className="h-9 w-full gap-1 bg-white" aria-label={`Unit for ${line.name}`}>
+                            <SelectTrigger size="sm" className="h-9 w-full gap-1 bg-surface" aria-label={`Unit for ${line.name}`}>
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -377,7 +377,7 @@ export default function EditBillDialog({
                           </Select>
                         </div>
                         <div className="min-w-[120px] flex-1 sm:min-w-0 sm:flex-initial">
-                          <span className="mb-1 block truncate text-xs font-extrabold tracking-wider text-pencil-gray uppercase">
+                          <span className="mb-1 block truncate text-xs font-semibold tracking-wider text-ink-muted uppercase">
                             Rate / {line.unitName}
                           </span>
                           <div className="flex items-center gap-1">
@@ -395,7 +395,7 @@ export default function EditBillDialog({
                               onFocus={(e) => e.currentTarget.select()}
                               onBlur={commit}
                               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                              className="h-9 w-full rounded-lg border border-faded-gray bg-white px-2 text-right text-sm font-bold text-charcoal tabular-nums focus:border-eager-green focus:outline-none"
+                              className="h-9 w-full rounded-lg border border-border bg-surface px-2 text-right text-sm font-bold text-ink tabular-nums focus:border-brand focus:outline-none"
                             />
                             <Button
                               type="button"
@@ -404,15 +404,15 @@ export default function EditBillDialog({
                               aria-label={`Use shelf price for ${line.name}`}
                               title={`Shelf price: ${formatNPR(shelfRate)} per ${line.unitName}`}
                               onClick={() => setLineRate(line, round2(shelfRate))}
-                              className="shrink-0 text-muted-foreground hover:text-eager-green"
+                              className="shrink-0 text-ink-muted hover:text-brand"
                             >
                               <RotateCcw size={13} />
                             </Button>
                           </div>
-                          <p className="mt-0.5 truncate text-xs text-muted-foreground">shelf {formatNPR(shelfRate)}</p>
+                          <p className="mt-0.5 truncate text-xs text-ink-muted">shelf {formatNPR(shelfRate)}</p>
                         </div>
                         <div className="min-w-[90px] text-right ml-auto sm:ml-0">
-                          <span className="mb-1 block text-xs font-extrabold tracking-wider text-pencil-gray uppercase">Total</span>
+                          <span className="mb-1 block text-xs font-semibold tracking-wider text-ink-muted uppercase">Total</span>
                           <div className="text-sm font-bold text-foreground">{formatNPR(n.subtotal)}</div>
                           <div className="text-xs text-muted-foreground">
                             {line.factor !== 1 ? `= ${n.baseQty} ${line.baseUnit}` : `${line.unitName}`}

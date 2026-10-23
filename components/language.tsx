@@ -113,7 +113,7 @@ export function LanguageToggle({ compact = false }: { compact?: boolean }) {
           onClick={() => setLang(option)}
           className={cn(
             "rounded-md px-2 py-0.5 font-bold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring coarse:min-h-9 coarse:px-3",
-            lang === option ? "bg-eager-green text-white" : "text-sidebar-foreground/70 hover:text-sidebar-accent-foreground",
+            lang === option ? "bg-brand text-brand-foreground" : "text-ink-muted hover:text-ink",
           )}
         >
           {option === "en" ? "EN" : "ने"}

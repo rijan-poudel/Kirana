@@ -54,7 +54,7 @@ export default function ShortcutHelp() {
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="flex items-center gap-2 text-base font-extrabold">
-          <Keyboard size={17} className="text-eager-green" /> {t("Keyboard shortcuts", "किबोर्ड सर्टकट")}
+          <Keyboard size={17} className="text-brand" /> {t("Keyboard shortcuts", "किबोर्ड सर्टकट")}
         </h2>
         <ul className="mt-3 divide-y divide-border/60">
           {ROWS.map((row) => (

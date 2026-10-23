@@ -174,15 +174,15 @@ export default function ProductQuickAddDialog({
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <div className="flex items-center justify-between gap-2">
-            <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-bold text-slate-900">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-eager-green/10 text-eager-green shrink-0">
+            <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-bold text-ink">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand shrink-0">
                 <Plus size={18} strokeWidth={2.5} />
               </span>
               <span>{t("Quick Add Item", "नयाँ सामान थप्नुहोस्")}</span>
             </DialogTitle>
             {barcode && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 shrink-0">
-                <ScanBarcode size={12} className="text-slate-400" />
+              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-muted px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-muted shrink-0">
+                <ScanBarcode size={12} className="text-ink-muted" />
                 {barcode}
               </span>
             )}
@@ -220,7 +220,7 @@ export default function ProductQuickAddDialog({
                 }
               }}
               placeholder={t("e.g. Wai Wai Chicken, Sunlight Soap…", "जस्तै: वाइवाइ चाउचाउ, साबुन…")}
-              className="h-11 text-base font-medium rounded-xl border-slate-200 focus:border-eager-green"
+              className="h-11 text-base font-medium rounded-xl border-border focus:border-brand"
               required
             />
             {errors.name && <p className="text-xs font-semibold text-rose-600">{errors.name}</p>}
@@ -229,12 +229,12 @@ export default function ProductQuickAddDialog({
           {/* ── 2. Selling Price & Quick Unit Selection ── */}
           <div className="grid grid-cols-[1fr_auto] gap-2.5 items-end">
             <div className="space-y-1.5 min-w-0">
-              <label htmlFor="quick-price" className="text-xs font-bold text-slate-700 uppercase tracking-wide flex items-center justify-between">
+              <label htmlFor="quick-price" className="text-xs font-bold text-ink uppercase tracking-wide flex items-center justify-between">
                 <span>{t("Selling Price", "बिक्री मूल्य")} (रु.)</span>
                 <span className="text-[11px] font-normal text-muted-foreground">{t("Required", "अनिवार्य")}</span>
               </label>
               <div className="relative">
-                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
+                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-ink-muted">
                   Rs.
                 </span>
                 <Input
@@ -250,7 +250,7 @@ export default function ProductQuickAddDialog({
                     if (errors.retail) setErrors((prev) => ({ ...prev, retail: "" }));
                   }}
                   placeholder="0.00"
-                  className="h-11 pl-11 text-base font-bold text-slate-900 rounded-xl border-slate-200 focus:border-eager-green"
+                  className="h-11 pl-11 text-base font-bold text-ink rounded-xl border-border focus:border-brand"
                   required
                 />
               </div>
@@ -259,10 +259,10 @@ export default function ProductQuickAddDialog({
 
             {/* Quick Unit Chips for Bulk & Packets */}
             <div className="space-y-1.5 shrink-0">
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wide block">
+              <label className="text-xs font-bold text-ink uppercase tracking-wide block">
                 {t("Unit", "एकाइ")}
               </label>
-              <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/80">
+              <div className="flex items-center gap-1 bg-surface-muted p-1 rounded-xl border border-border">
                 {(["pcs", "kg", "liter"] as const).map((u) => {
                   const active = baseUnit === u;
                   const label = u === "pcs" ? t("Pcs", "गोटा") : u === "kg" ? t("Kg (Bulk)", "केजी") : t("Liter", "लिटर");
@@ -274,8 +274,8 @@ export default function ProductQuickAddDialog({
                       className={cn(
                         "px-2.5 py-1.5 text-xs font-bold rounded-lg transition-all coarse:min-h-9 cursor-pointer",
                         active
-                          ? "bg-white text-eager-green shadow-xs border border-slate-200/60"
-                          : "text-slate-600 hover:text-slate-900",
+                          ? "bg-brand text-brand-foreground shadow-2xs"
+                          : "text-ink-muted hover:text-ink",
                       )}
                     >
                       {label}
@@ -328,8 +328,8 @@ export default function ProductQuickAddDialog({
                           className={cn(
                             "rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer",
                             category === c
-                              ? "border-eager-green bg-eager-green text-white"
-                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100",
+                              ? "border-brand bg-brand text-brand-foreground"
+                              : "border-border bg-surface text-ink-muted hover:bg-surface-muted",
                           )}
                         >
                           {c}
@@ -401,8 +401,8 @@ export default function ProductQuickAddDialog({
                           className={cn(
                             "px-2 py-1 text-xs font-bold rounded-md border transition-colors cursor-pointer",
                             openingStock === String(count)
-                              ? "border-eager-green bg-eager-green text-white"
-                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100",
+                              ? "border-brand bg-brand text-brand-foreground"
+                              : "border-border bg-surface text-ink-muted hover:bg-surface-muted",
                           )}
                         >
                           {count}
@@ -440,7 +440,7 @@ export default function ProductQuickAddDialog({
                 type="button"
                 onClick={() => submit(true)}
                 disabled={busy}
-                className="bg-eager-green hover:bg-eager-green/90 text-white font-bold shadow-md shadow-eager-green/20 coarse:min-h-10 cursor-pointer"
+                className="bg-brand hover:bg-brand-hover text-brand-foreground font-bold shadow-xs coarse:min-h-10 cursor-pointer"
               >
                 {busy ? <Loader2 className="animate-spin" size={14} /> : <CheckCircle2 size={16} />}
                 {t("Save & Add to Bill", "सुरक्षित गरी बिलमा थप्नुहोस्")}

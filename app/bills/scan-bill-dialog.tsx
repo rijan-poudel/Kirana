@@ -359,7 +359,7 @@ export default function ScanBillDialog({
           <TabsContent value="photo" className="mt-3">
             <label
               className={cn(
-                "flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-storybook-green/40 px-6 py-8 text-center transition-colors hover:border-eager-green/60",
+                "flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-surface-muted/50 px-6 py-8 text-center transition-colors hover:border-brand/60",
                 photoBusy && "pointer-events-none opacity-60",
               )}
             >
@@ -373,7 +373,7 @@ export default function ScanBillDialog({
                   e.target.value = "";
                 }}
               />
-              {photoBusy ? <Loader2 className="animate-spin text-eager-green" /> : <ImagePlus size={24} className="text-eager-green" />}
+              {photoBusy ? <Loader2 className="animate-spin text-brand" /> : <ImagePlus size={24} className="text-brand" />}
               <span className="text-sm font-bold">{photoBusy ? "Looking for the QR…" : "Choose a photo of the bill"}</span>
               <span className="text-xs text-muted-foreground">The QR must be square-on and fully visible</span>
             </label>
@@ -385,7 +385,7 @@ export default function ScanBillDialog({
                 type="checkbox"
                 checked={keepPhoto}
                 onChange={(e) => setKeepPhoto(e.target.checked)}
-                className="size-4 accent-eager-green"
+                className="size-4 accent-brand"
               />
               Keep the photo with the record (compressed, ~100 KB)
             </label>

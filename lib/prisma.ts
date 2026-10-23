@@ -26,11 +26,11 @@ if (process.env.NODE_ENV !== "production") {
 // caused SQLITE_BUSY errors when a backup ran alongside a sale.
 if (isFreshClient) {
   prisma
-    .$queryRawUnsafe(`PRAGMA journal_mode = WAL;`)
+    .$queryRawUnsafe(`PRAGMA busy_timeout = 5000;`)
+    .then(() => prisma.$queryRawUnsafe(`PRAGMA journal_mode = WAL;`))
     .then(() => prisma.$queryRawUnsafe(`PRAGMA synchronous = NORMAL;`))
     .then(() => prisma.$queryRawUnsafe(`PRAGMA cache_size = -64000;`))
     .then(() => prisma.$queryRawUnsafe(`PRAGMA temp_store = MEMORY;`))
-    .then(() => prisma.$queryRawUnsafe(`PRAGMA busy_timeout = 5000;`))
     .catch(() => {});
 }
 

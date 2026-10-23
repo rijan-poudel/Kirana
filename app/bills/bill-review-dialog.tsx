@@ -486,7 +486,7 @@ export default function BillReviewDialog({
         </div>
 
         {vatCheck?.ok && totalCheck?.ok && (
-          <p className="flex items-center gap-1.5 rounded-xl border border-eager-green/30 bg-storybook-green/60 px-3 py-2 text-xs font-bold text-eager-green">
+          <p className="flex items-center gap-1.5 rounded-xl border border-status-success-border bg-status-success-bg px-3 py-2 text-xs font-bold text-status-success-text">
             <CircleCheck size={14} /> The amounts agree with 13% VAT arithmetic.
           </p>
         )}
@@ -495,7 +495,7 @@ export default function BillReviewDialog({
         {mode === "create" ? (
           photoFile && (
             <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-              <input type="checkbox" checked={attachPhoto} onChange={(e) => setAttachPhoto(e.target.checked)} className="size-4 accent-eager-green" />
+              <input type="checkbox" checked={attachPhoto} onChange={(e) => setAttachPhoto(e.target.checked)} className="size-4 accent-brand" />
               Keep the scanned photo with this record (compressed, ~100 KB)
             </label>
           )
