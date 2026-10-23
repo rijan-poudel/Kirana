@@ -92,7 +92,12 @@
   - [x] Created `scripts/test-backup-wal-restore.ts` testing immediate writes under WAL, automated VACUUM INTO snapshots, temporary database restoration, and `PRAGMA integrity_check`.
   - [x] Integrated backup/restore test into `npm test`.
   - [x] Tagged `verify-2-done`.
-- [ ] **Verify 3: Credit Limit Override with Owner PIN**
+- [x] **Verify 3: Credit Limit Override with Owner PIN**
+  - [x] Replaced simple "Manager Override" checkbox in payment panel with Owner PIN modal dialog.
+  - [x] Enforced hard block on Udharo billing when customer reaches or exceeds 100% of credit limit (`projectedTotal >= limit`), requiring owner PIN authorization.
+  - [x] Added `credit_override` action in `AuditLog` capturing who, when, customer name, bill amount, previous balance, and limit.
+  - [x] Added comprehensive tests in `scripts/test-credit-limit.ts` verifying 79% (normal allowed), 80% (warning banner allowed), 100% without PIN (blocked), wrong PIN (blocked), and valid owner PIN override (approved + audited).
+  - [x] Tagged `verify-3-done`.
 - [ ] **Verify 4: Returns / Voids / Split Consistency**
 - [ ] **Verify 5: Missing / Unverified Features Pass**
 - [ ] **Verify 6: Real-Data Safety Check**

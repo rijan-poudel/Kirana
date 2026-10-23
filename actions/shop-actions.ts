@@ -9,6 +9,7 @@ import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { isBillNoCollision, padBillNo, receiptLabel } from "@/lib/bill-number";
 import { MONEY_IN_TYPE, MONEY_OUT_TYPE, SALE_TYPES, isMoneyMovement, isMoneyOut } from "@/lib/transaction-types";
 import { assertBooksUnlocked } from "@/lib/pin";
+import { pinMatches } from "@/lib/pin-crypto";
 import { describeItems, writeAudit, writeAuditTx } from "@/lib/audit";
 import type {
   ActionResult,
@@ -1683,6 +1684,51 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         dueAmount <= 0 ? "PAID" : round2(cash + advanceApplied) > 0 ? "PARTIAL" : "UDHARO";
       if (dueAmount > 0 && !customerId) {
         throw new Error("Udharo (credit) sales need a customer on the khata. Select or create one to continue.");
+      }
+
+      // Check customer credit limit before proceeding with udharo
+      const netUdharoAdded = round2(totalAmount - cash);
+      if (customerId && netUdharoAdded > 0) {
+        const cust = await tx.customer.findUnique({
+          where: { id: customerId },
+          select: { name: true, currentBalance: true, creditLimit: true },
+        });
+        if (cust && cust.creditLimit != null && cust.creditLimit > 0) {
+          const projected = round2(cust.currentBalance + netUdharoAdded);
+          if (projected >= cust.creditLimit) {
+            let authorized = false;
+            const [hashRow, saltRow] = await Promise.all([
+              tx.appSetting.findUnique({ where: { key: "pinHash" } }),
+              tx.appSetting.findUnique({ where: { key: "pinSalt" } }),
+            ]);
+
+            if (!hashRow?.value || !saltRow?.value) {
+              authorized = true;
+            } else if (input.creditOverridePin) {
+              authorized = pinMatches(input.creditOverridePin.trim(), hashRow.value, saltRow.value);
+            }
+            if (!authorized) {
+              throw new Error(
+                `Credit limit of Rs. ${cust.creditLimit} reached or exceeded (projected: Rs. ${projected}). Owner PIN override required.`
+              );
+            }
+
+            await writeAuditTx(
+              tx,
+              "credit_override",
+              `Credit limit override: bill of Rs. ${totalAmount} (Udharo Rs. ${netUdharoAdded}) allowed for ${cust.name} beyond limit Rs. ${cust.creditLimit}`,
+              {
+                customerId,
+                customerName: cust.name,
+                creditLimit: cust.creditLimit,
+                previousBalance: cust.currentBalance,
+                udharoAmount: netUdharoAdded,
+                projectedBalance: projected,
+                operator: input.operatorName ?? "Owner/Cashier",
+              }
+            );
+          }
+        }
       }
 
       // Guard stock before writing anything. Lines for the same product in

@@ -8,7 +8,9 @@ import {
   CheckCircle2,
   ChevronLeft,
   HandCoins,
+  KeyRound,
   Loader2,
+  LockKeyhole,
   Printer,
   QrCode,
   RotateCcw,
@@ -26,6 +28,16 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Segmented, SegmentedItem } from "@/components/ui/chip";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { verifyOwnerPinAction } from "@/actions/security-actions";
 import type {
   CheckoutInput,
   CheckoutResult,
@@ -99,6 +111,11 @@ export function PaymentPanel({
     { method: "FONEPAY", amount: "" },
   ]);
   const [overrideCreditLimit, setOverrideCreditLimit] = useState(false);
+  const [creditOverridePin, setCreditOverridePin] = useState<string | null>(null);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinVerifying, setPinVerifying] = useState(false);
 
   // Sync pinned customer
   useEffect(() => {
@@ -203,7 +220,7 @@ export function PaymentPanel({
         : 0;
 
     const projectedTotal = round2(activeCustomer.currentBalance + projectedUdharo);
-    const isExceeded = projectedTotal > limit;
+    const isExceeded = projectedTotal >= limit;
     const isNearLimit = !isExceeded && projectedTotal >= limit * 0.8;
 
     return {
@@ -279,12 +296,13 @@ export function PaymentPanel({
     }
 
     // Check Credit Limit Enforcement
-    if (creditLimitStatus?.isExceeded && !overrideCreditLimit) {
+    if (creditLimitStatus?.isExceeded && !creditOverridePin) {
       toast.error(
         lang === "ne"
-          ? `ग्राहकको उधारो सीमा (रु. ${creditLimitStatus.limit}) नाघ्यो! अगाडि बढ्न म्यानेजर ओभरराइड गर्नुहोस्।`
-          : `Credit limit (Rs. ${creditLimitStatus.limit}) exceeded! Check manager override to proceed.`
+          ? `ग्राहकको उधारो सीमा (रु. ${creditLimitStatus.limit}) नाघ्यो! मालिकको PIN प्रमाणीकरण आवश्यक छ।`
+          : `Credit limit (Rs. ${creditLimitStatus.limit}) reached! Owner PIN verification required.`
       );
+      setPinModalOpen(true);
       return;
     }
 
@@ -346,6 +364,7 @@ export function PaymentPanel({
               }
             : null,
         isPanBill: panMode,
+        creditOverridePin: creditOverridePin || null,
       };
 
       const res = await checkout(input);
@@ -631,19 +650,44 @@ export function PaymentPanel({
                   </div>
 
                   {creditLimitStatus.isExceeded && (
-                    <div className="mt-2 border-t border-danger/20 pt-2 flex items-center justify-between">
-                      <span className="font-bold">
-                        {lang === "ne" ? "सीमा नाघ्यो!" : "Limit Exceeded!"}
-                      </span>
-                      <label className="flex items-center gap-1.5 font-bold cursor-pointer text-ink">
-                        <input
-                          type="checkbox"
-                          checked={overrideCreditLimit}
-                          onChange={(e) => setOverrideCreditLimit(e.target.checked)}
-                          className="rounded border-border"
-                        />
-                        <span>{lang === "ne" ? "म्यानेजर ओभरराइड" : "Manager Override"}</span>
-                      </label>
+                    <div className="mt-2 border-t border-danger/20 pt-2">
+                      {creditOverridePin ? (
+                        <div className="flex items-center justify-between text-brand font-semibold">
+                          <span className="flex items-center gap-1.5 text-xs">
+                            <CheckCircle2 size={14} className="text-brand" />
+                            {lang === "ne" ? "मालिकको PIN द्वारा ओभरराइड स्वीकृत" : "Owner PIN Override Approved"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCreditOverridePin(null);
+                              setOverrideCreditLimit(false);
+                            }}
+                            className="text-[11px] text-ink-muted hover:text-danger underline cursor-pointer"
+                          >
+                            {lang === "ne" ? "रद्द" : "Reset"}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-danger text-xs">
+                            {lang === "ne" ? "उधारो सीमा नाघ्यो (१००%)" : "Limit Reached (100%)"}
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                              setPinInput("");
+                              setPinError(null);
+                              setPinModalOpen(true);
+                            }}
+                            className="pill-primary text-xs h-7 px-2.5 bg-brand text-brand-foreground hover:bg-brand-hover"
+                          >
+                            <LockKeyhole size={12} className="mr-1" />
+                            {lang === "ne" ? "मालिकको PIN प्रविष्ट गर्नुहोस्" : "Enter Owner PIN"}
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -851,7 +895,7 @@ export function PaymentPanel({
                 loading ||
                 (paymentMethod === "UDHARO" && !selectedCustomerId) ||
                 (paymentMethod === "SPLIT" && Math.abs(splitRemaining) > 0.05) ||
-                (creditLimitStatus?.isExceeded && !overrideCreditLimit)
+                (creditLimitStatus?.isExceeded && !creditOverridePin)
               }
               onClick={handleCompleteSale}
               className="pill-primary w-full justify-center shadow-xs"
@@ -878,6 +922,87 @@ export function PaymentPanel({
           </div>
         </div>
       )}
+
+      {/* Owner PIN Verification Modal for Credit Limit Override */}
+      <Dialog open={pinModalOpen} onOpenChange={setPinModalOpen}>
+        <DialogContent className="sm:max-w-xs">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-sm font-bold">
+              <LockKeyhole size={16} className="text-brand" />
+              {lang === "ne" ? "मालिकको PIN प्रविष्ट गर्नुहोस्" : "Enter Owner PIN"}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-ink-muted">
+              {lang === "ne"
+                ? "ग्राहकको उधारो सीमा नाघ्न मालिकको PIN प्रमाणीकरण आवश्यक छ।"
+                : "Owner PIN verification is required to authorize credit limit override."}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (pinInput.length < 4 || pinVerifying) return;
+              setPinVerifying(true);
+              setPinError(null);
+              try {
+                const res = await verifyOwnerPinAction(pinInput.trim());
+                if (res.ok) {
+                  setCreditOverridePin(pinInput.trim());
+                  setOverrideCreditLimit(true);
+                  setPinModalOpen(false);
+                  setPinInput("");
+                  toast.success(
+                    lang === "ne" ? "मालिकको PIN प्रमाणित भयो।" : "Owner PIN verified successfully."
+                  );
+                } else {
+                  setPinError(res.error || "Incorrect PIN");
+                }
+              } catch (err: any) {
+                setPinError(err.message || "Failed to verify PIN");
+              } finally {
+                setPinVerifying(false);
+              }
+            }}
+            className="space-y-3 pt-2"
+          >
+            <Input
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={8}
+              autoFocus
+              placeholder="••••"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ""))}
+              className="text-center text-lg tracking-widest font-mono"
+            />
+            {pinError && <p className="text-xs text-danger font-medium">{pinError}</p>}
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPinModalOpen(false)}
+                className="pill-secondary text-xs"
+              >
+                {lang === "ne" ? "रद्द" : "Cancel"}
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={pinInput.length < 4 || pinVerifying}
+                className="pill-primary text-xs"
+              >
+                {pinVerifying ? (
+                  <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                ) : (
+                  <KeyRound size={12} className="mr-1" />
+                )}
+                {lang === "ne" ? "प्रमाणित गर्नुहोस्" : "Verify & Override"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

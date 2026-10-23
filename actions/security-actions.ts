@@ -99,6 +99,19 @@ export async function unlockOwnerPin(pin: string): Promise<ActionResult<null>> {
   return { ok: true, data: null };
 }
 
+/** Verify owner PIN without setting cookie — used for single inline overrides (e.g. credit limit). */
+export async function verifyOwnerPinAction(pin: string): Promise<ActionResult<{ verified: boolean }>> {
+  const secret = await getPinSecret();
+  if (!secret) {
+    return { ok: true, data: { verified: true } };
+  }
+  const match = await verifyPin(pin);
+  if (!match) {
+    return { ok: false, error: "Incorrect owner PIN — verification failed." };
+  }
+  return { ok: true, data: { verified: true } };
+}
+
 /** Lock again immediately (clears the unlock cookie, keeps the PIN). */
 export async function lockOwnerPin(): Promise<ActionResult<null>> {
   (await cookies()).delete(PIN_COOKIE);

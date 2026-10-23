@@ -129,6 +129,10 @@ export type CheckoutInput = {
   isPanBill?: boolean;
   /** Optional split tender payment breakdown */
   payments?: SplitPaymentLine[];
+  /** Optional owner PIN provided to override customer credit limit if reached */
+  creditOverridePin?: string | null;
+  /** Optional operator / cashier name who rang up the bill */
+  operatorName?: string | null;
 };
 
 export type CheckoutLineResult = {
