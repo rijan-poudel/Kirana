@@ -139,7 +139,15 @@
   - [x] Implemented and executed automated Playwright offline test suite (`tests/offline.spec.ts`) blocking all non-localhost network traffic; verified that all pages (`/`, `/inventory`, `/customers`, `/suppliers`, `/reports`, `/reorder`) load cleanly with zero network aborts and verified computed font-family.
   - [x] Tagged `verify-7-done`.
 - [ ] **Verify 8: Visual QA & Screen States**
-- [ ] **Verify 8: Visual QA & Screen States**
+- [x] **Verify 8: Visual QA & Screen States**
+  - [x] Generated visual inspection screenshots across 7 key surfaces (`pos-counter`, `inventory`, `customers-khata`, `suppliers`, `reorder`, `reports`, `delivery`) across desktop (1440x900), tablet (1024x768), and phone (390x844) viewports in both light and dark themes (43 snapshots in `redesign-screenshots/verify/`).
+  - [x] Visual QA verified:
+    - Consistent pill-navigation hierarchy and circular action buttons with high contrast.
+    - Polished light mode and dark mode theme palettes conforming to brand tokens (#1E4D43 brand green, #A6E86A lime accent, pastel status tags).
+    - Resolved mid-animation capture artifacts by ensuring number-flow transitions fully settle before snapshot capture.
+    - Verified mobile 390px ergonomics: 2-column touch cards, segment switcher, and non-obstructive floating bottom navigation bar.
+    - Verified heavy active cart scrolling, pinned bottom CTA, and correct grand total displays.
+  - [x] Tagged `verify-8-done`.
 - [ ] **Verify 9: Final Verification & Report**
 
 ---
