@@ -83,3 +83,35 @@ export async function saveReceiptWidthMm(mm: number): Promise<ActionResult<null>
     return { ok: false, error: errorMessage(error) };
   }
 }
+
+/* ── Receipt logo ───────────────────────────────────────────────────────────
+ * Optional shop brand logo printed at the top of 80mm thermal receipts. */
+
+const LOGO_KEY = "receiptLogoUrl";
+
+export async function getReceiptLogoUrl(): Promise<string | null> {
+  const row = await prisma.appSetting.findUnique({ where: { key: LOGO_KEY } });
+  return row?.value ?? null;
+}
+
+export async function saveReceiptLogoUrl(url: string | null): Promise<ActionResult<null>> {
+  const guard = await assertBooksUnlocked();
+  if (!guard.ok) return guard;
+  try {
+    const value = (url ?? "").trim();
+    if (!value) {
+      await prisma.appSetting.deleteMany({ where: { key: LOGO_KEY } });
+    } else {
+      await prisma.appSetting.upsert({
+        where: { key: LOGO_KEY },
+        update: { value },
+        create: { key: LOGO_KEY, value },
+      });
+    }
+    revalidatePath("/reports");
+    revalidatePath("/");
+    return { ok: true, data: null };
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
+}

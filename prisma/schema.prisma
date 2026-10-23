@@ -126,6 +126,8 @@ model Transaction {
   isPanBill      Boolean           @default(false) // issued as a tax invoice (PAN bill)
   taxableAmount  Float?            @default(0) // net taxable sales before 13% VAT
   vatAmount      Float?            @default(0) // 13% output VAT
+  operatorName   String?           // Cashier / operator name who issued the bill
+  shiftId        String?           // Link to CashierShift if issued during a shift
   createdAt      DateTime          @default(now())
   customer       Customer?         @relation(fields: [customerId], references: [id], onDelete: Restrict)
   items          TransactionItem[]

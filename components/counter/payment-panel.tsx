@@ -78,6 +78,7 @@ export function PaymentPanel({
   onSaleComplete,
   paymentQrDataUrl,
   receiptWidthMm,
+  receiptLogoUrl,
   className,
 }: {
   cart: CartLine[];
@@ -91,6 +92,7 @@ export function PaymentPanel({
   onSaleComplete: () => void;
   paymentQrDataUrl?: string | null;
   receiptWidthMm?: number;
+  receiptLogoUrl?: string | null;
   className?: string;
 }) {
   const { lang, t } = useLanguage();
@@ -430,8 +432,12 @@ export function PaymentPanel({
       totalAmount: completedResult.totalAmount,
       paidAmount: completedResult.paidAmount,
       isPanBill: panMode,
+      taxableAmount: completedResult.taxableAmount,
+      vatAmount: completedResult.vatAmount,
+      operatorName: completedResult.operatorName,
+      logoUrl: receiptLogoUrl,
     };
-  }, [completedResult, activeCustomer, cart, products, discountAmount, mode, panMode]);
+  }, [completedResult, activeCustomer, cart, products, discountAmount, mode, panMode, receiptLogoUrl]);
 
   function handleResetNewSale() {
     setCompletedResult(null);

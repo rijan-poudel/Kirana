@@ -2,25 +2,82 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, QrCode } from "lucide-react";
+import { Image, Loader2, QrCode, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { savePaymentQrUrl, saveReceiptWidthMm } from "@/actions/payment-qr-actions";
+import { savePaymentQrUrl, saveReceiptLogoUrl, saveReceiptWidthMm } from "@/actions/payment-qr-actions";
 import { errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
 /**
  * Owner settings for what prints on receipts: the payment QR (paste the
- * Fonepay / Khalti / eSewa static-QR link once, customers scan-to-pay) and
- * the paper width (58/76/80 mm) the printer actually takes.
+ * Fonepay / Khalti / eSewa static-QR link once, customers scan-to-pay),
+ * the brand logo printed at the top of receipts, and the paper width (58/76/80 mm).
  */
-export default function PaymentQrCard({ currentUrl, widthMm = 76 }: { currentUrl: string | null; widthMm?: number }) {
+export default function PaymentQrCard({
+  currentUrl,
+  currentLogoUrl = null,
+  widthMm = 76,
+}: {
+  currentUrl: string | null;
+  currentLogoUrl?: string | null;
+  widthMm?: number;
+}) {
   const router = useRouter();
   const { t } = useLanguage();
   const [value, setValue] = useState(currentUrl ?? "");
+  const [logoUrl, setLogoUrl] = useState(currentLogoUrl ?? "");
   const [saving, setSaving] = useState(false);
+  const [savingLogo, setSavingLogo] = useState(false);
   const [width, setWidth] = useState(widthMm);
+
+  async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error(t("Logo image must be under 2MB.", "लोगो फाइल २MB भन्दा सानो हुनुपर्छ।"));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = reader.result as string;
+      setLogoUrl(dataUrl);
+      setSavingLogo(true);
+      try {
+        const res = await saveReceiptLogoUrl(dataUrl);
+        if (res.ok) {
+          toast.success(t("Receipt logo uploaded and saved.", "रसिदको लोगो सुरक्षित भयो।"));
+          router.refresh();
+        } else {
+          toast.error(res.error);
+        }
+      } catch (err) {
+        toast.error(errorMessage(err));
+      } finally {
+        setSavingLogo(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function removeLogo() {
+    setSavingLogo(true);
+    try {
+      const res = await saveReceiptLogoUrl(null);
+      if (res.ok) {
+        setLogoUrl("");
+        toast.success(t("Receipt logo removed.", "रसिदको लोगो हटाइयो।"));
+        router.refresh();
+      } else {
+        toast.error(res.error);
+      }
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSavingLogo(false);
+    }
+  }
 
   async function saveWidth(next: number) {
     setWidth(next);
@@ -98,6 +155,49 @@ export default function PaymentQrCard({ currentUrl, widthMm = 76 }: { currentUrl
               {mm} mm
             </Button>
           ))}
+        </div>
+      </div>
+      {/* Receipt Logo Upload Section */}
+      <div className="mt-5 border-t border-border/70 pt-4">
+        <h3 className="flex items-center gap-1.5 text-xs font-bold text-ink uppercase tracking-wider">
+          <Image size={14} className="text-brand" />
+          {t("Shop Brand Logo for Thermal Receipts", "थर्मल रसिदका लागि पसलको लोगो")}
+        </h3>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {t(
+            "Upload your shop logo to display prominently at the top of every printed thermal receipt (PNG/JPG, max 2MB).",
+            "काउन्टरबाट छापिने हरेक रसिदको माथि पसलको लोगो राख्न यहाँ फोटो अपलोड गर्नुहोस् (PNG/JPG, बढीमा २MB)।"
+          )}
+        </p>
+
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {logoUrl ? (
+            <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-muted p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={logoUrl} alt="Logo" className="h-10 max-w-[120px] object-contain" />
+              <button
+                type="button"
+                onClick={removeLogo}
+                disabled={savingLogo}
+                className="flex items-center gap-1 rounded-full bg-danger/10 hover:bg-danger/20 text-danger text-[11px] font-bold px-2.5 py-1 transition-colors cursor-pointer"
+              >
+                <Trash2 size={12} />
+                <span>{t("Remove", "हटाउनुहोस्")}</span>
+              </button>
+            </div>
+          ) : (
+            <label className="flex items-center gap-2 rounded-full border border-border bg-surface hover:bg-surface-muted text-ink px-4 py-2 text-xs font-bold shadow-2xs transition-all cursor-pointer">
+              <Upload size={14} />
+              <span>{savingLogo ? t("Saving...", "सुरक्षित गर्दै...") : t("Upload Logo Image", "लोगो फोटो अपलोड गर्नुहोस्")}</span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleLogoUpload}
+                disabled={savingLogo}
+                className="sr-only"
+              />
+            </label>
+          )}
         </div>
       </div>
     </section>

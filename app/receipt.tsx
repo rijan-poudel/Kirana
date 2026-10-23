@@ -27,13 +27,20 @@ export default function Receipt({
   const cashPaid = Math.max(data.paidAmount - advanceApplied, 0);
   return (
     <div className="font-mono text-[11px] leading-snug text-black">
+      {data.logoUrl && (
+        <div className="mb-1 text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={data.logoUrl} alt="Logo" className="mx-auto max-h-12 max-w-[120px] object-contain" />
+        </div>
+      )}
       <p className="text-center text-sm font-bold uppercase">{APP_NAME}</p>
       <p className="text-center">{APP_LOCATION}</p>
       <p className="mt-1 text-center">
-        {data.isPanBill ? "Tax Invoice" : "Receipt"} #
+        {data.isPanBill ? "Tax Invoice (कर विजक)" : "Receipt"} #
         {receiptLabel(data.billNumber, data.id)} — {formatDateTime(data.createdAt)}
       </p>
       <p className="text-center font-bold tracking-wider">{data.type === "WHOLESALE" ? "WHOLESALE (थोक)" : "RETAIL (खुद्रा)"}</p>
+      {data.operatorName && <p className="text-center text-[10px]">Operator: {data.operatorName}</p>}
       {data.customerLabel && <p className="text-center font-bold">Customer: {data.customerLabel}</p>}
       <div className="my-1 border-t border-dashed border-black/40" />
       {data.items.map((item, index) => {
@@ -65,10 +72,32 @@ export default function Receipt({
         <span>TOTAL</span>
         <span>{formatNPR(data.totalAmount)}</span>
       </div>
+      {data.isPanBill && (
+        <div className="my-1 border-t border-dashed border-black/30 pt-1 text-[10px]">
+          <div className="flex justify-between">
+            <span>TAXABLE (करयोग्य रकम)</span>
+            <span>{formatNPR(data.taxableAmount ?? round2(data.totalAmount / 1.13))}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>13% VAT (मू.अ.कर)</span>
+            <span>{formatNPR(data.vatAmount ?? round2(data.totalAmount - round2(data.totalAmount / 1.13)))}</span>
+          </div>
+        </div>
+      )}
       <div className="flex justify-between">
         <span>PAID</span>
         <span>{formatNPR(cashPaid)}</span>
       </div>
+      {data.payments && data.payments.length > 1 && (
+        <div className="my-0.5 pl-2 text-[10px] opacity-90">
+          {data.payments.map((p, idx) => (
+            <div key={idx} className="flex justify-between">
+              <span>• {p.method}{p.reference ? ` (${p.reference})` : ""}</span>
+              <span>{formatNPR(p.amount)}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {advanceApplied > 0 && (
         <div className="flex justify-between">
           <span>ADVANCE USED</span>

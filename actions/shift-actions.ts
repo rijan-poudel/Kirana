@@ -118,10 +118,22 @@ export async function closeShift({
     // Calculate cash in drawer from transactions during this shift
     const transactions = await prisma.transaction.findMany({
       where: {
-        createdAt: { gte: shift.openedAt },
+        OR: [
+          { shiftId: shift.id },
+          { createdAt: { gte: shift.openedAt }, shiftId: null },
+        ],
       },
       include: { payments: true },
     });
+
+    // Also deduct any CASH returns paid out during this shift
+    const cashReturns = await prisma.returnRecord.findMany({
+      where: {
+        createdAt: { gte: shift.openedAt },
+        refundMethod: "CASH",
+      },
+    });
+    const returnCashOut = cashReturns.reduce((sum, r) => sum + r.totalRefund, 0);
 
     let cashFromSales = 0;
     for (const t of transactions) {
@@ -143,7 +155,7 @@ export async function closeShift({
       }
     }
 
-    const expectedCash = round2(shift.openingFloat + cashFromSales);
+    const expectedCash = round2(shift.openingFloat + cashFromSales - returnCashOut);
     const variance = round2(counted - expectedCash);
 
     await prisma.cashierShift.update({

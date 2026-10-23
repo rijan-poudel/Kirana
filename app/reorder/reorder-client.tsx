@@ -65,6 +65,7 @@ export default function ReorderClient({
   const [severity, setSeverity] = useState<"all" | "out" | "low">("all");
   const [category, setCategory] = useState<string>("all");
   const [printing, setPrinting] = useState(false);
+  const [printingGroup, setPrintingGroup] = useState<SupplierGroup | null>(null);
   const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const categories = useMemo(() => {
@@ -104,10 +105,11 @@ export default function ReorderClient({
   }
 
   useEffect(() => {
-    if (!printing) return;
+    if (!printing && !printingGroup) return;
     document.body.classList.add("print-sheet");
     function finish() {
       setPrinting(false);
+      setPrintingGroup(null);
       if (cleanupTimer.current) {
         clearTimeout(cleanupTimer.current);
         cleanupTimer.current = null;
@@ -122,7 +124,7 @@ export default function ReorderClient({
       window.removeEventListener("afterprint", finish);
       if (cleanupTimer.current) clearTimeout(cleanupTimer.current);
     };
-  }, [printing]);
+  }, [printing, printingGroup]);
 
   const reorderList = useMemo(() => {
     return filtered
@@ -468,17 +470,27 @@ export default function ReorderClient({
                     </div>
                   </div>
 
-                  {/* 1-Click WhatsApp PO Button */}
-                  <a
-                    href={waLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white px-4 py-2 text-xs font-bold shadow-xs transition-all cursor-pointer"
-                  >
-                    <MessageCircle className="h-4 w-4" />
-                    <span>{lang === "ne" ? "WhatsApp मा PO पठाउनुहोस्" : "Share PO via WhatsApp"}</span>
-                    <ExternalLink className="h-3 w-3 opacity-80" />
-                  </a>
+                  {/* PO Action Buttons: Print PO & WhatsApp */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPrintingGroup(group)}
+                      className="flex items-center gap-1.5 rounded-full border border-border bg-surface hover:bg-surface-muted text-ink px-3 py-2 text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>{lang === "ne" ? "PO छाप्नुहोस्" : "Print PO"}</span>
+                    </button>
+                    <a
+                      href={waLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white px-3.5 py-2 text-xs font-bold shadow-xs transition-all cursor-pointer"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      <span>{lang === "ne" ? "WhatsApp मा PO" : "Share PO via WhatsApp"}</span>
+                      <ExternalLink className="h-3 w-3 opacity-80" />
+                    </a>
+                  </div>
                 </div>
 
                 {/* Items Table */}
@@ -744,6 +756,72 @@ export default function ReorderClient({
               </div>
               <div>
                 <p className="font-semibold">Verified / Ordered By:</p>
+                <div className="mt-8 border-t border-gray-400 w-44" />
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {printingGroup &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="p-8 max-w-4xl mx-auto bg-white text-black font-sans">
+            <div className="flex items-start justify-between border-b-2 border-black pb-4">
+              <div>
+                <h1 className="text-xl font-bold tracking-tight">{APP_NAME}</h1>
+                <p className="text-xs text-gray-600">{APP_LOCATION}</p>
+                <h2 className="mt-2 text-base font-bold">
+                  Purchase Order — {printingGroup.supplierName}
+                </h2>
+                {printingGroup.supplierPhone && (
+                  <p className="text-xs text-gray-600">Contact: {printingGroup.supplierPhone}</p>
+                )}
+              </div>
+              <div className="text-right text-xs text-gray-600">
+                <p>Date: {formatDateTime(new Date().toISOString())}</p>
+                <p className="mt-1 font-semibold text-gray-900">{printingGroup.items.length} items to supply</p>
+              </div>
+            </div>
+
+            <table className="mt-4 w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-black text-gray-700 font-bold uppercase text-xs">
+                  <th className="py-2 pr-2">S.N.</th>
+                  <th className="py-2 pr-3">Product Name</th>
+                  <th className="py-2 pr-3">Category</th>
+                  <th className="py-2 pr-3 text-right">Current Stock</th>
+                  <th className="py-2 pr-3 text-right font-bold">Order Quantity</th>
+                  <th className="py-2 text-left pl-3">Confirmation / Dispatch Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {printingGroup.items.map((item, idx) => (
+                  <tr key={item.p.id} className="border-b border-gray-200">
+                    <td className="py-2 pr-2 font-mono text-xs">{idx + 1}</td>
+                    <td className="py-2 pr-3 font-semibold">{item.p.name}</td>
+                    <td className="py-2 pr-3 text-gray-600">{item.p.category}</td>
+                    <td className="py-2 pr-3 text-right font-mono">
+                      {formatQuantity(item.p.stockQuantity)} {item.p.baseUnit}
+                    </td>
+                    <td className="py-2 pr-3 text-right font-bold font-mono">
+                      {formatQuantity(item.suggest)} {item.p.baseUnit}
+                    </td>
+                    <td className="py-2 pl-3 border-l border-gray-200 text-gray-400">
+                      __________________________
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="mt-12 flex justify-between pt-6 border-t border-gray-300 text-xs">
+              <div>
+                <p className="font-semibold">Prepared By (Shopkeeper):</p>
+                <div className="mt-8 border-t border-gray-400 w-44" />
+              </div>
+              <div>
+                <p className="font-semibold">Received / Acknowledged By:</p>
                 <div className="mt-8 border-t border-gray-400 w-44" />
               </div>
             </div>

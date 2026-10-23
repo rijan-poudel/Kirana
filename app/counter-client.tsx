@@ -40,6 +40,7 @@ export default function CounterClient({
   todayStats,
   paymentQrDataUrl,
   receiptWidthMm,
+  receiptLogoUrl,
 }: {
   products: ProductCardData[];
   customers: CustomerOption[];
@@ -47,6 +48,7 @@ export default function CounterClient({
   todayStats: { bills: number; salesValue: number; cashCollected: number };
   paymentQrDataUrl?: string | null;
   receiptWidthMm?: number;
+  receiptLogoUrl?: string | null;
 }) {
   const router = useRouter();
   const { lang, t } = useLanguage();
@@ -319,6 +321,7 @@ export default function CounterClient({
             }}
             paymentQrDataUrl={paymentQrDataUrl}
             receiptWidthMm={receiptWidthMm}
+            receiptLogoUrl={receiptLogoUrl}
           />
         </div>
       </div>

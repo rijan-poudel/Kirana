@@ -51,12 +51,14 @@ export default function TransactionsTable({
   customers,
   paymentQrDataUrl,
   receiptWidthMm,
+  receiptLogoUrl,
 }: {
   rows: ReportRowData[];
   products: ProductCardData[];
   customers: CustomerOption[];
   paymentQrDataUrl?: string | null;
   receiptWidthMm?: number;
+  receiptLogoUrl?: string | null;
 }) {
   const { t } = useLanguage();
   const router = useRouter();
@@ -478,6 +480,10 @@ export default function TransactionsTable({
                     id: printTarget.id,
                     billNumber: printTarget.billNumber,
                     isPanBill: printTarget.isPanBill,
+                    taxableAmount: printTarget.taxableAmount,
+                    vatAmount: printTarget.vatAmount,
+                    operatorName: printTarget.operatorName,
+                    logoUrl: receiptLogoUrl,
                     createdAt: printTarget.time,
                     type: printTarget.typeLabel,
                     totalAmount: printTarget.totalAmount,
@@ -487,6 +493,7 @@ export default function TransactionsTable({
                     paymentStatus: printTarget.paymentStatus,
                     customerLabel: printTarget.customerName,
                     items: printTarget.items,
+                    payments: printTarget.payments,
                   }}
                 />
               </ReceiptPrintPortal>

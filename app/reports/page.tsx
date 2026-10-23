@@ -23,11 +23,11 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { autoBackupIfNeeded, listBackups } from "@/lib/backup";
 import { getLang, tFor } from "@/lib/server-lang";
-import { getPaymentQrDataUrl, getPaymentQrUrl, getReceiptWidthMm } from "@/actions/payment-qr-actions";
+import { getPaymentQrDataUrl, getPaymentQrUrl, getReceiptLogoUrl, getReceiptWidthMm } from "@/actions/payment-qr-actions";
 import PaymentQrCard from "./payment-qr-card";
 import { formatNPR, formatPercentage, formatQuantity, round2 } from "@/lib/format";
 import { CountUpNpr } from "@/components/number-flow";
-import { describeRange, startOfDay, startOfToday, toDateKey } from "@/lib/utils";
+import { cn, describeRange, startOfDay, startOfToday, toDateKey } from "@/lib/utils";
 import BackupPanel from "./backup-panel";
 import AuditTrailSection from "./audit-trail-section";
 import DateNav, { type ReportsView } from "./date-nav";
@@ -109,13 +109,28 @@ export default async function ReportsPage({
   // backup age badge catches up on the next visit.
   void autoBackupIfNeeded();
 
-  const [sales, payments, payouts, outstanding, products, allCustomers, purchases, auditLogs, paymentQrDataUrl, paymentQrUrl, receiptWidthMm] = await Promise.all([
+  const [
+    sales,
+    payments,
+    payouts,
+    outstanding,
+    products,
+    allCustomers,
+    purchases,
+    auditLogs,
+    paymentQrDataUrl,
+    paymentQrUrl,
+    receiptWidthMm,
+    receiptLogoUrl,
+    returnsList,
+  ] = await Promise.all([
     prisma.transaction.findMany({
       where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, type: { in: ["RETAIL", "WHOLESALE"] } },
       orderBy: { createdAt: "desc" },
       include: {
         customer: { select: { name: true } },
         items: { include: { product: { select: { name: true, baseUnit: true, costPrice: true, category: true } } } },
+        payments: true,
       },
     }),
     prisma.transaction.findMany({
@@ -162,6 +177,11 @@ export default async function ReportsPage({
     getPaymentQrDataUrl(),
     getPaymentQrUrl(),
     getReceiptWidthMm(),
+    getReceiptLogoUrl(),
+    prisma.returnRecord.findMany({
+      where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive } },
+      include: { items: true },
+    }).catch(() => []),
   ]);
 
   const backups = listBackups();
@@ -202,13 +222,52 @@ export default async function ReportsPage({
     isFavorite: c.isFavorite,
   }));
 
-  // paidAmount on a sale can include advance that came off the khata, which
-  // never touched the drawer — only real cash counts as cash in.
-  const cashFromSales = round2(sales.reduce((sum, t) => sum + (t.paidAmount - t.advanceApplied), 0));
-  const udharoAdded = round2(sales.reduce((sum, t) => sum + Math.max(t.totalAmount - t.paidAmount, 0), 0));
+  // Method breakdown (Cash, Fonepay, eSewa, Khalti, Card, Bank, Udharo)
+  const methodTotals = {
+    CASH: 0,
+    FONEPAY: 0,
+    ESEWA: 0,
+    KHALTI: 0,
+    CARD: 0,
+    BANK: 0,
+    UDHARO: 0,
+  };
+
+  for (const s of sales) {
+    if (s.payments && s.payments.length > 0) {
+      for (const p of s.payments) {
+        const m = p.method as keyof typeof methodTotals;
+        if (m in methodTotals) {
+          methodTotals[m] = round2(methodTotals[m] + p.amount);
+        } else {
+          methodTotals.CASH = round2(methodTotals.CASH + p.amount);
+        }
+      }
+    } else {
+      // Legacy bill before Payment table
+      if (s.paymentStatus === "UDHARO") {
+        methodTotals.UDHARO = round2(methodTotals.UDHARO + s.totalAmount);
+      } else {
+        const cash = round2(s.paidAmount - s.advanceApplied);
+        const due = round2(Math.max(s.totalAmount - s.paidAmount, 0));
+        methodTotals.CASH = round2(methodTotals.CASH + cash);
+        if (due > 0) methodTotals.UDHARO = round2(methodTotals.UDHARO + due);
+      }
+    }
+  }
+
+  // Cash refunds given back to customers from returns
+  const cashRefundsFromReturns = round2(
+    returnsList.filter((r) => r.refundMethod === "CASH").reduce((sum, r) => sum + r.totalRefund, 0)
+  );
+
+  const cashFromSales = methodTotals.CASH;
+  const udharoAdded = methodTotals.UDHARO;
   const creditPayments = round2(payments.reduce((sum, p) => sum + p.totalAmount, 0));
   const advanceRefunded = round2(payouts.reduce((sum, p) => sum + p.totalAmount, 0));
-  const totalCash = round2(cashFromSales + creditPayments - advanceRefunded);
+
+  // Expected cash for drawer uses CASH ONLY: Cash from sales + Khata cash in - Advance refunds out - Return cash out
+  const totalCash = round2(cashFromSales + creditPayments - advanceRefunded - cashRefundsFromReturns);
   const salesTotal = round2(sales.reduce((sum, t) => sum + t.totalAmount, 0));
   const discountsGiven = round2(sales.reduce((sum, t) => sum + t.discountAmount, 0));
   const cogs = round2(
@@ -237,6 +296,9 @@ export default async function ReportsPage({
       id: t.id,
       billNumber: t.billNumber,
       isPanBill: t.isPanBill,
+      taxableAmount: t.taxableAmount,
+      vatAmount: t.vatAmount,
+      operatorName: t.operatorName,
       time: t.createdAt.toISOString(),
       typeLabel: t.type,
       customerName: t.customer?.name ?? null,
@@ -255,6 +317,11 @@ export default async function ReportsPage({
       discountNote: t.discountNote,
       paidAmount: t.paidAmount,
       paymentStatus: t.paymentStatus,
+      payments: t.payments.map((p) => ({
+        method: p.method as any,
+        amount: p.amount,
+        reference: p.reference,
+      })),
     });
   }
   for (const p of [...payments, ...payouts]) {
@@ -658,7 +725,14 @@ export default async function ReportsPage({
           )}
         </div>
       </div>
-      <TransactionsTable rows={visibleRows} products={productData} customers={customerData} paymentQrDataUrl={paymentQrDataUrl} receiptWidthMm={receiptWidthMm} />
+      <TransactionsTable
+        rows={visibleRows}
+        products={productData}
+        customers={customerData}
+        paymentQrDataUrl={paymentQrDataUrl}
+        receiptWidthMm={receiptWidthMm}
+        receiptLogoUrl={receiptLogoUrl}
+      />
     </section>
   );
 
@@ -758,20 +832,49 @@ export default async function ReportsPage({
             {t("Count the drawer, match it against these numbers, then file the printed closing sheet.", "दराज गन्नुहोस्, यी संख्यासँग मिलाउनुहोस्, अनि छापिएको बन्दी पाना फाइल गर्नुहोस्।")}
           </p>
         </div>
-        <DaySummaryPrint summary={daySummary} rows={visibleRows} />
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { label: t("Cash in hand", "हातमा नगद"), value: formatNPR(totalCash) },
-          { label: t("Udharo added", "उधारो थपियो"), value: formatNPR(udharoAdded) },
-          { label: t("Credit payments", "खाता भुक्तानी"), value: formatNPR(creditPayments) },
-          { label: t("Bhaansi given", "छूट दिइयो"), value: formatNPR(discountsGiven) },
-        ].map((s) => (
-          <div key={s.label} className="rounded-lg border border-border px-3 py-2.5">
-            <p className="text-xs text-muted-foreground">{s.label}</p>
-            <p className="mt-0.5 text-lg font-bold whitespace-nowrap">{s.value}</p>
+
+      <div className="mt-4 space-y-4">
+        {/* Prominent Expected Drawer Cash Card */}
+        <div className="rounded-2xl border-2 border-brand/30 bg-brand/5 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-wider text-brand">
+              {t("Expected Drawer Cash (Count Currency)", "दराजमा हुनुपर्ने नगद (नगद मात्र)")}
+            </span>
+            <p className="text-2xl font-black text-brand tracking-tight mt-0.5">
+              {formatNPR(totalCash)}
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              {t("Real physical cash from sales + Khata cash in − Advance refunds − Return refunds", "नगद बिक्री + खाता असुली − अग्रिम फिर्ता − सामान फिर्ता")}
+            </p>
           </div>
-        ))}
+          <DaySummaryPrint summary={daySummary} rows={visibleRows} />
+        </div>
+
+        {/* 7-Method Breakdown */}
+        <div>
+          <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
+            {t("Payment Method Breakdown", "भुक्तानी विधि अनुसार जम्मा विवरण")}
+          </h3>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+            {[
+              { label: t("Cash (नगद)", "Cash (नगद)"), val: methodTotals.CASH, color: "text-emerald-700 dark:text-emerald-400 font-bold" },
+              { label: "Fonepay QR", val: methodTotals.FONEPAY, color: "text-rose-600 dark:text-rose-400" },
+              { label: "eSewa", val: methodTotals.ESEWA, color: "text-green-600 dark:text-green-400" },
+              { label: "Khalti", val: methodTotals.KHALTI, color: "text-purple-600 dark:text-purple-400" },
+              { label: t("Card (कार्ड)", "Card (कार्ड)"), val: methodTotals.CARD, color: "text-blue-600 dark:text-blue-400" },
+              { label: t("Bank (बैंक)", "Bank (बैंक)"), val: methodTotals.BANK, color: "text-cyan-600 dark:text-cyan-400" },
+              { label: t("Udharo (उधारो)", "Udharo (उधारो)"), val: methodTotals.UDHARO, color: "text-amber-600 dark:text-amber-400 font-bold" },
+            ].map((m) => (
+              <div key={m.label} className="rounded-xl border border-border bg-muted/30 p-2.5">
+                <p className="text-[11px] font-semibold text-muted-foreground truncate">{m.label}</p>
+                <p className={cn("text-sm font-bold mt-0.5 truncate", m.color)}>
+                  {formatNPR(m.val)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -790,7 +893,7 @@ export default async function ReportsPage({
         <BackupPanel backups={backups} />
       </section>
 
-      <PaymentQrCard currentUrl={paymentQrUrl} widthMm={receiptWidthMm} />
+      <PaymentQrCard currentUrl={paymentQrUrl} currentLogoUrl={receiptLogoUrl} widthMm={receiptWidthMm} />
       <AuditTrailSection logs={auditLogs} />
     </>
   );

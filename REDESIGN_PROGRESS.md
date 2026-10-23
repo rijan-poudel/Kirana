@@ -105,7 +105,18 @@
   - [x] Preserved 100% backwards compatibility for legacy transactions created before the `Payment` table existed.
   - [x] Added integration suite `scripts/test-returns-void-consistency.ts` covering partial return void rejection, split tender refund methods, edit synchronization, and return constraints.
   - [x] Tagged `verify-4-done`.
-- [ ] **Verify 5: Missing / Unverified Features Pass**
+- [x] **Verify 5: Missing / Unverified Features Pass**
+  - [x] Day closing and Reports show dedicated per-payment-method totals (Cash, Fonepay, eSewa, Khalti, Card, Bank, Udharo), and expected drawer cash calculates exclusively from cash takings minus cash refunds.
+  - [x] Added additive fields `operatorName` and `shiftId` to `Transaction` model; `checkout()` captures active operator and links active shift.
+  - [x] Cashier shift closing aggregates transactions by linked `shiftId` (or shift timeframe) and properly accounts for cash return refunds.
+  - [x] 13% VAT on PAN bills: `taxableAmount` and `vatAmount` are computed and stored on transaction rows, displayed on thermal receipts with tax breakdown, and included in the CSV export.
+  - [x] Reorder sheet: added "Print Purchase Order" modal/portal for each supplier group formatted for clean A4 printing alongside WhatsApp sharing.
+  - [x] Notifications bell: added distinct "no backup in 7 days" critical alert banner and overdue supplier payables with total count and amount.
+  - [x] GS1 variable weight/price barcode parser implemented for prefixes 20-29 with EAN-13 check digit validation and unit tests (`scripts/test-barcode-parser.ts`).
+  - [x] Receipt logo customization: added upload, storage, and preview in Reports settings, and rendering on thermal receipts.
+  - [x] Hardware scale: Web Serial integration documented as skipped (requires physical RS-232/USB scale device and browser interactive user gesture; cannot be executed in headless CI/server environment).
+  - [x] Tagged `verify-5-done`.
+- [ ] **Verify 6: Real-Data Safety Check**
 - [ ] **Verify 6: Real-Data Safety Check**
 - [ ] **Verify 7: Offline + Self-hosted Fonts**
 - [ ] **Verify 8: Visual QA & Screen States**

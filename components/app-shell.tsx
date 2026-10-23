@@ -152,16 +152,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     expiringCount: number;
     khataExceededCount: number;
     overduePayablesCount: number;
+    overduePayablesAmount?: number;
     backupOverdue: boolean;
+    backupCritical7Days?: boolean;
     hoursSinceBackup: number | null;
+    daysSinceBackup?: number | null;
     totalAlerts: number;
   }>({
     lowStockCount: 0,
     expiringCount: 0,
     khataExceededCount: 0,
     overduePayablesCount: 0,
+    overduePayablesAmount: 0,
     backupOverdue: false,
+    backupCritical7Days: false,
     hoursSinceBackup: null,
+    daysSinceBackup: null,
     totalAlerts: 0,
   });
 
@@ -304,8 +310,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <DropdownMenuSeparator className="bg-border" />
 
                 <div className="space-y-1.5 p-1 text-xs max-h-80 overflow-y-auto">
-                  {/* Backup overdue warning with 1-click download */}
-                  {alerts.backupOverdue && (
+                  {/* Critical 7-day backup alert */}
+                  {alerts.backupCritical7Days ? (
+                    <div className="rounded-xl border border-danger/40 bg-status-danger-bg p-2.5 text-status-danger-text">
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-danger mt-0.5" />
+                        <div className="flex-1 min-w-0">
+                          <p className="font-bold text-xs text-danger">
+                            {lang === "ne" ? "अति जरुरी: ७ दिनदेखि ब्याकअप छैन!" : "CRITICAL: No backup in 7+ days!"}
+                          </p>
+                          <p className="text-[11px] mt-0.5 opacity-90 leading-tight">
+                            {lang === "ne"
+                              ? "१ हप्ताभन्दा बढी समयदेखि ब्याकअप लिइएको छैन। डाटा हराउने उच्च जोखिम छ।"
+                              : `Last backup was ${alerts.daysSinceBackup ?? "7+"} days ago. High data loss risk.`}
+                          </p>
+                          <a
+                            href="/api/backup"
+                            download
+                            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-danger hover:bg-danger/90 text-white px-2.5 py-1 text-[11px] font-bold shadow-2xs transition-colors"
+                          >
+                            <Download className="h-3 w-3" />
+                            <span>{lang === "ne" ? "तुरुन्त ब्याकअप लिनुहोस्" : "Backup Now"}</span>
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  ) : alerts.backupOverdue ? (
+                    /* 24-hour backup prompt */
                     <div className="rounded-xl border border-amber-200 bg-status-warning-bg p-2.5 text-status-warning-text">
                       <div className="flex items-start gap-2">
                         <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
@@ -329,7 +360,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </div>
                       </div>
                     </div>
-                  )}
+                  ) : null}
 
                   {/* Low Stock Alert */}
                   {alerts.lowStockCount > 0 && (
@@ -397,6 +428,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           {alerts.overduePayablesCount} {lang === "ne" ? "आपूर्तिकर्तालाई तिर्न बाँकी" : "suppliers with payables due"}
                         </p>
                         <p className="text-[11px] text-ink-muted">
+                          {alerts.overduePayablesAmount ? `कुल रु. ${alerts.overduePayablesAmount.toLocaleString("en-IN")} • ` : ""}
                           {lang === "ne" ? "बिल तथा भुक्तानी हेर्नुहोस्" : "View supplier bills"}
                         </p>
                       </div>

@@ -73,15 +73,19 @@ export async function GET(request: NextRequest) {
         "Time",
         "Receipt #",
         "Type",
+        "PAN Bill",
         "Customer",
         "Items",
         "Gross total",
         "Discount",
         "Discount note",
+        "Taxable amount",
+        "13% VAT",
         "Net total",
         "Paid",
         "Due",
         "Status",
+        "Operator",
       ].join(","),
     );
     for (const t of sales) {
@@ -89,6 +93,8 @@ export async function GET(request: NextRequest) {
         .map((i) => `${formatQuantity(i.quantity)} ${i.product.name}${i.unitName ? ` (${i.unitName})` : ""}`)
         .join("; ");
       const gross = round2(t.totalAmount + t.discountAmount);
+      const taxable = t.taxableAmount ?? (t.isPanBill ? round2(t.totalAmount / 1.13) : 0);
+      const vat = t.vatAmount ?? (t.isPanBill ? round2(t.totalAmount - taxable) : 0);
       const date = t.createdAt;
       rows.push(
         [
@@ -96,11 +102,14 @@ export async function GET(request: NextRequest) {
           `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`,
           `#${receiptLabel(t.billNumber, t.id)}`,
           t.type,
+          t.isPanBill ? "YES" : "NO",
           t.customer?.name ?? "Cash walk-in",
           itemsText,
           gross.toFixed(2),
           t.discountAmount.toFixed(2),
           t.discountNote ?? "",
+          taxable.toFixed(2),
+          vat.toFixed(2),
           t.totalAmount.toFixed(2),
           round2(t.paidAmount - t.advanceApplied).toFixed(2),
           // An overpay parks the extra as advance (paidAmount runs past the
@@ -109,6 +118,7 @@ export async function GET(request: NextRequest) {
           // guard from turning the cell into spreadsheet text.
           Math.max(round2(t.totalAmount - t.paidAmount), 0).toFixed(2),
           t.paymentStatus,
+          t.operatorName ?? "",
         ]
           .map(csvCell)
           .join(","),
@@ -122,17 +132,19 @@ export async function GET(request: NextRequest) {
           `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`,
           `#${receiptLabel(p.billNumber, p.id)}`,
           p.type,
+          "NO",
           p.customer?.name ?? "",
           isMoneyOut(p.type) ? "Advance refunded to customer" : "Khata settlement",
           "",
           "",
           "",
+          "0.00",
+          "0.00",
           p.totalAmount.toFixed(2),
-          // Money out belongs in the paid column too, so the day's cash in the
-          // spreadsheet nets correctly against what the shop actually took.
           p.totalAmount.toFixed(2),
           "0.00",
           "PAID",
+          p.operatorName ?? "",
         ]
           .map(csvCell)
           .join(","),

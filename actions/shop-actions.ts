@@ -1783,6 +1783,22 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         }
       }
 
+      const taxableAmount = input.isPanBill ? round2(totalAmount / 1.13) : 0;
+      const vatAmount = input.isPanBill ? round2(totalAmount - taxableAmount) : 0;
+
+      // Link to active cashier shift if one is currently open
+      let shiftId: string | null = null;
+      try {
+        const activeShift = await tx.cashierShift.findFirst({
+          where: { status: "OPEN" },
+          orderBy: { openedAt: "desc" },
+          select: { id: true },
+        });
+        if (activeShift) shiftId = activeShift.id;
+      } catch {
+        // Shift linkage is best-effort
+      }
+
       const transaction = await tx.transaction.create({
         data: {
           customerId,
@@ -1797,6 +1813,10 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
           advanceApplied,
           paymentStatus,
           isPanBill: input.isPanBill === true,
+          taxableAmount,
+          vatAmount,
+          operatorName: input.operatorName?.trim() || null,
+          shiftId,
           // Automatic and unique — the shopkeeper never types it, and the
           // printed bill carries this same number.
           billNumber: await nextSalesBillNo(tx),
@@ -1863,6 +1883,9 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         transactionId: transaction.id,
         billNumber: transaction.billNumber,
         isPanBill: transaction.isPanBill,
+        taxableAmount,
+        vatAmount,
+        operatorName: transaction.operatorName,
         type,
         grossTotal,
         discountAmount,

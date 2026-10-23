@@ -157,6 +157,9 @@ export type CheckoutResult = {
   transactionId: string;
   billNumber: string | null; // automatic, unique
   isPanBill: boolean;
+  taxableAmount?: number;
+  vatAmount?: number;
+  operatorName?: string | null;
   type: string;
   grossTotal: number; // before any discount
   discountAmount: number; // bhaansi taken off, in rupees
@@ -426,6 +429,10 @@ export type ReceiptData = {
   id: string;
   billNumber?: string | null; // automatic, unique — printed in place of the raw id
   isPanBill?: boolean; // tax invoice
+  taxableAmount?: number | null;
+  vatAmount?: number | null;
+  operatorName?: string | null;
+  logoUrl?: string | null;
   createdAt: string; // ISO
   type: string; // RETAIL | WHOLESALE
   totalAmount: number;
@@ -436,6 +443,7 @@ export type ReceiptData = {
   paymentStatus: string;
   customerLabel: string | null;
   items: ReceiptLine[];
+  payments?: SplitPaymentLine[];
 };
 
 /** A line on a day-report row, with the product id so it can be edited later. */
@@ -446,6 +454,9 @@ export type ReportRowData = {
   id: string;
   billNumber: string | null; // automatic, unique — printed on the receipt
   isPanBill: boolean;
+  taxableAmount?: number | null;
+  vatAmount?: number | null;
+  operatorName?: string | null;
   time: string;
   typeLabel: string; // RETAIL | WHOLESALE | PAYMENT
   customerName: string | null;
@@ -455,6 +466,7 @@ export type ReportRowData = {
   discountAmount: number;
   discountNote: string | null;
   paidAmount: number;
+  payments?: SplitPaymentLine[];
   paymentStatus: string;
 };
 
