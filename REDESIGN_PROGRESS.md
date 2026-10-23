@@ -147,6 +147,14 @@
   - [x] Full Playwright E2E and visual test suite executed (`npx playwright test`): 70/70 tests passing across 5 workers, 0 failures.
   - [x] Tagged `verify-9-done`.
   - [x] Generated comprehensive final delivery report with review and merge instructions.
+- [x] **Verify 10: Counter UX Hardening & Layout Ergonomics**
+  - [x] **Multi-Tab Warning False-Positive Elimination**: Completely overhauled `hooks/use-tab-lock.ts` active tab heartbeat registry map. Corrected tab comparison logic so a single tab never triggers the collision banner on page load. Added dismissible close (`X`) button to the banner in `app/counter-client.tsx`.
+  - [x] **Horizontal Viewport Overflow Elimination**: Solved horizontal overflow on standard 1366x768 screens in `components/app-shell.tsx` by hiding shortcut badges below 2xl (`hidden 2xl:flex`), adding `overflow-x-clip` on root wrapper, and setting `min-w-0 shrink overflow-x-auto scrollbar-none` on the center nav pill.
+  - [x] **In-Place Panel Replacement**: Eliminated right column double-stacking in `app/counter-client.tsx` by cleanly hiding `CartPanel` when `PaymentPanel` is open (`checkoutOpen && "hidden"`).
+  - [x] **Docked Checkout Action**: Refactored `components/counter/payment-panel.tsx` to dock the header and the "Complete Sale (Enter)" CTA button while making the middle keypad and tender inputs scrollable with `max-h-[calc(100vh-140px)]`.
+  - [x] **Product Shelf Compact Controls**: Compacted tools row (Camera, Mute, Return, Pricing Mode) in `components/counter/product-shelf.tsx` into a single neat row without wrapping.
+  - [x] **Automated Regression Suite**: Created `tests/inspect-ux-errors.spec.ts` testing all 11 routes across 4 viewports (1366, 1440, 1024, 390); verified 0 horizontal overflow, 0 uncaught errors, 0 console errors, and 0 failed HTTP requests.
+  - [x] Tagged `verify-10-done`.
 
 ---
 

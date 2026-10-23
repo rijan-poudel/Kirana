@@ -189,14 +189,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [pathname]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink antialiased">
+    <div className="flex min-h-screen flex-col bg-canvas text-ink antialiased w-full max-w-full overflow-x-clip">
       {/* ── TOP NAVIGATION BAR ── */}
-      <header className="sticky top-0 z-30 px-3 py-2.5 sm:px-6">
-        <div className="mx-auto flex max-w-[1520px] items-center justify-between gap-2 rounded-full border border-border bg-surface/90 px-3 py-2 shadow-xs backdrop-blur-md">
+      <header className="sticky top-0 z-30 px-3 py-2 sm:px-4 lg:px-6">
+        <div className="mx-auto flex w-full max-w-[1520px] items-center justify-between gap-2 rounded-full border border-border bg-surface/90 px-2.5 py-1.5 sm:px-3 sm:py-2 shadow-xs backdrop-blur-md min-w-0">
           {/* Brand Logo & Location */}
           <Link
             href="/"
-            className="flex shrink-0 items-center gap-2.5 rounded-full py-1 pr-3 pl-1.5 transition-opacity hover:opacity-90"
+            className="flex shrink-0 items-center gap-2 rounded-full py-1 pr-2.5 pl-1.5 transition-opacity hover:opacity-90"
             title={`${APP_NAME} (${APP_LOCATION})`}
           >
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-accent font-bold shadow-xs">
@@ -218,7 +218,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
 
           {/* Desktop Nav Items: Rounded Pill Container */}
-          <nav className="hidden lg:flex items-center gap-1 rounded-full bg-surface-muted/70 p-1 border border-border/70">
+          <nav className="hidden lg:flex items-center gap-1 rounded-full bg-surface-muted/70 p-1 border border-border/70 min-w-0 shrink overflow-x-auto scrollbar-none">
             {MAIN_NAV_ITEMS.map((item) => {
               const active = isNavActive(item, pathname);
               const Icon = item.icon;
@@ -227,7 +227,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "group relative flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-all duration-150",
+                    "group relative flex items-center gap-1.5 xl:gap-2 rounded-full px-2.5 xl:px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 shrink-0",
                     active
                       ? "bg-brand text-brand-foreground shadow-xs"
                       : "text-ink-muted hover:bg-surface hover:text-ink"
@@ -237,7 +237,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <span>{lang === "ne" ? item.subLabel : item.label}</span>
                   <span
                     className={cn(
-                      "flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-mono",
+                      "hidden 2xl:flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-mono",
                       active
                         ? "bg-white/20 text-brand-foreground"
                         : "bg-surface-muted text-ink-muted/80 group-hover:bg-border"
@@ -251,7 +251,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           {/* Right Controls: Circular Icon Buttons + Avatar Chip */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             {/* Search / Command palette */}
             <button
               type="button"
@@ -455,7 +455,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="flex h-7 w-7 items-center justify-center rounded-full bg-brand/10 text-brand font-bold">
                   M
                 </div>
-                <div className="hidden md:block leading-none">
+                <div className="hidden xl:block leading-none">
                   <div className="flex items-center gap-1 font-semibold text-ink">
                     <span>Gaindakot</span>
                     <ChevronDown className="h-3 w-3 text-ink-muted" />

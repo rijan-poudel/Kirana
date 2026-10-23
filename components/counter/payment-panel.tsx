@@ -455,7 +455,7 @@ export function PaymentPanel({
   return (
     <div
       className={cn(
-        "relative flex h-full flex-col rounded-3xl border border-border bg-surface p-4 shadow-sm",
+        "relative flex h-full max-h-[calc(100vh-140px)] flex-col rounded-3xl border border-border bg-surface p-4 shadow-sm overflow-hidden",
         className
       )}
     >
@@ -535,9 +535,9 @@ export function PaymentPanel({
         </div>
       ) : (
         /* ── INLINE SLIDE-IN PAYMENT PANEL ── */
-        <div className="flex h-full flex-col justify-between overflow-y-auto">
+        <div className="flex h-full flex-col overflow-hidden">
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-border/70 pb-3">
+          <div className="flex shrink-0 items-center justify-between border-b border-border/70 pb-3">
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -561,7 +561,7 @@ export function PaymentPanel({
             </button>
           </div>
 
-          <div className="my-3 space-y-3.5">
+          <div className="flex-1 overflow-y-auto my-3 space-y-3.5 pr-1 scrollbar-none">
             {/* Big Net Total Banner */}
             <div className="rounded-2xl border border-brand/20 bg-brand/5 p-4 text-center">
               <p className="text-xs font-semibold text-ink-muted uppercase tracking-wider">
@@ -894,7 +894,7 @@ export function PaymentPanel({
           </div>
 
           {/* Footer Complete CTA */}
-          <div className="border-t border-border/70 pt-3 space-y-2">
+          <div className="shrink-0 border-t border-border/70 pt-3 space-y-2">
             <Button
               size="lg"
               disabled={

@@ -12,6 +12,7 @@ import {
   ShoppingBag,
   ShoppingCart,
   Store,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,7 @@ export default function CounterClient({
 
   // Multi-tab lock protection
   const { hasMultipleTabs } = useTabLock();
+  const [tabAlertDismissed, setTabAlertDismissed] = useState(false);
 
   // Cart hook
   const {
@@ -197,14 +199,25 @@ export default function CounterClient({
   return (
     <div className="flex flex-col gap-4">
       {/* Multi-tab Collision Alert */}
-      {hasMultipleTabs && (
-        <div className="flex items-center gap-2 rounded-2xl border border-status-warning-border bg-status-warning-bg/60 p-3 text-xs font-semibold text-status-warning-text">
-          <Layers className="h-4 w-4 shrink-0" />
-          <span>
-            {lang === "ne"
-              ? "सचेत: अर्को ट्याबमा पनि काउन्टर खुला छ। एउटै ब्राउजरमा दुई बिलिङ गर्दा नम्बर जुध्न सक्छ।"
-              : "Notice: Another Counter tab is open in this browser. Keep one open for fastest billing."}
-          </span>
+      {hasMultipleTabs && !tabAlertDismissed && (
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-status-warning-border bg-status-warning-bg/60 px-3.5 py-2 text-xs font-semibold text-status-warning-text animate-in fade-in">
+          <div className="flex items-center gap-2">
+            <Layers className="h-4 w-4 shrink-0 text-status-warning-text" />
+            <span>
+              {lang === "ne"
+                ? "सचेत: अर्को ट्याबमा पनि काउन्टर खुला छ। एउटै ब्राउजरमा दुई बिलिङ गर्दा नम्बर जुध्न सक्छ।"
+                : "Notice: Another Counter tab is open in this browser. Keep one open for fastest billing."}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTabAlertDismissed(true)}
+            className="rounded-full p-1 hover:bg-status-warning-bg text-status-warning-text cursor-pointer transition-colors"
+            title="Dismiss notice"
+            aria-label="Dismiss notice"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
@@ -279,7 +292,7 @@ export default function CounterClient({
           />
         </div>
 
-        {/* RIGHT PANE: Live Bill + Slide-in Payment Panel (768px+) */}
+        {/* RIGHT PANE: Live Bill OR In-place Payment Panel */}
         <div
           className={cn(
             "relative md:col-span-5 xl:col-span-5 min-h-[550px]",
@@ -287,42 +300,47 @@ export default function CounterClient({
           )}
         >
           {/* Live Bill Register */}
-          <CartPanel
-            cart={cart}
-            products={products}
-            customers={customers}
-            pinnedCustomerId={pinnedCustomerId}
-            onClearPinnedCustomer={() => setPinnedCustomerId(null)}
-            onOpenCustomerPicker={() => setCustomerPickerModalOpen(true)}
-            onUpdateQuantity={updateQuantity}
-            onUpdateRate={updateRate}
-            onChangeUnit={changeUnit}
-            onRemoveLine={removeFromCart}
-            onClearCart={clearCart}
-            onHoldBill={handleHoldBill}
-            onOpenCheckout={() => setCheckoutOpen(true)}
-            lastAddedKey={lastAddedKey}
-            previewBillNo={previewBillNo}
-          />
+          <div className={cn("h-full", checkoutOpen && "hidden")}>
+            <CartPanel
+              cart={cart}
+              products={products}
+              customers={customers}
+              pinnedCustomerId={pinnedCustomerId}
+              onClearPinnedCustomer={() => setPinnedCustomerId(null)}
+              onOpenCustomerPicker={() => setCustomerPickerModalOpen(true)}
+              onUpdateQuantity={updateQuantity}
+              onUpdateRate={updateRate}
+              onChangeUnit={changeUnit}
+              onRemoveLine={removeFromCart}
+              onClearCart={clearCart}
+              onHoldBill={handleHoldBill}
+              onOpenCheckout={() => setCheckoutOpen(true)}
+              lastAddedKey={lastAddedKey}
+              previewBillNo={previewBillNo}
+            />
+          </div>
 
-          {/* Inline Slide-in Payment Panel */}
-          <PaymentPanel
-            cart={cart}
-            products={products}
-            customers={customers}
-            pinnedCustomerId={pinnedCustomerId}
-            mode={mode}
-            panMode={panMode}
-            isOpen={checkoutOpen}
-            onClose={() => setCheckoutOpen(false)}
-            onSaleComplete={() => {
-              clearCart();
-              router.refresh();
-            }}
-            paymentQrDataUrl={paymentQrDataUrl}
-            receiptWidthMm={receiptWidthMm}
-            receiptLogoUrl={receiptLogoUrl}
-          />
+          {/* In-place Payment Panel (Smoothly takes over the right column) */}
+          {checkoutOpen && (
+            <PaymentPanel
+              cart={cart}
+              products={products}
+              customers={customers}
+              pinnedCustomerId={pinnedCustomerId}
+              mode={mode}
+              panMode={panMode}
+              isOpen={checkoutOpen}
+              onClose={() => setCheckoutOpen(false)}
+              onSaleComplete={() => {
+                clearCart();
+                setCheckoutOpen(false);
+                router.refresh();
+              }}
+              paymentQrDataUrl={paymentQrDataUrl}
+              receiptWidthMm={receiptWidthMm}
+              receiptLogoUrl={receiptLogoUrl}
+            />
+          )}
         </div>
       </div>
 

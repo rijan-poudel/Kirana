@@ -117,11 +117,11 @@ export function ProductShelf({
 
   return (
     <div className={cn("flex flex-col gap-4", className)}>
-      {/* ── STICKY SEARCH & CONTROL HEADER ── */}
-      <div className="sticky top-14 z-20 flex flex-col gap-3 rounded-[24px] border border-border bg-surface/95 p-3 sm:p-4 shadow-2xs backdrop-blur-md">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+      {/* ── SEARCH & CONTROL HEADER ── */}
+      <div className="flex flex-col gap-2.5 rounded-[24px] border border-border bg-surface p-3 sm:p-3.5 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Search Box with Scan Flash Cue */}
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative flex-1 min-w-[180px]">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
             <input
               type="text"
@@ -133,7 +133,7 @@ export function ProductShelf({
                   : "Scan barcode or search product ( / )..."
               }
               className={cn(
-                "h-10 w-full rounded-full border bg-surface-muted/50 pl-10 pr-9 text-xs font-semibold text-ink placeholder:text-ink-muted/60 transition-all outline-none focus:border-brand focus:bg-surface focus:ring-3 focus:ring-brand/20",
+                "h-9.5 w-full rounded-full border bg-surface-muted/50 pl-10 pr-9 text-xs font-semibold text-ink placeholder:text-ink-muted/60 transition-all outline-none focus:border-brand focus:bg-surface focus:ring-3 focus:ring-brand/20",
                 scanFlash
                   ? "border-accent ring-4 ring-accent/30 bg-accent/10"
                   : "border-border hover:border-brand/40"
@@ -151,61 +151,64 @@ export function ProductShelf({
             )}
           </div>
 
-          {/* Camera Scanner Trigger */}
-          <button
-            type="button"
-            onClick={onOpenScanner}
-            className="flex h-10 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-brand/40 hover:bg-surface-muted active:scale-95 cursor-pointer"
-            title="Open Camera Scanner"
-          >
-            <Camera className="h-4 w-4 text-brand" />
-            <span className="hidden sm:inline">{lang === "ne" ? "क्यामेरा स्क्यान" : "Camera"}</span>
-          </button>
-
-          {/* Scan Beep Sound Toggle */}
-          <button
-            type="button"
-            onClick={onToggleSound}
-            className={cn(
-              "flex h-10 w-10 items-center justify-center rounded-full border transition-all active:scale-95 cursor-pointer",
-              soundEnabled
-                ? "border-border bg-surface text-brand hover:border-brand/40"
-                : "border-border bg-surface-muted text-ink-muted"
-            )}
-            title={soundEnabled ? "Sound enabled (click to mute)" : "Sound muted (click to unmute)"}
-            aria-label="Toggle scan sound"
-          >
-            {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-          </button>
-
-          {/* Quick Return & Exchange Button */}
-          {onOpenReturn && (
+          {/* Quick Action Tools Group */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Camera Scanner Trigger */}
             <button
               type="button"
-              onClick={onOpenReturn}
-              className="flex h-10 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-brand/40 hover:bg-surface-muted active:scale-95 cursor-pointer"
-              title="Return or Exchange Items"
+              onClick={onOpenScanner}
+              className="flex h-9.5 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-brand/40 hover:bg-surface-muted active:scale-95 cursor-pointer"
+              title="Open Camera Scanner"
             >
-              <RotateCcw className="h-3.5 w-3.5 text-brand" />
-              <span className="hidden md:inline">{lang === "ne" ? "फिर्ता" : "Return"}</span>
+              <Camera className="h-4 w-4 text-brand" />
+              <span className="hidden sm:inline">{lang === "ne" ? "क्यामेरा" : "Camera"}</span>
             </button>
-          )}
 
-          {/* Mode Switch: Retail ⇄ Wholesale */}
-          <Segmented aria-label="Pricing Mode">
-            <SegmentedItem
-              checked={mode === "retail"}
-              onClick={() => onModeChange("retail")}
+            {/* Scan Beep Sound Toggle */}
+            <button
+              type="button"
+              onClick={onToggleSound}
+              className={cn(
+                "flex h-9.5 w-9.5 items-center justify-center rounded-full border transition-all active:scale-95 cursor-pointer",
+                soundEnabled
+                  ? "border-border bg-surface text-brand hover:border-brand/40"
+                  : "border-border bg-surface-muted text-ink-muted"
+              )}
+              title={soundEnabled ? "Sound enabled (click to mute)" : "Sound muted (click to unmute)"}
+              aria-label="Toggle scan sound"
             >
-              {lang === "ne" ? "खुद्रा" : "Retail"}
-            </SegmentedItem>
-            <SegmentedItem
-              checked={mode === "wholesale"}
-              onClick={() => onModeChange("wholesale")}
-            >
-              {lang === "ne" ? "थोक" : "Wholesale"}
-            </SegmentedItem>
-          </Segmented>
+              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </button>
+
+            {/* Quick Return & Exchange Button */}
+            {onOpenReturn && (
+              <button
+                type="button"
+                onClick={onOpenReturn}
+                className="flex h-9.5 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-brand/40 hover:bg-surface-muted active:scale-95 cursor-pointer"
+                title="Return or Exchange Items"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-brand" />
+                <span className="hidden sm:inline">{lang === "ne" ? "फिर्ता" : "Return"}</span>
+              </button>
+            )}
+
+            {/* Mode Switch: Retail ⇄ Wholesale */}
+            <Segmented aria-label="Pricing Mode">
+              <SegmentedItem
+                checked={mode === "retail"}
+                onClick={() => onModeChange("retail")}
+              >
+                {lang === "ne" ? "खुद्रा" : "Retail"}
+              </SegmentedItem>
+              <SegmentedItem
+                checked={mode === "wholesale"}
+                onClick={() => onModeChange("wholesale")}
+              >
+                {lang === "ne" ? "थोक" : "Wholesale"}
+              </SegmentedItem>
+            </Segmented>
+          </div>
         </div>
 
         {/* Category Filter Chips Horizontal Strip */}
