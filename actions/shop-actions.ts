@@ -1742,6 +1742,9 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
               authorized = true;
             } else if (input.creditOverridePin) {
               authorized = pinMatches(input.creditOverridePin.trim(), hashRow.value, saltRow.value);
+              if (!authorized) {
+                throw new Error("Invalid owner PIN. Authorization failed.");
+              }
             }
             if (!authorized) {
               throw new Error(

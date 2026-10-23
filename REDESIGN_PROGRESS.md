@@ -116,8 +116,16 @@
   - [x] Receipt logo customization: added upload, storage, and preview in Reports settings, and rendering on thermal receipts.
   - [x] Hardware scale: Web Serial integration documented as skipped (requires physical RS-232/USB scale device and browser interactive user gesture; cannot be executed in headless CI/server environment).
   - [x] Tagged `verify-5-done`.
-- [ ] **Verify 6: Real-Data Safety Check**
-- [ ] **Verify 6: Real-Data Safety Check**
+- [x] **Verify 6: Real-Data Safety Check**
+  - [x] Verified pristine state of live database against initial pre-redesign snapshot (`backups/pre-redesign-20261023_145713.db`).
+  - [x] Ran automated deep inspection (`scripts/verify-real-data.ts`) across all 12 pre-redesign tables (`Customer`, `Product`, `Supplier`, `Transaction`, `TransactionItem`, `PurchaseBill`, `SupplierPayment`, `DeliveryLog`, `DeliveryItem`, `ProductUnit`, `StockMove`, `AppSetting`):
+    - Row counts 100% preserved or expanded additively.
+    - 100% value identity verified on all original columns for every single pre-existing row; zero data lost or mutated.
+  - [x] Tested query compatibility on pre-redesign data across all views (POS product catalogue, Inventory stock levels, Customers ledger, Suppliers payables, Reports transactions summary, Delivery/Purchase logs) to confirm graceful defaults on nullable additions.
+  - [x] Hardened test suites (`test-hardening.ts`, `test-credit-limit.ts`, `test-returns-void-consistency.ts`) to run on ephemeral scratch SQLite databases in `os.tmpdir()`, guaranteeing that `npm test` never writes into or alters `prisma/shop.db`.
+  - [x] Integrated `scripts/verify-real-data.ts` into `npm test` suite.
+  - [x] Tagged `verify-6-done`.
+- [ ] **Verify 7: Offline + Self-hosted Fonts**
 - [ ] **Verify 7: Offline + Self-hosted Fonts**
 - [ ] **Verify 8: Visual QA & Screen States**
 - [ ] **Verify 9: Final Verification & Report**

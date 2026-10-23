@@ -1,7 +1,20 @@
+import { execSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import assert from "node:assert/strict";
-import prisma from "@/lib/prisma";
-import { checkout, editTransaction, processReturn, voidTransaction } from "@/actions/shop-actions";
-import { round2 } from "@/lib/format";
+
+const scratch = path.join(os.tmpdir(), `kirana-returns-void-test-${process.pid}.db`);
+process.env.DATABASE_URL = `file:${scratch}`;
+execSync("npx prisma db push --skip-generate", {
+  cwd: path.resolve(import.meta.dirname, ".."),
+  stdio: "pipe",
+  env: process.env,
+});
+
+const prisma = (await import("@/lib/prisma")).default;
+const { checkout, editTransaction, processReturn, voidTransaction } = await import("@/actions/shop-actions");
+const { round2 } = await import("@/lib/format");
 
 async function run() {
   console.log("returns, voids, and split payment consistency tests");
@@ -298,9 +311,11 @@ async function run() {
   console.log("all returns, voids, and split payment consistency tests passed\n");
 }
 
-run()
-  .catch((err) => {
-    console.error(err);
-    process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());
+try {
+  await run();
+} finally {
+  await prisma.$disconnect();
+  fs.rmSync(scratch, { force: true });
+  fs.rmSync(`${scratch}-wal`, { force: true });
+  fs.rmSync(`${scratch}-shm`, { force: true });
+}

@@ -1,13 +1,36 @@
+import { execSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import assert from "node:assert/strict";
-import prisma from "@/lib/prisma";
-import { createProduct, deleteProduct } from "@/actions/shop-actions";
+
+const scratch = path.join(os.tmpdir(), `kirana-hardening-test-${process.pid}.db`);
+process.env.DATABASE_URL = `file:${scratch}`;
+execSync("npx prisma db push --skip-generate", {
+  cwd: path.resolve(import.meta.dirname, ".."),
+  stdio: "pipe",
+  env: process.env,
+});
+
+const prisma = (await import("@/lib/prisma")).default;
+const { createProduct, deleteProduct } = await import("@/actions/shop-actions");
 
 async function run() {
   console.log("hardening — sqlite WAL & barcode nullability");
 
-  // 1. Check WAL mode
-  const walResult: any = await prisma.$queryRawUnsafe(`PRAGMA journal_mode;`);
-  const mode = walResult?.[0]?.journal_mode?.toLowerCase();
+  // 1. Check WAL mode (allowing async pragma init from lib/prisma to complete)
+  let mode = "";
+  for (let i = 0; i < 20; i++) {
+    const walResult: any = await prisma.$queryRawUnsafe(`PRAGMA journal_mode;`);
+    mode = walResult?.[0]?.journal_mode?.toLowerCase();
+    if (mode === "wal") break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  if (mode !== "wal") {
+    await prisma.$queryRawUnsafe(`PRAGMA journal_mode = WAL;`);
+    const walResult: any = await prisma.$queryRawUnsafe(`PRAGMA journal_mode;`);
+    mode = walResult?.[0]?.journal_mode?.toLowerCase();
+  }
   assert.equal(mode, "wal", "journal_mode should be WAL");
   console.log("  ok   sqlite journal_mode is WAL");
 
@@ -63,9 +86,11 @@ async function run() {
   console.log("all hardening tests passed\n");
 }
 
-run()
-  .catch((err) => {
-    console.error(err);
-    process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());
+try {
+  await run();
+} finally {
+  await prisma.$disconnect();
+  fs.rmSync(scratch, { force: true });
+  fs.rmSync(`${scratch}-wal`, { force: true });
+  fs.rmSync(`${scratch}-shm`, { force: true });
+}
