@@ -36,6 +36,15 @@ async function doCreateBackupFile(): Promise<BackupInfo> {
     counter += 1;
   }
 
+  // Checkpoint and truncate the WAL journal so all pending in-flight writes
+  // are consolidated before the snapshot is produced.
+  try {
+    await prisma.$queryRawUnsafe(`PRAGMA wal_checkpoint(TRUNCATE)`);
+  } catch {
+    // If checkpoint fails due to another active read transaction, VACUUM INTO
+    // still produces a transactionally-consistent snapshot.
+  }
+
   // Escape single quotes for the raw SQL literal; VACUUM INTO fails if the
   // target file already exists, which the uniqueness loop above prevents.
   const sqlPath = filepath.split(path.sep).join("/").replace(/'/g, "''");

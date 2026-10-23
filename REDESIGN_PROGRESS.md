@@ -86,7 +86,12 @@
   - [x] Ensure `.gitignore` ignores `*.db`, `*.db-wal`, `*.db-shm`, `*.db-journal`, `/backups/*`, `/public/uploads/*`
   - [x] Preserved `/backups/.gitkeep` and added `/public/uploads/.gitkeep`
   - [x] Commit & tag `verify-1-done`
-- [ ] **Verify 2: WAL + Backup/Restore Safety**
+- [x] **Verify 2: WAL + Backup/Restore Safety**
+  - [x] Switched `PRAGMA wal_checkpoint(TRUNCATE)` in `lib/backup.ts` and `actions/backup-actions.ts` to `$queryRawUnsafe` (SQLite pragmas return tabular results which crash `$executeRawUnsafe`).
+  - [x] Verified restore flow cleanly purges stale `-wal` and `-shm` sidecars before swapping the database.
+  - [x] Created `scripts/test-backup-wal-restore.ts` testing immediate writes under WAL, automated VACUUM INTO snapshots, temporary database restoration, and `PRAGMA integrity_check`.
+  - [x] Integrated backup/restore test into `npm test`.
+  - [x] Tagged `verify-2-done`.
 - [ ] **Verify 3: Credit Limit Override with Owner PIN**
 - [ ] **Verify 4: Returns / Voids / Split Consistency**
 - [ ] **Verify 5: Missing / Unverified Features Pass**

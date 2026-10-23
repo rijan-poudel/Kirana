@@ -80,7 +80,11 @@ export async function restoreBackup(filename: string): Promise<ActionResult<{ re
     if (!fs.existsSync(dbPath)) {
       throw new Error("The live database file was not found where the app expects it — restore manually instead.");
     }
-    await prisma.$executeRawUnsafe(`PRAGMA wal_checkpoint(TRUNCATE)`);
+    try {
+      await prisma.$queryRawUnsafe(`PRAGMA wal_checkpoint(TRUNCATE)`);
+    } catch {
+      // Best-effort checkpoint before copying
+    }
     const safetyName = `pre-restore-${stamp}.db`;
     fs.copyFileSync(dbPath, path.join(BACKUPS_DIR, safetyName));
     await writeAudit("restore", `A restore from ${filename} was made — the books as they were are saved as ${safetyName}`);
