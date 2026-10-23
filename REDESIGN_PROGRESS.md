@@ -131,14 +131,6 @@
   - [x] Verified PWA service worker (`public/sw.js`) and manifest (`public/manifest.webmanifest`) for offline capability and local asset caching.
   - [x] Implemented and executed automated Playwright offline test suite (`tests/offline.spec.ts`) blocking all non-localhost network traffic; verified that all pages (`/`, `/inventory`, `/customers`, `/suppliers`, `/reports`, `/reorder`) load cleanly with zero network aborts and verified computed font-family.
   - [x] Tagged `verify-7-done`.
-- [ ] **Verify 8: Visual QA & Screen States**
-- [x] **Verify 7: Offline + Self-hosted Fonts**
-  - [x] Verified font loading in `app/layout.tsx` uses Next.js self-hosted fonts (`Plus_Jakarta_Sans` & `Noto_Sans_Devanagari`) bundled at build time; verified zero Google Fonts runtime requests.
-  - [x] Audited `app/globals.css`, `public/`, and components for external CDN assets, scripts, or styles: zero external CDN dependencies exist.
-  - [x] Verified PWA service worker (`public/sw.js`) and manifest (`public/manifest.webmanifest`) for offline capability and local asset caching.
-  - [x] Implemented and executed automated Playwright offline test suite (`tests/offline.spec.ts`) blocking all non-localhost network traffic; verified that all pages (`/`, `/inventory`, `/customers`, `/suppliers`, `/reports`, `/reorder`) load cleanly with zero network aborts and verified computed font-family.
-  - [x] Tagged `verify-7-done`.
-- [ ] **Verify 8: Visual QA & Screen States**
 - [x] **Verify 8: Visual QA & Screen States**
   - [x] Generated visual inspection screenshots across 7 key surfaces (`pos-counter`, `inventory`, `customers-khata`, `suppliers`, `reorder`, `reports`, `delivery`) across desktop (1440x900), tablet (1024x768), and phone (390x844) viewports in both light and dark themes (43 snapshots in `redesign-screenshots/verify/`).
   - [x] Visual QA verified:
@@ -148,7 +140,13 @@
     - Verified mobile 390px ergonomics: 2-column touch cards, segment switcher, and non-obstructive floating bottom navigation bar.
     - Verified heavy active cart scrolling, pinned bottom CTA, and correct grand total displays.
   - [x] Tagged `verify-8-done`.
-- [ ] **Verify 9: Final Verification & Report**
+- [x] **Verify 9: Final Verification & Report**
+  - [x] Full test suite executed (`npm test`): 14/14 suites passing, 0 failures.
+  - [x] Full TypeScript compiler check executed (`npx tsc --noEmit`): 0 errors, 0 warnings.
+  - [x] Full production Next.js build executed (`npm run build`): compiled successfully, 0 lint/type errors, static & dynamic routes generated.
+  - [x] Full Playwright E2E and visual test suite executed (`npx playwright test`): 70/70 tests passing across 5 workers, 0 failures.
+  - [x] Tagged `verify-9-done`.
+  - [x] Generated comprehensive final delivery report with review and merge instructions.
 
 ---
 
