@@ -98,7 +98,13 @@
   - [x] Added `credit_override` action in `AuditLog` capturing who, when, customer name, bill amount, previous balance, and limit.
   - [x] Added comprehensive tests in `scripts/test-credit-limit.ts` verifying 79% (normal allowed), 80% (warning banner allowed), 100% without PIN (blocked), wrong PIN (blocked), and valid owner PIN override (approved + audited).
   - [x] Tagged `verify-3-done`.
-- [ ] **Verify 4: Returns / Voids / Split Consistency**
+- [x] **Verify 4: Returns / Voids / Split Consistency**
+  - [x] Protected `voidTransaction` against double-restocking / double-refund by cleanly rejecting voids on bills with active return records.
+  - [x] Hardened `editTransaction` to block in-place edits on bills with return records and synchronize `Payment` rows when bill totals or dues are corrected.
+  - [x] Validated `processReturn` against original bills: rejected returns on voided bills, rejected returns exceeding sold quantities, and rejected duplicate returns exceeding remaining purchased quantity.
+  - [x] Preserved 100% backwards compatibility for legacy transactions created before the `Payment` table existed.
+  - [x] Added integration suite `scripts/test-returns-void-consistency.ts` covering partial return void rejection, split tender refund methods, edit synchronization, and return constraints.
+  - [x] Tagged `verify-4-done`.
 - [ ] **Verify 5: Missing / Unverified Features Pass**
 - [ ] **Verify 6: Real-Data Safety Check**
 - [ ] **Verify 7: Offline + Self-hosted Fonts**

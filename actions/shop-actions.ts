@@ -1076,6 +1076,13 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
       });
       if (!transaction) throw new Error("This transaction was already removed.");
 
+      const existingReturns = await tx.returnRecord.count({ where: { transactionId } });
+      if (existingReturns > 0) {
+        throw new Error(
+          "This bill has return records against it and cannot be voided directly. Manage returns through the ledger."
+        );
+      }
+
       if (isMoneyMovement(transaction.type)) {
         // Reverse a settlement or a refund: the money goes back onto their
         // khata. A refund was money out, so reversing it puts the advance
@@ -1182,6 +1189,13 @@ export async function editTransaction(
         },
       });
       if (!original) throw new Error("This bill was already removed.");
+
+      const existingReturns = await tx.returnRecord.count({ where: { transactionId: input.transactionId } });
+      if (existingReturns > 0) {
+        throw new Error(
+          "This bill has return records against it and cannot be edited in place. Manage returns through the ledger."
+        );
+      }
       if (isMoneyMovement(original.type)) {
         throw new Error(
           isMoneyOut(original.type)
@@ -1336,6 +1350,28 @@ export async function editTransaction(
           },
         },
       });
+
+      // Synchronize Payment rows if they exist for this bill
+      const existingPayments = await tx.payment.findMany({ where: { transactionId: original.id } });
+      if (existingPayments.length > 0) {
+        if (paymentStatus === "UDHARO") {
+          await tx.payment.deleteMany({ where: { transactionId: original.id } });
+          await tx.payment.create({
+            data: { transactionId: original.id, method: "UDHARO", amount: newTotal },
+          });
+        } else if (newPaid > 0) {
+          if (newDue > 0) {
+            const udharoRow = existingPayments.find((p) => p.method === "UDHARO");
+            if (udharoRow) {
+              await tx.payment.update({ where: { id: udharoRow.id }, data: { amount: newDue } });
+            } else {
+              await tx.payment.create({ data: { transactionId: original.id, method: "UDHARO", amount: newDue } });
+            }
+          } else {
+            await tx.payment.deleteMany({ where: { transactionId: original.id, method: "UDHARO" } });
+          }
+        }
+      }
 
       for (const line of lines) {
         await tx.product.update({
@@ -2675,6 +2711,37 @@ export async function processReturn(
     totalRefund = round2(totalRefund);
 
     const record = await prisma.$transaction(async (tx) => {
+      // Validate original bill and return quantities if returning against a specific transaction
+      if (input.transactionId) {
+        const origTx = await tx.transaction.findUnique({
+          where: { id: input.transactionId },
+          include: {
+            items: true,
+            returns: { include: { items: true } },
+          },
+        });
+        if (!origTx) {
+          throw new Error("This bill was not found or was already voided — returns cannot be accepted.");
+        }
+
+        for (const item of items) {
+          const soldItem = origTx.items.find((i) => i.productId === item.productId);
+          if (!soldItem) {
+            throw new Error(`Product ${item.productId} was not on the original bill.`);
+          }
+          const alreadyReturned = origTx.returns.reduce((sum, ret) => {
+            const matching = ret.items.filter((ri) => ri.productId === item.productId);
+            return sum + matching.reduce((s, ri) => s + ri.quantity, 0);
+          }, 0);
+
+          if (round2(alreadyReturned + item.quantity) > round2(soldItem.quantity)) {
+            throw new Error(
+              `Cannot return more than purchased. Sold: ${soldItem.quantity}, already returned: ${alreadyReturned}, attempting to return: ${item.quantity}.`
+            );
+          }
+        }
+      }
+
       // 1. Create ReturnRecord
       const ret = await tx.returnRecord.create({
         data: {

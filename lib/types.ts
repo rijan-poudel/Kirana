@@ -81,7 +81,7 @@ export type ProcessReturnInput = {
   transactionId?: string | null;
   customerId?: string | null;
   items: ReturnLineInput[];
-  refundMethod: "CASH" | "KHATA";
+  refundMethod: "CASH" | "KHATA" | "FONEPAY" | "ESEWA" | "KHALTI" | "CARD" | "BANK";
   reason?: string | null;
 };
 
