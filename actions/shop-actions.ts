@@ -21,6 +21,7 @@ import type {
   DeliveryItemInput,
   EditTransactionInput,
   HistoryEntry,
+  ProcessReturnInput,
   ProductInput,
   ReceiveStockLineInput,
   StockAdjustInput,
@@ -155,6 +156,8 @@ function parseProductInput(input: ProductInput) {
     units.push({ name: unitName, factor });
   }
 
+  const imageUrl = typeof input.imageUrl === "string" ? input.imageUrl.trim() || null : null;
+
   return {
     name,
     category,
@@ -169,6 +172,7 @@ function parseProductInput(input: ProductInput) {
     manufacturingDate,
     expiryDate,
     units,
+    imageUrl,
   };
 }
 
@@ -188,6 +192,7 @@ export async function createProduct(input: ProductInput): Promise<ActionResult<{
         lowStockAt: data.lowStockAt,
         manufacturingDate: data.manufacturingDate,
         expiryDate: data.expiryDate,
+        imageUrl: data.imageUrl,
         stockQuantity: data.openingStock,
         units: { create: data.units },
         stockMoves:
@@ -247,6 +252,7 @@ export async function updateProduct(id: string, input: ProductInput): Promise<Ac
           lowStockAt: data.lowStockAt,
           manufacturingDate: data.manufacturingDate,
           expiryDate: data.expiryDate,
+          imageUrl: data.imageUrl,
           units: { deleteMany: {}, create: data.units },
         },
       });
@@ -1420,10 +1426,15 @@ export async function editTransaction(
 function parseCustomerInput(input: CustomerInput) {
   const name = (input.name ?? "").trim();
   if (!name) throw new Error("Customer name is required.");
+  const creditLimit =
+    input.creditLimit != null && Number.isFinite(Number(input.creditLimit)) && Number(input.creditLimit) > 0
+      ? round2(Number(input.creditLimit))
+      : null;
   return {
     name,
     phone: (input.phone ?? "").trim() || null,
     address: (input.address ?? "").trim(),
+    creditLimit,
   };
 }
 
@@ -1707,6 +1718,21 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
           // Automatic and unique — the shopkeeper never types it, and the
           // printed bill carries this same number.
           billNumber: await nextSalesBillNo(tx),
+          payments: {
+            create:
+              Array.isArray(input.payments) && input.payments.length > 0
+                ? input.payments.map((p) => ({
+                    method: p.method,
+                    amount: round2(p.amount),
+                    reference: p.reference ?? null,
+                  }))
+                : [
+                    {
+                      method: paymentStatus === "UDHARO" ? "UDHARO" : "CASH",
+                      amount: round2(cash > 0 ? cash : totalAmount),
+                    },
+                  ],
+          },
           items: {
             create: lines.map((line) => ({
               productId: line.productId,
@@ -2505,6 +2531,167 @@ export async function saveBackup(): Promise<ActionResult<{ filename: string; siz
     const backup = await createBackupFile();
     refreshShopPaths(["/reports"]);
     return { ok: true, data: { filename: backup.filename, sizeBytes: backup.sizeBytes } };
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Quick Returns & Exchanges (Counter)                                */
+/* ------------------------------------------------------------------ */
+
+export async function searchReturnableBills(query: string): Promise<
+  ActionResult<
+    {
+      id: string;
+      billNumber: string | null;
+      createdAt: string;
+      customerName: string | null;
+      customerId: string | null;
+      totalAmount: number;
+      paymentStatus: string;
+      items: {
+        id: string;
+        productId: string;
+        productName: string;
+        quantity: number;
+        unitPrice: number;
+        subtotal: number;
+        unitName: string;
+      }[];
+    }[]
+  >
+> {
+  try {
+    const q = query.trim().toLowerCase();
+    const where: Prisma.TransactionWhereInput = {
+      type: { in: ["RETAIL", "WHOLESALE"] },
+    };
+
+    if (q) {
+      where.OR = [
+        { billNumber: { contains: q } },
+        { customer: { name: { contains: q } } },
+      ];
+    }
+
+    const txns = await prisma.transaction.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      include: {
+        customer: { select: { id: true, name: true } },
+        items: {
+          include: {
+            product: { select: { name: true } },
+          },
+        },
+      },
+    });
+
+    const data = txns.map((t) => ({
+      id: t.id,
+      billNumber: t.billNumber,
+      createdAt: t.createdAt.toISOString(),
+      customerName: t.customer?.name ?? null,
+      customerId: t.customer?.id ?? null,
+      totalAmount: t.totalAmount,
+      paymentStatus: t.paymentStatus,
+      items: t.items.map((i) => ({
+        id: i.id,
+        productId: i.productId,
+        productName: i.product.name,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        subtotal: i.subtotal,
+        unitName: i.unitName,
+      })),
+    }));
+
+    return { ok: true, data };
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
+}
+
+export async function processReturn(
+  input: ProcessReturnInput
+): Promise<ActionResult<{ returnRecordId: string; totalRefund: number }>> {
+  try {
+    const items = Array.isArray(input.items) ? input.items : [];
+    if (items.length === 0) throw new Error("Select at least one item to return.");
+
+    let totalRefund = 0;
+    for (const item of items) {
+      if (item.quantity <= 0) throw new Error("Return quantities must be greater than zero.");
+      totalRefund += round2(item.quantity * item.unitPrice);
+    }
+    totalRefund = round2(totalRefund);
+
+    const record = await prisma.$transaction(async (tx) => {
+      // 1. Create ReturnRecord
+      const ret = await tx.returnRecord.create({
+        data: {
+          transactionId: input.transactionId ?? null,
+          customerId: input.customerId ?? null,
+          totalRefund,
+          refundMethod: input.refundMethod,
+          reason: input.reason?.trim() || null,
+          items: {
+            create: items.map((i) => ({
+              productId: i.productId,
+              quantity: i.quantity,
+              unitPrice: i.unitPrice,
+              subtotal: round2(i.quantity * i.unitPrice),
+              restock: i.restock !== false,
+            })),
+          },
+        },
+      });
+
+      // 2. Restock items into inventory if enabled
+      for (const item of items) {
+        if (item.restock !== false) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { stockQuantity: { increment: item.quantity } },
+          });
+
+          await tx.stockMove.create({
+            data: {
+              productId: item.productId,
+              delta: item.quantity,
+              reason: "RETURN",
+              note: input.reason?.trim() ? `Return: ${input.reason.trim()}` : "Counter return",
+              refType: "RETURN",
+              refId: ret.id,
+            },
+          });
+        }
+      }
+
+      // 3. If refund is Khata credit, decrement customer balance
+      if (input.refundMethod === "KHATA" && input.customerId) {
+        await tx.customer.update({
+          where: { id: input.customerId },
+          data: { currentBalance: { decrement: totalRefund } },
+        });
+      }
+
+      // 4. Audit Log
+      await writeAuditTx(tx, "return", `Return: Rs. ${totalRefund} (${input.refundMethod})`, {
+        returnRecordId: ret.id,
+        itemsCount: items.length,
+        totalRefund,
+        refundMethod: input.refundMethod,
+        reason: input.reason,
+      });
+
+      return ret;
+    });
+
+    refreshShopPaths(["/", "/khata", "/inventory", "/reports"]);
+    return { ok: true, data: { returnRecordId: record.id, totalRefund } };
   } catch (error) {
     return { ok: false, error: errorMessage(error) };
   }

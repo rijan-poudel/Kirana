@@ -31,6 +31,7 @@ export function KhataCustomerDialog({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
+  const [creditLimitStr, setCreditLimitStr] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -39,10 +40,12 @@ export function KhataCustomerDialog({
       setName(target.customer.name);
       setPhone(target.customer.phone ?? "");
       setAddress(target.customer.address);
+      setCreditLimitStr(target.customer.creditLimit ? String(target.customer.creditLimit) : "");
     } else {
       setName("");
       setPhone("");
       setAddress("");
+      setCreditLimitStr("");
     }
   }, [target]);
 
@@ -61,6 +64,9 @@ export function KhataCustomerDialog({
       return;
     }
 
+    const limitVal = parseFloat(creditLimitStr);
+    const creditLimit = !isNaN(limitVal) && limitVal > 0 ? limitVal : null;
+
     setSaving(true);
     try {
       if (target.mode === "new") {
@@ -68,6 +74,7 @@ export function KhataCustomerDialog({
           name: name.trim(),
           phone: phone.trim(),
           address: address.trim(),
+          creditLimit,
         });
 
         if (!res.ok) {
@@ -81,6 +88,7 @@ export function KhataCustomerDialog({
           name: name.trim(),
           phone: phone.trim(),
           address: address.trim(),
+          creditLimit,
         });
 
         if (!res.ok) {
@@ -152,6 +160,26 @@ export function KhataCustomerDialog({
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="e.g. Gaindakot Ward No. 1, Milan Chowk"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-ink-muted uppercase">
+                  {lang === "ne" ? "उधारो सीमा (रु.)" : "Credit Limit (Rs.)"}
+                </label>
+                <span className="text-[11px] text-ink-muted">
+                  {lang === "ne" ? "ऐच्छिक" : "Optional"}
+                </span>
+              </div>
+              <Input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="100"
+                value={creditLimitStr}
+                onChange={(e) => setCreditLimitStr(e.target.value)}
+                placeholder={lang === "ne" ? "जस्तै, ५००० (८०% मा सतर्क, १००% मा रोक्छ)" : "e.g. 5000 (Warns @ 80%, blocks @ 100%)"}
               />
             </div>
           </div>

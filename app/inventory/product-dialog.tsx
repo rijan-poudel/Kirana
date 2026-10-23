@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { Camera, Loader2, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Camera, Image as ImageIcon, Loader2, Plus, Trash2, X as CloseIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,8 +44,11 @@ export function ProductDialog({
   const [sellAs, setSellAs] = useState<SellAs>("BOTH");
   const [units, setUnits] = useState<{ name: string; factor: string }[]>([]);
   const [expiryDate, setExpiryDate] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!target) return;
@@ -62,6 +65,7 @@ export function ProductDialog({
       setSellAs("BOTH");
       setUnits([]);
       setExpiryDate("");
+      setImageUrl("");
     } else {
       setName(target.name);
       setCategory(target.category || "");
@@ -75,6 +79,7 @@ export function ProductDialog({
       setSellAs(target.sellAs as SellAs);
       setUnits(target.units.map((u) => ({ name: u.name, factor: String(u.factor) })));
       setExpiryDate(target.expiryDate ? target.expiryDate.split("T")[0] : "");
+      setImageUrl(target.imageUrl || "");
     }
   }, [target, existingCategories]);
 
@@ -86,6 +91,74 @@ export function ProductDialog({
 
   function removeUnitRow(idx: number) {
     setUnits((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  function compressImage(file: File): Promise<Blob> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 400;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve(file);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          canvas.toBlob(
+            (blob) => {
+              if (blob) resolve(blob);
+              else resolve(file);
+            },
+            "image/webp",
+            0.85
+          );
+        };
+        img.onerror = () => reject(new Error("Failed to process image"));
+        img.src = e.target?.result as string;
+      };
+      reader.onerror = () => reject(new Error("Failed to read image file"));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleImagePick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImage(true);
+    try {
+      const blob = await compressImage(file);
+      const fd = new FormData();
+      fd.append("file", blob, "photo.webp");
+      if (target && typeof target === "object" && target.id) {
+        fd.append("productId", target.id);
+      }
+      const res = await fetch("/api/upload-product-image", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error);
+      setImageUrl(data.imageUrl);
+      toast.success(lang === "ne" ? "तस्बिर सुरक्षित भयो।" : "Image uploaded.");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to upload image");
+    } finally {
+      setUploadingImage(false);
+      if (e.target) e.target.value = "";
+    }
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -142,6 +215,7 @@ export function ProductDialog({
       sellAs,
       units: validUnits,
       expiryDate: expiryDate ? new Date(expiryDate).toISOString() : null,
+      imageUrl: imageUrl.trim() || null,
     };
 
     setSaving(true);
@@ -237,6 +311,72 @@ export function ProductDialog({
                     </button>
                   </div>
                 </div>
+              </div>
+
+              {/* Product Photo / Camera */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="font-semibold text-ink-muted uppercase text-[11px]">
+                    {lang === "ne" ? "सामानको तस्बिर / क्यामेरा" : "Product Photo / Camera"}
+                  </label>
+                  {imageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setImageUrl("")}
+                      className="text-status-danger-text hover:underline text-[10px] font-semibold cursor-pointer"
+                    >
+                      {lang === "ne" ? "तस्बिर हटाउनुहोस्" : "Remove photo"}
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleImagePick}
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                />
+                {imageUrl ? (
+                  <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface-muted/30 p-2">
+                    <img
+                      src={imageUrl}
+                      alt={name || "Product"}
+                      className="h-12 w-12 rounded-xl object-cover border border-border bg-white shrink-0 shadow-2xs"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-ink truncate text-xs">
+                        {imageUrl.split("/").pop()?.split("?")[0] || "product-image.webp"}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={uploadingImage}
+                        className="mt-0.5 text-brand font-semibold hover:underline text-[11px] cursor-pointer"
+                      >
+                        {uploadingImage
+                          ? (lang === "ne" ? "अपलोड हुँदैछ..." : "Uploading...")
+                          : (lang === "ne" ? "तस्बिर फेर्नुहोस्" : "Change photo")}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    onClick={() => !uploadingImage && fileInputRef.current?.click()}
+                    className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-surface-muted/40 hover:bg-surface-muted/70 p-2.5 transition-colors cursor-pointer text-ink-muted hover:text-ink text-center"
+                  >
+                    {uploadingImage ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-brand" />
+                    ) : (
+                      <Camera className="h-4 w-4 text-brand" />
+                    )}
+                    <span className="text-xs font-semibold">
+                      {uploadingImage
+                        ? (lang === "ne" ? "अपलोड हुँदैछ..." : "Compressing & uploading...")
+                        : (lang === "ne" ? "तस्बिर छान्नुहोस् वा फोटो खिच्नुहोस्" : "Choose photo or take picture")}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Base Unit & Mode */}

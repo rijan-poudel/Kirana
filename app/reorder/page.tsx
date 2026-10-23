@@ -13,7 +13,7 @@ export default async function ReorderPage() {
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - LOOKBACK_DAYS);
 
-  const [products, sales] = await Promise.all([
+  const [products, sales, suppliers, stockMoves] = await Promise.all([
     prisma.product.findMany({
       where: { stockQuantity: { lte: prisma.product.fields.lowStockAt } },
       orderBy: [{ category: "asc" }, { name: "asc" }],
@@ -28,6 +28,15 @@ export default async function ReorderPage() {
         },
       },
       _sum: { quantity: true },
+    }),
+    prisma.supplier.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, phone: true },
+    }),
+    prisma.stockMove.findMany({
+      where: { supplierId: { not: null } },
+      orderBy: { createdAt: "desc" },
+      select: { productId: true, supplierId: true },
     }),
   ]);
 
@@ -46,6 +55,7 @@ export default async function ReorderPage() {
     manufacturingDate: p.manufacturingDate ? p.manufacturingDate.toISOString() : null,
     expiryDate: p.expiryDate ? p.expiryDate.toISOString() : null,
     units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor })),
+    imageUrl: p.imageUrl,
   }));
 
   const velocity = new Map<string, number>();
@@ -53,5 +63,19 @@ export default async function ReorderPage() {
     velocity.set(item.productId, item._sum.quantity ?? 0);
   }
 
-  return <ReorderClient products={productData} velocity={velocity} />;
+  const productSupplierMap: Record<string, string> = {};
+  for (const move of stockMoves) {
+    if (move.productId && move.supplierId && !productSupplierMap[move.productId]) {
+      productSupplierMap[move.productId] = move.supplierId;
+    }
+  }
+
+  return (
+    <ReorderClient
+      products={productData}
+      velocity={velocity}
+      suppliers={suppliers}
+      productSupplierMap={productSupplierMap}
+    />
+  );
 }

@@ -21,12 +21,14 @@ model Product {
   lowStockAt        Float             @default(10) // per-product low-stock threshold (base units)
   manufacturingDate DateTime? // when this batch was manufactured
   expiryDate        DateTime? // when this batch expires
+  imageUrl          String? // optional local WebP product image path
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
   units             ProductUnit[]
   transactionItems  TransactionItem[]
   stockMoves        StockMove[]
   deliveryItems     DeliveryItem[]
+  returnItems       ReturnItem[]
 }
 
 /// A sellable pack size above/below the base unit: "Carton" ×30 pcs, "Dozen" ×12, "gram" ×0.001…
@@ -101,11 +103,13 @@ model Customer {
   phone          String?
   address        String // e.g., Gaindakot Ward No...
   currentBalance Float         @default(0.0) // Total active udharo/credit owed
+  creditLimit    Float? // optional max allowed udharo credit before warning/lock
   isFavorite     Boolean       @default(false) // regulars the shopkeeper wants one tap away
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   transactions   Transaction[]
   deliveries     DeliveryLog[]
+  returns        ReturnRecord[]
 }
 
 model Transaction {
@@ -120,9 +124,13 @@ model Transaction {
   paymentStatus  String // 'PAID', 'UDHARO', 'PARTIAL'
   billNumber     String? // automatic, unique — the number printed on the bill
   isPanBill      Boolean           @default(false) // issued as a tax invoice (PAN bill)
+  taxableAmount  Float?            @default(0) // net taxable sales before 13% VAT
+  vatAmount      Float?            @default(0) // 13% output VAT
   createdAt      DateTime          @default(now())
   customer       Customer?         @relation(fields: [customerId], references: [id], onDelete: Restrict)
   items          TransactionItem[]
+  payments       Payment[]
+  returns        ReturnRecord[]
 
   @@unique([billNumber]) // no two sales bills ever share a number; NULLs exempt
   @@index([createdAt]) // every reports load and CSV export slices on this
@@ -239,4 +247,66 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([createdAt]) // the Reports trail reads newest-first
+}
+
+/// Multiple tenders per transaction: e.g. Rs. 500 Cash + Rs. 350 Fonepay QR
+model Payment {
+  id            String      @id @default(cuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  amount        Float
+  method        String // CASH, FONEPAY, ESEWA, KHALTI, CARD, BANK, UDHARO
+  reference     String? // optional transaction / receipt reference
+  createdAt     DateTime    @default(now())
+
+  @@index([transactionId])
+  @@index([method])
+  @@index([createdAt])
+}
+
+/// Quick return / exchange record for items returned at the counter
+model ReturnRecord {
+  id            String       @id @default(cuid())
+  transactionId String?
+  transaction   Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  customerId    String?
+  customer      Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  totalRefund   Float
+  refundMethod  String // CASH, KHATA
+  reason        String?
+  createdAt     DateTime     @default(now())
+  items         ReturnItem[]
+
+  @@index([transactionId])
+  @@index([customerId])
+  @@index([createdAt])
+}
+
+model ReturnItem {
+  id             String       @id @default(cuid())
+  returnRecordId String
+  returnRecord   ReturnRecord @relation(fields: [returnRecordId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product      @relation(fields: [productId], references: [id])
+  quantity       Float // base units returned
+  unitPrice      Float
+  subtotal       Float
+  restock        Boolean      @default(true)
+}
+
+/// Cashier shift session tracking opening/closing drawer balances and cash variance
+model CashierShift {
+  id           String    @id @default(cuid())
+  cashierName  String
+  openingFloat Float     @default(0)
+  expectedCash Float?
+  countedCash  Float?
+  variance     Float?
+  notes        String?
+  status       String    @default("OPEN") // OPEN | CLOSED
+  openedAt     DateTime  @default(now())
+  closedAt     DateTime?
+
+  @@index([status])
+  @@index([openedAt])
 }

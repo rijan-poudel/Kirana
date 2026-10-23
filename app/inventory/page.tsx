@@ -44,6 +44,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     manufacturingDate: p.manufacturingDate?.toISOString() ?? null,
     expiryDate: p.expiryDate?.toISOString() ?? null,
     units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor })),
+    imageUrl: p.imageUrl,
   }));
 
   const moveData: StockMoveData[] = moves.map((m) => ({

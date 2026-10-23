@@ -287,23 +287,39 @@ export default function InventoryClient({
             cell: (p) => {
               const theme = getCategoryTheme(p.category);
               return (
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className={cn("h-2 w-2 rounded-full shrink-0", theme.dot)} />
-                    <p className="font-heading text-xs sm:text-sm font-bold text-ink">
+                <div className="flex items-center gap-3">
+                  {p.imageUrl ? (
+                    <img
+                      src={p.imageUrl}
+                      alt={p.name}
+                      className="h-10 w-10 shrink-0 rounded-xl object-cover border border-border shadow-2xs bg-surface"
+                    />
+                  ) : (
+                    <div
+                      className={cn(
+                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-[11px] font-bold",
+                        theme.bg,
+                        theme.border
+                      )}
+                    >
+                      <span className={cn("h-2.5 w-2.5 rounded-full", theme.dot)} />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-heading text-xs sm:text-sm font-bold text-ink truncate">
                       {p.name}
                     </p>
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
-                    <span className={cn("rounded-full px-1.5 py-0.2 text-[9px] font-bold", theme.badgeBg)}>
-                      {p.category}
-                    </span>
-                    {p.barcode && <span className="font-mono">#{p.barcode}</span>}
-                    {p.units.length > 0 && (
-                      <span className="font-mono text-brand">
-                        [{p.units.map((u) => `${u.name}×${u.factor}`).join(", ")}]
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
+                      <span className={cn("rounded-full px-1.5 py-0.2 text-[9px] font-bold", theme.badgeBg)}>
+                        {p.category}
                       </span>
-                    )}
+                      {p.barcode && <span className="font-mono">#{p.barcode}</span>}
+                      {p.units.length > 0 && (
+                        <span className="font-mono text-brand">
+                          [{p.units.map((u) => `${u.name}×${u.factor}`).join(", ")}]
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               );

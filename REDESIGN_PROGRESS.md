@@ -49,18 +49,20 @@
   - [x] Verification (`tsc` clean + all 6 unit test suites passing)
   - [x] Commit + tag `phase-3-done`
 
-- [ ] **Phase 4: New Functionality**
-  - [ ] Pre-schema database backup (`backups/pre-redesign-<timestamp>.db`)
-  - [ ] 4.1 `/dashboard` route with KPIs, top products, low-stock/expiring alerts, recharts sales trend & category breakdown
-  - [ ] 4.2 Split tender & payment method tagging (Cash, Fonepay QR, eSewa, Khalti, Card, Bank, Udharo), additive `Payment` model, day-closing breakdown + tests
-  - [ ] 4.3 Quick returns/exchanges from Counter with `ReturnRecord`/`ReturnItem` + stock/ledger reversal + tests
-  - [ ] 4.4 Customer credit limit (warning @ 80%, stop/override @ 100%)
-  - [ ] 4.5 Cashier shifts (`CashierShift` model, open/close counted vs expected variance)
-  - [ ] 4.6 Itemized 13% VAT toggle on sales for PAN bills
-  - [ ] 4.7 Product images upload (local WebP compression) + tile display
-  - [ ] 4.8 Smarter reorder sheet (grouped by supplier + WhatsApp share)
-  - [ ] 4.9 Notification bell dropdown (low stock, expiring <= 15d, khata over limit, overdue payables, backup reminder)
-  - [ ] 4.10 Nice-to-haves: GS1 barcode parsing, receipt logo upload, scale/drive backup evaluation
+- [x] **Phase 4: New Functionality**
+  - [x] Pre-schema database backup (`backups/pre-redesign-20261023_145713.db`)
+  - [x] 4.1 `/dashboard` route with KPIs, top products, low-stock/expiring alerts, recharts sales trend & category breakdown
+  - [x] 4.2 Split tender & payment method tagging (Cash, Fonepay QR, eSewa, Khalti, Card, Bank, Udharo), additive `Payment` model, day-closing breakdown + tests (`scripts/test-split-payments.ts`)
+  - [x] 4.3 Quick returns/exchanges from Counter with `ReturnRecord`/`ReturnItem` + stock/ledger reversal + tests (`scripts/test-returns.ts`)
+  - [x] 4.4 Customer credit limit (warning @ 80%, stop/override @ 100%) with manager override toggle
+  - [x] 4.5 Cashier shifts (`CashierShift` model, open/close counted vs expected variance calculation)
+  - [x] 4.6 Itemized 13% VAT toggle on sales for PAN bills (taxable + VAT calculation)
+  - [x] 4.7 Product images upload (client WebP canvas compression, `/api/upload-product-image`) + shelf tile & table thumbnail display
+  - [x] 4.8 Smarter reorder sheet (grouped by supplier + 1-click WhatsApp purchase order share via `wa.me/<phone>?text=...`)
+  - [x] 4.9 Notification bell dropdown in top pill bar (low stock, expiring <= 15d, khata over limit, overdue payables, 1-click backup reminder)
+  - [x] Phase 4 Playwright screenshots captured (18 images in `redesign-screenshots/phase-4/` across Desktop, Tablet, and Phone in light & dark modes)
+  - [x] All 8 test suites passing + `tsc` clean
+  - [x] Commit + tag `phase-4-done`
 
 - [ ] **Phase 5: Polish & Hardening**
   - [ ] Dark mode QA across all screens, WCAG AA compliance

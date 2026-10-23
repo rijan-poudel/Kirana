@@ -35,6 +35,7 @@ export function ProductShelf({
   onToggleSound,
   onAddToCart,
   onOpenScanner,
+  onOpenReturn,
   scanFlash,
   className,
 }: {
@@ -48,6 +49,7 @@ export function ProductShelf({
   onToggleSound: () => void;
   onAddToCart: (p: ProductCardData) => void;
   onOpenScanner: () => void;
+  onOpenReturn?: () => void;
   scanFlash: boolean;
   className?: string;
 }) {
@@ -164,6 +166,19 @@ export function ProductShelf({
           >
             {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           </button>
+
+          {/* Quick Return & Exchange Button */}
+          {onOpenReturn && (
+            <button
+              type="button"
+              onClick={onOpenReturn}
+              className="flex h-10 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-brand/40 hover:bg-surface-muted active:scale-95 cursor-pointer"
+              title="Return or Exchange Items"
+            >
+              <RotateCcw className="h-3.5 w-3.5 text-brand" />
+              <span className="hidden md:inline">{lang === "ne" ? "फिर्ता" : "Return"}</span>
+            </button>
+          )}
 
           {/* Mode Switch: Retail ⇄ Wholesale */}
           <Segmented aria-label="Pricing Mode">
@@ -286,16 +301,25 @@ export function ProductShelf({
                 ) : null}
               </div>
 
-              {/* Middle: Product Name & Packs */}
-              <div className="my-2 min-h-[44px]">
-                <h4 className="font-heading text-xs sm:text-sm font-bold text-ink line-clamp-2 leading-snug">
-                  {product.name}
-                </h4>
-                {product.units.length > 0 && (
-                  <p className="mt-0.5 text-[10px] text-ink-muted line-clamp-1">
-                    {product.units.map((u) => `${u.name}×${u.factor}`).join(", ")}
-                  </p>
-                )}
+              {/* Middle: Product Name & Packs (with thumbnail if present) */}
+              <div className="my-2 flex items-start gap-2.5 min-h-[48px]">
+                {product.imageUrl ? (
+                  <img
+                    src={product.imageUrl}
+                    alt={product.name}
+                    className="h-11 w-11 shrink-0 rounded-xl object-cover border border-border/80 bg-surface shadow-2xs"
+                  />
+                ) : null}
+                <div className="flex-1 min-w-0">
+                  <h4 className="font-heading text-xs sm:text-sm font-bold text-ink line-clamp-2 leading-snug">
+                    {product.name}
+                  </h4>
+                  {product.units.length > 0 && (
+                    <p className="mt-0.5 text-[10px] text-ink-muted line-clamp-1">
+                      {product.units.map((u) => `${u.name}×${u.factor}`).join(", ")}
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Bottom: Price & Quick Add Button */}

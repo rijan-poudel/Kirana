@@ -27,6 +27,7 @@ import { CartPanel } from "@/components/counter/cart-panel";
 import { PaymentPanel } from "@/components/counter/payment-panel";
 import { HeldBillsBar } from "@/components/counter/held-bills";
 import { ScannerSheet } from "@/components/counter/scanner-sheet";
+import { CounterReturnDialog } from "@/components/counter/return-dialog";
 import ProductQuickAddDialog from "./product-quick-add";
 import CustomerPicker from "./customer-picker";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -71,6 +72,7 @@ export default function CounterClient({
   // Inline checkout panel state
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [customerPickerModalOpen, setCustomerPickerModalOpen] = useState(false);
+  const [returnDialogOpen, setReturnDialogOpen] = useState(false);
 
   // Multi-tab lock protection
   const { hasMultipleTabs } = useTabLock();
@@ -270,6 +272,7 @@ export default function CounterClient({
               setScanDialogOpen(true);
               setScanCameraActive(true);
             }}
+            onOpenReturn={() => setReturnDialogOpen(true)}
             scanFlash={scanFlash}
           />
         </div>
@@ -404,6 +407,13 @@ export default function CounterClient({
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Quick Return & Exchange Dialog */}
+      <CounterReturnDialog
+        isOpen={returnDialogOpen}
+        onClose={() => setReturnDialogOpen(false)}
+        onSuccess={() => router.refresh()}
+      />
     </div>
   );
 }

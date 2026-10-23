@@ -73,6 +73,7 @@ export default async function CounterPage() {
     manufacturingDate: p.manufacturingDate?.toISOString() ?? null,
     expiryDate: p.expiryDate?.toISOString() ?? null,
     units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor })),
+    imageUrl: p.imageUrl,
   }));
 
   const customerData: CustomerOption[] = customers.map((c) => ({
@@ -81,6 +82,7 @@ export default async function CounterPage() {
     phone: c.phone,
     address: c.address,
     currentBalance: c.currentBalance,
+    creditLimit: c.creditLimit,
     isFavorite: c.isFavorite,
   }));
 

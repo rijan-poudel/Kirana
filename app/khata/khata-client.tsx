@@ -276,31 +276,49 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
           {
             header: lang === "ne" ? "बाँकी हिसाब" : "Balance Due",
             cell: (c) => (
-              <div className="flex items-center gap-2">
-                <span
-                  className={cn(
-                    "font-mono text-sm font-bold",
-                    c.currentBalance > 0
-                      ? "text-status-danger-text"
-                      : c.currentBalance < 0
-                      ? "text-emerald-600"
-                      : "text-ink-muted"
-                  )}
-                >
-                  {formatNPR(c.currentBalance)}
-                </span>
-                {c.currentBalance > 0 ? (
-                  <StatusPill status="UDHARO" withDot={false}>
-                    {lang === "ne" ? "उधारो" : "Dues"}
-                  </StatusPill>
-                ) : c.currentBalance < 0 ? (
-                  <StatusPill status="PAID" withDot={false}>
-                    {lang === "ne" ? "एडभान्स" : "Credit"}
-                  </StatusPill>
-                ) : (
-                  <span className="text-[11px] font-semibold text-ink-muted">
-                    {lang === "ne" ? "क्लियर" : "Clear"}
+              <div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      "font-mono text-sm font-bold",
+                      c.currentBalance > 0
+                        ? "text-status-danger-text"
+                        : c.currentBalance < 0
+                        ? "text-emerald-600"
+                        : "text-ink-muted"
+                    )}
+                  >
+                    {formatNPR(c.currentBalance)}
                   </span>
+                  {c.currentBalance > 0 ? (
+                    <StatusPill status="UDHARO" withDot={false}>
+                      {lang === "ne" ? "उधारो" : "Dues"}
+                    </StatusPill>
+                  ) : c.currentBalance < 0 ? (
+                    <StatusPill status="PAID" withDot={false}>
+                      {lang === "ne" ? "एडभान्स" : "Credit"}
+                    </StatusPill>
+                  ) : (
+                    <span className="text-[11px] font-semibold text-ink-muted">
+                      {lang === "ne" ? "क्लियर" : "Clear"}
+                    </span>
+                  )}
+                </div>
+                {c.creditLimit && c.creditLimit > 0 && (
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px]">
+                    <span className="text-ink-muted">
+                      {lang === "ne" ? "सीमा:" : "Limit:"} {formatNPR(c.creditLimit)}
+                    </span>
+                    {c.currentBalance >= c.creditLimit ? (
+                      <span className="rounded-full bg-danger/15 px-1.5 py-0.2 text-[10px] font-bold text-danger">
+                        {lang === "ne" ? "सीमा नाघ्यो" : "Limit Exceeded"}
+                      </span>
+                    ) : c.currentBalance >= c.creditLimit * 0.8 ? (
+                      <span className="rounded-full bg-warning/20 px-1.5 py-0.2 text-[10px] font-bold text-warning-foreground">
+                        {lang === "ne" ? "८०% पुग्यो" : "80% Reached"}
+                      </span>
+                    ) : null}
+                  </div>
                 )}
               </div>
             ),

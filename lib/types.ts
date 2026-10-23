@@ -37,6 +37,7 @@ export type ProductCardData = {
   manufacturingDate: string | null; // ISO date, batch manufactured
   expiryDate: string | null; // ISO date, batch expires
   units: ProductUnitData[];
+  imageUrl?: string | null;
 };
 
 /** Customer fields used across khata / billing screens. */
@@ -46,6 +47,7 @@ export type CustomerOption = {
   phone: string | null;
   address: string;
   currentBalance: number;
+  creditLimit?: number | null;
   isFavorite: boolean;
 };
 
@@ -65,12 +67,29 @@ export type ProductInput = {
   manufacturingDate?: string | null; // ISO date, optional
   expiryDate?: string | null; // ISO date, optional
   units: ProductUnitInput[];
+  imageUrl?: string | null;
+};
+
+export type ReturnLineInput = {
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+  restock?: boolean;
+};
+
+export type ProcessReturnInput = {
+  transactionId?: string | null;
+  customerId?: string | null;
+  items: ReturnLineInput[];
+  refundMethod: "CASH" | "KHATA";
+  reason?: string | null;
 };
 
 export type CustomerInput = {
   name: string;
   phone: string;
   address: string;
+  creditLimit?: number | null;
 };
 
 export type CheckoutLineInput = {
@@ -84,6 +103,21 @@ export type CheckoutLineInput = {
 /** Bhaansi choice applied to a whole bill. `value` is rupees (flat) or a percent. */
 export type BillDiscount = { type: "flat" | "percent"; value: number; note?: string | null };
 
+export type SplitPaymentMethod =
+  | "CASH"
+  | "FONEPAY"
+  | "ESEWA"
+  | "KHALTI"
+  | "CARD"
+  | "BANK"
+  | "UDHARO";
+
+export type SplitPaymentLine = {
+  method: SplitPaymentMethod;
+  amount: number;
+  reference?: string | null;
+};
+
 export type CheckoutInput = {
   type: "RETAIL" | "WHOLESALE";
   customerId: string | null;
@@ -93,6 +127,8 @@ export type CheckoutInput = {
   discount?: BillDiscount | null;
   /** Issued as a tax invoice. The bill number itself is assigned by the server. */
   isPanBill?: boolean;
+  /** Optional split tender payment breakdown */
+  payments?: SplitPaymentLine[];
 };
 
 export type CheckoutLineResult = {
