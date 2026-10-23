@@ -80,6 +80,14 @@ export default function CounterClient({
   // Multi-tab lock protection
   const { hasMultipleTabs } = useTabLock();
   const [tabAlertDismissed, setTabAlertDismissed] = useState(false);
+  const prevHasMultiple = useRef(hasMultipleTabs);
+
+  useEffect(() => {
+    if (hasMultipleTabs && !prevHasMultiple.current) {
+      setTabAlertDismissed(false);
+    }
+    prevHasMultiple.current = hasMultipleTabs;
+  }, [hasMultipleTabs]);
 
   // Cart hook
   const {
