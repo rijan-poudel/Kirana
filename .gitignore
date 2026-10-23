@@ -24,17 +24,20 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 
-# local database — prisma/shop.db is committed so a fresh clone starts with the
-# demo catalogue. Its WAL sidecars and .bak-* snapshots are transient, so they
-# stay out even though the database itself is tracked.
-# /prisma/*.db
-/prisma/*.db-journal
-/prisma/*.db-shm
-/prisma/*.db-wal
-/prisma/*.db.bak-*
+# local database — prisma/shop.db must never be committed
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.db.bak-*
 
 # timestamped database backups
-/backups/*.db
+/backups/*
+!/backups/.gitkeep
+
+# uploads
+/public/uploads/*
+!/public/uploads/.gitkeep
 
 # bill photos (live data — records live in the db, photos are prunable extras)
 /data/

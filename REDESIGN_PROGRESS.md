@@ -78,6 +78,25 @@
 
 ---
 
+## Verification & Hardening Pass
+
+- [x] **Verify 1: Repo Hygiene**
+  - [x] Audit `git ls-files` for sensitive/database files
+  - [x] Untrack `prisma/shop.db` via `git rm --cached`
+  - [x] Ensure `.gitignore` ignores `*.db`, `*.db-wal`, `*.db-shm`, `*.db-journal`, `/backups/*`, `/public/uploads/*`
+  - [x] Preserved `/backups/.gitkeep` and added `/public/uploads/.gitkeep`
+  - [x] Commit & tag `verify-1-done`
+- [ ] **Verify 2: WAL + Backup/Restore Safety**
+- [ ] **Verify 3: Credit Limit Override with Owner PIN**
+- [ ] **Verify 4: Returns / Voids / Split Consistency**
+- [ ] **Verify 5: Missing / Unverified Features Pass**
+- [ ] **Verify 6: Real-Data Safety Check**
+- [ ] **Verify 7: Offline + Self-hosted Fonts**
+- [ ] **Verify 8: Visual QA & Screen States**
+- [ ] **Verify 9: Final Verification & Report**
+
+---
+
 ## Decisions Made
 - Executed autonomous redesign end-to-end strictly on branch `redesign/v2`.
 - Backed up SQLite database before any schema change to `backups/pre-redesign-20261023_145713.db`.
