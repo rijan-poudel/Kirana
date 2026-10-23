@@ -3,42 +3,48 @@
 import * as React from "react";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 /* ── Chip — the one filter/category pill ───────────────────────────────────
    aria-pressed toggle used for category rails, status filters and view
-   options. Inactive chips are paper-white with the shop's thick border;
-   pressed chips fill with brand green. `tone="danger"` keeps a filter
+   options. Inactive chips are surface-white with the crisp border;
+   pressed chips fill with brand deep green. `tone="danger"` keeps a filter
    legible when it means "something needs attention" (e.g. Overdue). */
 const chipVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border font-semibold transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border font-semibold transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
   {
     variants: {
       pressed: {
-        true: "border-eager-green bg-eager-green text-white hover:bg-eager-green/90",
+        true: "border-transparent bg-brand text-brand-foreground shadow-xs font-bold",
         false:
-          "border-border bg-white text-foreground/80 hover:border-eager-green/40 hover:bg-storybook-green/40 hover:text-foreground",
+          "border-border bg-surface text-ink-muted hover:border-brand/40 hover:bg-surface-muted hover:text-ink",
       },
       tone: {
         brand: "",
+        accent: "",
         danger: "",
       },
       size: {
-        sm: "h-7 px-2.5 text-xs coarse:h-9",
-        md: "h-8 px-3 text-xs coarse:h-10",
-        lg: "h-10 px-4 text-sm coarse:h-11",
+        sm: "h-7 px-3 text-xs coarse:h-9",
+        md: "h-8 px-3.5 text-xs coarse:h-10",
+        lg: "h-9 px-4 text-sm coarse:h-11",
       },
     },
     compoundVariants: [
       {
+        tone: "accent",
+        pressed: true,
+        class: "border-transparent bg-accent text-accent-foreground shadow-xs font-bold",
+      },
+      {
         tone: "danger",
         pressed: false,
-        class: "border-red-200 bg-white text-red-600 hover:border-red-300 hover:bg-red-50",
+        class: "border-status-danger-border bg-surface text-status-danger-text hover:bg-status-danger-bg/40",
       },
       {
         tone: "danger",
         pressed: true,
-        class: "border-destructive bg-destructive text-white hover:bg-destructive/90",
+        class: "border-transparent bg-status-danger-text text-white hover:bg-red-700",
       },
     ],
     defaultVariants: {
@@ -66,10 +72,8 @@ function Chip({
   );
 }
 
-/* ── Segmented — the one radio-group control ───────────────────────────────
-   A muted track holding mutually-exclusive options (role=radiogroup).
-   Used for mode switches (Retail/Both/Wholesale, None/Rs/% discounts,
-   Existing/New customer) — anywhere one choice out of 2–4 is picked. */
+/* ── Segmented — radio-group pill switch ───────────────────────────────────
+   A muted rounded-full track holding mutually-exclusive options. */
 function Segmented({
   className,
   "aria-label": ariaLabel,
@@ -82,7 +86,7 @@ function Segmented({
       aria-label={ariaLabel}
       data-slot="segmented"
       className={cn(
-        "inline-flex items-stretch gap-0.5 rounded-lg border border-border bg-muted/50 p-0.5",
+        "inline-flex items-stretch gap-1 rounded-full border border-border bg-surface-muted/80 p-1",
         className,
       )}
       {...props}
@@ -103,10 +107,10 @@ function SegmentedItem({
       role="radio"
       aria-checked={checked}
       className={cn(
-        "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 coarse:min-h-10 [&_svg]:size-4 [&_svg]:shrink-0",
+        "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-all outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/30 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 coarse:min-h-10 [&_svg]:size-3.5 [&_svg]:shrink-0",
         checked
-          ? "bg-eager-green text-white"
-          : "text-pencil-gray hover:bg-white hover:text-charcoal",
+          ? "bg-brand text-brand-foreground shadow-xs font-bold"
+          : "text-ink-muted hover:bg-surface hover:text-ink",
         className,
       )}
       {...props}

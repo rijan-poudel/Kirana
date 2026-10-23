@@ -4,8 +4,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Touch comfort: on coarse pointers (phone/tablet) grow the smallest controls
-   toward the 44px guideline. Desktop density is untouched. */
+/* Coarse pointer guideline support (44px touch ergonomics) */
 @custom-variant coarse {
   @media (pointer: coarse) {
     @slot;
@@ -13,132 +12,171 @@
 }
 
 @theme {
-  --font-sans: var(--font-nunito-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-heading: var(--font-nunito), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-plus-jakarta), var(--font-noto-devanagari), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-heading: var(--font-plus-jakarta), var(--font-noto-devanagari), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --ease-out-quart: cubic-bezier(0.165, 0.84, 0.44, 1);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
+  /* Core brand & surface tokens */
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-elevated: var(--surface-elevated);
   --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-eager-green: #15803d;
-  --color-storybook-green: #e8f5e9;
-  --color-spark-blue: #0284c7;
-  --color-fresh-leaf: #2e7d32;
-  --color-wholesale-indigo: #4f46e5;
-  --color-wholesale-soft: #eef2ff;
-  --color-wholesale-border: #c7d2fe;
-  --color-wholesale-dark: #3730a3;
-  --color-night-ink: #0f172a;
-  --color-charcoal: #0f172a;
-  --color-pencil-gray: #64748b;
-  --color-faded-gray: #e2e8f0;
-  --color-pan-amber: #d97706;
-  --color-pan-bg: #fffbeb;
-  --color-unit-kg: #059669;
-  --color-unit-pcs: #0284c7;
-  --color-unit-dozen: #9333ea;
-  --color-unit-liter: #d97706;
-  /* Semantic families — base (borders/icons), soft (fills), strong (text on soft) */
-  --color-success: #15803d;
-  --color-success-soft: #e8f5e9;
-  --color-success-strong: #14532d;
-  --color-warning: #d97706;
-  --color-warning-soft: #fef3c7;
-  --color-warning-strong: #92400e;
-  --color-info: #0284c7;
-  --color-info-soft: #e0f2fe;
-  --color-info-strong: #075985;
-  --color-danger-soft: #fee2e2;
-  --color-danger-strong: #b91c1c;
-  --color-unity-purple: #9333ea;
-  --color-canvas: #e7ede8;
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --color-border-subtle: var(--border-subtle);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-foreground: var(--accent-foreground);
+
+  /* Status pastels */
+  --color-status-success-bg: var(--status-success-bg);
+  --color-status-success-text: var(--status-success-text);
+  --color-status-success-border: var(--status-success-border);
+  --color-status-warning-bg: var(--status-warning-bg);
+  --color-status-warning-text: var(--status-warning-text);
+  --color-status-warning-border: var(--status-warning-border);
+  --color-status-danger-bg: var(--status-danger-bg);
+  --color-status-danger-text: var(--status-danger-text);
+  --color-status-danger-border: var(--status-danger-border);
+  --color-status-info-bg: var(--status-info-bg);
+  --color-status-info-text: var(--status-info-text);
+  --color-status-info-border: var(--status-info-border);
+  --color-status-wholesale-bg: var(--status-wholesale-bg);
+  --color-status-wholesale-text: var(--status-wholesale-text);
+  --color-status-wholesale-border: var(--status-wholesale-border);
+
+  /* Standard Tailwind / Shadcn mapped tokens */
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--brand);
+  --color-primary-foreground: var(--brand-foreground);
+  --color-secondary: var(--surface-muted);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--surface-muted);
+  --color-muted-foreground: var(--ink-muted);
+  --color-destructive: var(--status-danger-text);
+  --color-input: var(--border);
+  --color-ring: var(--brand);
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.5rem;
+  --radius-3xl: 1.75rem;
+  --radius-full: 9999px;
 }
 
 :root {
   color-scheme: light;
 
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --popover: #ffffff;
-  --popover-foreground: #0f172a;
+  /* Surfaces & canvas */
+  --canvas: #F3F5F8;
+  --surface: #FFFFFF;
+  --surface-muted: #EEF1F5;
+  --surface-elevated: #FFFFFF;
+  --border: #E4E8EE;
+  --border-subtle: #EDF1F5;
 
-  --primary: #15803d;
-  --primary-foreground: #ffffff;
-  --secondary: #e8f5e9;
-  --secondary-foreground: #14532d;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --accent: #f0fdf4;
-  --accent-foreground: #14532d;
+  /* Typography */
+  --ink: #0F1B17;
+  --ink-muted: #6B7780;
 
-  --destructive: #dc2626;
-  --border: #e2e8f0;
-  --input: #e2e8f0;
-  --ring: #15803d;
+  /* Brand primary & accent */
+  --brand: #1E4D43;
+  --brand-hover: #173D35;
+  --brand-foreground: #FFFFFF;
+  --brand-soft: #E8F4F0;
+  --accent: #A6E86A;
+  --accent-hover: #93D953;
+  --accent-foreground: #12301F;
 
-  --chart-1: #15803d;
-  --chart-2: #d97706;
-  --chart-3: #dc2626;
-  --chart-4: #0284c7;
-  --chart-5: #4f46e5;
+  /* Status pastel pairs */
+  --status-success-bg: #DDF3EA;
+  --status-success-text: #1E7A5A;
+  --status-success-border: #BCE4D3;
 
-  --radius: 0.75rem;
+  --status-warning-bg: #FBEBC8;
+  --status-warning-text: #A8690A;
+  --status-warning-border: #F4D69A;
 
-  /* Clean solid sidebar tokens */
-  --sidebar: #ffffff;
-  --sidebar-foreground: #0f172a;
-  --sidebar-primary: #15803d;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f1f5f9;
-  --sidebar-accent-foreground: #0f172a;
-  --sidebar-border: #e2e8f0;
-  --sidebar-ring: #15803d;
+  --status-danger-bg: #FDE3E8;
+  --status-danger-text: #C8213F;
+  --status-danger-border: #F7BCC8;
+
+  --status-info-bg: #DCEBFB;
+  --status-info-text: #1F5FA8;
+  --status-info-border: #B4D5F8;
+
+  --status-wholesale-bg: #EEF2FF;
+  --status-wholesale-text: #3730A3;
+  --status-wholesale-border: #C7D2FE;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Dark mode: Deep green-tinted charcoal (not flat black) */
+  --canvas: #111816;
+  --surface: #172320;
+  --surface-muted: #1E2C28;
+  --surface-elevated: #21322D;
+  --border: #283C35;
+  --border-subtle: #20312B;
+
+  /* Typography */
+  --ink: #F0F5F2;
+  --ink-muted: #8E9F98;
+
+  /* Brand primary & accent */
+  --brand: #296A5D;
+  --brand-hover: #337E6F;
+  --brand-foreground: #FFFFFF;
+  --brand-soft: #1E3730;
+  --accent: #A6E86A;
+  --accent-hover: #93D953;
+  --accent-foreground: #12301F;
+
+  /* Status pastel pairs (dark mode adjusted for high contrast WCAG AA) */
+  --status-success-bg: #14352B;
+  --status-success-text: #54D6A7;
+  --status-success-border: #1D4F40;
+
+  --status-warning-bg: #38280D;
+  --status-warning-text: #F7C06D;
+  --status-warning-border: #523B15;
+
+  --status-danger-bg: #38141B;
+  --status-danger-text: #FF8A9E;
+  --status-danger-border: #531F28;
+
+  --status-info-bg: #14283F;
+  --status-info-text: #79B3F4;
+  --status-info-border: #1E3B5C;
+
+  --status-wholesale-bg: #1E2045;
+  --status-wholesale-text: #A5B4FC;
+  --status-wholesale-border: #2D3169;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring/40;
   }
 
-  /* Lighter stroke = the quiet premium difference. */
   .lucide {
-    stroke-width: 1.75;
+    stroke-width: 1.85;
   }
 
   html {
@@ -146,14 +184,9 @@
     @apply font-sans;
   }
 
-  /* Solid, crisp modern POS canvas */
   body {
-    @apply bg-slate-50 text-foreground antialiased;
-  }
-
-  ::selection {
-    background: #22c55e33;
-    color: #0f172a;
+    @apply bg-canvas text-ink antialiased selection:bg-accent/30 selection:text-ink;
+    min-height: 100vh;
   }
 
   input[type="number"]::-webkit-outer-spin-button,
@@ -167,15 +200,11 @@
   }
 }
 
+/* Printing styles for 58/76/80mm receipts and A4 day summaries */
 @media print {
   body * {
     visibility: hidden;
   }
-  /* Receipt: portalled to <body> and marked with body.print-receipt so it
-     prints in normal document flow — a position:fixed receipt can't paginate,
-     and a long wholesale basket used to cut off after page 1, totals and all.
-     Everything else is display:none (not just visibility) so hidden app
-     layout can't spill onto extra printed pages. */
   body.print-receipt > *:not(#receipt-print) {
     display: none !important;
   }
@@ -191,11 +220,6 @@
     color: black;
     background: white;
   }
-  /* Report print sheets (day summary, range/monthly closing): portalled to
-     <body> while printing, marked with a body class. Everything else is
-     display:none (not just visibility) so hidden app layout can't spill onto
-     extra printed pages, and the sheet flows normally if a long report spans
-     several pages. Never coexists with #receipt-print. */
   body.print-sheet > *:not(#print-sheet) {
     display: none !important;
   }
@@ -211,9 +235,7 @@
   }
 }
 
-/* Respect the OS "reduce motion" setting (WCAG 2.3.3). Decorative motion —
-   page-progress bar, scan pulses, hover/active transitions, dialog zooms —
-   is switched off; nothing here carries meaning, so nothing is lost. */
+/* WCAG 2.3.3 Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -232,54 +254,16 @@
   }
 }
 
-@utility card {
-  @apply rounded-xl border border-border bg-card;
+@utility surface-card {
+  @apply rounded-[24px] border border-border bg-surface text-ink shadow-[0_2px_12px_rgba(15,27,23,0.04)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.25)];
 }
 
-@utility card-hover {
-  @apply rounded-xl border border-border bg-card;
-  transition:
-    border-color 150ms ease-out,
-    transform 150ms ease-out;
-
-  &:hover {
-    @apply border-eager-green;
-    transform: translateY(-1px);
-  }
-
-  &:active {
-    transform: translateY(0);
-  }
+@utility surface-card-hover {
+  @apply rounded-[24px] border border-border bg-surface text-ink shadow-[0_2px_12px_rgba(15,27,23,0.04)] transition-all duration-150 ease-out hover:border-brand/40 hover:shadow-[0_6px_20px_rgba(30,77,67,0.08)];
 }
 
-@utility unit-kg {
-  color: var(--color-success-strong);
-  background: color-mix(in oklab, var(--color-success) 12%, transparent);
-  border-color: color-mix(in oklab, var(--color-success) 35%, transparent);
-}
-
-@utility unit-pcs {
-  color: var(--color-info-strong);
-  background: color-mix(in oklab, var(--color-info) 12%, transparent);
-  border-color: color-mix(in oklab, var(--color-info) 35%, transparent);
-}
-
-@utility unit-dozen {
-  color: #6b21a8;
-  background: color-mix(in oklab, var(--color-unity-purple) 12%, transparent);
-  border-color: color-mix(in oklab, var(--color-unity-purple) 35%, transparent);
-}
-
-@utility unit-liter {
-  color: var(--color-warning-strong);
-  background: color-mix(in oklab, var(--color-warning) 12%, transparent);
-  border-color: color-mix(in oklab, var(--color-warning) 35%, transparent);
-}
-
-@utility unit-default {
-  color: var(--color-pencil-gray);
-  background: color-mix(in oklab, var(--color-pencil-gray) 12%, transparent);
-  border-color: color-mix(in oklab, var(--color-pencil-gray) 35%, transparent);
+@utility pill-btn {
+  @apply inline-flex items-center justify-center rounded-full font-medium transition-all duration-150 active:scale-[0.98];
 }
 
 @keyframes page-progress {

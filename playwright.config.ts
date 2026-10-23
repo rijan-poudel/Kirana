@@ -1,9 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
 /**
- * The release smoke test (ROADMAP #27): one full billing round-trip against a
- * running dev server. Run with `npm run test:e2e` — it boots its own dev
- * server on :3210 (or reuses one already running there).
+ * Playwright Configuration for Milan Grocery POS
+ * Runs against a dedicated dev server on port 3310.
  */
 export default defineConfig({
   testDir: "./tests",
@@ -12,16 +11,16 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"]],
   use: {
-    baseURL: "http://localhost:3210",
+    baseURL: "http://localhost:3310",
     locale: "en-US",
     actionTimeout: 15_000,
     navigationTimeout: 60_000,
     viewport: { width: 1366, height: 850 },
   },
   webServer: {
-    command: "npm run dev -- -p 3210",
-    url: "http://localhost:3210",
-    reuseExistingServer: true,
+    command: "npm run dev -- -p 3310",
+    url: "http://localhost:3310",
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });

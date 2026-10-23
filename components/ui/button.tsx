@@ -1,44 +1,59 @@
+import * as React from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border bg-clip-padding text-sm font-semibold whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-full border bg-clip-padding text-sm font-semibold whitespace-nowrap transition-all duration-150 outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 cursor-pointer",
   {
     variants: {
       variant: {
+        /* Primary CTA: Dark brand green pill with white text + optional lime badge */
         default:
-          "border-eager-green bg-eager-green text-white hover:bg-eager-green/90",
-        /* Dark ink CTA — the "money moment" (Checkout). Spared for one per view. */
-        dark: "border-night-ink bg-night-ink text-white hover:bg-night-ink/90",
-        /* Wholesale mode CTA — same shape, royal indigo. */
-        wholesale:
-          "border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700",
-        outline:
-          "border-border bg-white text-foreground hover:border-eager-green/40 hover:bg-storybook-green/40 aria-expanded:bg-storybook-green/40 aria-expanded:text-foreground",
+          "border-transparent bg-brand text-brand-foreground shadow-xs hover:bg-brand-hover hover:shadow-sm",
+        /* Accent CTA: Lime pill with dark-green text */
+        accent:
+          "border-transparent bg-accent text-accent-foreground shadow-xs hover:bg-accent-hover hover:shadow-sm font-bold",
+        /* Secondary: Soft gray pill */
         secondary:
-          "border-transparent bg-storybook-green text-charcoal hover:bg-storybook-green/70",
+          "border-transparent bg-surface-muted text-ink hover:bg-border/70",
+        /* Outline: Crisp bordered pill */
+        outline:
+          "border-border bg-surface text-ink hover:border-brand/40 hover:bg-surface-muted aria-expanded:bg-surface-muted",
+        /* Dark ink CTA: Kept for specific intense moments */
+        dark:
+          "border-transparent bg-ink text-surface hover:bg-ink/90",
+        /* Wholesale mode CTA: Royal indigo pill */
+        wholesale:
+          "border-status-wholesale-border bg-status-wholesale-bg text-status-wholesale-text hover:bg-status-wholesale-bg/80",
         ghost:
-          "border-transparent hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
+          "border-transparent text-ink hover:bg-surface-muted aria-expanded:bg-surface-muted",
         destructive:
-          "border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20",
-        /* Solid danger — reserved for confirmations that really delete money/data. */
+          "border-status-danger-border bg-status-danger-bg text-status-danger-text hover:bg-status-danger-bg/80 focus-visible:border-status-danger-text/40 focus-visible:ring-status-danger-text/20",
         "destructive-solid":
-          "border-destructive bg-destructive text-white hover:bg-destructive/90",
-        link: "border-transparent text-spark-blue underline-offset-4 hover:underline",
+          "border-transparent bg-status-danger-text text-white hover:bg-red-700",
+        link:
+          "border-transparent text-brand underline-offset-4 hover:underline",
       },
       size: {
         default:
-          "h-9 gap-1.5 px-3 has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5 coarse:min-h-11",
-        xs: "h-7 gap-1 rounded-md px-2 text-xs in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3 coarse:min-h-9",
-        sm: "h-8 gap-1 rounded-lg px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5 coarse:min-h-10",
-        lg: "h-11 gap-1.5 px-4 text-base has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3 coarse:min-h-12",
-        icon: "size-9 coarse:size-11",
+          "h-9 gap-2 px-4 text-xs font-semibold coarse:min-h-11",
+        xs:
+          "h-7 gap-1.5 px-2.5 text-[11px] font-semibold [&_svg:not([class*='size-'])]:size-3 coarse:min-h-9",
+        sm:
+          "h-8 gap-1.5 px-3 text-xs font-semibold [&_svg:not([class*='size-'])]:size-3.5 coarse:min-h-10",
+        lg:
+          "h-11 gap-2.5 px-5 text-sm font-bold coarse:min-h-12",
+        xl:
+          "h-12 gap-3 px-6 text-base font-bold coarse:min-h-14",
+        icon:
+          "size-9 rounded-full coarse:size-11",
         "icon-xs":
-          "size-7 rounded-md in-data-[slot=button-group]:rounded-md [&_svg:not([class*='size-'])]:size-3 coarse:size-9",
+          "size-7 rounded-full [&_svg:not([class*='size-'])]:size-3 coarse:size-9",
         "icon-sm":
-          "size-8 rounded-lg in-data-[slot=button-group]:rounded-md coarse:size-10",
-        "icon-lg": "size-10 coarse:size-11",
+          "size-8 rounded-full [&_svg:not([class*='size-'])]:size-3.5 coarse:size-10",
+        "icon-lg":
+          "size-10 rounded-full coarse:size-11",
       },
     },
     defaultVariants: {
