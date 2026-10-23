@@ -22,23 +22,29 @@ import { useLanguage } from "@/components/language";
 
 const GROUPS = [
   {
-    en: "Billing",
-    ne: "बिलिङ",
+    en: "Daily Counter",
+    ne: "दैनिक काउन्टर",
     items: [
       { id: "counter", href: "/", en: "Counter", ne: "काउन्टर", hint: "Scan, search & checkout [1]", neHint: "स्क्यान, खोज र भुक्तानी [1]", icon: ShoppingCart },
+      { id: "khata", href: "/khata", en: "Udharo Khata", ne: "उधारो खाता", hint: "Credit balances & customer history [2]", neHint: "उधारो बाँकी र ग्राहक खाता [2]", icon: BookUser },
     ],
   },
   {
-    en: "Manage",
-    ne: "व्यवस्थापन",
+    en: "Shop Operations",
+    ne: "पसल व्यवस्थापन",
     items: [
-      { id: "stock", href: "/inventory", en: "Stock", ne: "स्टक", hint: "Products, purchases & levels [2]", neHint: "सामान, खरिद र मात्रा [2]", icon: Package },
-      { id: "khata", href: "/khata", en: "Udharo Khata", ne: "उधारो खाता", hint: "Credit balances & payments [3]", neHint: "उधारो बाँकी र भुक्तानी [3]", icon: BookUser },
-      { id: "suppliers", href: "/suppliers", en: "Suppliers", ne: "सप्लायर", hint: "Vendors & payables [4]", neHint: "बिक्रेता र तिर्नु पर्ने [4]", icon: Warehouse },
+      { id: "stock", href: "/inventory", en: "Stock & Inventory", ne: "स्टक तथा सामान", hint: "Products, purchases & levels [3]", neHint: "सामान, खरिद र मात्रा [3]", icon: Package },
+      { id: "suppliers", href: "/suppliers", en: "Suppliers & Purchases", ne: "सप्लायर तथा खरिद", hint: "Vendors & payables [4]", neHint: "बिक्रेता र तिर्नु पर्ने [4]", icon: Warehouse },
       { id: "delivery", href: "/delivery", en: "Deliveries", ne: "डेलिभरी", hint: "Wholesale dispatches [5]", neHint: "थोक ढुवानी [5]", icon: Truck },
-      { id: "bills", href: "/bills", en: "Bills & VAT", ne: "बिलहरू", hint: "Vendor bills, QR records & input VAT [6]", neHint: "खरिद बिल, QR र भ्याट [6]", icon: ReceiptText },
-      { id: "reports", href: "/reports", en: "Reports", ne: "रिपोर्ट", hint: "Day & range reports, CSV, backups & phone QR [7]", neHint: "दिनिक/मिति रिपोर्ट, CSV, ब्याकअप [7]", icon: BarChart3 },
-      { id: "reorder", href: "/reorder", en: "Reorder Sheet", ne: "पुनः अर्डर", hint: "Low stock with suggested order quantities [8]", neHint: "कम स्टक र सुझाव गरिएको परिमाण [8]", icon: PackagePlus },
+      { id: "reports", href: "/reports", en: "Reports & Accounts", ne: "रिपोर्ट तथा हिसाब", hint: "Day & range reports, CSV, backups [6]", neHint: "दिनिक/मिति रिपोर्ट, CSV, ब्याकअप [6]", icon: BarChart3 },
+    ],
+  },
+  {
+    en: "Tools & Forms",
+    ne: "उपकरण तथा फारम",
+    items: [
+      { id: "bills", href: "/bills", en: "Purchase Bills & VAT", ne: "खरिद बिल तथा भ्याट", hint: "Vendor bills, QR records & input VAT [7]", neHint: "खरिद बिल, QR र भ्याट [7]", icon: ReceiptText },
+      { id: "reorder", href: "/reorder", en: "Reorder Sheet", ne: "पुनः अर्डर फारम", hint: "Low stock with suggested order quantities [8]", neHint: "कम स्टक र सुझाव गरिएको परिमाण [8]", icon: PackagePlus },
       { id: "count", href: "/count", en: "Stock Count", ne: "स्टक गणना", hint: "Walk the shelves and count what is there [9]", neHint: "सेल्फ गनी बिल खडेरी मिलाउनु [9]", icon: ClipboardList },
     ],
   },

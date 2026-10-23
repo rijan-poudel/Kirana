@@ -164,6 +164,18 @@ export default function CheckoutDialog({
   }, [choice, customerAdvance, discountedTotal, paidText]);
   const cashDue = round2(Math.max(discountedTotal - advanceUsed, 0));
 
+  const suggestedTenders = useMemo(() => {
+    if (cashDue <= 0) return [];
+    const suggestions: number[] = [];
+    const next50 = Math.ceil(cashDue / 50) * 50;
+    if (next50 > cashDue && next50 % 100 !== 0) suggestions.push(next50);
+    const next100 = Math.ceil(cashDue / 100) * 100;
+    if (next100 > cashDue && next100 !== 500 && next100 !== 1000) suggestions.push(next100);
+    if (cashDue < 500) suggestions.push(500);
+    if (cashDue < 1000 && cashDue > 200) suggestions.push(1000);
+    return Array.from(new Set(suggestions)).sort((a, b) => a - b).slice(0, 4);
+  }, [cashDue]);
+
   const paidAmount = useMemo(() => {
     if (choice === "CASH") return cashDue;
     if (choice === "UDHARO") return 0;
@@ -431,7 +443,7 @@ export default function CheckoutDialog({
               submit();
             }}
           >
-            <DialogHeader>
+            <DialogHeader className="pr-8">
               <div className="flex items-center justify-between">
                 <DialogTitle>{t("Checkout", "भुक्तानी")}</DialogTitle>
                 <Badge variant={mode === "wholesale" ? "wholesale" : "secondary"}>
@@ -639,6 +651,32 @@ export default function CheckoutDialog({
                       {t("Exact", "ठ्याक्कै")}
                     </Button>
                   </div>
+
+                  {suggestedTenders.length > 0 && (
+                    <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                      <span className="text-[11px] font-bold text-green-800/80 shrink-0">
+                        {t("Quick note:", "छिटो नोट:")}
+                      </span>
+                      {suggestedTenders.map((amount) => (
+                        <button
+                          key={amount}
+                          type="button"
+                          onClick={() => {
+                            tenderedDirtyRef.current = true;
+                            setTenderedText(String(amount));
+                          }}
+                          className={cn(
+                            "shrink-0 rounded-lg border px-2.5 py-1 text-xs font-bold transition-all cursor-pointer shadow-2xs coarse:min-h-9",
+                            tenderedAmount === amount
+                              ? "border-green-600 bg-green-600 text-white shadow-xs"
+                              : "border-green-200 bg-white text-green-900 hover:bg-green-100/70 hover:border-green-300",
+                          )}
+                        >
+                          {formatNPR(amount)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Change return calculation display */}

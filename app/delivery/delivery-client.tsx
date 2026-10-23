@@ -13,7 +13,9 @@ import {
   FileText,
   Loader2,
   MapPin,
+  MessageCircle,
   PackageCheck,
+  Phone,
   Plus,
   RotateCcw,
   Search,
@@ -63,6 +65,12 @@ import { useLanguage } from "@/components/language";
 function num(s: string): number {
   const r = parseOptionalNumber(s);
   return "error" in r || r.value === null ? 0 : r.value;
+}
+
+function phoneToWa(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length === 10) return `977${digits}`;
+  return digits;
 }
 
 type StatusFilter = "ALL" | "TODAY" | "OVERDUE" | "UPCOMING" | DeliveryLogData["status"];
@@ -153,6 +161,52 @@ export default function DeliveryClient({
   const [returnTarget, setReturnTarget] = useState<DeliveryLogData | null>(null);
   // Per-card item-table override; unset cards default to expanded for short lists.
   const [itemsExpanded, setItemsExpanded] = useState<Record<string, boolean>>({});
+
+  function getStatusLabel(s: string): string {
+    switch (s) {
+      case "ALL":
+        return t("All", "सबै");
+      case "TODAY":
+        return t("Today", "आज");
+      case "OVERDUE":
+        return t("Overdue", "ढिला");
+      case "UPCOMING":
+        return t("Upcoming", "आगामी");
+      case "PENDING":
+        return t("Pending", "बाँकी");
+      case "ASSIGNED":
+        return t("Assigned", "खटाइएको");
+      case "LOADED":
+        return t("Loaded", "लोड भएको");
+      case "IN_TRANSIT":
+        return t("In Transit", "बाटोमा");
+      case "DELIVERED":
+        return t("Delivered", "डेलिभर");
+      case "SETTLED":
+        return t("Settled", "हिसाब मिल्यो");
+      case "RETURNED":
+        return t("Returned", "फिर्ता");
+      case "CANCELLED":
+        return t("Cancelled", "रद्द");
+      default:
+        return STATUS_LABEL[s] ?? s;
+    }
+  }
+
+  function getNextActionLabel(status: string): string {
+    switch (status) {
+      case "ASSIGNED":
+        return t("Assign Driver", "चालक खटाउनुहोस्");
+      case "LOADED":
+        return t("Mark Loaded", "लोड भयो");
+      case "IN_TRANSIT":
+        return t("Start Delivery", "डेलिभरी सुरु");
+      case "DELIVERED":
+        return t("Mark Delivered", "डेलिभर भयो");
+      default:
+        return status;
+    }
+  }
 
   const counts = useMemo(() => {
     const c: Record<StatusFilter, number> = {
@@ -286,7 +340,7 @@ export default function DeliveryClient({
           </div>
 
           {/* Filter chips — status chips with nothing to show stay hidden until active */}
-          <div className="flex gap-1.5 overflow-x-auto pb-1.5 scrollbar-none">
+          <div className="flex gap-1.5 overflow-x-auto pb-1.5 touch-pan-x scrollbar-none">
             {(["ALL", "TODAY", "OVERDUE", "UPCOMING", "PENDING", "ASSIGNED", "LOADED", "IN_TRANSIT", "DELIVERED", "SETTLED", "RETURNED", "CANCELLED"] as StatusFilter[])
               .filter((s) => s === "ALL" || counts[s] > 0 || filter === s)
               .map((s) => (
@@ -296,18 +350,9 @@ export default function DeliveryClient({
                 pressed={filter === s}
                 tone={s === "OVERDUE" && counts.OVERDUE > 0 ? "danger" : "brand"}
                 onClick={() => setFilter(s)}
-                className="shrink-0"
+                className="shrink-0 coarse:min-h-9"
               >
-                {s === "ALL"
-                  ? "All"
-                  : s === "TODAY"
-                    ? "Today"
-                    : s === "OVERDUE"
-                      ? "Overdue"
-                      : s === "UPCOMING"
-                        ? "Upcoming"
-                        : STATUS_LABEL[s] ?? s}{" "}
-                ({counts[s]})
+                {getStatusLabel(s)} ({counts[s]})
               </Chip>
             ))}
           </div>
@@ -328,7 +373,7 @@ export default function DeliveryClient({
                           ? "No upcoming deliveries this week"
                           : filter === "ALL"
                             ? "No dispatches recorded yet"
-                            : `No deliveries with status "${STATUS_LABEL[filter] ?? filter}"`
+                            : `No deliveries with status "${getStatusLabel(filter)}"`
                 }
                 description={
                   filter === "ALL" && !search
@@ -337,7 +382,7 @@ export default function DeliveryClient({
                 }
               >
                 {search && (
-                  <Button variant="outline" size="sm" onClick={() => setSearch("")}>
+                  <Button variant="outline" size="sm" onClick={() => setSearch("")} className="coarse:min-h-10">
                     Clear search
                   </Button>
                 )}
@@ -373,25 +418,82 @@ export default function DeliveryClient({
                             </Badge>
                           )}
                         </div>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          Driver: {log.driverName}
-                          {log.driverPhone ? ` (${log.driverPhone})` : ""}
-                          {log.vehicleNumber ? ` · ${log.vehicleNumber}` : ""}
-                          {log.scheduledAt ? ` · Due ${formatDate(log.scheduledAt)}` : ""}
-                          {` · Logged ${formatTime(log.createdAt)}`}
-                        </p>
+
+                        {/* Driver info row */}
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+                          <span className="flex items-center gap-1 font-medium text-foreground/90">
+                            <Truck size={12} className="text-muted-foreground shrink-0" />
+                            {log.driverName}
+                            {log.vehicleNumber && <span className="font-mono text-muted-foreground">({log.vehicleNumber})</span>}
+                          </span>
+                          {log.driverPhone && (
+                            <span className="inline-flex items-center gap-1 font-mono">
+                              <a
+                                href={`tel:${log.driverPhone}`}
+                                className="inline-flex items-center gap-0.5 text-primary hover:underline coarse:min-h-8"
+                                title={t("Call driver", "चालकलाई फोन गर्नुहोस्")}
+                              >
+                                <Phone size={10} />
+                                {log.driverPhone}
+                              </a>
+                              <a
+                                href={`https://wa.me/${phoneToWa(log.driverPhone)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-emerald-600 hover:text-emerald-700 coarse:p-1"
+                                title={t("WhatsApp driver", "चालकलाई WhatsApp गर्नुहोस्")}
+                                aria-label={t("WhatsApp driver", "चालकलाई WhatsApp गर्नुहोस्")}
+                              >
+                                <MessageCircle size={11} />
+                              </a>
+                            </span>
+                          )}
+                          {log.scheduledAt && (
+                            <span className="whitespace-nowrap">
+                              · Due {formatDate(log.scheduledAt)}
+                            </span>
+                          )}
+                          <span>· Logged {formatTime(log.createdAt)}</span>
+                        </div>
+
                         {/* Customer info if linked */}
-                        {log.customerName && (
-                          <p className="mt-0.5 text-xs text-muted-foreground">
-                            {log.customerName}
-                            {log.customerAddress ? ` · ${log.customerAddress}` : ""}
-                            {log.customerBalance > 0 ? ` · Khata: ${formatNPR(log.customerBalance)}` : ""}
-                          </p>
+                        {(log.customerName || log.customerPhone || log.customerAddress) && (
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                            {log.customerName && <span className="font-medium text-foreground/80">{log.customerName}</span>}
+                            {log.customerPhone && (
+                              <span className="inline-flex items-center gap-1 font-mono">
+                                <a
+                                  href={`tel:${log.customerPhone}`}
+                                  className="inline-flex items-center gap-0.5 text-primary hover:underline coarse:min-h-8"
+                                  title={t("Call customer", "ग्राहकलाई फोन गर्नुहोस्")}
+                                >
+                                  <Phone size={10} />
+                                  {log.customerPhone}
+                                </a>
+                                <a
+                                  href={`https://wa.me/${phoneToWa(log.customerPhone)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-emerald-600 hover:text-emerald-700 coarse:p-1"
+                                  title={t("WhatsApp customer", "ग्राहकलाई WhatsApp गर्नुहोस्")}
+                                  aria-label={t("WhatsApp customer", "ग्राहकलाई WhatsApp गर्नुहोस्")}
+                                >
+                                  <MessageCircle size={11} />
+                                </a>
+                              </span>
+                            )}
+                            {log.customerAddress && <span>· {log.customerAddress}</span>}
+                            {log.customerBalance > 0 && (
+                              <span className="font-semibold text-rose-600">
+                                · Khata: {formatNPR(log.customerBalance)}
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-base font-bold text-foreground">{formatNPR(log.totalValue)}</span>
-                        <Badge variant={STATUS_VARIANT[log.status] ?? "muted"}>{STATUS_LABEL[log.status] ?? log.status}</Badge>
+                        <Badge variant={STATUS_VARIANT[log.status] ?? "muted"}>{getStatusLabel(log.status)}</Badge>
                       </div>
                     </div>
 
@@ -480,25 +582,25 @@ export default function DeliveryClient({
                       {next && log.status !== "IN_TRANSIT" && (
                         <Button
                           variant={log.status === "PENDING" || log.status === "ASSIGNED" ? "outline" : "default"}
-                          className="h-9 text-xs"
+                          className="h-9 text-xs coarse:min-h-10"
                           onClick={() => advance(log, next.status)}
                         >
                           <PackageCheck size={14} />
-                          {next.label}
+                          {getNextActionLabel(next.status)}
                         </Button>
                       )}
                       {log.status === "IN_TRANSIT" && (
                         <>
                           <Button
                             variant="default"
-                            className="h-9 text-xs"
+                            className="h-9 text-xs coarse:min-h-10"
                             onClick={() => setProofTarget(log)}
                           >
                             <CheckCircle2 size={14} /> {t("Deliver with Proof", "प्रमाणसहित डेलिभर")}
                           </Button>
                           <Button
                             variant="outline"
-                            className="h-9 text-xs"
+                            className="h-9 text-xs coarse:min-h-10"
                             onClick={() => advance(log, "DELIVERED")}
                           >
                             <PackageCheck size={14} /> {t("Quick Deliver", "छिटो डेलिभर")}
@@ -506,14 +608,14 @@ export default function DeliveryClient({
                         </>
                       )}
                       {log.status === "DELIVERED" && (
-                        <Button variant="default" className="h-9 text-xs" onClick={() => setSettleTarget(log)}>
+                        <Button variant="default" className="h-9 text-xs coarse:min-h-10" onClick={() => setSettleTarget(log)}>
                           <Banknote size={14} /> {t("Settle Payment", "भुक्तानी मिलाउनुहोस्")}
                         </Button>
                       )}
                       {!["SETTLED", "RETURNED", "CANCELLED"].includes(log.status) && (
                         <Button
                           variant="ghost"
-                          className="h-9 text-xs text-amber-600 hover:bg-amber-50 hover:text-amber-700"
+                          className="h-9 text-xs text-amber-600 hover:bg-amber-50 hover:text-amber-700 coarse:min-h-10"
                           onClick={() => setReturnTarget(log)}
                         >
                           <RotateCcw size={14} /> {t("Return", "फिर्ता")}
@@ -522,7 +624,7 @@ export default function DeliveryClient({
                       {!["SETTLED", "RETURNED", "CANCELLED"].includes(log.status) && (
                         <Button
                           variant="ghost"
-                          className="h-9 text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
+                          className="h-9 text-xs text-red-600 hover:bg-red-50 hover:text-red-700 coarse:min-h-10"
                           onClick={() => setDeleteTarget(log)}
                         >
                           <Trash2 size={14} /> {t("Delete", "मेटाउनुहोस्")}

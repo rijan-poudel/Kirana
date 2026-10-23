@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, CheckCircle2, Flashlight, FlashlightOff, Loader2, Pause, ScanBarcode, X } from "lucide-react";
+import { Camera, CameraOff, CheckCircle2, Flashlight, FlashlightOff, Loader2, Maximize2, Minimize2, Pause, ScanBarcode, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -105,6 +105,25 @@ export default function ScanDialog({
   // The barcode the lens is currently on — even if it already added — so the
   // shopkeeper can see the scanner is alive and knows a repeat needs a lift-out.
   const [frameCode, setFrameCode] = useState<string | null>(null);
+
+  // Minimal PiP mode: small floating camera box without cluttering text/forms
+  const [minimized, setMinimized] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return window.localStorage.getItem("milan-grocery:scan-card-minimized") === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleMinimized = useCallback((next: boolean) => {
+    setMinimized(next);
+    try {
+      window.localStorage.setItem("milan-grocery:scan-card-minimized", String(next));
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -602,6 +621,117 @@ export default function ScanDialog({
     ? ({ left: cardPos.x, top: cardPos.y, right: "auto", bottom: "auto" } as const)
     : undefined;
 
+  // Minimal PiP mode: small floating camera box without cluttering text/forms
+  if (minimized) {
+    return (
+      <div
+        ref={cardRef}
+        role="dialog"
+        aria-label="Barcode scanner"
+        style={style}
+        className={cn(
+          "fixed z-50 flex w-44 sm:w-48 flex-col overflow-hidden rounded-2xl border-2 bg-slate-900 shadow-2xl transition-shadow",
+          camOn && status === "scanning"
+            ? "border-emerald-500 shadow-emerald-500/25 ring-2 ring-emerald-500/30"
+            : "border-slate-700",
+          !cardPos && "bottom-20 right-4 xl:bottom-6 xl:right-6",
+        )}
+      >
+        {/* Minimal header bar: acts as drag handle */}
+        <div
+          onPointerDown={startDrag}
+          onPointerMove={onDragMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          className="flex touch-none items-center justify-between border-b border-white/10 bg-slate-900/95 px-2.5 py-1 select-none cursor-grab active:cursor-grabbing backdrop-blur-md"
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className={cn("size-2 shrink-0 rounded-full", camOn && status === "scanning" ? "animate-pulse bg-emerald-400" : "bg-slate-500")} />
+            <ScanBarcode size={13} className="text-emerald-400 shrink-0" />
+            <span className="text-[11px] font-bold text-slate-300 truncate">Scan</span>
+          </div>
+          <div className="flex items-center gap-0.5 shrink-0">
+            {camOn && hasTorch && (
+              <button
+                type="button"
+                aria-label={torchOn ? "Turn torch off" : "Turn torch on"}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={toggleTorch}
+                className="flex h-6 w-6 sm:h-5 sm:w-5 coarse:min-h-8 coarse:min-w-8 items-center justify-center rounded text-slate-400 hover:text-amber-400 cursor-pointer"
+              >
+                {torchOn ? <FlashlightOff size={12} /> : <Flashlight size={12} />}
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Expand scanner"
+              title="Expand scanner"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => toggleMinimized(false)}
+              className="flex h-6 w-6 sm:h-5 sm:w-5 coarse:min-h-8 coarse:min-w-8 items-center justify-center rounded text-slate-400 hover:text-white cursor-pointer"
+            >
+              <Maximize2 size={12} />
+            </button>
+            <button
+              type="button"
+              aria-label="Close scanner"
+              title="Close scanner"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={done}
+              className="flex h-6 w-6 sm:h-5 sm:w-5 coarse:min-h-8 coarse:min-w-8 items-center justify-center rounded text-slate-400 hover:text-rose-400 cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+
+        {/* Minimal Camera Video — completely clean without any blocking text */}
+        <div
+          onPointerDown={startDrag}
+          onPointerMove={onDragMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          className="relative overflow-hidden bg-black aspect-[4/3] w-full cursor-grab active:cursor-grabbing touch-none"
+        >
+          {engine === "native" ? (
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              autoPlay
+              className={cn("h-full w-full object-cover -scale-x-100", justAdded && "ring-4 ring-inset ring-emerald-400")}
+            />
+          ) : (
+            <div
+              id="scan-region"
+              className={cn("h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover [&_video]:-scale-x-100", justAdded && "ring-4 ring-inset ring-emerald-400")}
+            />
+          )}
+
+          {!camOn && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/80 text-white/60">
+              <CameraOff size={18} />
+            </div>
+          )}
+
+          {camOn && status === "starting" && (
+            <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white/80">
+              <Loader2 size={18} className="animate-spin text-emerald-400" />
+            </div>
+          )}
+
+          {/* Flash confirmation tag when scanned */}
+          {justAdded && (
+            <div className="pointer-events-none absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 rounded bg-emerald-600/90 py-0.5 px-1.5 text-[10px] font-bold text-white shadow-xs animate-in fade-in duration-100">
+              <CheckCircle2 size={11} />
+              <span className="truncate max-w-[120px]">{labelForCode?.(justAdded) ?? justAdded}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={cardRef}
@@ -609,7 +739,7 @@ export default function ScanDialog({
       aria-label="Barcode scanner"
       style={style}
       className={cn(
-        "fixed z-40 flex w-[min(20rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-white shadow-xl shadow-charcoal/25",
+        "fixed z-50 flex w-[min(20rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-white shadow-xl shadow-charcoal/25",
         // Pulsing edge while live so it's obvious at a glance the scanner is on.
         camOn && status === "scanning"
           ? "border-eager-green"
@@ -623,7 +753,7 @@ export default function ScanDialog({
         onPointerMove={onDragMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        className="flex touch-none items-center gap-2 border-b-2 border-faded-gray/70 bg-white px-3 py-2 select-none"
+        className="flex touch-none items-center gap-2 border-b-2 border-faded-gray/70 bg-white px-3 py-2 select-none cursor-grab active:cursor-grabbing"
       >
         <span className={cn("size-2.5 shrink-0 rounded-full", camOn && status === "scanning" ? "animate-pulse bg-eager-green" : "bg-faded-gray")} />
         <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-extrabold text-charcoal">
@@ -659,6 +789,18 @@ export default function ScanDialog({
           className={cn(camOn ? "text-eager-green hover:text-eager-green" : "text-pencil-gray hover:text-eager-green")}
         >
           {camOn ? <Pause size={16} /> : <Camera size={16} />}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Minimize scanner"
+          title="Minimize scanner"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => toggleMinimized(true)}
+          className="text-pencil-gray hover:text-charcoal"
+        >
+          <Minimize2 size={16} />
         </Button>
         <Button
           type="button"

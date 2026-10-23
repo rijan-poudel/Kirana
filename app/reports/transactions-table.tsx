@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Loader2, MoreHorizontal, Pencil, Printer, Undo2 } from "lucide-react";
+import { AlertTriangle, Loader2, MoreHorizontal, Pencil, Printer, Search, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -62,6 +65,39 @@ export default function TransactionsTable({
   const [printTarget, setPrintTarget] = useState<ReportRowData | null>(null);
   const [editTarget, setEditTarget] = useState<ReportRowData | null>(null);
   const [busy, setBusy] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"ALL" | "SALES" | "UDHARO" | "PAYMENTS">("ALL");
+
+  const salesCount = useMemo(() => rows.filter((r) => isSaleType(r.typeLabel)).length, [rows]);
+  const udharoCount = useMemo(
+    () => rows.filter((r) => isSaleType(r.typeLabel) && r.paymentStatus !== "PAID").length,
+    [rows],
+  );
+  const paymentsCount = useMemo(
+    () => rows.filter((r) => r.typeLabel === "PAYMENT" || (!isSaleType(r.typeLabel) && isMoneyMovement(r.typeLabel))).length,
+    [rows],
+  );
+
+  const q = searchQuery.trim().toLowerCase();
+  const visibleRows = useMemo(() => {
+    return rows.filter((row) => {
+      if (typeFilter === "SALES" && !isSaleType(row.typeLabel)) return false;
+      if (typeFilter === "UDHARO" && (!isSaleType(row.typeLabel) || row.paymentStatus === "PAID")) return false;
+      if (
+        typeFilter === "PAYMENTS" &&
+        !(row.typeLabel === "PAYMENT" || (!isSaleType(row.typeLabel) && isMoneyMovement(row.typeLabel)))
+      )
+        return false;
+      if (q) {
+        const matchCust = row.customerName?.toLowerCase().includes(q);
+        const matchBill = row.billNumber?.toString().includes(q);
+        const matchType = row.typeLabel.toLowerCase().includes(q);
+        const matchItem = row.items.some((i) => i.name.toLowerCase().includes(q));
+        if (!matchCust && !matchBill && !matchType && !matchItem) return false;
+      }
+      return true;
+    });
+  }, [rows, typeFilter, q]);
 
   async function handleVoid() {
     if (!voidTarget) return;
@@ -82,147 +118,122 @@ export default function TransactionsTable({
   }
 
   if (rows.length === 0) {
-    return <p className="px-5 py-8 text-sm text-muted-foreground">No transactions on this day yet.</p>;
+    return <p className="px-5 py-8 text-sm text-muted-foreground">{t("No transactions on this day yet.", "यस दिनमा कुनै कारोबार भएको छैन.")}</p>;
   }
 
   return (
     <>
-      {/* Mobile list for phones (< 768px) */}
-      <div className="divide-y divide-border/40 md:hidden">
-        {rows.map((row) => (
-          <div key={row.id} className="p-3.5 space-y-2">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-semibold text-muted-foreground">{formatTime(row.time)}</span>
-                {row.billNumber && (
-                  <span className="font-mono text-xs font-bold text-foreground">#{row.billNumber}</span>
-                )}
-                <Badge variant={moneyBadgeVariant(row.typeLabel)} className="text-xs">
-                  {row.typeLabel}
-                </Badge>
-              </div>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button variant="ghost" size="icon-sm" aria-label={`Actions for bill at ${row.time}`}>
-                      <MoreHorizontal />
-                    </Button>
-                  }
-                />
-                <DropdownMenuContent align="end">
-                  {isSaleType(row.typeLabel) && (
-                    <DropdownMenuItem onClick={() => setEditTarget(row)}>
-                      <Pencil /> Edit bill (fix lines)
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem onClick={() => setPrintTarget(row)}>
-                    <Printer /> Print receipt again
-                  </DropdownMenuItem>
-                  <DropdownMenuItem variant="destructive" onClick={() => setVoidTarget(row)}>
-                    <Undo2 /> {t("Void bill (fix mistake)", "बिल रद्द (गलत सच्याउन)")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-
-            <div className="text-xs">
-              <p className="font-bold text-foreground text-sm">
-                {row.customerName ?? <span className="text-muted-foreground font-normal">Cash walk-in</span>}
-              </p>
-              {row.items.length > 0 && (
-                <p className="text-muted-foreground truncate mt-0.5">
-                  {row.items.map((item) => `${formatQuantity(item.quantity)} ${item.name}`).join(", ")}
-                </p>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between pt-1 border-t border-border/30">
-              <div className="flex items-center gap-2">
-                <Badge
-                  variant={
-                    row.paymentStatus === "PAID" ? "success" : row.paymentStatus === "PARTIAL" ? "warning" : "destructive"
-                  }
-                  className="text-xs"
-                >
-                  {row.paymentStatus}
-                </Badge>
-                {row.discountAmount > 0 && (
-                  <span className="text-xs font-semibold text-rose-600">
-                    Disc −{formatNPR(row.discountAmount)}
-                  </span>
-                )}
-              </div>
-              <span className="text-sm font-extrabold text-foreground">{formatNPR(row.totalAmount)}</span>
-            </div>
+      {/* Search and filter bar */}
+      <div className="border-b border-border/60 bg-muted/20 p-3 space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[200px] flex-1">
+            <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t("Search by customer, bill number, or item…", "ग्राहक, बिल नं. वा सामानले खोज्नुहोस्…")}
+              aria-label={t("Search transactions", "कारोबार खोज्नुहोस्")}
+              className="h-9 pl-9 pr-8 text-sm coarse:h-10"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 p-0.5 text-muted-foreground hover:text-foreground"
+                aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
-        ))}
+
+          <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x scrollbar-none">
+            <Chip
+              type="button"
+              pressed={typeFilter === "ALL"}
+              onClick={() => setTypeFilter("ALL")}
+              className="shrink-0 coarse:min-h-9"
+            >
+              {t("All", "सबै")} ({rows.length})
+            </Chip>
+            <Chip
+              type="button"
+              pressed={typeFilter === "SALES"}
+              onClick={() => setTypeFilter("SALES")}
+              className="shrink-0 coarse:min-h-9"
+            >
+              {t("Sales", "बिक्री")} ({salesCount})
+            </Chip>
+            {udharoCount > 0 && (
+              <Chip
+                type="button"
+                pressed={typeFilter === "UDHARO"}
+                tone="danger"
+                onClick={() => setTypeFilter("UDHARO")}
+                className="shrink-0 coarse:min-h-9"
+              >
+                {t("Udharo", "उधारो")} ({udharoCount})
+              </Chip>
+            )}
+            {paymentsCount > 0 && (
+              <Chip
+                type="button"
+                pressed={typeFilter === "PAYMENTS"}
+                tone="brand"
+                onClick={() => setTypeFilter("PAYMENTS")}
+                className="shrink-0 coarse:min-h-9"
+              >
+                {t("Payments", "भुक्तानी")} ({paymentsCount})
+              </Chip>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Desktop table (>= 768px) */}
-      <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[740px] text-left text-sm">
-          <thead>
-            <tr className="border-b border-border bg-muted/50 text-xs tracking-wide text-muted-foreground uppercase">
-              <th className="px-4 py-2.5 font-semibold">Time</th>
-              <th className="px-4 py-2.5 font-semibold">Bill no.</th>
-              <th className="px-4 py-2.5 font-semibold">Type</th>
-              <th className="px-4 py-2.5 font-semibold">Customer</th>
-              <th className="px-4 py-2.5 font-semibold">Details</th>
-              <th className="px-4 py-2.5 text-right font-semibold">Total</th>
-              <th className="hidden px-4 py-2.5 text-right font-semibold md:table-cell">Paid</th>
-              <th className="hidden px-4 py-2.5 text-right font-semibold lg:table-cell">Disc</th>
-              <th className="px-4 py-2.5 font-semibold">Status</th>
-              <th className="px-4 py-2.5 text-right font-semibold">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-b border-border/40 last:border-0 hover:bg-muted/20">
-                <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">{formatTime(row.time)}</td>
-                <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap text-muted-foreground">
-                  {row.billNumber ?? <span className="text-muted-foreground/60">—</span>}
-                </td>
-                <td className="px-4 py-2.5">
-                  <Badge variant={moneyBadgeVariant(row.typeLabel)}>
-                    {row.typeLabel}
-                  </Badge>
-                </td>
-                <td className="max-w-[140px] truncate px-4 py-2.5 font-medium text-foreground">
-                  {row.customerName ?? <span className="text-muted-foreground">Cash walk-in</span>}
-                </td>
-                <td className="max-w-[240px] truncate px-4 py-2.5 text-muted-foreground">
-                  {row.typeLabel === "PAYMENT"
-                    ? `Credit payment${row.customerName ? ` from ${row.customerName}` : ""}`
-                    : row.items.map((item) => `${formatQuantity(item.quantity)} ${item.name}`).join(", ") || "—"}
-                </td>
-                <td className="px-4 py-2.5 text-right font-bold whitespace-nowrap text-foreground">
-                  {formatNPR(row.totalAmount)}
-                </td>
-                <td className="hidden px-4 py-2.5 text-right whitespace-nowrap text-foreground/80 md:table-cell">
-                  {formatNPR(row.paidAmount)}
-                </td>
-                <td
-                  className="hidden px-4 py-2.5 text-right whitespace-nowrap text-rose-600 lg:table-cell"
-                  title={row.discountNote ?? undefined}
-                >
-                  {row.discountAmount > 0 ? `−${formatNPR(row.discountAmount)}` : <span className="text-muted-foreground/50">—</span>}
-                </td>
-                <td className="px-4 py-2.5">
-                  <Badge
-                    variant={
-                      row.paymentStatus === "PAID" ? "success" : row.paymentStatus === "PARTIAL" ? "warning" : "destructive"
-                    }
-                  >
-                    {row.paymentStatus}
-                  </Badge>
-                </td>
-                <td className="px-4 py-2.5 text-right">
+      {visibleRows.length === 0 ? (
+        <EmptyState
+          icon={<Search size={22} />}
+          title={t("No matching transactions", "कुनै कारोबार भेटिएन")}
+          description={t("Try clearing your search or picking a different filter.", "खोजी खाली गर्नुहोस् वा अर्को फिल्टर रोज्नुहोस्.")}
+          className="my-6"
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setSearchQuery("");
+              setTypeFilter("ALL");
+            }}
+            className="coarse:min-h-10"
+          >
+            {t("Reset filters", "फिल्टर रिसेट गर्नुहोस्")}
+          </Button>
+        </EmptyState>
+      ) : (
+        <>
+          {/* Mobile list for phones (< 768px) */}
+          <div className="divide-y divide-border/40 md:hidden">
+            {visibleRows.map((row) => (
+              <div key={row.id} className="p-3.5 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-semibold text-muted-foreground">{formatTime(row.time)}</span>
+                    {row.billNumber && (
+                      <span className="font-mono text-xs font-bold text-foreground">#{row.billNumber}</span>
+                    )}
+                    <Badge variant={moneyBadgeVariant(row.typeLabel)} className="text-xs">
+                      {row.typeLabel}
+                    </Badge>
+                  </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       render={
-                        <Button variant="ghost" size="icon-sm" aria-label={`Actions for bill at ${row.time}`}>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="coarse:min-h-10 coarse:min-w-10"
+                          aria-label={`Actions for bill at ${row.time}`}
+                        >
                           <MoreHorizontal />
                         </Button>
                       }
@@ -241,12 +252,137 @@ export default function TransactionsTable({
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                </td>
-              </tr>
+                </div>
+
+                <div className="text-xs">
+                  <p className="font-bold text-foreground text-sm">
+                    {row.customerName ?? <span className="text-muted-foreground font-normal">{t("Cash walk-in", "नगद ग्राहक")}</span>}
+                  </p>
+                  {row.items.length > 0 && (
+                    <p className="text-muted-foreground truncate mt-0.5">
+                      {row.items.map((item) => `${formatQuantity(item.quantity)} ${item.name}`).join(", ")}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between pt-1 border-t border-border/30">
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      variant={
+                        row.paymentStatus === "PAID" ? "success" : row.paymentStatus === "PARTIAL" ? "warning" : "destructive"
+                      }
+                      className="text-xs"
+                    >
+                      {row.paymentStatus}
+                    </Badge>
+                    {row.discountAmount > 0 && (
+                      <span className="text-xs font-semibold text-rose-600">
+                        Disc −{formatNPR(row.discountAmount)}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-sm font-extrabold text-foreground">{formatNPR(row.totalAmount)}</span>
+                </div>
+              </div>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </div>
+
+          {/* Desktop table (>= 768px) */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[740px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-border bg-muted/50 text-xs tracking-wide text-muted-foreground uppercase">
+                  <th className="px-4 py-2.5 font-semibold">Time</th>
+                  <th className="px-4 py-2.5 font-semibold">Bill no.</th>
+                  <th className="px-4 py-2.5 font-semibold">Type</th>
+                  <th className="px-4 py-2.5 font-semibold">Customer</th>
+                  <th className="px-4 py-2.5 font-semibold">Details</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Total</th>
+                  <th className="hidden px-4 py-2.5 text-right font-semibold md:table-cell">Paid</th>
+                  <th className="hidden px-4 py-2.5 text-right font-semibold lg:table-cell">Disc</th>
+                  <th className="px-4 py-2.5 font-semibold">Status</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleRows.map((row) => (
+                  <tr key={row.id} className="border-b border-border/40 last:border-0 hover:bg-muted/20">
+                    <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">{formatTime(row.time)}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap text-muted-foreground">
+                      {row.billNumber ?? <span className="text-muted-foreground/60">—</span>}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <Badge variant={moneyBadgeVariant(row.typeLabel)}>
+                        {row.typeLabel}
+                      </Badge>
+                    </td>
+                    <td className="max-w-[140px] truncate px-4 py-2.5 font-medium text-foreground">
+                      {row.customerName ?? <span className="text-muted-foreground">{t("Cash walk-in", "नगद ग्राहक")}</span>}
+                    </td>
+                    <td className="max-w-[240px] truncate px-4 py-2.5 text-muted-foreground">
+                      {row.typeLabel === "PAYMENT"
+                        ? `Credit payment${row.customerName ? ` from ${row.customerName}` : ""}`
+                        : row.items.map((item) => `${formatQuantity(item.quantity)} ${item.name}`).join(", ") || "—"}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-bold whitespace-nowrap text-foreground">
+                      {formatNPR(row.totalAmount)}
+                    </td>
+                    <td className="hidden px-4 py-2.5 text-right whitespace-nowrap text-foreground/80 md:table-cell">
+                      {formatNPR(row.paidAmount)}
+                    </td>
+                    <td
+                      className="hidden px-4 py-2.5 text-right whitespace-nowrap text-rose-600 lg:table-cell"
+                      title={row.discountNote ?? undefined}
+                    >
+                      {row.discountAmount > 0 ? `−${formatNPR(row.discountAmount)}` : <span className="text-muted-foreground/50">—</span>}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <Badge
+                        variant={
+                          row.paymentStatus === "PAID" ? "success" : row.paymentStatus === "PARTIAL" ? "warning" : "destructive"
+                        }
+                      >
+                        {row.paymentStatus}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="coarse:min-h-10 coarse:min-w-10"
+                              aria-label={`Actions for bill at ${row.time}`}
+                            >
+                              <MoreHorizontal />
+                            </Button>
+                          }
+                        />
+                        <DropdownMenuContent align="end">
+                          {isSaleType(row.typeLabel) && (
+                            <DropdownMenuItem onClick={() => setEditTarget(row)}>
+                              <Pencil /> Edit bill (fix lines)
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem onClick={() => setPrintTarget(row)}>
+                            <Printer /> Print receipt again
+                          </DropdownMenuItem>
+                          <DropdownMenuItem variant="destructive" onClick={() => setVoidTarget(row)}>
+                            <Undo2 /> {t("Void bill (fix mistake)", "बिल रद्द (गलत सच्याउन)")}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       {/* Edit bill — fixes lines in place, same receipt number */}
       <EditBillDialog

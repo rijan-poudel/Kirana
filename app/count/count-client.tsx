@@ -13,10 +13,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
+import { InventoryNav } from "@/components/inventory-nav";
 import { countStock } from "@/actions/shop-actions";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { cn, errorMessage } from "@/lib/utils";
@@ -39,23 +41,10 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   // rewritten under the shopkeeper's cursor as they type "12".
   const [entries, setEntries] = useState<Record<string, string>>({});
   const [term, setTerm] = useState("");
-  const [onlyUncounted, setOnlyUncounted] = useState(false);
+  const [filter, setFilter] = useState<"all" | "uncounted" | "diffs">("all");
   const [submitting, setSubmitting] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const inputs = useRef<Map<string, HTMLInputElement>>(new Map());
-
-  const visible = useMemo(() => {
-    const needle = term.trim().toLowerCase();
-    return products.filter((p) => {
-      if (onlyUncounted && entries[p.id] !== undefined && entries[p.id].trim() !== "") return false;
-      if (!needle) return true;
-      return (
-        p.name.toLowerCase().includes(needle) ||
-        p.category.toLowerCase().includes(needle) ||
-        (p.barcode ?? "").toLowerCase().includes(needle)
-      );
-    });
-  }, [products, entries, term, onlyUncounted]);
 
   const counted = useMemo(() => {
     const rows: { row: CountRow; counted: number }[] = [];
@@ -70,9 +59,25 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   }, [products, entries]);
 
   const mismatches = counted.filter((c) => round2(c.counted - c.row.expected) !== 0);
+  const mismatchIds = useMemo(() => new Set(mismatches.map((m) => m.row.id)), [mismatches]);
   const valueAtRisk = round2(
     mismatches.reduce((sum, m) => sum + (m.counted - m.row.expected) * m.row.retailPrice, 0),
   );
+
+  const visible = useMemo(() => {
+    const needle = term.trim().toLowerCase();
+    return products.filter((p) => {
+      const isCounted = entries[p.id] !== undefined && entries[p.id].trim() !== "";
+      if (filter === "uncounted" && isCounted) return false;
+      if (filter === "diffs" && !mismatchIds.has(p.id)) return false;
+      if (!needle) return true;
+      return (
+        p.name.toLowerCase().includes(needle) ||
+        p.category.toLowerCase().includes(needle) ||
+        (p.barcode ?? "").toLowerCase().includes(needle)
+      );
+    });
+  }, [products, entries, term, filter, mismatchIds]);
 
   // A barcode scanner types fast and ends with Enter, so Enter means "next
   // uncounted product" — that is what makes the walk fast.
@@ -185,6 +190,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
+      <InventoryNav />
       <PageHeader
         title={t("Stock Count", "स्टक गणना")}
         subtitle={t("Walk the shelves and type what is actually there. Only the differences are written to the ledger.", "सेल्फ हेरेर भएको मात्रा लेख्नुहोस्। फरक मात्र खातामा लेखिन्छ.")}
@@ -206,12 +212,25 @@ export default function CountClient({ products }: { products: CountRow[] }) {
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label={t("Counted", "गनिएको")} value={`${counted.length}/${products.length}`} />
-        <Stat label={t("Still to walk", "अझै बाँकी")} value={String(uncounted)} muted={uncounted > 0} />
+        <Stat
+          label={t("Counted", "गनिएको")}
+          value={`${counted.length}/${products.length}`}
+          onClick={() => setFilter("all")}
+          active={filter === "all"}
+        />
+        <Stat
+          label={t("Still to walk", "अझै बाँकी")}
+          value={String(uncounted)}
+          muted={uncounted > 0}
+          onClick={() => setFilter((prev) => (prev === "uncounted" ? "all" : "uncounted"))}
+          active={filter === "uncounted"}
+        />
         <Stat
           label={t("Differences", "फरक")}
           value={String(mismatches.length)}
           tone={mismatches.length > 0 ? "warn" : "ok"}
+          onClick={() => setFilter((prev) => (prev === "diffs" ? "all" : "diffs"))}
+          active={filter === "diffs"}
         />
         <Stat
           label={t("Shelf value change", "सेल्फ मूल्य फरक")}
@@ -220,8 +239,8 @@ export default function CountClient({ products }: { products: CountRow[] }) {
         />
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1">
+      <div className="mb-3 space-y-2.5">
+        <div className="relative w-full">
           <Search
             size={16}
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
@@ -233,24 +252,78 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             className="pl-9"
           />
         </div>
-        <Button
-          variant={onlyUncounted ? "default" : "outline"}
-          onClick={() => setOnlyUncounted((v) => !v)}
-        >
-          {onlyUncounted ? t("Showing uncounted", "नगनिएको देखाउँदै") : t("Only uncounted", "नगनिएको मात्र")}
-        </Button>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden touch-pan-x">
+          <Chip
+            type="button"
+            pressed={filter === "all"}
+            onClick={() => setFilter("all")}
+            className="shrink-0 font-bold"
+          >
+            {t("All items", "सबै सामान")}
+            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "all" ? "bg-white/25 text-white" : "bg-slate-100 text-slate-600")}>
+              {products.length}
+            </span>
+          </Chip>
+
+          <Chip
+            type="button"
+            pressed={filter === "uncounted"}
+            onClick={() => setFilter("uncounted")}
+            className={cn("shrink-0 font-bold", filter !== "uncounted" && uncounted > 0 && "border-amber-200 bg-amber-50/50 text-amber-900 hover:bg-amber-100/70")}
+          >
+            {t("Uncounted", "नगनिएको")}
+            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "uncounted" ? "bg-white/25 text-white" : "bg-amber-200/70 text-amber-900")}>
+              {uncounted}
+            </span>
+          </Chip>
+
+          <Chip
+            type="button"
+            pressed={filter === "diffs"}
+            onClick={() => setFilter("diffs")}
+            className={cn("shrink-0 font-bold", filter !== "diffs" && mismatches.length > 0 && "border-rose-200 bg-rose-50/50 text-rose-900 hover:bg-rose-100/70")}
+          >
+            {t("Differences", "फरक परेको")}
+            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "diffs" ? "bg-white/25 text-white" : "bg-rose-200/70 text-rose-900")}>
+              {mismatches.length}
+            </span>
+          </Chip>
+        </div>
       </div>
 
       {visible.length === 0 ? (
         <EmptyState
           icon={<ClipboardList size={26} />}
-          title={products.length === 0 ? t("Nothing to count yet", "गणना गर्न केही छैन") : t("Nothing matches that search", "खोजीमा केही मिलेन")}
+          title={
+            products.length === 0
+              ? t("Nothing to count yet", "गणना गर्न केही छैन")
+              : filter === "diffs"
+                ? t("No differences found", "कुनै फरक फेला परेन")
+                : filter === "uncounted"
+                  ? t("All products have been counted!", "सबै सामान गनिसकियो!")
+                  : t("Nothing matches that search", "खोजीमा केही मिलेन")
+          }
           description={
             products.length === 0
               ? t("Receive stock first — the count sheet lists whatever is on the shelf.", "पहिले स्टक भर्नुहोस् — गणना सूचीमा सेल्फका सामान देखिन्छन्.")
-              : t("Try a different product name or barcode.", "अर्को सामानको नाम वा बारकोड खोज्नुहोस्.")
+              : filter !== "all" || term
+                ? t("Clear your search or switch filters to view all products.", "सबै सामान हेर्न खोजी खाली गर्नुहोस् वा फिल्टर बदल्नुहोस्।")
+                : t("Try a different product name or barcode.", "अर्को सामानको नाम वा बारकोड खोज्नुहोस्.")
           }
-        />
+        >
+          {filter !== "all" || term ? (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setFilter("all");
+                setTerm("");
+              }}
+            >
+              {t("Show all products", "सबै सामान देखाउनुहोस्")}
+            </Button>
+          ) : null}
+        </EmptyState>
       ) : (
         <ul className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/60 bg-card">
           {visible.map((p) => {
@@ -346,15 +419,19 @@ function Stat({
   value,
   tone = "plain",
   muted,
+  onClick,
+  active,
 }: {
   label: string;
   value: string;
   tone?: "plain" | "ok" | "warn" | "info";
   muted?: boolean;
+  onClick?: () => void;
+  active?: boolean;
 }) {
-  return (
-    <div className="rounded-2xl border border-border/60 bg-card px-3 py-2.5">
-      <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
+  const content = (
+    <>
+      <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</div>
       <div
         className={cn(
           "mt-0.5 font-heading text-lg font-bold tabular-nums",
@@ -367,6 +444,29 @@ function Stat({
       >
         {value}
       </div>
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn(
+          "rounded-2xl border text-left px-3 py-2.5 transition-all cursor-pointer shadow-2xs hover:shadow-xs",
+          active
+            ? "border-emerald-500 ring-2 ring-emerald-500/30 bg-emerald-50/20"
+            : "border-border/60 bg-card hover:border-slate-300",
+        )}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-border/60 bg-card px-3 py-2.5 shadow-2xs">
+      {content}
     </div>
   );
 }

@@ -1,11 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, CheckCircle2, ChevronLeft, Loader2, ScanBarcode } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CheckCircle2, ChevronDown, Loader2, Plus, ScanBarcode } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Segmented, SegmentedItem } from "@/components/ui/chip";
-import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -15,10 +13,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/form-field";
-import { BASE_UNITS, DEFAULT_LOW_STOCK_AT } from "@/lib/constants";
-import { formatNPR, round2 } from "@/lib/format";
+import { DEFAULT_LOW_STOCK_AT } from "@/lib/constants";
+import { parseInputNumber, parseOptionalNumber } from "@/components/form-field";
 import { cn, errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { createProduct } from "@/actions/shop-actions";
@@ -31,13 +27,12 @@ function num(s: string): number {
 }
 
 /**
- * Quick product creation dialog — opens when a barcode is scanned that isn't
- * yet in the catalog.  Designed for mid-scan speed: the cashier has a customer
- * standing there.
- *
- * Two-step forward-only flow:
- *   1. Details  – name, sold-to, pricing via cost + margin, base unit, stock.
- *   2. Preview  – summary card + "Add to current bill" toggle + save.
+ * Fast-add product dialog — opens when an unknown barcode is scanned or
+ * typed at the counter. Redesigned for pure speed:
+ * - Only Name & Price are needed to ring up the customer immediately.
+ * - Quick one-tap unit chips for bulk items (Kg, Liter, Pcs).
+ * - Optional details (Cost, Wholesale, Category, Stock) tucked into a clean disclosure.
+ * - Enter key on price directly saves and adds 1 to the current bill.
  */
 export default function ProductQuickAddDialog({
   open,
@@ -45,161 +40,94 @@ export default function ProductQuickAddDialog({
   existingCategories,
   onCreated,
   onCancel,
-  resumeScan,
+  resumeScan: _resumeScan,
 }: {
   open: boolean;
   barcode: string;
   existingCategories: string[];
-  /** Called once the product is persisted — the id is already live in the DB. */
   onCreated: (product: ProductCardData, addToBill: boolean) => void;
   onCancel: () => void;
-  /** If true, the counter reopens the camera dialog after we close. */
   resumeScan: boolean;
 }) {
   const nameRef = useRef<HTMLInputElement>(null);
+  const priceRef = useRef<HTMLInputElement>(null);
   const { t } = useLanguage();
-  const [step, setStep] = useState<1 | 2>(1);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  /* ── Detail fields ──────────────────────────────────────── */
+  /* ── Core fields ── */
   const [name, setName] = useState("");
+  const [retailStr, setRetailStr] = useState("");
+  const [baseUnit, setBaseUnit] = useState<"pcs" | "kg" | "liter">("pcs");
+
+  /* ── Optional fields (hidden under disclosure) ── */
+  const [showMore, setShowMore] = useState(false);
   const [category, setCategory] = useState("");
   const [sellAs, setSellAs] = useState<SellAs>("BOTH");
-  const [baseUnit, setBaseUnit] = useState("pcs");
   const [costStr, setCostStr] = useState("");
-  const [marginStr, setMarginStr] = useState("25"); // common Nepali grocery markup
-  const [retailStr, setRetailStr] = useState("");
   const [wholesaleStr, setWholesaleStr] = useState("");
-  const [retailTouched, setRetailTouched] = useState(false);
-  const [wholesaleTouched, setWholesaleTouched] = useState(false);
   const [openingStock, setOpeningStock] = useState("1");
-  const [categoryOpen, setCategoryOpen] = useState(false);
 
-  /* ── Derived pricing ────────────────────────────────────── */
-  const cost = parseInputNumber(costStr);
-  const margin = parseInputNumber(marginStr);
-  const costValid = "value" in cost;
-  const marginValid = "value" in margin;
-
-  // Auto-compute prices from cost + margin when the relevant field is still
-  // machine-controlled (not manually touched).
-  useEffect(() => {
-    if (!costValid || !marginValid) return;
-    const base = round2(cost.value * (1 + margin.value / 100));
-    if (!retailTouched) setRetailStr(String(round2(base)));
-    if (!wholesaleTouched) setWholesaleStr(String(round2(base)));
-  }, [costStr, marginStr, costValid, marginValid, retailTouched, wholesaleTouched]);
-
-  // If the cost is cleared, re-allow auto-fill on next entry.
-  useEffect(() => {
-    if (!costValid) {
-      setRetailTouched(false);
-      setWholesaleTouched(false);
-    }
-  }, [costValid]);
-
-  /* ── Reset on open ──────────────────────────────────────── */
+  /* ── Reset on open ── */
   useEffect(() => {
     if (!open) return;
-    setStep(1);
     setBusy(false);
     setErrors({});
     setName("");
+    setRetailStr("");
+    setBaseUnit("pcs");
+    setShowMore(false);
     setCategory("");
     setSellAs("BOTH");
-    setBaseUnit("pcs");
     setCostStr("");
-    setMarginStr("25");
-    setRetailStr("");
     setWholesaleStr("");
-    setRetailTouched(false);
-    setWholesaleTouched(false);
     setOpeningStock("1");
-    setCategoryOpen(false);
   }, [open, barcode]);
 
   useEffect(() => {
-    if (step === 1 && open) {
-      // Wait for dialog to mount, then focus name
-      const t = setTimeout(() => nameRef.current?.focus(), 80);
-      return () => clearTimeout(t);
+    if (open) {
+      const timer = setTimeout(() => nameRef.current?.focus(), 60);
+      return () => clearTimeout(timer);
     }
-  }, [step, open]);
+  }, [open]);
 
-  /* ── Computed values for preview ─────────────────────────── */
-  const openingStockNum = num(openingStock);
-  const retailPrice = num(retailStr);
-  const wholesalePrice = num(wholesaleStr);
-  const costPrice = costValid ? cost.value : 0;
-
-  /* ── Validation ─────────────────────────────────────────── */
-  function validateStep1(): boolean {
+  function validate(): boolean {
     const errs: Record<string, string> = {};
-    if (!name.trim()) errs.name = "Name is required — what is this product called?";
-
-    if (sellAs !== "WHOLESALE") {
-      const rp = parseInputNumber(retailStr);
-      if ("error" in rp) errs.retail = "Enter the retail price.";
-      else if (rp.value < 0) errs.retail = "Price can't be negative.";
-      else if (rp.value === 0 && sellAs === "BOTH") errs.retail = "Enter a retail price (or switch to Wholesale only).";
+    if (!name.trim()) {
+      errs.name = t("Product name is required", "सामानको नाम लेख्नुहोस्");
     }
-
-    if (sellAs !== "RETAIL") {
-      const wp = parseInputNumber(wholesaleStr);
-      if ("error" in wp) errs.wholesale = "Enter the wholesale price.";
-      else if (wp.value < 0) errs.wholesale = "Price can't be negative.";
-      else if (wp.value === 0 && sellAs === "BOTH") errs.wholesale = "Enter a wholesale price (or switch to Retail only).";
+    const rp = parseInputNumber(retailStr);
+    if ("error" in rp || rp.value < 0) {
+      errs.retail = t("Enter a valid selling price", "बिक्री मूल्य लेख्नुहोस्");
     }
-
-    if (sellAs === "RETAIL") {
-      const wp = parseInputNumber(wholesaleStr);
-      if ("value" in wp && wp.value > 0) {
-        // Retail-only but a wholesale price was typed — the server will
-        // auto-promote to BOTH, so warn the user early.
-        errs.wholesale = "Wholesale price entered — this will be sold to both.";
-      }
-    }
-    if (sellAs === "WHOLESALE") {
-      const rp = parseInputNumber(retailStr);
-      if ("value" in rp && rp.value > 0) {
-        errs.retail = "Retail price entered — this will be sold to both.";
-      }
-    }
-
-    if (costValid && marginValid && cost.value > 0 && margin.value > 0) {
-      // cost + margin is the primary path — let it override a manual price
-      // that's zero when sellAs = BOTH, since the user probably means to use
-      // the formula.
-      delete errs.retail;
-      delete errs.wholesale;
-    }
-
     setErrors(errs);
     return Object.keys(errs).length === 0;
   }
 
-  function goStep2() {
-    if (!validateStep1()) return;
-    setStep(2);
-  }
-
-  /* ── Submit ─────────────────────────────────────────────── */
   async function submit(addToBill: boolean) {
+    if (!validate()) return;
     setBusy(true);
+
+    const retailPrice = num(retailStr);
+    const wholesalePrice = wholesaleStr.trim() ? num(wholesaleStr) : retailPrice;
+    const costPrice = costStr.trim() ? num(costStr) : 0;
+    const stockQty = openingStock.trim() ? num(openingStock) : 1;
+    const cat = category.trim() || "General";
+
     const input: ProductInput = {
       name: name.trim(),
-      category: (category.trim() || "General").trim(),
+      category: cat,
       barcode,
-      retailPrice: sellAs !== "WHOLESALE" ? num(retailStr) : 0,
-      wholesalePrice: sellAs !== "RETAIL" ? num(wholesaleStr) : 0,
-      costPrice: costValid ? cost.value : 0,
+      retailPrice,
+      wholesalePrice,
+      costPrice,
       sellAs,
       baseUnit,
       lowStockAt: DEFAULT_LOW_STOCK_AT,
-      openingStock: openingStockNum,
+      openingStock: stockQty,
       units: [],
     };
+
     let result: Awaited<ReturnType<typeof createProduct>>;
     try {
       result = await createProduct(input);
@@ -209,19 +137,20 @@ export default function ProductQuickAddDialog({
       return;
     }
     setBusy(false);
+
     if (result.ok) {
-      toast.success(t(`${name.trim()} added to stock.`, `${name.trim()} स्टकमा थपियो.`));
+      toast.success(t(`${name.trim()} added.`, `${name.trim()} थपियो.`));
       onCreated(
         {
           id: result.data.id,
           name: name.trim(),
-          category: category.trim() || "General",
+          category: cat,
           barcode,
-          retailPrice: sellAs !== "WHOLESALE" ? num(retailStr) : 0,
-          wholesalePrice: sellAs !== "RETAIL" ? num(wholesaleStr) : 0,
-          costPrice: costValid ? cost.value : 0,
+          retailPrice,
+          wholesalePrice,
+          costPrice,
           sellAs,
-          stockQuantity: openingStockNum,
+          stockQuantity: stockQty,
           baseUnit,
           lowStockAt: DEFAULT_LOW_STOCK_AT,
           manufacturingDate: null,
@@ -232,12 +161,8 @@ export default function ProductQuickAddDialog({
       );
     } else {
       toast.error(result.error);
-      // If the server complains about barcode or prices, keep the user on the
-      // preview so they can adjust without re-entering everything.
     }
   }
-
-  const unitLabel = baseUnit === "pcs" ? "pcs" : baseUnit;
 
   return (
     <Dialog
@@ -246,518 +171,284 @@ export default function ProductQuickAddDialog({
         if (!next) onCancel();
       }}
     >
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <ScanBarcode size={18} />
-            {t("New item — not in stock", "नयाँ सामान — स्टकमा छैन")}
-          </DialogTitle>
-          <DialogDescription>
-            {step === 1
-              ? t("Enter the details once; next time this barcode is scanned it's instant.", "एकपटक विवरण भर्नुहोस् — अर्को पटक यही बारकोड स्क्यान गर्दा तुरुन्तै मिल्छ.")
-              : t("Check everything looks right, then save.", "सबै ठीक छ जाँची सुरक्षित गर्नुहोस्.")}
+          <div className="flex items-center justify-between gap-2">
+            <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-bold text-slate-900">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-eager-green/10 text-eager-green shrink-0">
+                <Plus size={18} strokeWidth={2.5} />
+              </span>
+              <span>{t("Quick Add Item", "नयाँ सामान थप्नुहोस्")}</span>
+            </DialogTitle>
+            {barcode && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 shrink-0">
+                <ScanBarcode size={12} className="text-slate-400" />
+                {barcode}
+              </span>
+            )}
+          </div>
+          <DialogDescription className="sr-only">
+            {t("Enter product name and price to add it to stock and bill", "सामानको नाम र मूल्य राखेर स्टक र बिलमा थप्नुहोस्")}
           </DialogDescription>
         </DialogHeader>
 
-        {/* Barcode chip */}
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/60 px-2.5 py-1 font-mono text-xs font-semibold text-foreground">
-            <ScanBarcode size={13} className="text-muted-foreground" />
-            {barcode}
-          </span>
-          <div className="flex items-center gap-1">
-            <span
-              className={cn(
-                "inline-block h-1.5 w-1.5 rounded-full",
-                step === 1 ? "bg-primary" : "bg-green-500",
-              )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit(true);
+          }}
+          className="space-y-3.5 py-1"
+        >
+          {/* ── 1. Product Name ── */}
+          <div className="space-y-1.5">
+            <label htmlFor="quick-name" className="text-xs font-bold text-slate-700 uppercase tracking-wide flex items-center justify-between">
+              <span>{t("Product Name", "सामानको नाम")}</span>
+              <span className="text-[11px] font-normal text-muted-foreground">{t("Required", "अनिवार्य")}</span>
+            </label>
+            <Input
+              id="quick-name"
+              ref={nameRef}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (errors.name) setErrors((prev) => ({ ...prev, name: "" }));
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  priceRef.current?.focus();
+                }
+              }}
+              placeholder={t("e.g. Wai Wai Chicken, Sunlight Soap…", "जस्तै: वाइवाइ चाउचाउ, साबुन…")}
+              className="h-11 text-base font-medium rounded-xl border-slate-200 focus:border-eager-green"
+              required
             />
-            <span className="text-xs text-muted-foreground">{step === 1 ? t("Details", "विवरण") : t("Review", "जाँच")}</span>
+            {errors.name && <p className="text-xs font-semibold text-rose-600">{errors.name}</p>}
           </div>
-        </div>
 
-        {step === 1 ? (
-          <DetailsStep
-            nameRef={nameRef}
-            name={name}
-            setName={setName}
-            category={category}
-            setCategory={setCategory}
-            categoryOpen={categoryOpen}
-            setCategoryOpen={setCategoryOpen}
-            existingCategories={existingCategories}
-            sellAs={sellAs}
-            setSellAs={setSellAs}
-            baseUnit={baseUnit}
-            setBaseUnit={setBaseUnit}
-            costStr={costStr}
-            setCostStr={setCostStr}
-            marginStr={marginStr}
-            setMarginStr={setMarginStr}
-            retailStr={retailStr}
-            setRetailStr={setRetailStr}
-            wholesaleStr={wholesaleStr}
-            setWholesaleStr={setWholesaleStr}
-            retailTouched={retailTouched}
-            setRetailTouched={setRetailTouched}
-            wholesaleTouched={wholesaleTouched}
-            setWholesaleTouched={setWholesaleTouched}
-            openingStock={openingStock}
-            setOpeningStock={setOpeningStock}
-            errors={errors}
-            setErrors={setErrors}
-            unitLabel={unitLabel}
-            costValid={costValid}
-            marginValid={marginValid}
-            cost={cost}
-            margin={margin}
-          />
-        ) : (
-          <PreviewStep
-            name={name.trim()}
-            category={category.trim() || "General"}
-            barcode={barcode}
-            sellAs={sellAs}
-            baseUnit={baseUnit}
-            costPrice={costPrice}
-            retailPrice={
-              sellAs !== "WHOLESALE" ? num(retailStr) : 0
-            }
-            wholesalePrice={
-              sellAs !== "RETAIL" ? num(wholesaleStr) : 0
-            }
-            openingStock={openingStockNum}
-            unitLabel={unitLabel}
-          />
-        )}
+          {/* ── 2. Selling Price & Quick Unit Selection ── */}
+          <div className="grid grid-cols-[1fr_auto] gap-2.5 items-end">
+            <div className="space-y-1.5 min-w-0">
+              <label htmlFor="quick-price" className="text-xs font-bold text-slate-700 uppercase tracking-wide flex items-center justify-between">
+                <span>{t("Selling Price", "बिक्री मूल्य")} (रु.)</span>
+                <span className="text-[11px] font-normal text-muted-foreground">{t("Required", "अनिवार्य")}</span>
+              </label>
+              <div className="relative">
+                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
+                  Rs.
+                </span>
+                <Input
+                  id="quick-price"
+                  ref={priceRef}
+                  type="number"
+                  min={0}
+                  step="any"
+                  inputMode="decimal"
+                  value={retailStr}
+                  onChange={(e) => {
+                    setRetailStr(e.target.value);
+                    if (errors.retail) setErrors((prev) => ({ ...prev, retail: "" }));
+                  }}
+                  placeholder="0.00"
+                  className="h-11 pl-11 text-base font-bold text-slate-900 rounded-xl border-slate-200 focus:border-eager-green"
+                  required
+                />
+              </div>
+              {errors.retail && <p className="text-xs font-semibold text-rose-600">{errors.retail}</p>}
+            </div>
 
-        <DialogFooter className="!justify-between gap-2">
-          {step === 2 ? (
-            <Button
+            {/* Quick Unit Chips for Bulk & Packets */}
+            <div className="space-y-1.5 shrink-0">
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wide block">
+                {t("Unit", "एकाइ")}
+              </label>
+              <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/80">
+                {(["pcs", "kg", "liter"] as const).map((u) => {
+                  const active = baseUnit === u;
+                  const label = u === "pcs" ? t("Pcs", "गोटा") : u === "kg" ? t("Kg (Bulk)", "केजी") : t("Liter", "लिटर");
+                  return (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => setBaseUnit(u)}
+                      className={cn(
+                        "px-2.5 py-1.5 text-xs font-bold rounded-lg transition-all coarse:min-h-9 cursor-pointer",
+                        active
+                          ? "bg-white text-eager-green shadow-xs border border-slate-200/60"
+                          : "text-slate-600 hover:text-slate-900",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* ── 3. Progressive Disclosure (Optional details) ── */}
+          <div className="pt-1">
+            <button
               type="button"
-              variant="ghost"
-              onClick={() => setStep(1)}
-              disabled={busy}
+              onClick={() => setShowMore((prev) => !prev)}
+              className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors py-1 cursor-pointer"
             >
-              <ChevronLeft /> {t("Back", "पछाडि")}
-            </Button>
-          ) : (
+              <ChevronDown size={14} className={cn("transition-transform duration-200", showMore && "rotate-180")} />
+              <span>{showMore ? t("Hide optional details", "थप विवरण लुकाउनुहोस्") : t("+ More details (Cost, Wholesale, Category, Stock)", "+ थप विवरण (लागत, थोक, वर्ग, स्टक)")}</span>
+            </button>
+
+            {showMore && (
+              <div className="mt-2.5 rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 space-y-3">
+                {/* Category selector */}
+                <div className="space-y-1.5">
+                  <label htmlFor="quick-category" className="text-xs font-bold text-slate-700">
+                    {t("Category", "सामानको वर्ग")}
+                  </label>
+                  <Input
+                    id="quick-category"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    placeholder={t("General", "सामान्य")}
+                    className="h-9 text-sm rounded-lg bg-white"
+                    list="q-categories"
+                  />
+                  <datalist id="q-categories">
+                    {existingCategories.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                  {/* Category suggestion chips */}
+                  {existingCategories.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {existingCategories.slice(0, 5).map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setCategory(c)}
+                          className={cn(
+                            "rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer",
+                            category === c
+                              ? "border-eager-green bg-eager-green text-white"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100",
+                          )}
+                        >
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Cost Price & Wholesale Price */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label htmlFor="quick-cost" className="text-xs font-bold text-slate-700">
+                      {t("Cost Price", "लागत मूल्य")}
+                    </label>
+                    <Input
+                      id="quick-cost"
+                      type="number"
+                      min={0}
+                      step="any"
+                      inputMode="decimal"
+                      value={costStr}
+                      onChange={(e) => setCostStr(e.target.value)}
+                      placeholder="0.00"
+                      className="h-9 text-sm rounded-lg bg-white"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="quick-wholesale" className="text-xs font-bold text-slate-700">
+                      {t("Wholesale Price", "थोक मूल्य")}
+                    </label>
+                    <Input
+                      id="quick-wholesale"
+                      type="number"
+                      min={0}
+                      step="any"
+                      inputMode="decimal"
+                      value={wholesaleStr}
+                      onChange={(e) => setWholesaleStr(e.target.value)}
+                      placeholder={retailStr || "0.00"}
+                      className="h-9 text-sm rounded-lg bg-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Initial Stock */}
+                <div className="space-y-1.5">
+                  <label htmlFor="quick-stock" className="text-xs font-bold text-slate-700">
+                    {t("Initial Stock on Shelf", "सुरुको मौज्दात (स्टक)")}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="quick-stock"
+                      type="number"
+                      min={0}
+                      step="any"
+                      inputMode="decimal"
+                      value={openingStock}
+                      onChange={(e) => setOpeningStock(e.target.value)}
+                      className="h-9 w-20 text-sm font-bold rounded-lg bg-white"
+                    />
+                    <div className="flex items-center gap-1">
+                      {[1, 5, 10, 24].map((count) => (
+                        <button
+                          key={count}
+                          type="button"
+                          onClick={() => setOpeningStock(String(count))}
+                          className={cn(
+                            "px-2 py-1 text-xs font-bold rounded-md border transition-colors cursor-pointer",
+                            openingStock === String(count)
+                              ? "border-eager-green bg-eager-green text-white"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100",
+                          )}
+                        >
+                          {count}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-0 pt-3 border-t border-slate-100">
             <Button
               type="button"
               variant="ghost"
               onClick={onCancel}
               disabled={busy}
+              className="coarse:min-h-10 cursor-pointer"
             >
               {t("Cancel", "रद्द")}
             </Button>
-          )}
-
-          {step === 1 ? (
-            <Button
-              type="button"
-              onClick={goStep2}
-              className="shadow-md shadow-primary/25"
-            >
-              {t("Review", "जाँच")} <ArrowRight size={15} />
-            </Button>
-          ) : (
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => submit(false)}
                 disabled={busy}
+                className="coarse:min-h-10 cursor-pointer"
               >
-                {busy ? <Loader2 className="animate-spin" /> : null}
-                {t("Save only", "सुरक्षित मात्र")}
+                {busy ? <Loader2 className="animate-spin" size={14} /> : null}
+                {t("Save Only", "स्टकमा मात्र थप्नुहोस्")}
               </Button>
               <Button
                 type="button"
                 onClick={() => submit(true)}
                 disabled={busy}
-                className="shadow-md shadow-primary/25"
+                className="bg-eager-green hover:bg-eager-green/90 text-white font-bold shadow-md shadow-eager-green/20 coarse:min-h-10 cursor-pointer"
               >
-                {busy ? <Loader2 className="animate-spin" /> : (
-                  <CheckCircle2 size={15} />
-                )}
-                {t("Save & add to bill", "सुरक्षित गरी बिलमा थप्नुहोस्")}
+                {busy ? <Loader2 className="animate-spin" size={14} /> : <CheckCircle2 size={16} />}
+                {t("Save & Add to Bill", "सुरक्षित गरी बिलमा थप्नुहोस्")}
               </Button>
             </div>
-          )}
-        </DialogFooter>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/* ────────────────────────────────────────────────────────────── */
-/* Step 1: Details                                               */
-/* ────────────────────────────────────────────────────────────── */
-
-function DetailsStep({
-  nameRef,
-  name,
-  setName,
-  category,
-  setCategory,
-  categoryOpen,
-  setCategoryOpen,
-  existingCategories,
-  sellAs,
-  setSellAs,
-  baseUnit,
-  setBaseUnit,
-  costStr,
-  setCostStr,
-  marginStr,
-  setMarginStr,
-  retailStr,
-  setRetailStr,
-  wholesaleStr,
-  setWholesaleStr,
-  retailTouched,
-  setRetailTouched,
-  wholesaleTouched,
-  setWholesaleTouched,
-  openingStock,
-  setOpeningStock,
-  errors,
-  setErrors,
-  unitLabel,
-  costValid,
-  marginValid,
-  cost,
-  margin,
-}: {
-  nameRef: React.RefObject<HTMLInputElement | null>;
-  name: string;
-  setName: (v: string) => void;
-  category: string;
-  setCategory: (v: string) => void;
-  categoryOpen: boolean;
-  setCategoryOpen: (v: boolean) => void;
-  existingCategories: string[];
-  sellAs: SellAs;
-  setSellAs: (v: SellAs) => void;
-  baseUnit: string;
-  setBaseUnit: (v: string) => void;
-  costStr: string;
-  setCostStr: (v: string) => void;
-  marginStr: string;
-  setMarginStr: (v: string) => void;
-  retailStr: string;
-  setRetailStr: (v: string) => void;
-  wholesaleStr: string;
-  setWholesaleStr: (v: string) => void;
-  retailTouched: boolean;
-  setRetailTouched: (v: boolean) => void;
-  wholesaleTouched: boolean;
-  setWholesaleTouched: (v: boolean) => void;
-  openingStock: string;
-  setOpeningStock: (v: string) => void;
-  errors: Record<string, string>;
-  setErrors: (fn: (prev: Record<string, string>) => Record<string, string>) => void;
-  unitLabel: string;
-  costValid: boolean;
-  marginValid: boolean;
-  cost: { value: number } | { error: string };
-  margin: { value: number } | { error: string };
-}) {
-  const { t } = useLanguage();
-  const autoPrice =
-    costValid && marginValid && !("error" in cost) && !("error" in margin)
-      ? round2(cost.value * (1 + margin.value / 100))
-      : null;
-
-  return (
-    <div className="space-y-4">
-      {/* ── Name (most important — large, prominent) ────────────── */}
-      <FormField label={<span className="text-base font-semibold">{t("Product name", "सामानको नाम")}</span>} htmlFor="q-name" error={errors.name}>
-        <Input
-          id="q-name"
-          ref={nameRef}
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            setErrors((prev) => ({ ...prev, name: "" }));
-          }}
-          placeholder={t("What is the product?", "कुन सामान?")}
-          className="h-12 text-base"
-          aria-invalid={!!errors.name}
-          required
-        />
-      </FormField>
-
-      {/* ── Sold to (key business rule — must be quick) ──────────── */}
-      <FormField label={t("Sold to", "कसलाई बिक्री")} hint={t("Who is this product for?", "यो सामान कसका लागि?")}>
-        <Segmented aria-label={t("Sold to", "कसलाई बिक्री")} className="flex">
-          {([
-            { value: "RETAIL", label: t("Retail only", "खुद्रा मात्र"), short: t("Retail", "खुद्रा") },
-            { value: "BOTH", label: t("Both", "दुवै"), short: t("Both", "दुवै") },
-            { value: "WHOLESALE", label: t("Wholesale only", "थोक मात्र"), short: t("Wholesale", "थोक") },
-          ] as const).map((opt) => (
-            <SegmentedItem
-              key={opt.value}
-              type="button"
-              checked={sellAs === opt.value}
-              onClick={() => setSellAs(opt.value)}
-              className="h-9"
-            >
-              <span className="hidden sm:inline">{opt.label}</span>
-              <span className="sm:hidden">{opt.short}</span>
-            </SegmentedItem>
-          ))}
-        </Segmented>
-      </FormField>
-
-      {/* ── Pricing: cost → margin → price ──────────────────────── */}
-      <div className="rounded-xl border border-border bg-muted/30 p-3.5 space-y-3">
-        <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">
-          Pricing
-        </p>
-
-        <div className="grid grid-cols-2 gap-3">
-          <FormField
-            label={`Cost / ${unitLabel}`}
-            htmlFor="q-cost"
-            hint={t("What you pay for it", "तपाईंले तिर्ने मूल्य")}
-          >
-            <Input
-              id="q-cost"
-              type="number"
-              min={0}
-              step="0.01"
-              inputMode="decimal"
-              value={costStr}
-              onChange={(e) => setCostStr(e.target.value)}
-              placeholder={t("e.g. 100", "जस्तै १००")}
-            />
-          </FormField>
-
-          <FormField
-            label={t("Margin %", "नाफा %")}
-            htmlFor="q-margin"
-            hint={autoPrice !== null ? `→ ${formatNPR(autoPrice)} / ${unitLabel}` : t("Markup on cost", "लागतमा थप")}
-          >
-            <Input
-              id="q-margin"
-              type="number"
-              min={0}
-              step="any"
-              inputMode="decimal"
-              value={marginStr}
-              onChange={(e) => setMarginStr(e.target.value)}
-              placeholder="25"
-            />
-          </FormField>
-        </div>
-
-        {/* Retail price */}
-        {sellAs !== "WHOLESALE" && (
-          <FormField
-            label={
-              <span className="inline-flex items-center gap-1.5">
-                {t("Retail price", "खुद्रा मूल्य")} / {unitLabel}
-                {!retailTouched && autoPrice !== null && (
-                  <span className="text-xs font-normal text-green-600 italic">auto</span>
-                )}
-              </span>
-            }
-            htmlFor="q-retail"
-            error={errors.retail}
-          >
-            <Input
-              id="q-retail"
-              type="number"
-              min={0}
-              step="0.01"
-              inputMode="decimal"
-              value={retailStr}
-              onChange={(e) => {
-                setRetailStr(e.target.value);
-                setRetailTouched(true);
-                setErrors((prev) => ({ ...prev, retail: "" }));
-              }}
-              aria-invalid={!!errors.retail}
-            />
-          </FormField>
-        )}
-
-        {/* Wholesale price */}
-        {sellAs !== "RETAIL" && (
-          <FormField
-            label={
-              <span className="inline-flex items-center gap-1.5">
-                {t("Wholesale price", "थोक मूल्य")} / {unitLabel}
-                {!wholesaleTouched && autoPrice !== null && (
-                  <span className="text-xs font-normal text-green-600 italic">auto</span>
-                )}
-              </span>
-            }
-            htmlFor="q-wholesale"
-            error={errors.wholesale}
-          >
-            <Input
-              id="q-wholesale"
-              type="number"
-              min={0}
-              step="0.01"
-              inputMode="decimal"
-              value={wholesaleStr}
-              onChange={(e) => {
-                setWholesaleStr(e.target.value);
-                setWholesaleTouched(true);
-                setErrors((prev) => ({ ...prev, wholesale: "" }));
-              }}
-              aria-invalid={!!errors.wholesale}
-            />
-          </FormField>
-        )}
-      </div>
-
-      {/* ── Secondary fields (less emphasis, collapsed row) ──────── */}
-      <div className="grid grid-cols-2 gap-3">
-        <FormField label={t("Category", "वर्ग")} htmlFor="q-category">
-          <Input
-            id="q-category"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            placeholder={t("General", "सामान्य")}
-            list="q-category-list"
-          />
-          <datalist id="q-category-list">
-            {existingCategories.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        </FormField>
-
-        <FormField label={t("Base unit", "आधार एकाइ")}>
-          <Select value={baseUnit} onValueChange={(v) => v && setBaseUnit(v)}>
-            <SelectTrigger className="w-full" aria-label={t("Base unit", "आधार एकाइ")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {BASE_UNITS.map((u) => (
-                <SelectItem key={u} value={u}>
-                  {u}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </FormField>
-      </div>
-
-      <FormField
-        label={t("On shelf now", "अहिले सेल्फमा")}
-        htmlFor="q-stock"
-        hint={t("Stock to start with", "सुरुको स्टक")}
-      >
-        <Input
-          id="q-stock"
-          type="number"
-          min={0}
-          step="any"
-          inputMode="decimal"
-          value={openingStock}
-          onChange={(e) => setOpeningStock(e.target.value)}
-          className="w-28"
-        />
-      </FormField>
-    </div>
-  );
-}
-
-/* ────────────────────────────────────────────────────────────── */
-/* Step 2: Preview                                               */
-/* ────────────────────────────────────────────────────────────── */
-
-const SELL_AS_LABEL: Record<SellAs, string> = {
-  RETAIL: "खुद्रा",
-  WHOLESALE: "थोक",
-  BOTH: "खुद्रा + थोक",
-};
-
-function PreviewStep({
-  name,
-  category,
-  barcode,
-  sellAs,
-  baseUnit,
-  costPrice,
-  retailPrice,
-  wholesalePrice,
-  openingStock,
-  unitLabel,
-}: {
-  name: string;
-  category: string;
-  barcode: string;
-  sellAs: SellAs;
-  baseUnit: string;
-  costPrice: number;
-  retailPrice: number;
-  wholesalePrice: number;
-  openingStock: number;
-  unitLabel: string;
-}) {
-  const { t } = useLanguage();
-  return (
-    <div className="space-y-3">
-      <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
-        {/* Header row */}
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-lg font-bold text-foreground">{name}</p>
-            <p className="text-xs text-muted-foreground">
-              {category}
-              <span className="mx-1.5 text-border">·</span>
-              {unitLabel}
-            </p>
-          </div>
-          <Badge variant="muted">{SELL_AS_LABEL[sellAs]}</Badge>
-        </div>
-
-        {/* Price grid */}
-        <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 pt-2 border-t border-border/60">
-          {costPrice > 0 && (
-            <div className="flex items-baseline justify-between text-sm">
-              <span className="text-muted-foreground">{t("Cost", "लागत")}</span>
-              <span className="font-semibold text-foreground">{formatNPR(costPrice)}</span>
-            </div>
-          )}
-          {retailPrice > 0 && (
-            <div className="flex items-baseline justify-between text-sm">
-              <span className="text-muted-foreground">{t("Retail", "खुद्रा")}</span>
-              <span className="font-bold text-foreground">{formatNPR(retailPrice)}</span>
-            </div>
-          )}
-          {wholesalePrice > 0 && (
-            <div className="flex items-baseline justify-between text-sm">
-              <span className="text-muted-foreground">{t("Wholesale", "थोक")}</span>
-              <span className="font-bold text-foreground">{formatNPR(wholesalePrice)}</span>
-            </div>
-          )}
-          <div className="flex items-baseline justify-between text-sm">
-            <span className="text-muted-foreground">{t("On shelf", "सेल्फमा")}</span>
-            <span className="font-semibold text-foreground">
-              {openingStock} {unitLabel}
-            </span>
-          </div>
-        </div>
-
-        {/* Barcode */}
-        <div className="pt-2 border-t border-border/60">
-          <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
-            <ScanBarcode size={12} />
-            {barcode}
-          </span>
-        </div>
-      </div>
-
-      <p className="px-1 text-xs leading-relaxed text-muted-foreground">
-        {t("Scan this barcode again and it will appear instantly. The opening stock is logged as a purchase in the stock ledger.", "यो बारकोड फेरि स्क्यान गर्दा तुरुन्तै देखिन्छ। सुरुको स्टक स्टक खातामा खरिदको रूपमा लेखिन्छ.")}
-      </p>
-    </div>
   );
 }

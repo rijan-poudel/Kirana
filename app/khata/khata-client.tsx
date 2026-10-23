@@ -24,6 +24,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   Dialog,
@@ -66,6 +67,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
   const router = useRouter();
   const { t } = useLanguage();
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "dues" | "advance" | "regulars">("all");
   const [formTarget, setFormTarget] = useState<{ mode: "new" } | { mode: "edit"; customer: CustomerOption } | null>(null);
   const [historyFor, setHistoryFor] = useState<CustomerOption | null>(null);
   const [paymentFor, setPaymentFor] = useState<CustomerOption | null>(null);
@@ -74,21 +76,25 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
   const [deleting, setDeleting] = useState(false);
 
   const term = query.trim().toLowerCase();
-  const filtered = term
-    ? customers.filter(
-        (c) =>
-          c.name.toLowerCase().includes(term) ||
-          (c.phone ?? "").toLowerCase().includes(term) ||
-          c.address.toLowerCase().includes(term),
-      )
-    : customers;
-
   const totalOutstanding = customers.reduce((sum, c) => sum + Math.max(c.currentBalance, 0), 0);
   const withDues = customers.filter((c) => c.currentBalance > 0).length;
   // Money customers are holding on account — the mirror image of udharo, and
   // just as much of the shop's cash, so it gets its own headline figure.
   const totalAdvance = customers.reduce((sum, c) => sum + Math.max(-c.currentBalance, 0), 0);
   const withAdvance = customers.filter((c) => c.currentBalance < -0.01).length;
+  const regularsCount = customers.filter((c) => c.isFavorite).length;
+
+  const filtered = customers.filter((c) => {
+    if (filter === "dues" && c.currentBalance <= 0) return false;
+    if (filter === "advance" && c.currentBalance >= -0.01) return false;
+    if (filter === "regulars" && !c.isFavorite) return false;
+    if (!term) return true;
+    return (
+      c.name.toLowerCase().includes(term) ||
+      (c.phone ?? "").toLowerCase().includes(term) ||
+      c.address.toLowerCase().includes(term)
+    );
+  });
 
   async function handleDelete() {
     if (!deleteFor || deleting) return;
@@ -136,29 +142,62 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         }
       />
 
-      <div className="card mt-5 flex items-center justify-between p-4">
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600">
-            <Wallet size={22} />
-          </span>
-          <div>
-            <p className="text-sm font-semibold text-muted-foreground">{t("Total outstanding udharo", "कुल बाँकी उधारो")}</p>
-            <CountUpNpr value={totalOutstanding} className="text-2xl font-bold text-red-600" />
-          </div>
-        </div>
-        {totalAdvance > 0.01 && (
+      <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => setFilter((prev) => (prev === "dues" ? "all" : "dues"))}
+          className={cn(
+            "card flex items-center justify-between p-4 text-left transition-all cursor-pointer shadow-2xs hover:shadow-xs",
+            filter === "dues"
+              ? "border-red-400 ring-2 ring-red-400/30 bg-red-50/20"
+              : "hover:border-slate-300",
+          )}
+        >
           <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600 shadow-xs">
+              <Wallet size={22} />
+            </span>
+            <div>
+              <p className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
+                {t("Total outstanding udharo", "कुल बाँकी उधारो")}
+              </p>
+              <div className="flex items-baseline gap-2">
+                <CountUpNpr value={totalOutstanding} className="text-2xl font-black text-red-600" />
+                <span className="text-xs font-bold text-slate-500">
+                  ({withDues} {t("customers", "ग्राहक")})
+                </span>
+              </div>
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setFilter((prev) => (prev === "advance" ? "all" : "advance"))}
+          className={cn(
+            "card flex items-center justify-between p-4 text-left transition-all cursor-pointer shadow-2xs hover:shadow-xs",
+            filter === "advance"
+              ? "border-sky-400 ring-2 ring-sky-400/30 bg-sky-50/20"
+              : "hover:border-slate-300",
+          )}
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-50 text-sky-600 shadow-xs">
               <Undo2 size={22} />
             </span>
             <div>
-              <p className="text-sm font-semibold text-muted-foreground">
-                Advance held{withAdvance > 0 ? ` (${withAdvance} ${withAdvance === 1 ? "customer" : "customers"})` : ""}
+              <p className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
+                {t("Advance held on account", "अग्रिम जम्मा")}
               </p>
-              <CountUpNpr value={totalAdvance} className="text-2xl font-bold text-sky-600" />
+              <div className="flex items-baseline gap-2">
+                <CountUpNpr value={totalAdvance} className="text-2xl font-black text-sky-600" />
+                <span className="text-xs font-bold text-slate-500">
+                  ({withAdvance} {t("customers", "ग्राहक")})
+                </span>
+              </div>
             </div>
           </div>
-        )}
+        </button>
       </div>
 
       <div className="relative mt-4">
@@ -183,22 +222,98 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         )}
       </div>
 
+      <div className="mt-3 flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden touch-pan-x">
+        <Chip
+          type="button"
+          pressed={filter === "all"}
+          onClick={() => setFilter("all")}
+          className="shrink-0 font-bold"
+        >
+          {t("All customers", "सबै ग्राहक")}
+          <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "all" ? "bg-white/25 text-white" : "bg-slate-100 text-slate-600")}>
+            {customers.length}
+          </span>
+        </Chip>
+
+        <Chip
+          type="button"
+          pressed={filter === "dues"}
+          onClick={() => setFilter("dues")}
+          className={cn("shrink-0 font-bold", filter !== "dues" && "border-red-200 bg-red-50/50 text-red-900 hover:bg-red-100/70")}
+        >
+          {t("Owes Udharo", "बाँकी उधारो")}
+          <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "dues" ? "bg-white/25 text-white" : "bg-red-200/70 text-red-900")}>
+            {withDues}
+          </span>
+        </Chip>
+
+        {withAdvance > 0 && (
+          <Chip
+            type="button"
+            pressed={filter === "advance"}
+            onClick={() => setFilter("advance")}
+            className={cn("shrink-0 font-bold", filter !== "advance" && "border-sky-200 bg-sky-50/50 text-sky-900 hover:bg-sky-100/70")}
+          >
+            {t("Holds Advance", "अग्रिम खाता")}
+            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "advance" ? "bg-white/25 text-white" : "bg-sky-200/70 text-sky-900")}>
+              {withAdvance}
+            </span>
+          </Chip>
+        )}
+
+        {regularsCount > 0 && (
+          <Chip
+            type="button"
+            pressed={filter === "regulars"}
+            onClick={() => setFilter("regulars")}
+            className={cn("shrink-0 font-bold", filter !== "regulars" && "border-amber-200 bg-amber-50/50 text-amber-900 hover:bg-amber-100/70")}
+          >
+            ⭐ {t("Regulars", "नियमित")}
+            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "regulars" ? "bg-white/25 text-white" : "bg-amber-200/70 text-amber-900")}>
+              {regularsCount}
+            </span>
+          </Chip>
+        )}
+      </div>
+
       {filtered.length === 0 ? (
         <EmptyState
           icon={<BookOpen size={26} />}
-          title={customers.length === 0 ? "The khata is empty" : "No customers match your search"}
+          title={
+            customers.length === 0
+              ? t("The khata is empty", "खाता खाली छ")
+              : filter === "dues"
+                ? t("No customers currently owe udharo", "अहिले कसैको उधारो बाँकी छैन")
+                : filter === "advance"
+                  ? t("No customers currently hold advance", "अहिले कसैको अग्रिम छैन")
+                  : filter === "regulars"
+                    ? t("No regular customers marked yet", "नियमित ग्राहक तोकिएको छैन")
+                    : t("No customers match your search", "कुनै ग्राहक भेटिएन")
+          }
           description={
             customers.length === 0
-              ? "Add a customer, or pick an existing one at the counter when a credit sale needs a name."
-              : "Try a different name, phone or ward."
+              ? t("Add a customer, or pick an existing one at the counter when a credit sale needs a name.", "ग्राहक थप्नुहोस्, वा बिक्री गर्दा उधारो भएमा नाम छान्नुहोस्।")
+              : filter !== "all" || query
+                ? t("Clear your search or reset the filter to view all customers.", "सबै ग्राहक हेर्न खोजी खाली गर्नुहोस् वा फिल्टर हटाउनुहोस्।")
+                : t("Try a different name, phone or ward.", "फरक नाम, फोन वा ठेगाना खोज्नुहोस्।")
           }
           className="mt-4"
         >
-          {customers.length === 0 && (
+          {customers.length === 0 ? (
             <Button onClick={() => setFormTarget({ mode: "new" })}>
-              <UserPlus /> Add Customer
+              <UserPlus /> {t("Add Customer", "ग्राहक थप्नुहोस्")}
             </Button>
-          )}
+          ) : filter !== "all" || query ? (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setFilter("all");
+                setQuery("");
+              }}
+            >
+              {t("Show all customers", "सबै ग्राहक देखाउनुहोस्")}
+            </Button>
+          ) : null}
         </EmptyState>
       ) : (
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">

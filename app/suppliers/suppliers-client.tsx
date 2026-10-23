@@ -30,6 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { FormField, parseOptionalNumber } from "@/components/form-field";
 import { PageHeader } from "@/components/page-header";
+import { SuppliersNav } from "@/components/suppliers-nav";
 import { useLanguage } from "@/components/language";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatDate, formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
@@ -527,28 +528,30 @@ export default function SuppliersClient({
 
   const detailSupplier = detailId ? suppliers.find((s) => s.id === detailId) : null;
   const paySupplier = payId ? suppliers.find((s) => s.id === payId) : null;
+  const { t } = useLanguage();
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
+      <SuppliersNav />
       <PageHeader
-        title="Suppliers"
+        title={t("Suppliers", "सप्लायरहरू")}
         subtitle={
           suppliers.length === 0
-            ? "Add the vendors the shop buys from, then pick one when receiving stock."
-            : `${suppliers.length} supplier${suppliers.length === 1 ? "" : "s"} • ${formatNPR(totalOwed)} owed in total.`
+            ? t("Add the vendors the shop buys from, then pick one when receiving stock.", "पसलले सामान किन्ने बिक्रेताहरू थप्नुहोस् — स्टक भर्दा छान्न सकिन्छ।")
+            : t(`${suppliers.length} supplier${suppliers.length === 1 ? "" : "s"} • ${formatNPR(totalOwed)} owed in total.`, `${suppliers.length} सप्लायर • कुल तिर्न बाँकी ${formatNPR(totalOwed)}`)
         }
         icon={<Truck size={22} />}
         actions={
           <Button onClick={() => setFormOpen(true)}>
-            <Plus /> Add supplier
+            <Plus /> {t("Add supplier", "सप्लायर थप्नुहोस्")}
           </Button>
         }
       />
 
       {totalOwed > 0 && (
-        <p className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-900">
-          <Wallet size={16} className="shrink-0" />
-          The shop owes {formatNPR(totalOwed)} across {owedCount} supplier{owedCount === 1 ? "" : "s"}.
+        <p className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-900 shadow-2xs">
+          <Wallet size={16} className="shrink-0 text-amber-700" />
+          {t(`The shop owes ${formatNPR(totalOwed)} across ${owedCount} supplier${owedCount === 1 ? "" : "s"}.`, `पसलले ${owedCount} सप्लायरलाई कुल ${formatNPR(totalOwed)} तिर्न बाँकी छ।`)}
         </p>
       )}
 
@@ -559,14 +562,14 @@ export default function SuppliersClient({
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search suppliers…"
-            aria-label="Search suppliers"
+              placeholder={t("Search suppliers…", "सप्लायर खोज्नुहोस्…")}
+              aria-label={t("Search suppliers", "सप्लायर खोज्नुहोस्")}
               className="pr-9 pl-10"
             />
             {query && (
               <button
                 type="button"
-                aria-label="Clear search"
+                aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
                 onClick={() => setQuery("")}
                 className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
@@ -579,14 +582,14 @@ export default function SuppliersClient({
             onClick={() => setFilter((f) => (f === "owed" ? "all" : "owed"))}
             aria-pressed={filter === "owed"}
           >
-            Owed ({owedCount})
+            {t("Owed", "बाँकी")} ({owedCount})
           </Button>
           <Button
             variant={filter === "settled" ? "secondary" : "outline"}
             onClick={() => setFilter((f) => (f === "settled" ? "all" : "settled"))}
             aria-pressed={filter === "settled"}
           >
-            Settled
+            {t("Settled", "चुक्ता")}
           </Button>
         </div>
       )}
@@ -594,18 +597,18 @@ export default function SuppliersClient({
       {suppliers.length === 0 ? (
         <EmptyState
           icon={<Truck size={26} />}
-          title="No suppliers yet"
-          description="Add the vendors you buy from. When you then receive stock, picking one keeps a running total of what the shop owes them."
+          title={t("No suppliers yet", "कुनै सप्लायर छैन")}
+          description={t("Add the vendors you buy from. When you then receive stock, picking one keeps a running total of what the shop owes them.", "पसलले सामान किन्ने बिक्रेताहरू थप्नुहोस्। सामान भर्दा सप्लायर छान्दा तिर्न बाँकी रकम हिसाब हुन्छ।")}
         >
           <Button onClick={() => setFormOpen(true)}>
-            <Plus /> Add your first supplier
+            <Plus /> {t("Add your first supplier", "पहिलो सप्लायर थप्नुहोस्")}
           </Button>
         </EmptyState>
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<Truck size={26} />}
-          title="No supplier matches your search"
-          description={`Nothing named “${query.trim()}” on the list.`}
+          title={t("No supplier matches your search", "कुनै सप्लायर भेटिएन")}
+          description={t(`Nothing named “${query.trim()}” on the list.`, `“${query.trim()}” नामको कुनै सप्लायर सूचीमा छैन।`)}
           className="py-10"
         />
       ) : (

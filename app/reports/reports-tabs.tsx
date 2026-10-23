@@ -34,7 +34,7 @@ export function ReportsTabs({
     <Tabs defaultValue="overview">
       <TabsList
         variant="line"
-        className="group-data-horizontal/tabs:h-10 w-full justify-start gap-1 overflow-x-auto rounded-none border-b border-border scrollbar-none"
+        className="group-data-horizontal/tabs:h-10 w-full justify-start gap-1 overflow-x-auto touch-pan-x rounded-none border-b border-border scrollbar-none"
       >
         <TabsTrigger value="overview" className="gap-1.5 px-3 py-1.5 text-sm font-bold">
           <TrendingUp size={15} /> {t("Overview", "सारांश")}

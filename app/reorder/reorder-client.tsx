@@ -10,10 +10,12 @@ import { Input } from "@/components/ui/input";
 import { Segmented, SegmentedItem } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/page-header";
+import { InventoryNav } from "@/components/inventory-nav";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 import { formatDate, formatDateTime, formatQuantity, round2 } from "@/lib/format";
 import type { ProductCardData } from "@/lib/types";
 import { useLanguage } from "@/components/language";
+import { cn } from "@/lib/utils";
 
 const LEAD_TIME_DAYS = 7;
 
@@ -30,19 +32,32 @@ export default function ReorderClient({
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [reorderOnly, setReorderOnly] = useState(true);
+  const [severity, setSeverity] = useState<"all" | "out" | "low">("all");
+  const [category, setCategory] = useState<string>("all");
   const [printing, setPrinting] = useState(false);
   const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of products) {
+      if (p.category) set.add(p.category);
+    }
+    return Array.from(set).sort();
+  }, [products]);
+
   const term = query.trim().toLowerCase();
   const filtered = useMemo(() => {
-    return products.filter((p) =>
-      term
+    return products.filter((p) => {
+      if (category !== "all" && p.category !== category) return false;
+      if (severity === "out" && p.stockQuantity > 0) return false;
+      if (severity === "low" && (p.stockQuantity <= 0 || p.stockQuantity > p.lowStockAt)) return false;
+      return term
         ? p.name.toLowerCase().includes(term) ||
           p.category.toLowerCase().includes(term) ||
           (p.barcode ?? "").includes(term)
-        : true,
-    );
-  }, [products, term]);
+        : true;
+    });
+  }, [products, term, category, severity]);
 
   const outCount = products.filter((p) => p.stockQuantity <= 0).length;
   const lowCount = products.filter((p) => p.stockQuantity > 0 && p.stockQuantity <= p.lowStockAt).length;
@@ -120,6 +135,7 @@ export default function ReorderClient({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
+      <InventoryNav />
       <PageHeader
         title={t("Reorder Sheet", "पुनः अर्डर फारम")}
         subtitle={t("Products below their low-stock threshold with suggested order quantities (7-day lead time).", "कम स्टकका सामान र सुझाव गरिएको अर्डर परिमाण (७ दिनको अवधि).")}
@@ -149,7 +165,7 @@ export default function ReorderClient({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t("Search products to reorder…", "अर्डर गर्ने सामान खोज्नुहोस्…")}
                 aria-label={t("Search products to reorder", "अर्डर गर्ने सामान खोज्नुहोस्")}
-                className="pr-9 pl-10"
+                className="pr-9 pl-10 coarse:min-h-10"
               />
               {query && (
                 <button
@@ -167,7 +183,7 @@ export default function ReorderClient({
                 type="button"
                 checked={reorderOnly}
                 onClick={() => setReorderOnly(true)}
-                className="text-xs"
+                className="text-xs coarse:min-h-9"
               >
                 {t("Needs Reorder", "अर्डर चाहिने")} ({reorderList.length})
               </SegmentedItem>
@@ -175,22 +191,79 @@ export default function ReorderClient({
                 type="button"
                 checked={!reorderOnly}
                 onClick={() => setReorderOnly(false)}
-                className="text-xs"
+                className="text-xs coarse:min-h-9"
               >
                 {/* This screen only receives low/out stock from the server — the
                     label must not promise the full catalog. */}
                 {t("All low & out", "सबै कम/सकिएको")} ({filtered.length})
               </SegmentedItem>
             </Segmented>
-            <Badge variant={outCount > 0 ? "destructive" : "muted"} className="px-2.5 py-1">
+            <button
+              type="button"
+              onClick={() => setSeverity((prev) => (prev === "out" ? "all" : "out"))}
+              aria-pressed={severity === "out"}
+              className={cn(
+                "rounded-full px-2.5 py-1 text-xs font-bold transition-all coarse:min-h-9 cursor-pointer",
+                severity === "out"
+                  ? "bg-rose-600 text-white ring-2 ring-rose-400 ring-offset-1"
+                  : outCount > 0
+                    ? "bg-rose-100 text-rose-800 hover:bg-rose-200 dark:bg-rose-950/60 dark:text-rose-200"
+                    : "bg-muted text-muted-foreground hover:bg-muted/80"
+              )}
+            >
               {t("Out:", "सकिएको:")} {outCount}
-            </Badge>
-            <Badge variant={lowCount > 0 ? "warning" : "muted"} className="px-2.5 py-1">
+            </button>
+            <button
+              type="button"
+              onClick={() => setSeverity((prev) => (prev === "low" ? "all" : "low"))}
+              aria-pressed={severity === "low"}
+              className={cn(
+                "rounded-full px-2.5 py-1 text-xs font-bold transition-all coarse:min-h-9 cursor-pointer",
+                severity === "low"
+                  ? "bg-amber-600 text-white ring-2 ring-amber-400 ring-offset-1"
+                  : lowCount > 0
+                    ? "bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-950/60 dark:text-amber-200"
+                    : "bg-muted text-muted-foreground hover:bg-muted/80"
+              )}
+            >
               {t("Low:", "कम:")} {lowCount}
-            </Badge>
+            </button>
           </div>
         }
       />
+
+      {/* Category filter pills if multiple categories exist */}
+      {categories.length > 1 && (
+        <div className="mt-3 flex items-center gap-1.5 overflow-x-auto pb-1 touch-pan-x scrollbar-none">
+          <button
+            type="button"
+            onClick={() => setCategory("all")}
+            className={cn(
+              "shrink-0 rounded-full px-3 py-1 text-xs font-bold transition-colors coarse:min-h-9 cursor-pointer",
+              category === "all"
+                ? "bg-foreground text-background shadow-xs"
+                : "bg-muted/80 text-muted-foreground hover:bg-muted hover:text-foreground"
+            )}
+          >
+            {t("All categories", "सबै वर्ग")}
+          </button>
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategory((prev) => (prev === cat ? "all" : cat))}
+              className={cn(
+                "shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors coarse:min-h-9 cursor-pointer",
+                category === cat
+                  ? "bg-foreground text-background shadow-xs"
+                  : "bg-muted/80 text-muted-foreground hover:bg-muted hover:text-foreground"
+              )}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      )}
 
       {itemsToDisplay.length === 0 ? (
         <EmptyState
@@ -210,7 +283,22 @@ export default function ReorderClient({
                 : t("Try a different product name, category or barcode.", "अर्को नाम, वर्ग वा बारकोड खोज्नुहोस्.")
           }
           className="mt-4"
-        />
+        >
+          {(query || category !== "all" || severity !== "all") && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setQuery("");
+                setCategory("all");
+                setSeverity("all");
+              }}
+              className="mt-2 coarse:min-h-10"
+            >
+              {t("Clear filters", "फिल्टर खाली गर्नुहोस्")}
+            </Button>
+          )}
+        </EmptyState>
       ) : (
         <div className="card mt-4 overflow-hidden">
           <div className="hidden border-b-2 border-border bg-muted/50 text-xs font-extrabold tracking-wider text-pencil-gray uppercase md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_auto] md:items-center md:gap-3 md:px-4 md:py-2.5">
@@ -271,7 +359,7 @@ export default function ReorderClient({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="gap-1.5 md:w-full"
+                      className="gap-1.5 md:w-full coarse:min-h-10 coarse:text-sm"
                       disabled={suggest <= 0}
                       title={suggest <= 0 ? t("Stock covers the alert level — nothing to order yet", "स्टकले चेतावनी तह पुर्‍याउँछ — अर्डर गर्न केही छैन") : undefined}
                       onClick={() => {

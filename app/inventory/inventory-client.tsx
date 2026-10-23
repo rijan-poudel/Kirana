@@ -42,6 +42,7 @@ import { adjustStock, createProduct, deleteProduct, receiveStock, updateProduct 
 import type { ProductCardData, SellAs, StockMoveData, SupplierOption } from "@/lib/types";
 import QRCode from "qrcode";
 import { PageHeader } from "@/components/page-header";
+import { InventoryNav } from "@/components/inventory-nav";
 import SupplierPicker from "../supplier-picker";
 import ScanDialog from "../scan-dialog";
 
@@ -196,8 +197,9 @@ export default function InventoryClient({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
+      <InventoryNav />
       <PageHeader
-        title={t("Stock", "स्टक")}
+        title={t("Products & Stock", "सामान तथा स्टक")}
         subtitle={t(`${products.length} products • ${lowCount} low on stock. Purchases, damage and counts are all logged below.`, `${products.length} सामान • ${lowCount} कम स्टक। खरिद, नोक्सानी र गणना तल दर्ता हुन्छन्.`)}
         icon={<PackagePlus size={22} />}
         actions={
@@ -463,7 +465,13 @@ export default function InventoryClient({
         )}
       </section>
 
-      {formTarget && <ProductFormDialog product={formTarget === "new" ? null : formTarget} onClose={() => setFormTarget(null)} />}
+      {formTarget && (
+        <ProductFormDialog
+          product={formTarget === "new" ? null : formTarget}
+          existingCategories={categories}
+          onClose={() => setFormTarget(null)}
+        />
+      )}
 
       {stockTarget && (
         <StockDialog
@@ -522,7 +530,15 @@ function toDateInputValue(iso: string | null): string {
   return iso ? iso.slice(0, 10) : "";
 }
 
-function ProductFormDialog({ product, onClose }: { product: ProductCardData | null; onClose: () => void }) {
+function ProductFormDialog({
+  product,
+  existingCategories = [],
+  onClose,
+}: {
+  product: ProductCardData | null;
+  existingCategories?: string[];
+  onClose: () => void;
+}) {
   const { t } = useLanguage();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -687,6 +703,26 @@ function ProductFormDialog({ product, onClose }: { product: ProductCardData | nu
                   onChange={(e) => setCategory(e.target.value)}
                   placeholder={t("Staples, Snacks…", "खाजा, चिया…")}
                 />
+                {existingCategories.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-slate-400">{t("Existing:", "भएको:")}</span>
+                    {existingCategories.slice(0, 10).map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setCategory(c)}
+                        className={cn(
+                          "rounded-lg border px-2 py-0.5 text-xs font-semibold transition-all cursor-pointer",
+                          category.trim().toLowerCase() === c.trim().toLowerCase()
+                            ? "border-emerald-500 bg-emerald-50 text-emerald-800 font-bold"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900",
+                        )}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </FormField>
 
               <FormField
@@ -1800,12 +1836,21 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
   const { t } = useLanguage();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<"all" | "no-barcode" | "low-stock">("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [copies, setCopies] = useState<number>(1);
   const [sizeKey, setSizeKey] = useState<LabelSizeKey>("50x25");
   const size = LABEL_SIZES[sizeKey];
 
+  const query = searchQuery.trim().toLowerCase();
   const filtered = products.filter((p) => {
-    if (filter === "no-barcode") return !p.barcode;
-    if (filter === "low-stock") return p.stockQuantity <= p.lowStockAt;
+    if (filter === "no-barcode" && p.barcode) return false;
+    if (filter === "low-stock" && p.stockQuantity > p.lowStockAt) return false;
+    if (query) {
+      const matchName = p.name.toLowerCase().includes(query);
+      const matchCat = p.category.toLowerCase().includes(query);
+      const matchBar = (p.barcode ?? "").toLowerCase().includes(query);
+      if (!matchName && !matchCat && !matchBar) return false;
+    }
     return true;
   });
 
@@ -1837,6 +1882,8 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
       });
     }
   }
+
+  const totalLabelCount = selected.size * copies;
 
   async function print() {
     if (selected.size === 0) {
@@ -1874,83 +1921,145 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
         <DialogHeader>
           <DialogTitle>{t("Print labels", "लेबल छाप्नुहोस्")}</DialogTitle>
           <DialogDescription>
-            Select products to print QR labels for, then pick the size of the label stock on your roll.
+            {t(
+              "Select products to print QR labels for, then pick the size of the label stock on your roll.",
+              "क्युआर कोडसहित लेबल छाप्न सामान छान्नुहोस् र रोलको साइज रोज्नुहोस्."
+            )}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          <Select value={filter} onValueChange={(v) => v && setFilter(v)}>
-            <SelectTrigger className="w-full" aria-label={t("Filter products", "सामान छान्नुहोस्")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All products</SelectItem>
-              <SelectItem value="no-barcode">Missing barcode</SelectItem>
-              <SelectItem value="low-stock">Low / out of stock</SelectItem>
-            </SelectContent>
-          </Select>
+        <div className="space-y-3.5">
+          <div className="grid grid-cols-2 gap-2">
+            <Select value={filter} onValueChange={(v) => v && setFilter(v as typeof filter)}>
+              <SelectTrigger className="w-full coarse:min-h-10" aria-label={t("Filter products", "सामान छान्नुहोस्")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t("All products", "सबै सामान")}</SelectItem>
+                <SelectItem value="no-barcode">{t("Missing barcode", "बारकोड नभएको")}</SelectItem>
+                <SelectItem value="low-stock">{t("Low / out of stock", "कम वा सकिएको स्टक")}</SelectItem>
+              </SelectContent>
+            </Select>
 
-          <Select value={sizeKey} onValueChange={(v) => v && setSizeKey(v as LabelSizeKey)}>
-            <SelectTrigger className="w-full" aria-label={t("Label size", "लेबल साइज")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(LABEL_SIZES) as LabelSizeKey[]).map((key) => (
-                <SelectItem key={key} value={key}>
-                  {LABEL_SIZES[key].label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            <Select value={sizeKey} onValueChange={(v) => v && setSizeKey(v as LabelSizeKey)}>
+              <SelectTrigger className="w-full coarse:min-h-10" aria-label={t("Label size", "लेबल साइज")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(LABEL_SIZES) as LabelSizeKey[]).map((key) => (
+                  <SelectItem key={key} value={key}>
+                    {LABEL_SIZES[key].label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-          <div className="max-h-64 overflow-y-auto space-y-2">
-            {filtered.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-4">No products match the filter.</p>
-            ) : (
-              filtered.map((p) => (
-                <label
-                  key={p.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2 hover:bg-muted/50 cursor-pointer"
-                >
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={selected.has(p.id)}
-                      onChange={() => toggle(p.id)}
-                      className="h-4 w-4 rounded border-border accent-eager-green"
-                    />
-                    <div>
-                      <p className="font-medium text-sm">{p.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {p.category} • {p.barcode ? <span className="font-mono">{p.barcode}</span> : <span className="text-amber-600">No barcode</span>}
-                      </p>
-                    </div>
-                  </div>
-                  <Badge variant={p.stockQuantity <= 0 ? "destructive" : p.stockQuantity <= p.lowStockAt ? "warning" : "default"}>
-                    {formatQuantity(p.stockQuantity)} {p.baseUnit}
-                  </Badge>
-                </label>
-              ))
+          {/* Quick search input */}
+          <div className="relative">
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t("Filter by name, category, or barcode…", "नाम, वर्ग वा बारकोडबाट खोज्नुहोस्…")}
+              aria-label={t("Filter label products", "लेबलका सामान खोज्नुहोस्")}
+              className="h-9 pl-9 pr-8 text-sm coarse:h-10"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-muted-foreground hover:text-foreground"
+                aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
+              >
+                <X size={14} />
+              </button>
             )}
           </div>
 
-          <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <span>
-              {selected.size} selected
-              {selected.size > filtered.length && ` • ${selected.size - filtered.length} outside this filter`}
+          {/* Copies preset selector */}
+          <div className="flex items-center justify-between rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs">
+            <span className="font-semibold text-foreground">
+              {t("Copies per product:", "प्रति सामान कति प्रति:")}
             </span>
-            <Button variant="ghost" size="sm" onClick={selectAll}>
-              {allVisibleSelected ? "Deselect all" : "Select all"}
+            <div className="flex items-center gap-1">
+              {[1, 2, 3, 5].map((count) => (
+                <button
+                  key={count}
+                  type="button"
+                  onClick={() => setCopies(count)}
+                  className={cn(
+                    "rounded px-2.5 py-1 text-xs font-bold transition-colors coarse:min-h-8 coarse:min-w-8",
+                    copies === count
+                      ? "bg-foreground text-background shadow-xs"
+                      : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+                  )}
+                >
+                  {count}×
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="max-h-60 overflow-y-auto space-y-1.5 rounded-lg border border-border/50 p-1">
+            {filtered.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-6">
+                {t("No products match the filter.", "कुनै सामान भेटिएन.")}
+              </p>
+            ) : (
+              filtered.map((p) => {
+                const isChecked = selected.has(p.id);
+                return (
+                  <label
+                    key={p.id}
+                    className={cn(
+                      "flex items-center justify-between gap-3 rounded-md px-3 py-2 cursor-pointer transition-colors coarse:min-h-11",
+                      isChecked ? "bg-primary/5 border border-primary/30" : "hover:bg-muted/50 border border-transparent"
+                    )}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggle(p.id)}
+                        className="h-4 w-4 rounded border-border accent-eager-green coarse:h-5 coarse:w-5"
+                      />
+                      <div className="min-w-0 truncate">
+                        <p className="font-medium text-sm truncate">{p.name}</p>
+                        <p className="text-xs text-muted-foreground truncate">
+                          {p.category} • {p.barcode ? <span className="font-mono">{p.barcode}</span> : <span className="text-amber-600">{t("No barcode", "बारकोड छैन")}</span>}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs font-bold text-foreground">{formatNPR(p.retailPrice)}</span>
+                      <Badge variant={p.stockQuantity <= 0 ? "destructive" : p.stockQuantity <= p.lowStockAt ? "warning" : "default"}>
+                        {formatQuantity(p.stockQuantity)} {p.baseUnit}
+                      </Badge>
+                    </div>
+                  </label>
+                );
+              })
+            )}
+          </div>
+
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>
+              {t(`${selected.size} selected (${totalLabelCount} labels)`, `${selected.size} छानियो (जम्मा ${totalLabelCount} लेबल)`)}
+              {selected.size > filtered.length && ` • ${selected.size - filtered.length} ${t("outside filter", "फिल्टर बाहिर")}`}
+            </span>
+            <Button variant="ghost" size="sm" onClick={selectAll} className="h-8 text-xs">
+              {allVisibleSelected ? t("Deselect all", "सबै हटाउनुहोस्") : t("Select all", "सबै छान्नुहोस्")}
             </Button>
           </div>
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
+        <DialogFooter className="gap-2 sm:gap-0">
+          <Button variant="outline" onClick={onClose} className="coarse:min-h-10">
+            {t("Cancel", "रद्द गर्नुहोस्")}
           </Button>
-          <Button onClick={print} disabled={selected.size === 0}>
-            <Printer /> Print {selected.size} label{selected.size === 1 ? "" : "s"}
+          <Button onClick={print} disabled={selected.size === 0} className="coarse:min-h-10">
+            <Printer /> {t(`Print ${totalLabelCount} label${totalLabelCount === 1 ? "" : "s"}`, `${totalLabelCount} वटा लेबल छाप्नुहोस्`)}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1958,6 +2067,12 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
   );
 
   function renderLabels(items: (ProductCardData & { qrDataUrl: string })[]) {
+    const duplicatedItems: (ProductCardData & { qrDataUrl: string })[] = [];
+    for (const item of items) {
+      for (let c = 0; c < copies; c++) {
+        duplicatedItems.push(item);
+      }
+    }
     return `<!DOCTYPE html>
 <html>
 <head>
@@ -1975,7 +2090,7 @@ function PrintLabelsDialog({ products, onClose }: { products: ProductCardData[];
   </style>
 </head>
 <body>
-  ${items
+  ${duplicatedItems
     .map(
       (p) => `
       <div class="label">

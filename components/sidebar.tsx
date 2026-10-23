@@ -24,27 +24,36 @@ type NavItem = { href: string; label: string; subLabel?: string; icon: LucideIco
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
-    label: "Billing",
+    label: "Daily Counter",
     items: [
       { href: "/", label: "Counter", subLabel: "बिक्री", icon: ShoppingCart, shortcut: "1", exact: true },
+      { href: "/khata", label: "Udharo Khata", subLabel: "उधारो खाता", icon: BookUser, shortcut: "2", exact: false },
     ],
   },
   {
-    label: "Manage",
+    label: "Shop Operations",
     items: [
-      { href: "/inventory", label: "Stock", subLabel: "स्टक", icon: Package, shortcut: "2", exact: false },
-      { href: "/khata", label: "Udharo Khata", subLabel: "खाता", icon: BookUser, shortcut: "3", exact: false },
-      { href: "/suppliers", label: "Suppliers", subLabel: "सप्लायर", icon: Warehouse, shortcut: "4", exact: false },
+      { href: "/inventory", label: "Stock & Inventory", subLabel: "स्टक तथा सामान", icon: Package, shortcut: "3", exact: false },
+      { href: "/suppliers", label: "Suppliers & Purchases", subLabel: "सप्लायर तथा खरिद", icon: Warehouse, shortcut: "4", exact: false },
       { href: "/delivery", label: "Deliveries", subLabel: "डेलिभरी", icon: Truck, shortcut: "5", exact: false },
-      { href: "/bills", label: "Bills & VAT", subLabel: "बिलहरू", icon: ReceiptText, shortcut: "6", exact: false },
-      { href: "/reports", label: "Reports", subLabel: "रिपोर्ट", icon: BarChart3, shortcut: "7", exact: false },
-      { href: "/reorder", label: "Reorder", subLabel: "पुनः अर्डर", icon: PackagePlus, shortcut: "8", exact: false },
-      { href: "/count", label: "Stock Count", subLabel: "गणना", icon: ClipboardList, shortcut: "9", exact: false },
+      { href: "/reports", label: "Reports & Accounts", subLabel: "रिपोर्ट तथा हिसाब", icon: BarChart3, shortcut: "6", exact: false },
     ],
   },
 ];
 
+const SECONDARY_SHORTCUTS: Record<string, string> = {
+  "7": "/bills",
+  "8": "/reorder",
+  "9": "/count",
+};
+
 function isActive(item: NavItem, pathname: string) {
+  if (item.href === "/inventory") {
+    return pathname === "/inventory" || pathname === "/count" || pathname === "/reorder";
+  }
+  if (item.href === "/suppliers") {
+    return pathname === "/suppliers" || pathname === "/bills";
+  }
   return item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
@@ -99,7 +108,9 @@ export default function Sidebar() {
         return;
       }
       const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.shortcut === event.key);
-      if (!item) {
+      const secondaryHref = SECONDARY_SHORTCUTS[event.key];
+      const targetHref = item?.href ?? secondaryHref;
+      if (!targetHref) {
         // Any other key mid-burst (letters, the scanner's trailing Enter)
         // also cancels the pending navigation.
         cancelPendingDigitNav();
@@ -107,11 +118,11 @@ export default function Sidebar() {
       }
       event.preventDefault();
       cancelPendingDigitNav();
-      if (isActive(item, pathname)) return;
+      if (item ? isActive(item, pathname) : pathname === targetHref) return;
       digitNavTimer.current = window.setTimeout(() => {
         digitNavTimer.current = null;
-        setPendingHref(item.href);
-        router.push(item.href);
+        setPendingHref(targetHref);
+        router.push(targetHref);
       }, 80);
     }
     window.addEventListener("keydown", onKey);
@@ -160,7 +171,7 @@ export default function Sidebar() {
                 )}
               >
                 <Icon size={14} className={active ? "text-white" : "text-slate-500"} />
-                <span>{item.label}</span>
+                <span>{lang === "ne" && item.subLabel ? item.subLabel : item.label}</span>
               </Link>
             );
           })}
@@ -169,21 +180,26 @@ export default function Sidebar() {
 
       {/* ── Desktop: solid, clean rail with crisp divider ── */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-white border-r border-slate-200/90 text-sidebar-foreground shadow-2xs md:flex">
-        <div className="flex items-center gap-3 px-4 pt-6 pb-5">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-fresh-leaf to-eager-green text-white shadow-lg shadow-eager-green/30">
-            <Sprout size={22} strokeWidth={2} />
-          </span>
-          <div className="min-w-0">
-            <p className="truncate font-heading text-lg leading-tight font-extrabold tracking-tight">{APP_NAME}</p>
-            <p className="truncate text-xs leading-tight text-sidebar-foreground/60">{APP_LOCATION}</p>
+        <div className="flex items-center justify-between gap-2 px-4 pt-5 pb-4 border-b border-slate-100">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-fresh-leaf to-eager-green text-white shadow-md shadow-eager-green/20 shrink-0">
+              <Sprout size={20} strokeWidth={2} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-heading text-base leading-tight font-extrabold tracking-tight text-slate-900">{APP_NAME}</p>
+              <p className="truncate text-xs leading-tight text-slate-400 font-medium" title={`Milan Grocery v${APP_VERSION}`}>
+                {APP_LOCATION}
+              </p>
+            </div>
           </div>
+          <LanguageToggle compact />
         </div>
 
-        <nav className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
+        <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-3">
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
               <p className="px-3 pb-1.5 text-xs font-extrabold tracking-widest text-sidebar-foreground/65 uppercase">
-                {group.label === "Billing" ? t("Billing", "बिलिङ") : t("Manage", "व्यवस्थापन")}
+                {group.label === "Daily Counter" ? t("Daily Counter", "दैनिक काउन्टर") : t("Shop Operations", "पसल व्यवस्थापन")}
               </p>
               <div className="space-y-1">
                 {group.items.map((item) => {
@@ -200,33 +216,24 @@ export default function Sidebar() {
                       onMouseEnter={() => router.prefetch(item.href)}
                       onTouchStart={() => router.prefetch(item.href)}
                       aria-current={active ? "page" : undefined}
+                      title={item.subLabel ? (lang === "ne" ? item.label : item.subLabel) : undefined}
                       className={cn(
-                        "group relative flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-bold transition-all outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
+                        "group relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-bold transition-all outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
                         active
                           ? "bg-eager-green font-extrabold text-white shadow-md shadow-eager-green/25"
                           : "text-slate-700 hover:bg-slate-100 hover:text-slate-950",
                       )}
                     >
                       <Icon
-                        size={19}
+                        size={18}
                         className={cn(
                           "shrink-0 transition-transform group-hover:scale-105",
                           active ? "text-white" : "text-slate-500 group-hover:text-slate-800",
                         )}
                       />
-                      <div className="min-w-0 flex-1">
-                        <span className="block truncate leading-tight">{lang === "ne" && item.subLabel ? item.subLabel : item.label}</span>
-                        {lang === "ne" && item.subLabel && (
-                          <span
-                            className={cn(
-                              "block text-xs leading-none opacity-60 font-normal",
-                              active ? "text-white" : "text-slate-500",
-                            )}
-                          >
-                            {item.subLabel}
-                          </span>
-                        )}
-                      </div>
+                      <span className="truncate flex-1 leading-tight">
+                        {lang === "ne" && item.subLabel ? item.subLabel : item.label}
+                      </span>
                       <kbd
                         className={cn(
                           "ml-auto flex h-5 min-w-5 items-center justify-center rounded px-1 text-xs font-mono font-bold",
@@ -245,19 +252,6 @@ export default function Sidebar() {
             </div>
           ))}
         </nav>
-
-        <div className="flex items-center justify-between border-t border-sidebar-border px-4 py-3">
-          <p className="text-xs font-semibold text-sidebar-foreground/65">{t("Language", "भाषा")}</p>
-          <div className="flex items-center gap-2">
-            <span
-              className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-500"
-              title={`Milan Grocery v${APP_VERSION}`}
-            >
-              v{APP_VERSION}
-            </span>
-            <LanguageToggle />
-          </div>
-        </div>
       </aside>
     </>
   );

@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/page-header";
+import { SuppliersNav } from "@/components/suppliers-nav";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -206,6 +207,7 @@ export default function BillsClient({
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8">
+      <SuppliersNav />
       <PageHeader
         title={t("Bills", "बिलहरू")}
         icon={<ReceiptText size={22} />}
@@ -277,7 +279,7 @@ export default function BillsClient({
       {/* ── Filters ─────────────────────────────────────────────────────── */}
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
-          <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
+          <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
