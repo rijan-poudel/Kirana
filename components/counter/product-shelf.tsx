@@ -1,0 +1,344 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  Boxes,
+  Camera,
+  Check,
+  Flame,
+  Plus,
+  RotateCcw,
+  ScanBarcode,
+  Search,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
+import { Badge } from "@/components/ui/badge";
+import type { PriceMode, ProductCardData } from "@/lib/types";
+import { formatNPR, formatQuantity } from "@/lib/format";
+import { getCategoryTheme } from "@/lib/category-colors";
+import { cn } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
+
+export function ProductShelf({
+  products,
+  quickIds,
+  mode,
+  onModeChange,
+  panMode,
+  onPanModeChange,
+  soundEnabled,
+  onToggleSound,
+  onAddToCart,
+  onOpenScanner,
+  scanFlash,
+  className,
+}: {
+  products: ProductCardData[];
+  quickIds: string[];
+  mode: PriceMode;
+  onModeChange: (m: PriceMode) => void;
+  panMode: boolean;
+  onPanModeChange: (v: boolean) => void;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
+  onAddToCart: (p: ProductCardData) => void;
+  onOpenScanner: () => void;
+  scanFlash: boolean;
+  className?: string;
+}) {
+  const { lang } = useLanguage();
+  const [query, setQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("all");
+
+  // Derive all unique categories present in the products catalog
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of products) {
+      if (p.category) set.add(p.category);
+    }
+    return Array.from(set).sort();
+  }, [products]);
+
+  // Quick sellers (top 8 fastest movers)
+  const quickProducts = useMemo(() => {
+    if (!quickIds || quickIds.length === 0) return [];
+    return quickIds
+      .map((id) => products.find((p) => p.id === id))
+      .filter((p): p is ProductCardData => Boolean(p));
+  }, [products, quickIds]);
+
+  // Filtered products list
+  const filteredProducts = useMemo(() => {
+    let list = products;
+
+    // Filter by mode
+    if (mode === "retail") {
+      list = list.filter((p) => p.sellAs === "RETAIL" || p.sellAs === "BOTH");
+    } else {
+      list = list.filter((p) => p.sellAs === "WHOLESALE" || p.sellAs === "BOTH");
+    }
+
+    // Filter by category
+    if (selectedCategory !== "all") {
+      list = list.filter((p) => p.category === selectedCategory);
+    }
+
+    // Filter by search query (name, barcode, category)
+    if (query.trim()) {
+      const q = query.toLowerCase().trim();
+      list = list.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.category?.toLowerCase().includes(q) ||
+          p.barcode?.toLowerCase().includes(q)
+      );
+    }
+
+    return list;
+  }, [products, mode, selectedCategory, query]);
+
+  return (
+    <div className={cn("flex flex-col gap-4", className)}>
+      {/* ── STICKY SEARCH & CONTROL HEADER ── */}
+      <div className="sticky top-14 z-20 flex flex-col gap-3 rounded-[24px] border border-border bg-surface/95 p-3 sm:p-4 shadow-2xs backdrop-blur-md">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {/* Search Box with Scan Flash Cue */}
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={
+                lang === "ne"
+                  ? "सामानको नाम वा बारकोड स्क्यान गर्नुहोस्..."
+                  : "Scan barcode or search product ( / )..."
+              }
+              className={cn(
+                "h-10 w-full rounded-full border bg-surface-muted/50 pl-10 pr-9 text-xs font-semibold text-ink placeholder:text-ink-muted/60 transition-all outline-none focus:border-brand focus:bg-surface focus:ring-3 focus:ring-brand/20",
+                scanFlash
+                  ? "border-accent ring-4 ring-accent/30 bg-accent/10"
+                  : "border-border hover:border-brand/40"
+              )}
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Camera Scanner Trigger */}
+          <button
+            type="button"
+            onClick={onOpenScanner}
+            className="flex h-10 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-brand/40 hover:bg-surface-muted active:scale-95 cursor-pointer"
+            title="Open Camera Scanner"
+          >
+            <Camera className="h-4 w-4 text-brand" />
+            <span className="hidden sm:inline">{lang === "ne" ? "क्यामेरा स्क्यान" : "Camera"}</span>
+          </button>
+
+          {/* Scan Beep Sound Toggle */}
+          <button
+            type="button"
+            onClick={onToggleSound}
+            className={cn(
+              "flex h-10 w-10 items-center justify-center rounded-full border transition-all active:scale-95 cursor-pointer",
+              soundEnabled
+                ? "border-border bg-surface text-brand hover:border-brand/40"
+                : "border-border bg-surface-muted text-ink-muted"
+            )}
+            title={soundEnabled ? "Sound enabled (click to mute)" : "Sound muted (click to unmute)"}
+            aria-label="Toggle scan sound"
+          >
+            {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          </button>
+
+          {/* Mode Switch: Retail ⇄ Wholesale */}
+          <Segmented aria-label="Pricing Mode">
+            <SegmentedItem
+              checked={mode === "retail"}
+              onClick={() => onModeChange("retail")}
+            >
+              {lang === "ne" ? "खुद्रा" : "Retail"}
+            </SegmentedItem>
+            <SegmentedItem
+              checked={mode === "wholesale"}
+              onClick={() => onModeChange("wholesale")}
+            >
+              {lang === "ne" ? "थोक" : "Wholesale"}
+            </SegmentedItem>
+          </Segmented>
+        </div>
+
+        {/* Category Filter Chips Horizontal Strip */}
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5">
+          <Chip
+            size="sm"
+            pressed={selectedCategory === "all"}
+            onClick={() => setSelectedCategory("all")}
+          >
+            {lang === "ne" ? "सबै" : "All"} ({products.length})
+          </Chip>
+          {categories.map((cat) => {
+            const theme = getCategoryTheme(cat);
+            const active = selectedCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-all duration-150 active:scale-98 cursor-pointer",
+                  active
+                    ? "bg-brand text-brand-foreground border-brand shadow-2xs font-bold"
+                    : `${theme.bg} ${theme.border} text-ink hover:opacity-90`
+                )}
+              >
+                <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", active ? "bg-accent" : theme.dot)} />
+                <span>{cat}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ── TOP-SELLERS / QUICK-ITEMS ROW (One-tap fast movers) ── */}
+      {quickProducts.length > 0 && !query && selectedCategory === "all" && (
+        <div className="rounded-2xl border border-border/80 bg-surface-muted/30 p-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-ink-muted px-1 mb-2">
+            <Flame className="h-3.5 w-3.5 text-amber-500" />
+            <span>{lang === "ne" ? "छिटो बिक्री हुने सामान:" : "Quick Sellers:"}</span>
+          </div>
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5">
+            {quickProducts.map((p) => {
+              const theme = getCategoryTheme(p.category);
+              const price = mode === "wholesale" ? p.wholesalePrice : p.retailPrice;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onAddToCart(p)}
+                  className={cn(
+                    "group flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-left text-xs transition-all hover:scale-102 hover:shadow-xs active:scale-98 cursor-pointer",
+                    theme.bg,
+                    theme.border
+                  )}
+                >
+                  <span className="font-semibold text-ink line-clamp-1">{p.name}</span>
+                  <span className="font-mono font-bold text-brand">{formatNPR(price)}</span>
+                  <span className="flex h-4 w-4 items-center justify-center rounded-full bg-brand/10 text-brand group-hover:bg-brand group-hover:text-brand-foreground transition-colors">
+                    <Plus className="h-3 w-3" />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ── PRODUCT TILES GRID ── */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
+        {filteredProducts.map((product) => {
+          const theme = getCategoryTheme(product.category);
+          const price = mode === "wholesale" ? product.wholesalePrice : product.retailPrice;
+          const isLowStock = product.stockQuantity <= product.lowStockAt;
+          const isOut = product.stockQuantity <= 0;
+
+          return (
+            <div
+              key={product.id}
+              onClick={() => !isOut && onAddToCart(product)}
+              className={cn(
+                "group relative flex flex-col justify-between rounded-[20px] border p-3 sm:p-3.5 transition-all duration-150 select-none",
+                theme.bg,
+                theme.border,
+                isOut
+                  ? "opacity-60 cursor-not-allowed"
+                  : "hover:scale-[1.02] hover:shadow-xs hover:border-brand/40 active:scale-[0.98] cursor-pointer"
+              )}
+            >
+              {/* Top row: Category tag & stock status */}
+              <div className="flex items-start justify-between gap-2">
+                <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold", theme.badgeBg)}>
+                  {product.category || "General"}
+                </span>
+
+                {isOut ? (
+                  <span className="rounded-full bg-status-danger-bg text-status-danger-text px-1.5 py-0.2 text-[10px] font-bold">
+                    {lang === "ne" ? "सकियो" : "Out"}
+                  </span>
+                ) : isLowStock ? (
+                  <span className="rounded-full bg-status-warning-bg text-status-warning-text px-1.5 py-0.2 text-[10px] font-bold">
+                    {lang === "ne" ? "कम" : "Low"}
+                  </span>
+                ) : null}
+              </div>
+
+              {/* Middle: Product Name & Packs */}
+              <div className="my-2 min-h-[44px]">
+                <h4 className="font-heading text-xs sm:text-sm font-bold text-ink line-clamp-2 leading-snug">
+                  {product.name}
+                </h4>
+                {product.units.length > 0 && (
+                  <p className="mt-0.5 text-[10px] text-ink-muted line-clamp-1">
+                    {product.units.map((u) => `${u.name}×${u.factor}`).join(", ")}
+                  </p>
+                )}
+              </div>
+
+              {/* Bottom: Price & Quick Add Button */}
+              <div className="flex items-end justify-between border-t border-border/40 pt-2">
+                <div>
+                  <div className="font-mono text-sm sm:text-base font-bold text-brand leading-none">
+                    {formatNPR(price)}
+                  </div>
+                  <div className="mt-1 text-[10px] font-medium text-ink-muted">
+                    {formatQuantity(product.stockQuantity)} {product.baseUnit}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isOut}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAddToCart(product);
+                  }}
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-brand-foreground shadow-2xs transition-transform group-hover:scale-110 active:scale-95 disabled:opacity-40 cursor-pointer"
+                  title={`Add 1 ${product.baseUnit} to bill`}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {filteredProducts.length === 0 && (
+        <div className="rounded-[24px] border border-dashed border-border bg-surface p-12 text-center">
+          <p className="text-base font-bold text-ink">
+            {lang === "ne" ? "कुनै सामान भेटिएन" : "No products found"}
+          </p>
+          <p className="mt-1 text-xs text-ink-muted">
+            {lang === "ne"
+              ? "कृपया खोजी शब्द वा फिल्टर परिवर्तन गर्नुहोस्।"
+              : "Try adjusting your search terms or category filter."}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

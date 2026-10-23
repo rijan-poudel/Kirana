@@ -26,14 +26,16 @@
   - [x] Lint + type-check + tests passing
   - [x] Commit + tag `phase-1-done`
 
-- [ ] **Phase 2: Counter (Core Billing Engine)**
-  - [ ] Split `counter-client.tsx` into modular hooks (`useCart`, `useScanner`, `useHeldBills`, `useTabLock`) and components (`ProductShelf`, `CartPanel`, `PaymentPanel`, `HeldBills`, `ScannerSheet`)
-  - [ ] Tablet-first two-pane layout (left shelf, right live bill from 768px up)
-  - [ ] Inline slide-in payment panel (replaces modal): keypad, quick cash, customer picker, discount, Complete Sale (<3 taps/keys)
-  - [ ] In-panel receipt preview & "New Sale"
-  - [ ] Category-tinted tiles, quick-sellers row, sticky search with scan indicator, held bills chips
-  - [ ] Beep audio feedback with persisted on/off setting
-  - [ ] Verification, screenshots (`redesign-screenshots/phase-2/`), tag `phase-2-done`
+- [x] **Phase 2: Counter (Core Billing Engine)**
+  - [x] Split `counter-client.tsx` (reduced from 2,121 lines to 407 lines) into modular hooks (`useCart`, `useScanner`, `useHeldBills`, `useTabLock`) and components (`ProductShelf`, `CartPanel`, `PaymentPanel`, `HeldBillsBar`, `ScannerSheet`)
+  - [x] Tablet-first two-pane layout: Product shelf on the left, live bill on the right simultaneously from 768px up (`md:`)
+  - [x] Slide-in inline payment panel replacing modal: large total, quick-cash chips, numeric touch keypad, customer picker, Complete Sale (<3 taps/keys)
+  - [x] In-panel receipt preview, printable thermal receipt & "New Sale" workflow
+  - [x] Category-tinted tiles with centralized `lib/category-colors.ts`, quick-sellers row, sticky search with scan flash
+  - [x] Persisted scan beep sound toggle with Web Audio feedback
+  - [x] Playwright screenshots in `redesign-screenshots/phase-2/` (desktop 1440, tablet 1024, phone 390; light + dark)
+  - [x] All 6 test suites and `tsc` passing
+  - [x] Commit + tag `phase-2-done`
 
 - [ ] **Phase 3: Restyle All Other Pages**
   - [ ] Udharo Khata (`/khata`) + split `khata-client.tsx`
