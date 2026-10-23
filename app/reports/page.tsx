@@ -158,7 +158,7 @@ export default async function ReportsPage({
       where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive } },
     }),
     // The books' change trail (ROADMAP #23) — global, not range-filtered.
-    prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),
+    prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 50 }).catch(() => []),
     getPaymentQrDataUrl(),
     getPaymentQrUrl(),
     getReceiptWidthMm(),
@@ -414,8 +414,8 @@ export default async function ReportsPage({
       value: cashFromSales,
       sub: `${sales.length} ${t("bills", "बिल")}`,
       icon: <Banknote size={20} />,
-      iconClass: "bg-green-100 text-green-700",
-      valueClass: "text-foreground",
+      iconClass: "bg-brand/10 text-brand",
+      valueClass: "text-ink",
     },
     {
       label: isRange ? t("Profit in Range", "अवधिको नाफा") : t("Profit Today", "आजको नाफा"),
@@ -430,24 +430,24 @@ export default async function ReportsPage({
             ? `≈ ${profitMargin} ${t("margin, after COGS", "नाफा, लागत पछाडि")}`
             : t("no sales to report", "देखाउन कुनै बिक्री छैन"),
       icon: <TrendingUp size={20} />,
-      iconClass: "bg-green-100 text-green-700",
-      valueClass: "text-green-700",
+      iconClass: "bg-success/15 text-success",
+      valueClass: "text-success",
     },
     {
       label: t("Udharo Added", "उधारो थपियो"),
       value: udharoAdded,
       sub: isRange ? t("credit given in range", "अवधिमा दिइएको उधारो") : t("credit given this day", "आज दिइएको उधारो"),
       icon: <HandCoins size={20} />,
-      iconClass: "bg-amber-100 text-amber-700",
-      valueClass: "text-amber-600",
+      iconClass: "bg-warning/15 text-warning-foreground",
+      valueClass: "text-warning-foreground",
     },
     {
       label: t("Credit Payments", "खाता भुक्तानी"),
       value: creditPayments,
       sub: `${payments.length} ${t("khata settlements", "खाता भुक्तानी")}`,
       icon: <Wallet size={20} />,
-      iconClass: "bg-green-100 text-green-700",
-      valueClass: "text-green-700",
+      iconClass: "bg-info/15 text-info",
+      valueClass: "text-info",
     },
     // Only worth a card when money actually left the drawer for an advance.
     ...(advanceRefunded > 0
@@ -457,8 +457,8 @@ export default async function ReportsPage({
             value: advanceRefunded,
             sub: `${payouts.length} ${t("refunds paid back out", "फिर्ता तिरियो")}`,
             icon: <Undo2 size={20} />,
-            iconClass: "bg-sky-100 text-sky-700",
-            valueClass: "text-sky-700",
+            iconClass: "bg-danger/15 text-danger",
+            valueClass: "text-danger",
           },
         ]
       : []),
@@ -467,16 +467,16 @@ export default async function ReportsPage({
       value: discountsGiven,
       sub: isRange ? t("bhaansi off in range", "अवधिको छूट") : t("bhaansi off this day", "आजको छूट"),
       icon: <BadgePercent size={20} />,
-      iconClass: "bg-rose-100 text-rose-600",
-      valueClass: "text-rose-600",
+      iconClass: "bg-danger/15 text-danger",
+      valueClass: "text-danger",
     },
     {
       label: t("Total Cash in Hand", "जम्मा हातमा नगद"),
       value: totalCash,
       sub: isRange ? t("cash collected across the range", "अवधिभर उठाइएको नगद") : t("count this in the cash drawer", "नगद दराजमा गन्नुहोस्"),
       icon: <CircleDollarSign size={20} />,
-      iconClass: "bg-primary/10 text-primary",
-      valueClass: "text-primary",
+      iconClass: "bg-accent text-accent-foreground",
+      valueClass: "text-brand",
     },
   ];
 
@@ -490,9 +490,9 @@ export default async function ReportsPage({
     <div className="space-y-6">
       <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
         {metrics.map((m) => (
-          <div key={m.label} className="card p-4">
+          <div key={m.label} className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
             <div className="flex items-start justify-between gap-2">
-              <p className="text-sm font-semibold text-muted-foreground">{m.label}</p>
+              <p className="text-xs font-semibold text-ink-muted">{m.label}</p>
               <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${m.iconClass}`}>
                 {m.icon}
               </span>
@@ -500,7 +500,7 @@ export default async function ReportsPage({
             <p className={`mt-2 text-2xl font-bold ${m.valueClass}`}>
               <CountUpNpr value={m.value} />
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">{m.sub}</p>
+            <p className="mt-1 text-xs text-ink-muted">{m.sub}</p>
           </div>
         ))}
       </section>

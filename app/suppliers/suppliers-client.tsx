@@ -30,7 +30,11 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { FormField, parseOptionalNumber } from "@/components/form-field";
 import { PageHeader } from "@/components/page-header";
-import { SuppliersNav } from "@/components/suppliers-nav";
+import { SuppliersSubNav } from "@/components/sub-nav";
+import { StatCard } from "@/components/stat-card";
+import { StatusPill } from "@/components/status-pill";
+import { RowActionsMenu } from "@/components/row-actions-menu";
+import { DataTable } from "@/components/data-table";
 import { useLanguage } from "@/components/language";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatDate, formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
@@ -531,8 +535,8 @@ export default function SuppliersClient({
   const { t } = useLanguage();
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
-      <SuppliersNav />
+    <div className="space-y-6">
+      <SuppliersSubNav />
       <PageHeader
         title={t("Suppliers", "सप्लायरहरू")}
         subtitle={
@@ -543,17 +547,37 @@ export default function SuppliersClient({
         icon={<Truck size={22} />}
         actions={
           <Button onClick={() => setFormOpen(true)}>
-            <Plus /> {t("Add supplier", "सप्लायर थप्नुहोस्")}
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
+              <Plus className="h-3.5 w-3.5" />
+            </span>
+            <span>{t("Add supplier", "सप्लायर थप्नुहोस्")}</span>
           </Button>
         }
       />
 
-      {totalOwed > 0 && (
-        <p className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-900 shadow-2xs">
-          <Wallet size={16} className="shrink-0 text-amber-700" />
-          {t(`The shop owes ${formatNPR(totalOwed)} across ${owedCount} supplier${owedCount === 1 ? "" : "s"}.`, `पसलले ${owedCount} सप्लायरलाई कुल ${formatNPR(totalOwed)} तिर्न बाँकी छ।`)}
-        </p>
-      )}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard
+          label={t("Total Payables", "कुल तिर्न बाँकी")}
+          value={formatNPR(totalOwed)}
+          subtitle={`${owedCount} ${t("vendors with dues", "सप्लायरलाई तिर्न बाँकी")}`}
+          icon={Wallet}
+          variant="warning"
+        />
+        <StatCard
+          label={t("Active Suppliers", "सक्रिय सप्लायरहरू")}
+          value={`${suppliers.length} Vendors`}
+          subtitle={t("Registered purchase partners", "दर्ता भएका बिक्रेता")}
+          icon={Truck}
+          variant="brand"
+        />
+        <StatCard
+          label={t("Settled Accounts", "चुक्ता हिसाब")}
+          value={`${suppliers.length - owedCount} Vendors`}
+          subtitle={t("Zero balance accounts", "कुनै रकम बाँकी नभएको")}
+          icon={Banknote}
+          variant="success"
+        />
+      </div>
 
       {suppliers.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-2">

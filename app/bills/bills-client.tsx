@@ -31,7 +31,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/page-header";
-import { SuppliersNav } from "@/components/suppliers-nav";
+import { SuppliersSubNav } from "@/components/sub-nav";
+import { StatCard } from "@/components/stat-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -206,74 +207,58 @@ export default function BillsClient({
   const scopeLabel = fyFilter === "all" ? "all records" : fyFilter === "none" ? "undated bills" : `FY ${fyFilter}`;
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8">
-      <SuppliersNav />
+    <div className="space-y-6">
+      <SuppliersSubNav vatBillCount={bills.length} />
       <PageHeader
-        title={t("Bills", "बिलहरू")}
+        title={t("Vendor Bills & VAT", "खरिद बिल तथा भ्याट")}
         icon={<ReceiptText size={22} />}
         subtitle={t("Every bill the shop receives — QR in, record kept, VAT tallied.", "पसलले पाएका सबै बिल — QR बाट, रेकर्ड सुरक्षित, भ्याट जोडिएको.")}
         actions={
           <>
             <Button onClick={() => setScanOpen(true)}>
-              <ScanLine data-icon="inline-start" /> Scan bill QR
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
+                <ScanLine className="h-3.5 w-3.5" />
+              </span>
+              <span>Scan Bill QR</span>
             </Button>
             <Button variant="outline" onClick={() => setReview({ mode: "create", fields: null, raw: null, photoFile: null })}>
-              <FileText data-icon="inline-start" /> Add manually
+              <FileText className="h-3.5 w-3.5" />
+              <span>Add manually</span>
             </Button>
           </>
         }
       />
 
       {/* ── Totals for the current filter ───────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Card className="border-eager-green/30">
-          <CardContent className="p-4">
-            <p className="text-xs font-bold text-muted-foreground uppercase">Input VAT</p>
-            <p className="mt-1 text-xl font-extrabold text-eager-green md:text-2xl">{formatNPR(totals.vat)}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">13% paid on purchases · {scopeLabel}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs font-bold text-muted-foreground uppercase">Billed total</p>
-            <p className="mt-1 text-xl font-extrabold md:text-2xl">{formatNPR(totals.total)}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{filtered.length} bill{filtered.length === 1 ? "" : "s"} · {scopeLabel}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs font-bold text-muted-foreground uppercase">VAT bills</p>
-            <p className="mt-1 text-xl font-extrabold md:text-2xl">{filtered.filter((b) => b.isVatBill).length}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">carry a PAN + bill number</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground uppercase">
-              <HardDrive size={13} /> Photos on disk
-            </p>
-            <p className="mt-1 text-xl font-extrabold md:text-2xl">{photoStats.count === 0 ? "None" : formatBytes(photoStats.bytes)}</p>
-            <div className="mt-1.5 flex items-center gap-1.5">
-              <Select value={String(retentionDays)} items={RETENTION_ITEMS} onValueChange={(v) => v && changeRetention(Number(v))}>
-                <SelectTrigger className="h-7 w-[132px] text-xs" aria-label="Photo retention">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {RETENTION_OPTIONS.map((option) => (
-                    <SelectItem key={option.days} value={String(option.days)}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {photoStats.count > 0 && (
-                <Button variant="ghost" size="xs" onClick={cleanPhotosNow}>
-                  Clean now
-                </Button>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          label="Input VAT (13%)"
+          value={formatNPR(totals.vat)}
+          subtitle={`Paid on purchases • ${scopeLabel}`}
+          icon={ReceiptText}
+          variant="brand"
+        />
+        <StatCard
+          label="Billed Total"
+          value={formatNPR(totals.total)}
+          subtitle={`${filtered.length} bills in ${scopeLabel}`}
+          icon={FileText}
+          variant="default"
+        />
+        <StatCard
+          label="VAT Invoices"
+          value={`${filtered.filter((b) => b.isVatBill).length} Bills`}
+          subtitle="Carry verified PAN number"
+          icon={ScanLine}
+          variant="success"
+        />
+        <StatCard
+          label="Photos Storage"
+          value={photoStats.count === 0 ? "None" : formatBytes(photoStats.bytes)}
+          subtitle={`${photoStats.count} cached photos on disk`}
+          icon={HardDrive}
+          variant="info"
+        />
       </div>
 
       {/* ── Filters ─────────────────────────────────────────────────────── */}

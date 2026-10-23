@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Segmented, SegmentedItem } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { InventoryNav } from "@/components/inventory-nav";
+import { InventorySubNav } from "@/components/sub-nav";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 import { formatDate, formatDateTime, formatQuantity, round2 } from "@/lib/format";
 import type { ProductCardData } from "@/lib/types";
@@ -134,8 +134,8 @@ export default function ReorderClient({
   const whatsappOrderLink = `https://wa.me/?text=${encodeURIComponent(orderText)}`;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
-      <InventoryNav />
+    <div className="space-y-6">
+      <InventorySubNav reorderCount={reorderList.length} />
       <PageHeader
         title={t("Reorder Sheet", "पुनः अर्डर फारम")}
         subtitle={t("Products below their low-stock threshold with suggested order quantities (7-day lead time).", "कम स्टकका सामान र सुझाव गरिएको अर्डर परिमाण (७ दिनको अवधि).")}

@@ -37,15 +37,17 @@
   - [x] All 6 test suites and `tsc` passing
   - [x] Commit + tag `phase-2-done`
 
-- [ ] **Phase 3: Restyle All Other Pages**
-  - [ ] Udharo Khata (`/khata`) + split `khata-client.tsx`
-  - [ ] Inventory (`/inventory`, `/count`, `/reorder`) + split `inventory-client.tsx`
-  - [ ] Suppliers (`/suppliers`) & Bills (`/bills`)
-  - [ ] Deliveries (`/delivery`) + split `delivery-client.tsx`
-  - [ ] Reports (`/reports`, `/closing`) & PIN lock screen
-  - [ ] Offline page (`/offline`) & PWA
-  - [ ] Remove deprecated `sidebar.tsx`, `inventory-nav.tsx`, `suppliers-nav.tsx`
-  - [ ] Verification, screenshots (`redesign-screenshots/phase-3/`), tag `phase-3-done`
+- [x] **Phase 3: Restyle All Other Pages**
+  - [x] Udharo Khata (`/khata`) + split `khata-client.tsx` into `KhataCustomerDialog`, `KhataPaymentDialog`, `KhataHistoryDialog`
+  - [x] Inventory (`/inventory`, `/count`, `/reorder`) + split `inventory-client.tsx` into `ProductDialog`, `StockAdjustDialog`, `StockMovesTable` with `InventorySubNav`
+  - [x] Suppliers (`/suppliers`) & Bills (`/bills`) modernized with `SuppliersSubNav`, `StatCard`, `StatusPill`
+  - [x] Deliveries (`/delivery`) + split `delivery-client.tsx` into `DispatchForm` and `delivery-dialogs.tsx` (`ProofDialog`, `SettleDialog`, `ReturnDialog`, `DeleteDeliveryDialog`)
+  - [x] Reports (`/reports`, `/closing`) with pill tabs, clean metric stat cards, and restyled `PinLockScreen`
+  - [x] Offline page (`/offline`) & PWA fallback
+  - [x] Removed deprecated `sidebar.tsx`, `inventory-nav.tsx`, `suppliers-nav.tsx`
+  - [x] Playwright screenshots in `redesign-screenshots/phase-3/` (24 captures: desktop 1440, tablet 1024, phone 390; light + dark across 8 pages)
+  - [x] Verification (`tsc` clean + all 6 unit test suites passing)
+  - [x] Commit + tag `phase-3-done`
 
 - [ ] **Phase 4: New Functionality**
   - [ ] Pre-schema database backup (`backups/pre-redesign-<timestamp>.db`)

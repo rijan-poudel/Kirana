@@ -1,0 +1,490 @@
+"use client";
+
+import { useState, useMemo, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { formatNPR } from "@/lib/format";
+import { errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
+import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/form-field";
+import { createDeliveryLog } from "@/actions/shop-actions";
+import type { CustomerOption, ProductCardData } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { NprFlow } from "@/components/number-flow";
+import { cn } from "@/lib/utils";
+import {
+  Plus,
+  Loader2,
+  UserRound,
+  MapPin,
+  XCircle,
+} from "lucide-react";
+import { toast } from "sonner";
+
+function num(s: string): number {
+  const r = parseOptionalNumber(s);
+  return "error" in r || r.value === null ? 0 : r.value;
+}
+
+export function DispatchForm({
+  customers,
+  products,
+  onSuccess,
+}: {
+  customers: CustomerOption[];
+  products: ProductCardData[];
+  onSuccess?: () => void;
+}) {
+  const { t } = useLanguage();
+  const router = useRouter();
+  const [driverName, setDriverName] = useState("");
+  const [driverPhone, setDriverPhone] = useState("");
+  const [vehicleNumber, setVehicleNumber] = useState("");
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [manualDestination, setManualDestination] = useState("");
+  const [useManual, setUseManual] = useState(false);
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [itemsSummary, setItemsSummary] = useState("");
+  const [totalValue, setTotalValue] = useState("");
+  const [selectedItems, setSelectedItems] = useState<
+    { productId: string; productName: string; quantity: string; unit: string; price: number }[]
+  >([]);
+  const [productSearch, setProductSearch] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const selectedCustomer = customers.find((c) => c.id === customerId) ?? null;
+
+  const filteredProducts = useMemo(() => {
+    if (!productSearch.trim()) return [];
+    const q = productSearch.toLowerCase();
+    return products
+      .filter((p) => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q))
+      .filter((p) => p.wholesalePrice > 0)
+      .filter((p) => !selectedItems.some((s) => s.productId === p.id))
+      .slice(0, 5);
+  }, [products, productSearch, selectedItems]);
+
+  function addItem(product: ProductCardData) {
+    setSelectedItems((prev) => [
+      ...prev,
+      {
+        productId: product.id,
+        productName: product.name,
+        quantity: "1",
+        unit: product.baseUnit,
+        price: product.wholesalePrice,
+      },
+    ]);
+    setProductSearch("");
+  }
+
+  function removeItem(idx: number) {
+    setSelectedItems((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  function updateItemQty(idx: number, qty: string) {
+    setSelectedItems((prev) =>
+      prev.map((item, i) => (i === idx ? { ...item, quantity: qty } : item))
+    );
+  }
+
+  function computeTotal(): number {
+    let total = 0;
+    for (const item of selectedItems) {
+      const qty = parseFloat(item.quantity);
+      if (!isNaN(qty) && qty > 0) total += qty * item.price;
+    }
+    return total;
+  }
+
+  function getDestination(): string {
+    if (selectedCustomer) return selectedCustomer.name;
+    if (useManual && manualDestination.trim()) return manualDestination.trim();
+    return "";
+  }
+
+  function validate(): boolean {
+    const errs: Record<string, string> = {};
+    if (!driverName.trim()) errs.driver = t("Driver name is required.", "चालकको नाम चाहिन्छ।");
+    if (!getDestination())
+      errs.destination = t(
+        "Select a customer or type a destination name.",
+        "ग्राहक छान्नुहोस् वा गन्तव्य लेख्नुहोस्।"
+      );
+    if (selectedItems.length === 0 && !itemsSummary.trim())
+      errs.items = t("Add products or enter an items summary.", "सामान थप्नुहोस् वा विवरण लेख्नुहोस्।");
+    if (selectedItems.length > 0) {
+      for (const item of selectedItems) {
+        const q = parseInputNumber(item.quantity);
+        if ("error" in q) {
+          errs.items = t("Every item needs a valid quantity.", "सबै सामानको परिमाण ठीक हुनुपर्छ।");
+          break;
+        }
+        if (q.value <= 0) {
+          errs.items = t("Quantities must be greater than zero.", "परिमाण शून्यभन्दा बढी हुनुपर्छ।");
+          break;
+        }
+      }
+    }
+    if (totalValue.trim() !== "") {
+      const parsed = parseInputNumber(totalValue);
+      if ("error" in parsed) errs.value = parsed.error;
+      else if (parsed.value < 0) errs.value = t("Value cannot be negative.", "मूल्य ऋणात्मक हुनुहुँदैन।");
+    }
+    setErrors(errs);
+    return Object.keys(errs).length === 0;
+  }
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!validate()) return;
+    setSubmitting(true);
+
+    const computedTotal = selectedItems.length > 0 ? computeTotal() : num(totalValue);
+    const typedSummary = itemsSummary.trim();
+    const autoSummary = selectedItems
+      .map((i) => `${i.quantity} ${i.unit} ${i.productName}`)
+      .join(", ");
+    const summary =
+      selectedItems.length > 0
+        ? typedSummary && typedSummary !== autoSummary
+          ? `${typedSummary}; ${autoSummary}`
+          : autoSummary
+        : typedSummary;
+
+    const destination = getDestination();
+
+    try {
+      const response = await createDeliveryLog({
+        driverName,
+        driverPhone: driverPhone || null,
+        vehicleNumber: vehicleNumber || null,
+        destinationClient: destination,
+        customerId: customerId || null,
+        scheduledAt: scheduledAt || null,
+        itemsSummary: summary,
+        totalValue: computedTotal,
+        items: selectedItems.map((i) => ({
+          productId: i.productId,
+          quantity: num(i.quantity),
+          unitName: i.unit,
+          unitPrice: i.price,
+        })),
+      });
+
+      if (response.ok) {
+        toast.success(
+          t(
+            `Dispatch to ${destination} logged.`,
+            `${destination} को ढुवानी दर्ता भयो।`
+          )
+        );
+        setDriverName("");
+        setDriverPhone("");
+        setVehicleNumber("");
+        setCustomerId(null);
+        setManualDestination("");
+        setUseManual(false);
+        setScheduledAt("");
+        setItemsSummary("");
+        setTotalValue("");
+        setSelectedItems([]);
+        setErrors({});
+        onSuccess?.();
+        router.refresh();
+      } else {
+        toast.error(response.error);
+      }
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {/* Driver */}
+      <FormField label={t("Driver name *", "चालकको नाम *")} htmlFor="d-driver" error={errors.driver}>
+        <Input
+          id="d-driver"
+          value={driverName}
+          onChange={(e) => {
+            setDriverName(e.target.value);
+            setErrors((p) => ({ ...p, driver: "" }));
+          }}
+          placeholder={t("e.g., Ramesh (Brother)", "जस्तै, रमेश (दाइ)")}
+          aria-invalid={!!errors.driver}
+          required
+        />
+      </FormField>
+
+      {/* Driver phone & vehicle */}
+      <div className="grid grid-cols-2 gap-2">
+        <FormField label={t("Driver phone", "चालकको फोन")} htmlFor="d-phone">
+          <Input
+            id="d-phone"
+            value={driverPhone}
+            onChange={(e) => setDriverPhone(e.target.value)}
+            inputMode="tel"
+            placeholder={t("Optional", "ऐच्छिक")}
+          />
+        </FormField>
+        <FormField label={t("Vehicle #", "गाडी नं.")} htmlFor="d-vehicle">
+          <Input
+            id="d-vehicle"
+            value={vehicleNumber}
+            onChange={(e) => setVehicleNumber(e.target.value)}
+            placeholder="e.g., Ba 12 Pa 3456"
+          />
+        </FormField>
+      </div>
+
+      {/* Destination */}
+      <FormField label={t("Destination *", "गन्तव्य *")} error={errors.destination}>
+        {customers.length > 0 && (
+          <div className="mb-2 flex items-center gap-2">
+            <Button
+              type="button"
+              variant={!useManual ? "default" : "outline"}
+              size="sm"
+              className={!useManual ? "pill-primary" : "pill-secondary"}
+              onClick={() => {
+                setUseManual(false);
+                setManualDestination("");
+                setErrors((p) => ({ ...p, destination: "" }));
+              }}
+            >
+              <UserRound size={14} /> {t("From Khata", "खाताबाट")}
+            </Button>
+            <Button
+              type="button"
+              variant={useManual ? "default" : "outline"}
+              size="sm"
+              className={useManual ? "pill-primary" : "pill-secondary"}
+              onClick={() => {
+                setUseManual(true);
+                setCustomerId(null);
+                setErrors((p) => ({ ...p, destination: "" }));
+              }}
+            >
+              <MapPin size={14} /> {t("Manual", "म्यानुअल")}
+            </Button>
+          </div>
+        )}
+
+        {!useManual && customers.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-1 border border-border rounded-xl bg-surface-muted/50">
+            {customers.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={cn(
+                  "rounded-full border px-3 py-1 text-xs font-medium transition-all",
+                  customerId === c.id
+                    ? "border-brand bg-brand text-brand-foreground shadow-xs"
+                    : "border-border bg-surface text-ink-muted hover:border-brand/40 hover:text-ink"
+                )}
+                onClick={() => {
+                  setCustomerId(c.id);
+                  setManualDestination("");
+                  setErrors((p) => ({ ...p, destination: "" }));
+                }}
+              >
+                {c.name}
+                {c.currentBalance > 0 && (
+                  <span className="ml-1 opacity-75 font-normal">
+                    ({formatNPR(c.currentBalance)})
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <Input
+            id="d-destination"
+            value={manualDestination}
+            onChange={(e) => {
+              setManualDestination(e.target.value);
+              setErrors((p) => ({ ...p, destination: "" }));
+            }}
+            placeholder={t("e.g., Bishal Store, Gaindakot-4", "जस्तै, विशाल स्टोर, गैंडाकोट-४")}
+            aria-invalid={!!errors.destination}
+          />
+        )}
+
+        {selectedCustomer && (
+          <div className="mt-2 rounded-xl bg-surface-muted px-3 py-2 text-xs text-ink-muted">
+            {selectedCustomer.address && <span>{selectedCustomer.address}</span>}
+            {selectedCustomer.phone && <span> · {selectedCustomer.phone}</span>}
+            {selectedCustomer.currentBalance > 0 && (
+              <span className="ml-1 font-semibold text-danger">
+                · {t("Balance", "बाँकी")}: {formatNPR(selectedCustomer.currentBalance)}
+              </span>
+            )}
+          </div>
+        )}
+      </FormField>
+
+      {/* Scheduled date */}
+      <FormField
+        label={t("Scheduled delivery date", "तोकिएको मिति")}
+        htmlFor="d-scheduled"
+        hint={t("Optional — for planning", "ऐच्छिक — योजनाका लागि")}
+      >
+        <Input
+          id="d-scheduled"
+          type="date"
+          value={scheduledAt}
+          onChange={(e) => setScheduledAt(e.target.value)}
+          min={new Date().toISOString().split("T")[0]}
+        />
+      </FormField>
+
+      {/* Products picker */}
+      <FormField label={t("Add wholesale products", "सामान थप्नुहोस्")}>
+        <Input
+          value={productSearch}
+          onChange={(e) => setProductSearch(e.target.value)}
+          placeholder={t("Search products to add...", "सामान खोज्नुहोस्...")}
+          aria-label={t("Search products to add", "थप्ने सामान खोज्नुहोस्")}
+        />
+        {filteredProducts.length > 0 && (
+          <div className="mt-1.5 rounded-xl border border-border bg-surface shadow-md max-h-40 overflow-y-auto">
+            {filteredProducts.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-surface-muted transition-colors border-b border-border/40 last:border-0"
+                onClick={() => addItem(p)}
+              >
+                <span className="font-semibold text-ink">{p.name}</span>
+                <span className="text-ink-muted">
+                  {formatNPR(p.wholesalePrice)} / {p.baseUnit} · Stock: {p.stockQuantity}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </FormField>
+
+      {/* Selected items list */}
+      {selectedItems.length > 0 && (
+        <div className="rounded-xl border border-border overflow-hidden">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-border bg-surface-muted text-left text-ink-muted">
+                <th className="px-3 py-2 font-medium">{t("Product", "सामान")}</th>
+                <th className="px-3 py-2 w-20 text-right font-medium">{t("Qty", "परिमाण")}</th>
+                <th className="px-3 py-2 text-right font-medium">{t("Price", "मूल्य")}</th>
+                <th className="px-2 py-2 w-8"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {selectedItems.map((item, idx) => (
+                <tr key={item.productId} className="bg-surface hover:bg-surface-muted/30">
+                  <td className="px-3 py-2 font-medium text-ink">{item.productName}</td>
+                  <td className="px-3 py-2 text-right">
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      min="0.01"
+                      step="any"
+                      value={item.quantity}
+                      onChange={(e) => updateItemQty(idx, e.target.value)}
+                      aria-label={`Quantity of ${item.productName}`}
+                      className="h-7 w-18 rounded-lg border border-border text-right text-xs"
+                    />
+                  </td>
+                  <td className="px-3 py-2 text-right text-ink-muted">{formatNPR(item.price)}</td>
+                  <td className="px-2 py-2 text-center">
+                    <button
+                      type="button"
+                      aria-label={`Remove line ${idx + 1}`}
+                      className="text-danger hover:opacity-80 p-1"
+                      onClick={() => removeItem(idx)}
+                    >
+                      <XCircle size={15} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="flex justify-between border-t border-border bg-surface-muted px-3 py-2 text-xs font-bold text-ink">
+            <span>{t("Total", "जम्मा")}</span>
+            <NprFlow value={computeTotal()} className="text-xs font-bold text-brand" willChange />
+          </div>
+        </div>
+      )}
+
+      {/* Items summary */}
+      <FormField
+        label={t("Items summary *", "सामानको विवरण *")}
+        htmlFor="d-items"
+        error={errors.items}
+      >
+        <Textarea
+          id="d-items"
+          value={itemsSummary}
+          onChange={(e) => {
+            setItemsSummary(e.target.value);
+            setErrors((p) => ({ ...p, items: "" }));
+          }}
+          className="min-h-[70px] resize-y"
+          placeholder={
+            selectedItems.length > 0
+              ? t("Auto-filled from products above", "माथिको सामानबाट स्वतः भरिएको")
+              : "e.g., 5 sacks rice, 2 cartons oil"
+          }
+          aria-invalid={!!errors.items}
+        />
+      </FormField>
+
+      {/* Total value */}
+      <FormField
+        label={t("Total estimated value (Rs.)", "कुल अनुमानित मूल्य (रु.)")}
+        htmlFor="d-value"
+        error={errors.value}
+        hint={
+          selectedItems.length > 0
+            ? `${t("Auto", "स्वतः")}: ${formatNPR(computeTotal())}`
+            : t("Optional — used for reference", "ऐच्छिक")
+        }
+      >
+        <Input
+          id="d-value"
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step="0.01"
+          value={totalValue}
+          onChange={(e) => {
+            setTotalValue(e.target.value);
+            setErrors((p) => ({ ...p, value: "" }));
+          }}
+          placeholder="0.00"
+          disabled={selectedItems.length > 0}
+          aria-invalid={!!errors.value}
+        />
+      </FormField>
+
+      <Button
+        type="submit"
+        disabled={submitting}
+        className="pill-primary w-full shadow-sm"
+      >
+        {submitting ? (
+          <Loader2 className="animate-spin" />
+        ) : (
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground mr-1.5">
+            <Plus size={14} className="stroke-[3]" />
+          </span>
+        )}
+        {t("Log Dispatch", "ढुवानी दर्ता गर्नुहोस्")}
+      </Button>
+    </form>
+  );
+}

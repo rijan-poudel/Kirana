@@ -1,0 +1,437 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { Camera, Loader2, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { BASE_UNITS, DEFAULT_LOW_STOCK_AT } from "@/lib/constants";
+import { parseInputNumber, parseOptionalNumber } from "@/components/form-field";
+import type { ProductCardData, ProductInput, SellAs } from "@/lib/types";
+import { useLanguage } from "@/components/language";
+import { createProduct, updateProduct } from "@/actions/shop-actions";
+import ScanDialog from "@/app/scan-dialog";
+
+export function ProductDialog({
+  target,
+  existingCategories,
+  onClose,
+  onSaved,
+}: {
+  target: "new" | ProductCardData | null;
+  existingCategories: string[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { lang } = useLanguage();
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState("");
+  const [barcode, setBarcode] = useState("");
+  const [baseUnit, setBaseUnit] = useState("pcs");
+  const [retailPrice, setRetailPrice] = useState("");
+  const [wholesalePrice, setWholesalePrice] = useState("");
+  const [costPrice, setCostPrice] = useState("");
+  const [stockQuantity, setStockQuantity] = useState("");
+  const [lowStockAt, setLowStockAt] = useState(String(DEFAULT_LOW_STOCK_AT));
+  const [sellAs, setSellAs] = useState<SellAs>("BOTH");
+  const [units, setUnits] = useState<{ name: string; factor: string }[]>([]);
+  const [expiryDate, setExpiryDate] = useState("");
+  const [scanOpen, setScanOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!target) return;
+    if (target === "new") {
+      setName("");
+      setCategory(existingCategories[0] || "General");
+      setBarcode("");
+      setBaseUnit("pcs");
+      setRetailPrice("");
+      setWholesalePrice("");
+      setCostPrice("");
+      setStockQuantity("0");
+      setLowStockAt(String(DEFAULT_LOW_STOCK_AT));
+      setSellAs("BOTH");
+      setUnits([]);
+      setExpiryDate("");
+    } else {
+      setName(target.name);
+      setCategory(target.category || "");
+      setBarcode(target.barcode || "");
+      setBaseUnit(target.baseUnit);
+      setRetailPrice(String(target.retailPrice));
+      setWholesalePrice(String(target.wholesalePrice));
+      setCostPrice(String(target.costPrice));
+      setStockQuantity(String(target.stockQuantity));
+      setLowStockAt(String(target.lowStockAt));
+      setSellAs(target.sellAs as SellAs);
+      setUnits(target.units.map((u) => ({ name: u.name, factor: String(u.factor) })));
+      setExpiryDate(target.expiryDate ? target.expiryDate.split("T")[0] : "");
+    }
+  }, [target, existingCategories]);
+
+  if (!target) return null;
+
+  function addUnitRow() {
+    setUnits((prev) => [...prev, { name: "", factor: "" }]);
+  }
+
+  function removeUnitRow(idx: number) {
+    setUnits((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (saving) return;
+
+    if (!name.trim()) {
+      toast.error(lang === "ne" ? "सामानको नाम आवश्यक छ।" : "Product name is required.");
+      return;
+    }
+
+    const rPrice = parseInputNumber(retailPrice);
+    if ("error" in rPrice) {
+      toast.error(rPrice.error);
+      return;
+    }
+
+    const wPrice = wholesalePrice.trim() ? parseInputNumber(wholesalePrice) : rPrice;
+    if ("error" in wPrice) {
+      toast.error(wPrice.error);
+      return;
+    }
+
+    const cPrice = costPrice.trim() ? parseInputNumber(costPrice) : { value: 0 };
+    if ("error" in cPrice) {
+      toast.error(cPrice.error);
+      return;
+    }
+
+    const stockQty = stockQuantity.trim() ? parseInputNumber(stockQuantity) : { value: 0 };
+    if ("error" in stockQty) {
+      toast.error(stockQty.error);
+      return;
+    }
+
+    const lowStock = lowStockAt.trim() ? parseInputNumber(lowStockAt) : null;
+    const finalLowStock = lowStock && !("error" in lowStock) ? lowStock.value : DEFAULT_LOW_STOCK_AT;
+
+    // Validated pack units
+    const validUnits = units
+      .filter((u) => u.name.trim() && parseFloat(u.factor) > 0)
+      .map((u) => ({ name: u.name.trim(), factor: parseFloat(u.factor) }));
+
+    const input: ProductInput = {
+      name: name.trim(),
+      category: category.trim() || "General",
+      barcode: barcode.trim(),
+      baseUnit,
+      retailPrice: rPrice.value,
+      wholesalePrice: wPrice.value,
+      costPrice: cPrice.value,
+      openingStock: stockQty.value,
+      lowStockAt: finalLowStock,
+      sellAs,
+      units: validUnits,
+      expiryDate: expiryDate ? new Date(expiryDate).toISOString() : null,
+    };
+
+    setSaving(true);
+    try {
+      if (target === "new") {
+        const res = await createProduct(input);
+        if (!res.ok) {
+          toast.error(res.error);
+          return;
+        }
+        toast.success(lang === "ne" ? `${name} नयाँ सामान दर्ता भयो।` : `Created ${name}`);
+      } else if (target && typeof target === "object") {
+        const res = await updateProduct(target.id, input);
+        if (!res.ok) {
+          toast.error(res.error);
+          return;
+        }
+        toast.success(lang === "ne" ? `${name} अद्यावधिक भयो।` : `Updated ${name}`);
+      }
+
+      onSaved();
+      onClose();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save product");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <Dialog open={Boolean(target)} onOpenChange={(open) => !open && onClose()}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <DialogHeader>
+              <DialogTitle>
+                {target === "new"
+                  ? lang === "ne" ? "नयाँ सामान दर्ता" : "Add New Product"
+                  : lang === "ne" ? "सामानको विवरण सम्पादन" : "Edit Product"}
+              </DialogTitle>
+              <DialogDescription>
+                {lang === "ne"
+                  ? "काउन्टर मूल्य, स्टक एकाइ तथा प्याक विवरण।"
+                  : "Shelf pricing, base units, pack conversions & stock thresholds."}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3 text-xs">
+              {/* Product Name */}
+              <div className="space-y-1">
+                <label className="font-semibold text-ink-muted uppercase">
+                  {lang === "ne" ? "सामानको नाम *" : "Product Name *"}
+                </label>
+                <Input
+                  required
+                  autoFocus
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Mansuli Rice (चामल) 25kg"
+                />
+              </div>
+
+              {/* Category & Barcode */}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className="font-semibold text-ink-muted uppercase">
+                    {lang === "ne" ? "वर्ग (Category)" : "Category"}
+                  </label>
+                  <Input
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    placeholder="e.g. Rice & Grains"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-semibold text-ink-muted uppercase">
+                    {lang === "ne" ? "बारकोड" : "Barcode (EAN/UPC)"}
+                  </label>
+                  <div className="relative">
+                    <Input
+                      value={barcode}
+                      onChange={(e) => setBarcode(e.target.value)}
+                      placeholder="Scan or type..."
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setScanOpen(true)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-muted hover:text-brand cursor-pointer"
+                      title="Scan barcode with camera"
+                    >
+                      <Camera className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Base Unit & Mode */}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className="font-semibold text-ink-muted uppercase">
+                    {lang === "ne" ? "मुख्य एकाइ (Base Unit) *" : "Base Unit *"}
+                  </label>
+                  <select
+                    value={baseUnit}
+                    onChange={(e) => setBaseUnit(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-border bg-surface px-3 font-semibold text-ink outline-none"
+                  >
+                    {BASE_UNITS.map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-semibold text-ink-muted uppercase">
+                    {lang === "ne" ? "बिक्री प्रकार (Sell As)" : "Sell As"}
+                  </label>
+                  <select
+                    value={sellAs}
+                    onChange={(e) => setSellAs(e.target.value as SellAs)}
+                    className="h-10 w-full rounded-xl border border-border bg-surface px-3 font-semibold text-ink outline-none"
+                  >
+                    <option value="BOTH">Retail & Wholesale (दुवै)</option>
+                    <option value="RETAIL">Retail Only (खुद्रा मात्र)</option>
+                    <option value="WHOLESALE">Wholesale Only (थोक मात्र)</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Pricing: Retail, Wholesale, Cost */}
+              <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-1">
+                  <label className="font-semibold text-ink-muted uppercase">
+                    {lang === "ne" ? "खुद्रा दर *" : "Retail (Rs.) *"}
+                  </label>
+                  <Input
+                    required
+                    type="number"
+                    step="any"
+                    value={retailPrice}
+                    onChange={(e) => setRetailPrice(e.target.value)}
+                    placeholder="0.00"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-semibold text-ink-muted uppercase">
+                    {lang === "ne" ? "थोक दर" : "Wholesale (Rs.)"}
+                  </label>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={wholesalePrice}
+                    onChange={(e) => setWholesalePrice(e.target.value)}
+                    placeholder="Optional"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-semibold text-ink-muted uppercase">
+                    {lang === "ne" ? "लागत दर" : "Cost (Rs.)"}
+                  </label>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={costPrice}
+                    onChange={(e) => setCostPrice(e.target.value)}
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+
+              {/* Stock Quantity & Threshold */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="font-semibold text-ink-muted uppercase">
+                    {lang === "ne" ? "हालको स्टक मौज्दात" : `Stock Quantity (${baseUnit})`}
+                  </label>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={stockQuantity}
+                    onChange={(e) => setStockQuantity(e.target.value)}
+                    placeholder="0"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-semibold text-ink-muted uppercase">
+                    {lang === "ne" ? "कम स्टक सचेत सीमा" : "Low Stock Alert At"}
+                  </label>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={lowStockAt}
+                    onChange={(e) => setLowStockAt(e.target.value)}
+                    placeholder="10"
+                  />
+                </div>
+              </div>
+
+              {/* Expiry Date */}
+              <div className="space-y-1">
+                <label className="font-semibold text-ink-muted uppercase">
+                  {lang === "ne" ? "म्याद सकिने मिति (Expiry Date)" : "Batch Expiry Date"}
+                </label>
+                <Input
+                  type="date"
+                  value={expiryDate}
+                  onChange={(e) => setExpiryDate(e.target.value)}
+                />
+              </div>
+
+              {/* Pack Unit Conversions */}
+              <div className="space-y-2 border-t border-border/70 pt-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-ink-muted uppercase">
+                    {lang === "ne" ? "थप प्याक एकाइहरू (Pack Units)" : "Sellable Pack Units"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={addUnitRow}
+                    className="flex items-center gap-1 text-[11px] font-bold text-brand hover:underline cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>Add Pack</span>
+                  </button>
+                </div>
+
+                {units.map((u, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <Input
+                      value={u.name}
+                      onChange={(e) => {
+                        const next = [...units];
+                        next[idx].name = e.target.value;
+                        setUnits(next);
+                      }}
+                      placeholder="Pack name (e.g. Carton, Bora)"
+                      className="flex-1"
+                    />
+                    <div className="flex items-center gap-1 w-32">
+                      <span className="text-ink-muted text-xs">×</span>
+                      <Input
+                        type="number"
+                        step="any"
+                        value={u.factor}
+                        onChange={(e) => {
+                          const next = [...units];
+                          next[idx].factor = e.target.value;
+                          setUnits(next);
+                        }}
+                        placeholder={`in ${baseUnit}`}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeUnitRow(idx)}
+                      className="rounded-full p-1 text-ink-muted hover:text-status-danger-text cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <DialogFooter showCloseButton>
+              <Button type="submit" disabled={saving}>
+                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>{target === "new" ? "Save Product" : "Save Changes"}</span>
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Camera scanner for barcode */}
+      <ScanDialog
+        open={scanOpen}
+        onOpenChange={setScanOpen}
+        onDetected={(code) => {
+          setBarcode(code);
+          setScanOpen(false);
+          toast.success(`Barcode scanned: ${code}`);
+        }}
+      />
+    </>
+  );
+}

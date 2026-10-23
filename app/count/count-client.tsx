@@ -18,7 +18,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
-import { InventoryNav } from "@/components/inventory-nav";
+import { InventorySubNav } from "@/components/sub-nav";
 import { countStock } from "@/actions/shop-actions";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { cn, errorMessage } from "@/lib/utils";
@@ -189,8 +189,8 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   const uncounted = products.length - counted.length;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
-      <InventoryNav />
+    <div className="mx-auto max-w-5xl space-y-6">
+      <InventorySubNav countActive={counted.length > 0} />
       <PageHeader
         title={t("Stock Count", "स्टक गणना")}
         subtitle={t("Walk the shelves and type what is actually there. Only the differences are written to the ledger.", "सेल्फ हेरेर भएको मात्रा लेख्नुहोस्। फरक मात्र खातामा लेखिन्छ.")}
