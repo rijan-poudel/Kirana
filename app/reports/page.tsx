@@ -46,6 +46,8 @@ export const metadata = { title: "Reports" };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** Chart-axis abbreviations — the trend's x-labels, in the page's language. */
+const WEEKDAYS_SHORT_NE = ["आइत", "सोम", "मंगल", "बुध", "बिही", "शुक्र", "शनि"];
 /** Range views list the newest 400 records — older ones stay in the CSV export. */
 const RANGE_ROW_CAP = 400;
 /** The day-by-day breakdown table shows at most this many days. */
@@ -83,7 +85,8 @@ export default async function ReportsPage({
   const params = await searchParams;
   // Server-side language: the EN/ने toggle writes the milan-lang cookie and
   // refreshes, so these strings follow it just like the client ones.
-  const t = tFor(await getLang());
+  const lang = await getLang();
+  const t = tFor(lang);
   const dateRe = /^\d{4}-\d{2}-\d{2}$/;
   const view: ReportsView =
     params.from && params.to && dateRe.test(params.from) && dateRe.test(params.to)
@@ -609,7 +612,9 @@ export default async function ReportsPage({
     }
     trend.push({
       date: `${dayStart.getFullYear()}-${String(dayStart.getMonth() + 1).padStart(2, "0")}-${String(dayStart.getDate()).padStart(2, "0")}`,
-      dayLabel: WEEKDAYS[dayStart.getDay()].slice(0, 3),
+      dayLabel: lang === "ne"
+        ? WEEKDAYS_SHORT_NE[dayStart.getDay()]
+        : WEEKDAYS[dayStart.getDay()].slice(0, 3),
       sales: daySales,
       profit: Math.max(0, Math.round(daySales - cogs)),
       bills: dayTxns.length,
