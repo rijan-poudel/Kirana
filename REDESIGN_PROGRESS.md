@@ -158,6 +158,34 @@
 
 ---
 
+## Phase 6: Owner Feedback Pass (2026-10-24, commits 63705c4 → db1a83d)
+
+Owner direction: **the counter is for selling** — anything that isn't billing
+comes off that screen; analytics is an after-close activity.
+
+- [x] Counter de-cluttered: the Live Counter strip (today's bills/sales/drawer
+  cash + privacy eye + mode pill) and the scan-beep sound button are gone from
+  the billing screen; the sound toggle lives in the profile popup
+  (`lib/scan-sound.ts` keeps popup and scanner in sync)
+- [x] **`/dashboard` deleted** (route + nav item + tests). Its genuinely useful
+  parts — 7-day sales-vs-profit trend, category breakdown, weekly top sellers —
+  moved into the Reports **Overview** tab as a "Last 7 Days" card
+  (`app/reports/analytics-charts.tsx`)
+- [x] Navbar: no-wrap labels, wider pill spacing, Devanagari labels optically
+  matched to Latin so EN/ने no longer resizes the bar
+- [x] Held bills carry their discount (and net total) through hold/restore;
+  F8 stale-closure fixed; restore resets the customer pin to the bill's exact context
+- [x] `/` now actually focuses the counter search (was advertised, never
+  implemented); completing a sale auto-refocuses search for the next customer
+- [x] Shortcut cheat-sheet corrected (F4/F8 were swapped; 1–6, not 1–9)
+- [x] `scripts/verify-real-data.ts` validates stock drift against the StockMove
+  ledger; Playwright workers pinned to 2; e2e verified against `next start`
+  production builds (dev-server compile storms caused three false-failing runs)
+- [x] Phone-as-scanner feature (parallel session): `/scan` page + `/api/remote-scan`
+  + counter auto-add loop; Reports' HTTPS phone QR points at `/scan`
+
+---
+
 ## Decisions Made
 - Executed autonomous redesign end-to-end strictly on branch `redesign/v2`.
 - Backed up SQLite database before any schema change to `backups/pre-redesign-20261023_145713.db`.

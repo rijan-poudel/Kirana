@@ -12,12 +12,12 @@ import { useLanguage } from "@/components/language";
  */
 
 const ROWS: { keys: string; en: string; ne: string }[] = [
-  { keys: "1–9", en: "Jump to any screen", ne: "कुनै पनि स्क्रिनमा जानुहोस्" },
+  { keys: "1–6", en: "Jump to any screen", ne: "कुनै पनि स्क्रिनमा जानुहोस्" },
   { keys: "⌘K / Ctrl+K", en: "Search every screen", ne: "सबै स्क्रिन खोज्नुहोस्" },
   { keys: "/", en: "Focus the counter's search box", ne: "काउन्टरको खोजपटीमा जानुहोस्" },
   { keys: "F2", en: "Checkout the current bill", ne: "चालु बिलको भुक्तानी" },
-  { keys: "F4", en: "Hold / park the current bill", ne: "चालु बिल राख्नुहोस्" },
-  { keys: "F8", en: "Switch Retail ⇄ Wholesale", ne: "खुद्रा ⇄ थोक बदल्नुहोस्" },
+  { keys: "F4", en: "Switch Retail ⇄ Wholesale", ne: "खुद्रा ⇄ थोक बदल्नुहोस्" },
+  { keys: "F8", en: "Hold / park the current bill", ne: "चालु बिल राख्नुहोस्" },
   { keys: "Enter", en: "Count sheet: next uncounted item", ne: "गणना: अर्को नगनिएको सामान" },
   { keys: "?", en: "This cheat-sheet", ne: "यो सूची" },
 ];
