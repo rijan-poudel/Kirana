@@ -254,6 +254,14 @@ export default function CounterClient({
       } else if (e.key === "F8") {
         e.preventDefault();
         handleHoldBill();
+      } else if (e.key === "/") {
+        // The helper strip promises "/ = Search" — only honor it when not
+        // already typing somewhere, and never type the slash into the field.
+        const target = e.target as HTMLElement | null;
+        if (!target || (target.tagName !== "INPUT" && target.tagName !== "TEXTAREA" && !target.isContentEditable)) {
+          e.preventDefault();
+          document.getElementById("pos-search-input")?.focus();
+        }
       }
     }
 
@@ -408,6 +416,8 @@ export default function CounterClient({
                 setCartDiscount({ type: "none", value: 0 });
                 setCheckoutOpen(false);
                 router.refresh();
+                // Next customer, zero taps: cursor straight back into search
+                setTimeout(() => document.getElementById("pos-search-input")?.focus(), 80);
               }}
               initialDiscount={cartDiscount}
               paymentQrDataUrl={paymentQrDataUrl}
