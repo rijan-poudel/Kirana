@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import {
   AlertTriangle,
   BarChart3,
+  Barcode,
   Bell,
   BookUser,
   Check,
@@ -18,13 +19,14 @@ import {
   Download,
   Languages,
   Laptop,
-  LayoutDashboard,
   Moon,
   Package,
   Search,
   ShieldCheck,
   ShoppingCart,
   Store,
+  Volume2,
+  VolumeX,
   Sun,
   Truck,
   Warehouse,
@@ -32,6 +34,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { APP_LOCATION, APP_NAME, APP_VERSION } from "@/lib/constants";
+import { isScanSoundOn, setScanSound, subscribeScanSound } from "@/lib/scan-sound";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { ShiftDialog } from "@/components/shifts/shift-dialog";
@@ -58,9 +61,11 @@ export interface NavItem {
   exact?: boolean;
 }
 
+// No Dashboard here on purpose: the counter is the shop's workday surface and
+// its analytics live in Reports (Overview tab), where the owner looks after
+// close. Kept out of the bar so billing stays one glance, not seven.
 export const MAIN_NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Counter", subLabel: "बिक्री", icon: ShoppingCart, shortcut: "1", exact: true },
-  { href: "/dashboard", label: "Dashboard", subLabel: "ड्यासबोर्ड", icon: LayoutDashboard, shortcut: "0" },
   { href: "/khata", label: "Khata", subLabel: "उधारो", icon: BookUser, shortcut: "2" },
   { href: "/inventory", label: "Stock", subLabel: "स्टक", icon: Package, shortcut: "3" },
   { href: "/suppliers", label: "Suppliers", subLabel: "खरिद", icon: Warehouse, shortcut: "4" },
@@ -87,9 +92,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [scanSoundOn, setScanSoundOnState] = useState(true);
 
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  // Scan-beep preference (shared with the counter's scanner via lib/scan-sound)
+  useEffect(() => {
+    setScanSoundOnState(isScanSoundOn());
+    return subscribeScanSound(setScanSoundOnState);
   }, []);
 
   // Close profile popover on navigation
@@ -228,7 +240,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Right: Items (Counter, Dashboard, etc.) + Profile Icon */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {/* Desktop Nav Items (Clean, Apple-grade, comfortable height) */}
-            <nav className="hidden lg:flex items-center gap-1 xl:gap-1.5 min-w-0">
+            <nav className="hidden lg:flex items-center gap-1.5 xl:gap-2 min-w-0">
               {MAIN_NAV_ITEMS.map((item) => {
                 const active = isNavActive(item, pathname);
                 const Icon = item.icon;
@@ -243,8 +255,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         : "text-ink-muted hover:bg-surface/80 dark:hover:bg-surface-elevated/80 hover:text-ink active:scale-[0.98]"
                     )}
                   >
-                    <Icon className={cn("h-4 w-4 transition-colors", active ? "text-accent" : "text-ink-muted group-hover:text-ink")} />
-                    <span>{lang === "ne" ? item.subLabel : item.label}</span>
+                    <Icon className={cn("h-4 w-4 shrink-0 transition-colors", active ? "text-accent" : "text-ink-muted group-hover:text-ink")} />
+                    {/* Devanagari reads smaller than Latin at equal px — bump it
+                        so both languages sit at the same optical size, and keep
+                        pills nowrap so switching never reflows the bar. */}
+                    <span
+                      className={cn(
+                        "whitespace-nowrap",
+                        lang === "ne" ? "text-[14px] xl:text-[15px] leading-none" : "leading-none"
+                      )}
+                    >
+                      {lang === "ne" ? item.subLabel : item.label}
+                    </span>
                     <span
                       className={cn(
                         "hidden 2xl:flex h-4.5 w-4.5 items-center justify-center rounded-full text-[10px] font-mono",
@@ -314,8 +336,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </div>
                 </div>
 
-                {/* 2. Apple Quick Action Toggles (Search, Language, Theme) */}
-                <div className="grid grid-cols-3 gap-2 py-3 border-b border-border/60">
+                {/* 2. Quick Action Toggles (Search, Language, Theme, Scan Sound) */}
+                <div className="grid grid-cols-4 gap-2 py-3 border-b border-border/60">
                   {/* Search */}
                   <button
                     type="button"
@@ -375,6 +397,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </span>
                     <span className="rounded-md bg-surface px-1.5 py-0.2 text-[9px] font-medium text-ink-muted">
                       Theme
+                    </span>
+                  </button>
+
+                  {/* Scan Sound — the counter's beep toggle lives here, not on the billing screen */}
+                  <button
+                    type="button"
+                    onClick={() => setScanSound(!scanSoundOn)}
+                    aria-label="Toggle scan sound"
+                    aria-pressed={scanSoundOn}
+                    className={cn(
+                      "group flex flex-col items-center justify-center gap-1.5 rounded-2xl p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer outline-none",
+                      scanSoundOn
+                        ? "bg-brand/10 hover:bg-brand/15"
+                        : "bg-surface-muted/70 hover:bg-surface-muted"
+                    )}
+                    title={scanSoundOn ? "Scan beep: ON" : "Scan beep: OFF"}
+                  >
+                    <div
+                      className={cn(
+                        "flex h-8 w-8 items-center justify-center rounded-full shadow-2xs",
+                        scanSoundOn ? "bg-brand text-accent" : "bg-surface text-ink-muted group-hover:text-brand"
+                      )}
+                    >
+                      {scanSoundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                    </div>
+                    <span className="text-[11px] font-semibold text-ink">
+                      {lang === "ne" ? "साउन्ड" : "Sound"}
+                    </span>
+                    <span className={cn(
+                      "rounded-md px-1.5 py-0.2 text-[9px] font-medium",
+                      scanSoundOn ? "bg-brand/15 text-brand" : "bg-surface text-ink-muted"
+                    )}>
+                      {scanSoundOn ? (lang === "ne" ? "चालु" : "On") : (lang === "ne" ? "बन्द" : "Off")}
                     </span>
                   </button>
                 </div>
@@ -635,33 +690,77 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* ── MOBILE BOTTOM NAVIGATION BAR (Phones & Compact Viewports) ── */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-surface/95 px-3 py-2 backdrop-blur-lg">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-surface/95 px-2.5 py-1.5 backdrop-blur-lg">
         <div className="flex items-center justify-around gap-1 max-w-md mx-auto">
-          {MAIN_NAV_ITEMS.slice(0, 4).map((item) => {
-            const active = isNavActive(item, pathname);
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-3 text-[11px] font-semibold transition-all",
-                  active
-                    ? "bg-brand text-brand-foreground"
-                    : "text-ink-muted hover:text-ink active:bg-surface-muted"
-                )}
-              >
-                <Icon className={cn("h-4 w-4", active ? "text-accent" : "text-ink-muted")} />
-                <span>{lang === "ne" ? item.subLabel : item.label}</span>
-              </Link>
-            );
-          })}
+          {/* 1. Counter */}
+          <Link
+            href="/"
+            className={cn(
+              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2.5 text-[11px] font-semibold transition-all",
+              pathname === "/"
+                ? "bg-brand text-brand-foreground"
+                : "text-ink-muted hover:text-ink active:bg-surface-muted"
+            )}
+          >
+            <ShoppingCart className={cn("h-4 w-4", pathname === "/" ? "text-accent" : "text-ink-muted")} />
+            <span className={cn("whitespace-nowrap", lang === "ne" && "text-[12px]")}>
+              {lang === "ne" ? "बिक्री" : "Counter"}
+            </span>
+          </Link>
 
-          {/* "More" Sheet trigger for remaining items */}
+          {/* 2. DEDICATED PHONE SCANNER */}
+          <Link
+            href="/scan"
+            className={cn(
+              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2.5 text-[11px] font-bold transition-all relative",
+              pathname === "/scan"
+                ? "bg-emerald-600 text-white shadow-xs"
+                : "text-emerald-500 hover:text-emerald-400 active:bg-surface-muted"
+            )}
+          >
+            <Barcode className={cn("h-4 w-4", pathname === "/scan" ? "text-white" : "text-emerald-500")} />
+            <span className={cn("whitespace-nowrap", lang === "ne" && "text-[12px]")}>
+              {lang === "ne" ? "स्क्यान" : "Scan"}
+            </span>
+          </Link>
+
+          {/* 3. Khata */}
+          <Link
+            href="/khata"
+            className={cn(
+              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2.5 text-[11px] font-semibold transition-all",
+              pathname.startsWith("/khata")
+                ? "bg-brand text-brand-foreground"
+                : "text-ink-muted hover:text-ink active:bg-surface-muted"
+            )}
+          >
+            <BookUser className={cn("h-4 w-4", pathname.startsWith("/khata") ? "text-accent" : "text-ink-muted")} />
+            <span className={cn("whitespace-nowrap", lang === "ne" && "text-[12px]")}>
+              {lang === "ne" ? "उधारो" : "Khata"}
+            </span>
+          </Link>
+
+          {/* 4. Stock */}
+          <Link
+            href="/inventory"
+            className={cn(
+              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2.5 text-[11px] font-semibold transition-all",
+              pathname.startsWith("/inventory")
+                ? "bg-brand text-brand-foreground"
+                : "text-ink-muted hover:text-ink active:bg-surface-muted"
+            )}
+          >
+            <Package className={cn("h-4 w-4", pathname.startsWith("/inventory") ? "text-accent" : "text-ink-muted")} />
+            <span className={cn("whitespace-nowrap", lang === "ne" && "text-[12px]")}>
+              {lang === "ne" ? "स्टक" : "Stock"}
+            </span>
+          </Link>
+
+          {/* 5. "More" Sheet trigger for remaining items */}
           <DropdownMenu open={moreMenuOpen} onOpenChange={setMoreMenuOpen}>
             <DropdownMenuTrigger className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-3 text-[11px] font-semibold transition-all outline-none",
-              pathname === "/delivery" || pathname === "/reports" || pathname === "/bills" || pathname === "/count" || pathname === "/reorder"
+              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2.5 text-[11px] font-semibold transition-all outline-none",
+              pathname === "/suppliers" || pathname === "/delivery" || pathname === "/reports" || pathname === "/bills" || pathname === "/count" || pathname === "/reorder"
                 ? "bg-brand text-brand-foreground"
                 : "text-ink-muted hover:text-ink active:bg-surface-muted"
             )}>
@@ -669,6 +768,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span>{lang === "ne" ? "थप" : "More"}</span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" side="top" className="w-56 mb-2 rounded-2xl border-border bg-surface p-2 shadow-xl">
+              <DropdownMenuItem
+                render={<Link href="/suppliers" className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold" />}
+              >
+                <Warehouse className="h-4 w-4 text-brand" />
+                <span>{lang === "ne" ? "सप्लायर्स (खरिद)" : "Suppliers"}</span>
+              </DropdownMenuItem>
               <DropdownMenuItem
                 render={<Link href="/delivery" className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold" />}
               >

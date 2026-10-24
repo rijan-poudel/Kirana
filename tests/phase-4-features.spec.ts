@@ -9,25 +9,27 @@ const VIEWPORTS = [
 
 test.describe("Phase 4 Features Verification", () => {
   for (const vp of VIEWPORTS) {
-    test(`Capture Phase 4 Dashboard (${vp.name})`, async ({ page }) => {
+    // The standalone Dashboard was folded into Reports (Overview tab) — the
+    // owner works the counter all day and reads analytics after close.
+    test(`Capture Reports analytics on Overview (${vp.name})`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
 
-      await page.goto("/dashboard");
+      await page.goto("/reports");
       await page.waitForLoadState("networkidle");
 
-      // Verify KPI stat cards are visible
-      await expect(page.getByText(/Today's Sales|आजको बिक्री/i)).toBeVisible();
+      // Verify the Last 7 Days analytics section renders
+      await expect(page.getByText(/Last 7 Days|पछिल्ला ७ दिन/i).first()).toBeVisible();
 
       // Light mode screenshot
       await page.screenshot({
-        path: `redesign-screenshots/phase-4/dashboard-${vp.name}-light.png`,
+        path: `redesign-screenshots/phase-4/analytics-${vp.name}-light.png`,
         fullPage: true,
       });
 
       // Dark mode screenshot
       await setTheme(page, "dark");
       await page.screenshot({
-        path: `redesign-screenshots/phase-4/dashboard-${vp.name}-dark.png`,
+        path: `redesign-screenshots/phase-4/analytics-${vp.name}-dark.png`,
         fullPage: true,
       });
       await setTheme(page, "light");

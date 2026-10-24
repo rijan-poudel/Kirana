@@ -99,6 +99,7 @@ export default function ScanDialog({
   const [error, setError] = useState<string | null>(null);
   const [torchOn, setTorchOn] = useState(false);
   const [hasTorch, setHasTorch] = useState(false);
+  const [isFrontCamera, setIsFrontCamera] = useState(false);
   const [addedCount, setAddedCount] = useState(0);
   const [justAdded, setJustAdded] = useState<string | null>(null);
   const [manualCode, setManualCode] = useState("");
@@ -127,6 +128,14 @@ export default function ScanDialog({
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+
+  const setVideoRef = useCallback((el: HTMLVideoElement | null) => {
+    videoRef.current = el;
+    if (el && streamRef.current && el.srcObject !== streamRef.current) {
+      el.srcObject = streamRef.current;
+      el.play().catch(() => {});
+    }
+  }, []);
   const scannerRef = useRef<{ stop: () => Promise<void>; clear: () => void } | null>(null);
   const rafRef = useRef<number>(0);
   const torchTrackRef = useRef<MediaStreamTrack | null>(null);
@@ -296,6 +305,8 @@ export default function ScanDialog({
           torchTrackRef.current = track;
           const capabilities = track.getCapabilities?.() as { torch?: boolean } | undefined;
           if (capabilities?.torch) setHasTorch(true);
+          const settings = track.getSettings?.() as { facingMode?: string } | undefined;
+          setIsFrontCamera(settings?.facingMode === "user");
 
           let formats = PREFERRED_FORMATS;
           try {
@@ -484,20 +495,16 @@ export default function ScanDialog({
     >
       {engine === "native" ? (
         <video
-          ref={videoRef}
+          ref={setVideoRef}
           playsInline
           muted
           autoPlay
-          // Un-mirror the preview so it matches the real world — moving the
-          // phone right moves the barcode right on screen too. Cosmetic only:
-          // BarcodeDetector reads the raw frames, not the CSS transform.
-          className={cn("aspect-[4/3] w-full object-cover -scale-x-100", justAdded && "ring-4 ring-inset ring-green-400")}
+          className={cn("aspect-[4/3] w-full object-cover", isFrontCamera && "-scale-x-100", justAdded && "ring-4 ring-inset ring-green-400")}
         />
       ) : (
         <div
           id="scan-region"
-          // Same un-mirror for the fallback engine (applies to its inner <video>).
-          className={cn("min-h-[200px] w-full [&_video]:w-full [&_video]:-scale-x-100", justAdded && "ring-4 ring-inset ring-green-400")}
+          className={cn("min-h-[200px] w-full [&_video]:w-full", isFrontCamera && "[&_video]:-scale-x-100", justAdded && "ring-4 ring-inset ring-green-400")}
         />
       )}
 
@@ -519,6 +526,19 @@ export default function ScanDialog({
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-white/80">
           <CameraOff className="opacity-70" />
           <p className="whitespace-pre-line text-xs leading-relaxed">{error}</p>
+          {!secure && typeof window !== "undefined" && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                window.location.href = `https://${window.location.hostname}:3443`;
+              }}
+              className="mt-2 text-xs font-bold bg-white text-black hover:bg-white/90"
+            >
+              {t("Switch to HTTPS Scanner (:3443)", "HTTPS क्यामेरा मोड खोल्नुहोस् (:3443)")}
+            </Button>
+          )}
         </div>
       )}
 
@@ -599,6 +619,19 @@ export default function ScanDialog({
               <div className="flex flex-col items-center gap-2 rounded-lg bg-muted p-6 text-center text-muted-foreground">
                 <CameraOff className="text-muted-foreground/70" />
                 <p className="whitespace-pre-line text-sm leading-relaxed">{error}</p>
+                {!secure && typeof window !== "undefined" && (
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={() => {
+                      window.location.href = `https://${window.location.hostname}:3443`;
+                    }}
+                    className="mt-3 text-xs font-bold"
+                  >
+                    {t("Switch to HTTPS Scanner (:3443)", "HTTPS क्यामेरा मोड खोल्नुहोस् (:3443)")}
+                  </Button>
+                )}
               </div>
               <ManualEntry value={manualCode} onChange={setManualCode} onSubmit={submitManual} />
             </div>
@@ -695,16 +728,16 @@ export default function ScanDialog({
         >
           {engine === "native" ? (
             <video
-              ref={videoRef}
+              ref={setVideoRef}
               playsInline
               muted
               autoPlay
-              className={cn("h-full w-full object-cover -scale-x-100", justAdded && "ring-4 ring-inset ring-emerald-400")}
+              className={cn("h-full w-full object-cover", isFrontCamera && "-scale-x-100", justAdded && "ring-4 ring-inset ring-emerald-400")}
             />
           ) : (
             <div
-              id="scan-region"
-              className={cn("h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover [&_video]:-scale-x-100", justAdded && "ring-4 ring-inset ring-emerald-400")}
+              id="scan-region-min"
+              className={cn("h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover", isFrontCamera && "[&_video]:-scale-x-100", justAdded && "ring-4 ring-inset ring-emerald-400")}
             />
           )}
 

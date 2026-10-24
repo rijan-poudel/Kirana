@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PriceMode, ProductCardData } from "@/lib/types";
+import { isScanSoundOn, setScanSound, subscribeScanSound } from "@/lib/scan-sound";
 
 let sharedAudioCtx: AudioContext | null = null;
 function getAudioContext(): AudioContext | null {
@@ -37,24 +38,16 @@ export function useScanner({
   const [scanDialogOpen, setScanDialogOpen] = useState(false);
   const [scanCameraActive, setScanCameraActive] = useState(false);
 
-  // Restore sound preference from localStorage
+  // Sound preference is owned by lib/scan-sound (localStorage + event), so the
+  // profile popup's toggle and this hook stay in sync in the same tab.
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("milan_scan_sound");
-      if (saved !== null) {
-        setSoundEnabled(saved === "true");
-      }
-    } catch {}
+    setSoundEnabled(isScanSoundOn());
+    return subscribeScanSound(setSoundEnabled);
   }, []);
 
   function toggleSound() {
-    setSoundEnabled((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("milan_scan_sound", String(next));
-      } catch {}
-      return next;
-    });
+    setScanSound(!soundEnabled);
+    setSoundEnabled(!soundEnabled);
   }
 
   function playScanBeep() {

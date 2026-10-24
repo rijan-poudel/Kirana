@@ -25,6 +25,7 @@ import { autoBackupIfNeeded, listBackups } from "@/lib/backup";
 import { getLang, tFor } from "@/lib/server-lang";
 import { getPaymentQrDataUrl, getPaymentQrUrl, getReceiptLogoUrl, getReceiptWidthMm } from "@/actions/payment-qr-actions";
 import PaymentQrCard from "./payment-qr-card";
+import { CategoryPieChart, SalesTrendChart } from "./analytics-charts";
 import { formatNPR, formatPercentage, formatQuantity, round2 } from "@/lib/format";
 import { CountUpNpr } from "@/components/number-flow";
 import { cn, describeRange, startOfDay, startOfToday, toDateKey } from "@/lib/utils";
@@ -123,6 +124,7 @@ export default async function ReportsPage({
     receiptWidthMm,
     receiptLogoUrl,
     returnsList,
+    lastSevenDaysTxns,
   ] = await Promise.all([
     prisma.transaction.findMany({
       where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, type: { in: ["RETAIL", "WHOLESALE"] } },
@@ -181,6 +183,27 @@ export default async function ReportsPage({
     prisma.returnRecord.findMany({
       where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive } },
       include: { items: true },
+    }).catch(() => []),
+    // Last-7-days sales for the analytics charts — independent of the selected
+    // day/range so the trend is always the week just gone. Day-aligned.
+    prisma.transaction.findMany({
+      where: {
+        createdAt: { gte: new Date(startOfToday().getTime() - 6 * DAY_MS) },
+        type: { in: ["RETAIL", "WHOLESALE"] },
+        paymentStatus: { not: "VOID" },
+      },
+      select: {
+        createdAt: true,
+        totalAmount: true,
+        items: {
+          select: {
+            subtotal: true,
+            quantity: true,
+            costAtSale: true,
+            product: { select: { id: true, name: true, category: true, baseUnit: true, costPrice: true } },
+          },
+        },
+      },
     }).catch(() => []),
   ]);
 
@@ -548,7 +571,76 @@ export default async function ReportsPage({
   ];
 
   const lanUrl = await getLanUrl();
-  const qrDataUrl = await QRCode.toDataURL(lanUrl, { margin: 1, width: 180 });
+  const isHttps = lanUrl.startsWith("https://");
+  let phoneLanUrl = lanUrl;
+  if (!isHttps) {
+    try {
+      const u = new URL(lanUrl);
+      phoneLanUrl = `https://${u.hostname}:3443/scan`;
+    } catch {
+      phoneLanUrl = `https://localhost:3443/scan`;
+    }
+  } else {
+    try {
+      const u = new URL(lanUrl);
+      phoneLanUrl = `${u.origin}/scan`;
+    } catch {
+      phoneLanUrl = `${lanUrl}/scan`;
+    }
+  }
+  const [qrDataUrl, phoneQrDataUrl] = await Promise.all([
+    QRCode.toDataURL(lanUrl, { margin: 1, width: 180 }),
+    QRCode.toDataURL(phoneLanUrl, { margin: 1, width: 180 }),
+  ]);
+
+  // ── Last 7 Days analytics (the charts the owner checks after close) ──
+  const weekStart = startOfToday().getTime() - 6 * DAY_MS;
+  const trend: { date: string; dayLabel: string; sales: number; profit: number; bills: number }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const dayStart = new Date(weekStart + i * DAY_MS);
+    const dayEnd = new Date(dayStart.getTime() + DAY_MS);
+    const dayTxns = lastSevenDaysTxns.filter((tx) => tx.createdAt >= dayStart && tx.createdAt < dayEnd);
+    const daySales = Math.round(dayTxns.reduce((acc, tx) => acc + tx.totalAmount, 0));
+    let cogs = 0;
+    for (const tx of dayTxns) {
+      for (const item of tx.items) {
+        cogs += item.quantity * (item.costAtSale ?? item.product?.costPrice ?? 0);
+      }
+    }
+    trend.push({
+      date: `${dayStart.getFullYear()}-${String(dayStart.getMonth() + 1).padStart(2, "0")}-${String(dayStart.getDate()).padStart(2, "0")}`,
+      dayLabel: WEEKDAYS[dayStart.getDay()].slice(0, 3),
+      sales: daySales,
+      profit: Math.max(0, Math.round(daySales - cogs)),
+      bills: dayTxns.length,
+    });
+  }
+
+  const weekProductAgg = new Map<string, { name: string; category: string; quantity: number; baseUnit: string; revenue: number }>();
+  const weekCategoryAgg = new Map<string, number>();
+  for (const tx of lastSevenDaysTxns) {
+    for (const item of tx.items) {
+      const prod = item.product;
+      if (!prod) continue;
+      const curr = weekProductAgg.get(prod.id) ?? {
+        name: prod.name,
+        category: prod.category || "General",
+        quantity: 0,
+        baseUnit: prod.baseUnit,
+        revenue: 0,
+      };
+      curr.quantity = Math.round((curr.quantity + item.quantity) * 100) / 100;
+      curr.revenue = Math.round(curr.revenue + item.subtotal);
+      weekProductAgg.set(prod.id, curr);
+      const cat = prod.category || "General";
+      weekCategoryAgg.set(cat, Math.round((weekCategoryAgg.get(cat) ?? 0) + item.subtotal));
+    }
+  }
+  const weekTopProducts = Array.from(weekProductAgg.values()).sort((a, b) => b.revenue - a.revenue).slice(0, 5);
+  const weekCategorySales = Array.from(weekCategoryAgg.entries())
+    .map(([category, revenue]) => ({ category, revenue }))
+    .sort((a, b) => b.revenue - a.revenue);
+
 
   // The page's concerns, one tab each — same content the page always had,
   // grouped so the money, the ledger, the printouts and the machine setup
@@ -570,6 +662,56 @@ export default async function ReportsPage({
             <p className="mt-1 text-xs text-ink-muted">{m.sub}</p>
           </div>
         ))}
+      </section>
+
+      {/* Last 7 Days analytics — the week's shape at a glance (sales vs profit
+          trend, what categories carried it, and the top sellers). */}
+      <section className="card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-foreground">{t("Last 7 Days", "पछिल्ला ७ दिन")}</h2>
+            <p className="text-xs text-muted-foreground">
+              {t("How the week is going — sales vs. profit each day.", "हप्ता कसरी चल्दै छ — दिनको बिक्री र नाफा।")}
+            </p>
+          </div>
+          <div className="flex items-center gap-4 text-xs">
+            <span className="flex items-center gap-1.5 font-semibold text-brand">
+              <span className="h-2 w-2 rounded-full bg-brand" /> {t("Sales", "बिक्री")}
+            </span>
+            <span className="flex items-center gap-1.5 font-semibold text-accent-foreground">
+              <span className="h-2 w-2 rounded-full bg-accent" /> {t("Profit", "नाफा")}
+            </span>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-5">
+          <div className="lg:col-span-3">
+            <SalesTrendChart data={trend} />
+          </div>
+          <div className="lg:col-span-2">
+            <CategoryPieChart data={weekCategorySales} />
+          </div>
+        </div>
+        {weekTopProducts.length > 0 && (
+          <div className="mt-4 border-t border-border pt-3">
+            <p className="mb-2 text-xs font-bold uppercase tracking-wider text-ink-muted">
+              {t("Top sellers this week", "यस हप्ताका धेरै बिक्री हुने सामान")}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {weekTopProducts.map((p, i) => (
+                <span
+                  key={p.name}
+                  className="flex items-center gap-2 rounded-full border border-border bg-surface-muted/50 px-3 py-1.5 text-xs"
+                >
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand/10 font-mono text-[10px] font-bold text-brand">
+                    {i + 1}
+                  </span>
+                  <span className="font-semibold text-ink">{p.name}</span>
+                  <span className="font-mono font-bold text-brand">{formatNPR(p.revenue)}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       {isRange && (
@@ -908,10 +1050,21 @@ export default async function ReportsPage({
         {t("on the computer and open the", "कम्प्युटरमा चलाएर यसले देखाउने")} <strong>https://</strong>{" "}
         {t("address it prints — browsers hide the camera on http:// addresses.", "ठेगाना खोल्नुहोस् — http:// मा ब्राउजरले क्यामेरा लुकाउँछ।")}
       </p>
-      <div className="mt-3 flex items-center gap-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={qrDataUrl} alt="QR code with the app address" loading="lazy" className="h-36 w-36 rounded-lg border border-border bg-white p-1" />
-        <code className="min-w-0 break-all rounded-lg bg-muted px-3 py-2 text-sm">{lanUrl}</code>
+      <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-brand/30 p-3 bg-surface text-center shadow-xs">
+          <span className="text-xs font-bold text-brand uppercase tracking-wider">{t("Camera Barcode Scanner (HTTPS)", "क्यामेरा बारकोड स्क्यानर (HTTPS)")}</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={phoneQrDataUrl} alt="Camera scanner QR code" loading="lazy" className="h-32 w-32 rounded-lg border border-border bg-white p-1" />
+          <code className="min-w-0 max-w-full break-all rounded bg-muted px-2 py-1 font-mono text-xs font-semibold text-brand">{phoneLanUrl}</code>
+          <span className="text-[10px] text-muted-foreground">{t("Run `npm run phone` on computer", "कम्प्युटरमा `npm run phone` चलाउनुहोस्")}</span>
+        </div>
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-border/70 p-3 bg-surface text-center">
+          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{t("Standard Billing (HTTP)", "साधारण बिलिङ (HTTP)")}</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={qrDataUrl} alt="Standard app address QR code" loading="lazy" className="h-32 w-32 rounded-lg border border-border bg-white p-1" />
+          <code className="min-w-0 max-w-full break-all rounded bg-muted px-2 py-1 font-mono text-xs">{lanUrl}</code>
+          <span className="text-[10px] text-muted-foreground">{t("Fast billing without camera scanner", "क्यामेरा बिना बिलिङ चल्छ")}</span>
+        </div>
       </div>
     </section>
   );

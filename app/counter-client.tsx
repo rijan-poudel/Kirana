@@ -5,8 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   Boxes,
   Camera,
-  Eye,
-  EyeOff,
   Layers,
   Pause,
   Receipt,
@@ -19,7 +17,6 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { CustomerOption, PriceMode, ProductCardData } from "@/lib/types";
-import { formatNPR } from "@/lib/format";
 import { previewSalesBillNumber } from "@/actions/shop-actions";
 import { useLanguage } from "@/components/language";
 import { useCart } from "@/hooks/use-cart";
@@ -41,7 +38,6 @@ export default function CounterClient({
   products: initialProducts,
   customers,
   quickIds,
-  todayStats,
   paymentQrDataUrl,
   receiptWidthMm,
   receiptLogoUrl,
@@ -49,7 +45,6 @@ export default function CounterClient({
   products: ProductCardData[];
   customers: CustomerOption[];
   quickIds: string[];
-  todayStats: { bills: number; salesValue: number; cashCollected: number };
   paymentQrDataUrl?: string | null;
   receiptWidthMm?: number;
   receiptLogoUrl?: string | null;
@@ -80,13 +75,12 @@ export default function CounterClient({
   const [customerPickerModalOpen, setCustomerPickerModalOpen] = useState(false);
   const [returnDialogOpen, setReturnDialogOpen] = useState(false);
 
-  // Counter quick discount & privacy toggle
+  // Counter quick discount
   const [cartDiscount, setCartDiscount] = useState<{
     type: "none" | "flat" | "percent";
     value: number;
     note?: string;
   }>({ type: "none", value: 0 });
-  const [showTodayAmounts, setShowTodayAmounts] = useState(true);
 
   // Multi-tab lock protection
   const { hasMultipleTabs } = useTabLock();
@@ -121,10 +115,8 @@ export default function CounterClient({
   const { heldBills, holdCurrentBill, restoreHeldBill, removeHeldBill } =
     useHeldBills(products);
 
-  // Barcode scanner hook
+  // Barcode scanner hook (sound toggle itself lives in the profile popup now)
   const {
-    soundEnabled,
-    toggleSound,
     scanFlash,
     scanDialogOpen,
     setScanDialogOpen,
@@ -146,6 +138,56 @@ export default function CounterClient({
       setQuickAddBarcode(barcode);
     },
   });
+
+  // ── Remote Phone Scanner Listener ──
+  // Listens for barcodes beamed from the phone scanner (/scan) over the shop WiFi
+  useEffect(() => {
+    let lastTime = Date.now();
+    let isMounted = true;
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/remote-scan?since=${lastTime}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!isMounted || !data.ok || !Array.isArray(data.scans)) return;
+
+        if (data.serverTime) {
+          lastTime = data.serverTime;
+        }
+
+        for (const scan of data.scans) {
+          const code = String(scan.barcode).trim();
+          if (!code) continue;
+          const match = products.find((p) => p.barcode && p.barcode.trim() === code);
+          playScanBeep();
+          if (match) {
+            addToCart(match);
+            toast.success(
+              lang === "ne"
+                ? `📱 फोनबाट थपियो: ${match.name}`
+                : `📱 Beamed from phone: Added ${match.name} to bill`,
+              { duration: 2500 }
+            );
+          } else {
+            setQuickAddBarcode(code);
+            toast.info(
+              lang === "ne"
+                ? `📱 फोनबाट नयाँ बारकोड #${code}`
+                : `📱 Phone scanned uncataloged barcode #${code}`
+            );
+          }
+        }
+      } catch {
+        /* best effort polling */
+      }
+    }, 1000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [products, addToCart, playScanBeep, lang]);
 
   // Switch pricing mode with sound feedback
   function handleModeChange(newMode: PriceMode) {
@@ -253,72 +295,6 @@ export default function CounterClient({
         />
       </div>
 
-      {/* ── LIVE COUNTER / TODAY'S CASHIER STRIP ── */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl border border-border/80 bg-surface px-3 py-1.5 text-xs shadow-2xs">
-        {/* Left: Shift & Today's Sales Status */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 sm:gap-x-4">
-          <div className="flex items-center gap-1.5 font-bold text-ink">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
-            <span className="whitespace-nowrap font-heading text-xs font-bold text-ink">
-              {lang === "ne" ? "लाइभ काउन्टर" : "Live Counter"}
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowTodayAmounts((prev) => !prev)}
-              className="p-0.5 rounded-full text-ink-muted hover:text-ink cursor-pointer transition-colors"
-              title={showTodayAmounts ? "Hide amounts (Privacy)" : "Show amounts"}
-              aria-label="Toggle amounts visibility"
-            >
-              {showTodayAmounts ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:gap-x-3 text-[11px] text-ink-muted">
-            <div className="flex items-center gap-1 whitespace-nowrap">
-              <span>{lang === "ne" ? "आजको बिल:" : "Today:"}</span>
-              <span className="font-mono font-bold text-ink">
-                {todayStats.bills}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1 whitespace-nowrap">
-              <span>{lang === "ne" ? "बिक्री:" : "Sales:"}</span>
-              <span className="whitespace-nowrap font-mono font-bold text-brand">
-                {showTodayAmounts ? formatNPR(todayStats.salesValue) : "••••"}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1 whitespace-nowrap">
-              <span>{lang === "ne" ? "दराज नगद:" : "Drawer Cash:"}</span>
-              <span className="whitespace-nowrap font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                {showTodayAmounts ? formatNPR(todayStats.cashCollected) : "••••"}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Right: Active Mode Pill */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleModeChange(mode === "retail" ? "wholesale" : "retail")}
-            className={cn(
-              "flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold transition-all cursor-pointer border",
-              mode === "wholesale"
-                ? "bg-purple-100 text-purple-700 border-purple-300 dark:bg-purple-950/70 dark:text-purple-300 dark:border-purple-800"
-                : "bg-surface-muted text-ink border-border hover:border-brand/40"
-            )}
-            title="Toggle Retail / Wholesale (F4)"
-          >
-            <span>{mode === "wholesale" ? (lang === "ne" ? "थोक मोड" : "Wholesale Mode") : (lang === "ne" ? "खुद्रा मोड" : "Retail Mode")}</span>
-            <span className="pointer-coarse:hidden rounded bg-black/10 dark:bg-white/10 px-1 font-mono text-[9px]">F4</span>
-          </button>
-        </div>
-      </div>
-
       {/* Phone View Mode Toggle (< 768px only) */}
       <div className="shrink-0 flex md:hidden items-center justify-between gap-2 rounded-2xl border border-border bg-surface p-1">
         <button
@@ -368,8 +344,6 @@ export default function CounterClient({
             onModeChange={handleModeChange}
             panMode={panMode}
             onPanModeChange={setPanMode}
-            soundEnabled={soundEnabled}
-            onToggleSound={toggleSound}
             onAddToCart={(product) => {
               addToCart(product);
               playScanBeep();

@@ -10,8 +10,6 @@ import {
   RotateCcw,
   ScanBarcode,
   Search,
-  Volume2,
-  VolumeX,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,8 +29,6 @@ export function ProductShelf({
   onModeChange,
   panMode,
   onPanModeChange,
-  soundEnabled,
-  onToggleSound,
   onAddToCart,
   onOpenScanner,
   onOpenReturn,
@@ -45,8 +41,6 @@ export function ProductShelf({
   onModeChange: (m: PriceMode) => void;
   panMode: boolean;
   onPanModeChange: (v: boolean) => void;
-  soundEnabled: boolean;
-  onToggleSound: () => void;
   onAddToCart: (p: ProductCardData) => void;
   onOpenScanner: () => void;
   onOpenReturn?: () => void;
@@ -162,22 +156,6 @@ export function ProductShelf({
             >
               <Camera className="h-4 w-4 text-brand" />
               <span className="hidden sm:inline">{lang === "ne" ? "क्यामेरा" : "Camera"}</span>
-            </button>
-
-            {/* Scan Beep Sound Toggle */}
-            <button
-              type="button"
-              onClick={onToggleSound}
-              className={cn(
-                "flex h-9.5 w-9.5 items-center justify-center rounded-full border transition-all active:scale-95 cursor-pointer",
-                soundEnabled
-                  ? "border-border bg-surface text-brand hover:border-brand/40"
-                  : "border-border bg-surface-muted text-ink-muted"
-              )}
-              title={soundEnabled ? "Sound enabled (click to mute)" : "Sound muted (click to unmute)"}
-              aria-label="Toggle scan sound"
-            >
-              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
 
             {/* Quick Return & Exchange Button */}

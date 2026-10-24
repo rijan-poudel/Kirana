@@ -17,7 +17,7 @@ test.describe("Phase 1 Screenshots", () => {
       // Light mode
       await page.goto("/");
       await page.waitForLoadState("networkidle");
-      await expect(page.getByText(/Live Counter|लाइभ काउन्टर/i).first()).toBeVisible();
+      await expect(page.getByPlaceholder(/scan barcode|सामानको नाम/i)).toBeVisible();
       await page.screenshot({
         path: `redesign-screenshots/phase-1/counter-${vp.name}-light.png`,
         fullPage: true,

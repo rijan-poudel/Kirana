@@ -747,7 +747,7 @@ export function PaymentPanel({
                         key={k}
                         type="button"
                         onClick={() => handleKeypadPress(k)}
-                        className="h-8.5 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-9 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k === "CLEAR" ? "C" : k}
                       </button>
@@ -757,7 +757,7 @@ export function PaymentPanel({
                         key={k}
                         type="button"
                         onClick={() => handleKeypadPress(k)}
-                        className="h-8.5 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-9 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k === "BACK" ? "⌫" : k}
                       </button>
@@ -767,7 +767,7 @@ export function PaymentPanel({
                         key={k}
                         type="button"
                         onClick={() => handleKeypadPress(k)}
-                        className="h-8.5 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-9 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k}
                       </button>
@@ -780,7 +780,7 @@ export function PaymentPanel({
                           if (k === "EXACT") setTenderedStr(String(netTotal));
                           else handleKeypadPress(k);
                         }}
-                        className="h-8.5 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-9 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k === "EXACT" ? "=" : k}
                       </button>

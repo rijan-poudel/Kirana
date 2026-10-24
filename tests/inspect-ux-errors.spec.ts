@@ -23,7 +23,6 @@ test("Check for console errors and horizontal overflow across all actual routes"
 
   const routes = [
     "/",
-    "/dashboard",
     "/khata",
     "/inventory",
     "/suppliers",

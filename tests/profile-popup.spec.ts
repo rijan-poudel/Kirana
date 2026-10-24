@@ -10,9 +10,10 @@ test.describe("Profile Popup & Navbar Execution Verification", () => {
     const leftIcon = page.getByRole("link", { name: /Home/i });
     await expect(leftIcon).toBeVisible();
 
-    // 2. Verify nav items (Dashboard, Counter, Khata, etc.) are visible
-    const dashboardLink = page.getByRole("link", { name: /Dashboard|ड्यासबोर्ड/i });
-    await expect(dashboardLink).toBeVisible();
+    // 2. Verify nav items (Khata, Stock, etc.) are visible — Dashboard was
+    // folded into Reports and removed from the bar
+    const khataLink = page.getByRole("link", { name: /Khata|उधारो/i });
+    await expect(khataLink).toBeVisible();
 
     // 3. Verify top header has no border/outline
     const header = page.locator("header");

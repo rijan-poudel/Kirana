@@ -610,7 +610,7 @@ export function CartPanel({
                     placeholder="Amount"
                     value={customDiscountVal}
                     onChange={(e) => setCustomDiscountVal(e.target.value)}
-                    className="flex-1 h-7 rounded-lg border border-border bg-surface px-2 text-xs font-mono font-bold text-ink outline-none focus:border-brand"
+                    className="flex-1 h-8 rounded-lg border border-border bg-surface px-2 text-xs font-mono font-bold text-ink outline-none focus:border-brand"
                   />
                   <Button
                     size="sm"
@@ -620,7 +620,7 @@ export function CartPanel({
                         handleApplyQuickDiscount(v, discountTypeLocal);
                       }
                     }}
-                    className="h-7 px-2.5 rounded-lg text-[10px] font-bold"
+                    className="h-8 px-2.5 rounded-lg text-[10px] font-bold"
                   >
                     {lang === "ne" ? "लागू" : "Apply"}
                   </Button>
