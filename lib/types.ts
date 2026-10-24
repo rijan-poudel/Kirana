@@ -103,6 +103,9 @@ export type CheckoutLineInput = {
 /** Bhaansi choice applied to a whole bill. `value` is rupees (flat) or a percent. */
 export type BillDiscount = { type: "flat" | "percent"; value: number; note?: string | null };
 
+/** Counter-side quick discount state (none until the cashier opens the drawer). */
+export type CartDiscountState = { type: "none" | "flat" | "percent"; value: number; note?: string };
+
 export type SplitPaymentMethod =
   | "CASH"
   | "FONEPAY"

@@ -46,6 +46,16 @@ export function HeldBillsBar({
             >
               <RotateCcw className="h-3 w-3 text-status-warning-text group-hover:text-brand" />
               <span>{bill.label}</span>
+              {bill.discount && bill.discount.type === "percent" && (
+                <span className="rounded-full bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold text-brand">
+                  −{bill.discount.value}%
+                </span>
+              )}
+              {bill.discount && bill.discount.type === "flat" && (
+                <span className="rounded-full bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold text-brand">
+                  −{formatNPR(bill.discount.value)}
+                </span>
+              )}
               <span className="font-mono font-bold text-status-warning-text">
                 {formatNPR(bill.total)}
               </span>

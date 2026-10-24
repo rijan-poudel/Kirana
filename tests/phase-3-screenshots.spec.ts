@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { setTheme } from "./helpers/theme";
 
 const VIEWPORTS = [
   { name: "desktop-1440", width: 1440, height: 900 },
@@ -33,18 +34,13 @@ test.describe("Phase 3 Restyled Pages Screenshots", () => {
         });
 
         // Dark mode
-        const themeToggle = page.getByLabel("Toggle theme").first();
-        if (await themeToggle.isVisible()) {
-          await themeToggle.click();
-          await page.waitForTimeout(300);
-          await page.screenshot({
-            path: `redesign-screenshots/phase-3/${pageInfo.name}-${vp.name}-dark.png`,
-            fullPage: true,
-          });
-          // Restore light mode for next run
-          await themeToggle.click();
-          await page.waitForTimeout(200);
-        }
+        await setTheme(page, "dark");
+        await page.screenshot({
+          path: `redesign-screenshots/phase-3/${pageInfo.name}-${vp.name}-dark.png`,
+          fullPage: true,
+        });
+        // Restore light mode for next run
+        await setTheme(page, "light");
       });
     }
   }

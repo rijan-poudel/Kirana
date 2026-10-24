@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { PriceMode, ProductCardData } from "@/lib/types";
+import type { CartDiscountState, PriceMode, ProductCardData } from "@/lib/types";
 import type { CartLine } from "@/hooks/use-cart";
 import { round2 } from "@/lib/format";
 
@@ -10,9 +10,11 @@ export interface HeldBill {
   label: string;
   mode: PriceMode;
   cart: CartLine[];
+  /** Net total after discount — what the customer will actually be charged. */
   total: number;
   heldAt: number;
   customerId?: string | null;
+  discount?: CartDiscountState | null;
 }
 
 const STORAGE_KEY = "milan_held_bills";
@@ -52,7 +54,8 @@ export function useHeldBills(products: ProductCardData[]) {
   function holdCurrentBill(
     cart: CartLine[],
     mode: PriceMode,
-    customerId?: string | null
+    customerId?: string | null,
+    discount?: CartDiscountState | null
   ): HeldBill | null {
     if (cart.length === 0) return null;
 
@@ -69,18 +72,29 @@ export function useHeldBills(products: ProductCardData[]) {
       }
     }
 
-    const total = round2(
+    const grossTotal = round2(
       cart.reduce((sum, line) => sum + line.quantity * line.rate, 0)
     );
+    const activeDiscount =
+      discount && discount.type !== "none" && discount.value > 0 ? discount : null;
+    const discountAmount = activeDiscount
+      ? Math.min(
+          grossTotal,
+          activeDiscount.type === "percent"
+            ? round2((grossTotal * activeDiscount.value) / 100)
+            : round2(activeDiscount.value)
+        )
+      : 0;
 
     const newHeld: HeldBill = {
       id: "held_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       label: topName,
       mode,
       cart: [...cart],
-      total,
+      total: round2(grossTotal - discountAmount),
       heldAt: Date.now(),
       customerId,
+      discount: activeDiscount,
     };
 
     setHeldBills((prev) => [newHeld, ...prev]);

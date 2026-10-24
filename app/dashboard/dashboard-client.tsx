@@ -29,6 +29,7 @@ export interface DashboardData {
   todayOnline: number;
   todayUdharo: number;
   profitMargin: string;
+  costCoverage: "full" | "partial" | "missing";
   yesterdaySales: number;
   outstandingKhata: number;
   sevenDaysTrend: {
@@ -125,9 +126,13 @@ export default function DashboardClient({ data }: { data: DashboardData }) {
           label={t("Today's Gross Profit", "आजको नाफा")}
           value={formatNPR(data.todayProfit)}
           subtitle={
-            data.profitMargin
-              ? `≈ ${data.profitMargin} ${t("margin after COGS", "मार्जिन")}`
-              : t("estimated", "अनुमानित")
+            data.costCoverage === "missing" && data.profitMargin
+              ? t("Set product cost prices to track margin", "नाफा हेर्न लागत मूल्य राख्नुहोस्")
+              : data.costCoverage === "partial" && data.profitMargin
+                ? `≈ ${data.profitMargin} ${t("margin after COGS", "मार्जिन")} · ${t("some costs missing", "केही लागत मूल्य छैन")}`
+                : data.profitMargin
+                  ? `≈ ${data.profitMargin} ${t("margin after COGS", "मार्जिन")}`
+                  : t("estimated", "अनुमानित")
           }
           variant="success"
           icon={TrendingUp}

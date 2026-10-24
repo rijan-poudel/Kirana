@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { setTheme } from "./helpers/theme";
 
 const VIEWPORTS = [
   { name: "desktop-1440", width: 1440, height: 900 },
@@ -24,17 +25,12 @@ test.describe("Phase 4 Features Verification", () => {
       });
 
       // Dark mode screenshot
-      const themeToggle = page.getByLabel("Toggle theme").first();
-      if (await themeToggle.isVisible()) {
-        await themeToggle.click();
-        await page.waitForTimeout(300);
-        await page.screenshot({
-          path: `redesign-screenshots/phase-4/dashboard-${vp.name}-dark.png`,
-          fullPage: true,
-        });
-        await themeToggle.click();
-        await page.waitForTimeout(200);
-      }
+      await setTheme(page, "dark");
+      await page.screenshot({
+        path: `redesign-screenshots/phase-4/dashboard-${vp.name}-dark.png`,
+        fullPage: true,
+      });
+      await setTheme(page, "light");
     });
 
     test(`Capture Phase 4 Reorder Sheet with Suppliers (${vp.name})`, async ({ page }) => {
@@ -53,17 +49,12 @@ test.describe("Phase 4 Features Verification", () => {
       });
 
       // Dark mode screenshot
-      const themeToggle = page.getByLabel("Toggle theme").first();
-      if (await themeToggle.isVisible()) {
-        await themeToggle.click();
-        await page.waitForTimeout(300);
-        await page.screenshot({
-          path: `redesign-screenshots/phase-4/reorder-${vp.name}-dark.png`,
-          fullPage: true,
-        });
-        await themeToggle.click();
-        await page.waitForTimeout(200);
-      }
+      await setTheme(page, "dark");
+      await page.screenshot({
+        path: `redesign-screenshots/phase-4/reorder-${vp.name}-dark.png`,
+        fullPage: true,
+      });
+      await setTheme(page, "light");
     });
 
     test(`Capture Phase 4 Inventory with Images (${vp.name})`, async ({ page }) => {

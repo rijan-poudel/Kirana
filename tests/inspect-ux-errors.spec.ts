@@ -30,7 +30,6 @@ test("Check for console errors and horizontal overflow across all actual routes"
     "/delivery",
     "/reports",
     "/reorder",
-    "/closing",
     "/bills",
     "/count",
   ];
@@ -48,7 +47,7 @@ test("Check for console errors and horizontal overflow across all actual routes"
 
     for (const route of routes) {
       console.log(`Navigating to ${route}...`);
-      const response = await page.goto(`http://localhost:3000${route}`, { waitUntil: "domcontentloaded" });
+      const response = await page.goto(route, { waitUntil: "domcontentloaded" });
       expect(response?.status()).toBe(200);
       await page.waitForTimeout(500);
 

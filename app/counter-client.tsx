@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import {
   Boxes,
   Camera,
+  Eye,
+  EyeOff,
   Layers,
   Pause,
   Receipt,
@@ -17,6 +19,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { CustomerOption, PriceMode, ProductCardData } from "@/lib/types";
+import { formatNPR } from "@/lib/format";
 import { previewSalesBillNumber } from "@/actions/shop-actions";
 import { useLanguage } from "@/components/language";
 import { useCart } from "@/hooks/use-cart";
@@ -76,6 +79,14 @@ export default function CounterClient({
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [customerPickerModalOpen, setCustomerPickerModalOpen] = useState(false);
   const [returnDialogOpen, setReturnDialogOpen] = useState(false);
+
+  // Counter quick discount & privacy toggle
+  const [cartDiscount, setCartDiscount] = useState<{
+    type: "none" | "flat" | "percent";
+    value: number;
+    note?: string;
+  }>({ type: "none", value: 0 });
+  const [showTodayAmounts, setShowTodayAmounts] = useState(true);
 
   // Multi-tab lock protection
   const { hasMultipleTabs } = useTabLock();
@@ -143,12 +154,13 @@ export default function CounterClient({
     setMode(newMode);
   }
 
-  // Hold current bill
+  // Hold current bill (cart, pricing mode, customer pin AND discount travel together)
   function handleHoldBill() {
     if (cart.length === 0) return;
-    const held = holdCurrentBill(cart, mode, pinnedCustomerId);
+    const held = holdCurrentBill(cart, mode, pinnedCustomerId, cartDiscount);
     if (held) {
       clearCart();
+      setCartDiscount({ type: "none", value: 0 });
       toast.info(
         lang === "ne"
           ? `बिल थाँती राखियो (${held.label})`
@@ -161,13 +173,16 @@ export default function CounterClient({
   function handleRestoreHeldBill(held: any) {
     // If current cart has items, park it first
     if (cart.length > 0) {
-      holdCurrentBill(cart, mode, pinnedCustomerId);
+      holdCurrentBill(cart, mode, pinnedCustomerId, cartDiscount);
     }
     const restored = restoreHeldBill(held.id);
     if (restored) {
       setCart(restored.cart);
       setMode(restored.mode);
-      if (restored.customerId) setPinnedCustomerId(restored.customerId);
+      // Restore the bill's exact context — including no-customer walk-ins,
+      // so a stale pin can't attach udharo to the wrong customer.
+      setPinnedCustomerId(restored.customerId ?? null);
+      setCartDiscount(restored.discount ?? { type: "none", value: 0 });
       toast.success(
         lang === "ne"
           ? `बिल पुन: लोड गरियो (${restored.label})`
@@ -202,13 +217,13 @@ export default function CounterClient({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [cart, mode, pinnedCustomerId]);
+  }, [cart, mode, pinnedCustomerId, cartDiscount]);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-2">
       {/* Multi-tab Collision Alert */}
       {hasMultipleTabs && !tabAlertDismissed && (
-        <div className="flex items-center justify-between gap-2 rounded-2xl border border-status-warning-border bg-status-warning-bg/60 px-3.5 py-2 text-xs font-semibold text-status-warning-text animate-in fade-in">
+        <div className="shrink-0 flex items-center justify-between gap-2 rounded-2xl border border-status-warning-border bg-status-warning-bg/60 px-3 py-1.5 text-xs font-semibold text-status-warning-text animate-in fade-in">
           <div className="flex items-center gap-2">
             <Layers className="h-4 w-4 shrink-0 text-status-warning-text" />
             <span>
@@ -230,14 +245,82 @@ export default function CounterClient({
       )}
 
       {/* Held Bills Chip Bar */}
-      <HeldBillsBar
-        heldBills={heldBills}
-        onRestore={handleRestoreHeldBill}
-        onRemove={removeHeldBill}
-      />
+      <div className="shrink-0">
+        <HeldBillsBar
+          heldBills={heldBills}
+          onRestore={handleRestoreHeldBill}
+          onRemove={removeHeldBill}
+        />
+      </div>
+
+      {/* ── LIVE COUNTER / TODAY'S CASHIER STRIP ── */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl border border-border/80 bg-surface px-3 py-1.5 text-xs shadow-2xs">
+        {/* Left: Shift & Today's Sales Status */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 sm:gap-x-4">
+          <div className="flex items-center gap-1.5 font-bold text-ink">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            </span>
+            <span className="whitespace-nowrap font-heading text-xs font-bold text-ink">
+              {lang === "ne" ? "लाइभ काउन्टर" : "Live Counter"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowTodayAmounts((prev) => !prev)}
+              className="p-0.5 rounded-full text-ink-muted hover:text-ink cursor-pointer transition-colors"
+              title={showTodayAmounts ? "Hide amounts (Privacy)" : "Show amounts"}
+              aria-label="Toggle amounts visibility"
+            >
+              {showTodayAmounts ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:gap-x-3 text-[11px] text-ink-muted">
+            <div className="flex items-center gap-1 whitespace-nowrap">
+              <span>{lang === "ne" ? "आजको बिल:" : "Today:"}</span>
+              <span className="font-mono font-bold text-ink">
+                {todayStats.bills}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 whitespace-nowrap">
+              <span>{lang === "ne" ? "बिक्री:" : "Sales:"}</span>
+              <span className="whitespace-nowrap font-mono font-bold text-brand">
+                {showTodayAmounts ? formatNPR(todayStats.salesValue) : "••••"}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 whitespace-nowrap">
+              <span>{lang === "ne" ? "दराज नगद:" : "Drawer Cash:"}</span>
+              <span className="whitespace-nowrap font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                {showTodayAmounts ? formatNPR(todayStats.cashCollected) : "••••"}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Active Mode Pill */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleModeChange(mode === "retail" ? "wholesale" : "retail")}
+            className={cn(
+              "flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold transition-all cursor-pointer border",
+              mode === "wholesale"
+                ? "bg-purple-100 text-purple-700 border-purple-300 dark:bg-purple-950/70 dark:text-purple-300 dark:border-purple-800"
+                : "bg-surface-muted text-ink border-border hover:border-brand/40"
+            )}
+            title="Toggle Retail / Wholesale (F4)"
+          >
+            <span>{mode === "wholesale" ? (lang === "ne" ? "थोक मोड" : "Wholesale Mode") : (lang === "ne" ? "खुद्रा मोड" : "Retail Mode")}</span>
+            <span className="pointer-coarse:hidden rounded bg-black/10 dark:bg-white/10 px-1 font-mono text-[9px]">F4</span>
+          </button>
+        </div>
+      </div>
 
       {/* Phone View Mode Toggle (< 768px only) */}
-      <div className="flex md:hidden items-center justify-between gap-2 rounded-2xl border border-border bg-surface p-1">
+      <div className="shrink-0 flex md:hidden items-center justify-between gap-2 rounded-2xl border border-border bg-surface p-1">
         <button
           type="button"
           onClick={() => setMobileTab("shelf")}
@@ -270,11 +353,11 @@ export default function CounterClient({
       </div>
 
       {/* ── TABLET-FIRST TWO-PANE LAYOUT (768px+) ── */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 md:flex-1 md:min-h-0 md:h-full md:overflow-hidden items-stretch">
         {/* LEFT PANE: Product Shelf (Visible on tablet/desktop, toggled on phone) */}
         <div
           className={cn(
-            "md:col-span-7 xl:col-span-7 flex flex-col gap-4",
+            "md:col-span-7 xl:col-span-7 flex flex-col md:h-full md:min-h-0 md:overflow-hidden",
             mobileTab !== "shelf" && "hidden md:flex"
           )}
         >
@@ -303,24 +386,31 @@ export default function CounterClient({
         {/* RIGHT PANE: Live Bill OR In-place Payment Panel */}
         <div
           className={cn(
-            "relative md:col-span-5 xl:col-span-5 min-h-[550px]",
-            mobileTab !== "bill" && "hidden md:block"
+            "relative md:col-span-5 xl:col-span-5 md:h-full md:min-h-0 md:overflow-hidden flex flex-col",
+            mobileTab !== "bill" && "hidden md:flex"
           )}
         >
           {/* Live Bill Register */}
-          <div className={cn("h-full", checkoutOpen && "hidden")}>
+          <div className={cn("h-full md:min-h-0 md:overflow-hidden", checkoutOpen && "hidden")}>
             <CartPanel
               cart={cart}
               products={products}
               customers={customers}
               pinnedCustomerId={pinnedCustomerId}
+              mode={mode}
               onClearPinnedCustomer={() => setPinnedCustomerId(null)}
               onOpenCustomerPicker={() => setCustomerPickerModalOpen(true)}
               onUpdateQuantity={updateQuantity}
               onUpdateRate={updateRate}
               onChangeUnit={changeUnit}
               onRemoveLine={removeFromCart}
-              onClearCart={clearCart}
+              onClearCart={() => {
+                clearCart();
+                setCartDiscount({ type: "none", value: 0 });
+              }}
+              onRestoreCart={(restored) => setCart(restored)}
+              discount={cartDiscount}
+              onUpdateDiscount={setCartDiscount}
               onHoldBill={handleHoldBill}
               onOpenCheckout={() => setCheckoutOpen(true)}
               lastAddedKey={lastAddedKey}
@@ -341,9 +431,11 @@ export default function CounterClient({
               onClose={() => setCheckoutOpen(false)}
               onSaleComplete={() => {
                 clearCart();
+                setCartDiscount({ type: "none", value: 0 });
                 setCheckoutOpen(false);
                 router.refresh();
               }}
+              initialDiscount={cartDiscount}
               paymentQrDataUrl={paymentQrDataUrl}
               receiptWidthMm={receiptWidthMm}
               receiptLogoUrl={receiptLogoUrl}

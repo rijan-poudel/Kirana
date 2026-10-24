@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { setTheme } from "./helpers/theme";
 
 const VIEWPORTS = [
   { name: "desktop-1440", width: 1440, height: 900 },
@@ -32,18 +33,13 @@ test.describe("Verification Visual QA & Screenshots", () => {
         });
 
         // Dark mode screenshot
-        const themeToggle = page.getByLabel("Toggle theme").first();
-        if (await themeToggle.isVisible()) {
-          await themeToggle.click();
-          await page.waitForTimeout(300);
-          await page.screenshot({
-            path: `redesign-screenshots/verify/${pageInfo.name}-${vp.name}-dark.png`,
-            fullPage: true,
-          });
-          // Restore light mode
-          await themeToggle.click();
-          await page.waitForTimeout(200);
-        }
+        await setTheme(page, "dark");
+        await page.screenshot({
+          path: `redesign-screenshots/verify/${pageInfo.name}-${vp.name}-dark.png`,
+          fullPage: true,
+        });
+        // Restore light mode
+        await setTheme(page, "light");
       });
     }
   }

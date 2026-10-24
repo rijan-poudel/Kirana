@@ -116,9 +116,9 @@ export function ProductShelf({
   );
 
   return (
-    <div className={cn("flex flex-col gap-4", className)}>
-      {/* ── SEARCH & CONTROL HEADER ── */}
-      <div className="flex flex-col gap-2.5 rounded-[24px] border border-border bg-surface p-3 sm:p-3.5 shadow-2xs">
+    <div className={cn("flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-2.5", className)}>
+      {/* ── SEARCH & CONTROL HEADER (Pinned) ── */}
+      <div className="shrink-0 flex flex-col gap-2 rounded-[22px] border border-border bg-surface p-2.5 sm:p-3 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Search Box with Scan Flash Cue */}
           <div className="relative flex-1 min-w-[180px]">
@@ -243,10 +243,10 @@ export function ProductShelf({
         </div>
       </div>
 
-      {/* ── TOP-SELLERS / QUICK-ITEMS ROW (One-tap fast movers) ── */}
+      {/* ── TOP-SELLERS / QUICK-ITEMS ROW (Pinned when active) ── */}
       {quickProducts.length > 0 && !query && selectedCategory === "all" && (
-        <div className="rounded-2xl border border-border/80 bg-surface-muted/30 p-2.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-ink-muted px-1 mb-2">
+        <div className="shrink-0 rounded-2xl border border-border/80 bg-surface-muted/30 p-2">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-ink-muted px-1 mb-1.5">
             <Flame className="h-3.5 w-3.5 text-amber-500" />
             <span>{lang === "ne" ? "छिटो बिक्री हुने सामान:" : "Quick Sellers:"}</span>
           </div>
@@ -277,121 +277,124 @@ export function ProductShelf({
         </div>
       )}
 
-      {/* ── PRODUCT TILES GRID ── */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
-        {visibleProducts.map((product) => {
-          const theme = getCategoryTheme(product.category);
-          const price = mode === "wholesale" ? product.wholesalePrice : product.retailPrice;
-          const isLowStock = product.stockQuantity <= product.lowStockAt;
-          const isOut = product.stockQuantity <= 0;
+      {/* ── INDEPENDENT SCROLLABLE ITEM GRID CONTAINER ── */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 space-y-3 scrollbar-thin [scrollbar-gutter:stable]">
+        {/* ── PRODUCT TILES GRID ── */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
+          {visibleProducts.map((product) => {
+            const theme = getCategoryTheme(product.category);
+            const price = mode === "wholesale" ? product.wholesalePrice : product.retailPrice;
+            const isLowStock = product.stockQuantity <= product.lowStockAt;
+            const isOut = product.stockQuantity <= 0;
 
-          return (
-            <div
-              key={product.id}
-              onClick={() => !isOut && onAddToCart(product)}
-              className={cn(
-                "group relative flex flex-col justify-between rounded-[20px] border p-3 sm:p-3.5 transition-all duration-150 select-none",
-                theme.bg,
-                theme.border,
-                isOut
-                  ? "opacity-60 cursor-not-allowed"
-                  : "hover:scale-[1.02] hover:shadow-xs hover:border-brand/40 active:scale-[0.98] cursor-pointer"
-              )}
+            return (
+              <div
+                key={product.id}
+                onClick={() => !isOut && onAddToCart(product)}
+                className={cn(
+                  "group relative flex flex-col justify-between rounded-[20px] border p-3 sm:p-3.5 transition-all duration-150 select-none",
+                  theme.bg,
+                  theme.border,
+                  isOut
+                    ? "opacity-60 cursor-not-allowed"
+                    : "hover:scale-[1.02] hover:shadow-xs hover:border-brand/40 active:scale-[0.98] cursor-pointer"
+                )}
+              >
+                {/* Top row: Category tag & stock status */}
+                <div className="flex items-start justify-between gap-2">
+                  <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold", theme.badgeBg)}>
+                    {product.category || "General"}
+                  </span>
+
+                  {isOut ? (
+                    <span className="rounded-full bg-status-danger-bg text-status-danger-text px-1.5 py-0.2 text-[10px] font-bold">
+                      {lang === "ne" ? "सकियो" : "Out"}
+                    </span>
+                  ) : isLowStock ? (
+                    <span className="rounded-full bg-status-warning-bg text-status-warning-text px-1.5 py-0.2 text-[10px] font-bold">
+                      {lang === "ne" ? "कम" : "Low"}
+                    </span>
+                  ) : null}
+                </div>
+
+                {/* Middle: Product Name & Packs (with thumbnail if present) */}
+                <div className="my-2 flex items-start gap-2.5 min-h-[48px]">
+                  {product.imageUrl ? (
+                    <img
+                      src={product.imageUrl}
+                      alt={product.name}
+                      className="h-11 w-11 shrink-0 rounded-xl object-cover border border-border/80 bg-surface shadow-2xs"
+                    />
+                  ) : null}
+                  <div className="flex-1 min-w-0">
+                    <h4 className="font-heading text-xs sm:text-sm font-bold text-ink line-clamp-2 leading-snug">
+                      {product.name}
+                    </h4>
+                    {product.units.length > 0 && (
+                      <p className="mt-0.5 text-[10px] text-ink-muted line-clamp-1">
+                        {product.units.map((u) => `${u.name}×${u.factor}`).join(", ")}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Bottom: Price & Quick Add Button */}
+                <div className="flex items-end justify-between border-t border-border/40 pt-2">
+                  <div>
+                    <div className="font-mono text-sm sm:text-base font-bold text-brand leading-none">
+                      {formatNPR(price)}
+                    </div>
+                    <div className="mt-1 text-[10px] font-medium text-ink-muted">
+                      {formatQuantity(product.stockQuantity)} {product.baseUnit}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isOut}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddToCart(product);
+                    }}
+                    className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-brand-foreground shadow-2xs transition-transform group-hover:scale-110 active:scale-95 disabled:opacity-40 cursor-pointer"
+                    title={`Add 1 ${product.baseUnit} to bill`}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Show more button if list is paginated */}
+        {filteredProducts.length > displayLimit && (
+          <div className="flex justify-center pt-2 pb-2">
+            <Button
+              variant="outline"
+              onClick={() => setDisplayLimit((prev) => prev + 80)}
+              className="rounded-full border-border bg-surface text-ink hover:bg-surface-muted px-6 text-xs font-bold shadow-2xs cursor-pointer"
             >
-              {/* Top row: Category tag & stock status */}
-              <div className="flex items-start justify-between gap-2">
-                <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold", theme.badgeBg)}>
-                  {product.category || "General"}
-                </span>
+              {lang === "ne"
+                ? `थप सामान देखाउनुहोस् (${filteredProducts.length - displayLimit} बाँकी)`
+                : `Load more items (${filteredProducts.length - displayLimit} remaining)`}
+            </Button>
+          </div>
+        )}
 
-                {isOut ? (
-                  <span className="rounded-full bg-status-danger-bg text-status-danger-text px-1.5 py-0.2 text-[10px] font-bold">
-                    {lang === "ne" ? "सकियो" : "Out"}
-                  </span>
-                ) : isLowStock ? (
-                  <span className="rounded-full bg-status-warning-bg text-status-warning-text px-1.5 py-0.2 text-[10px] font-bold">
-                    {lang === "ne" ? "कम" : "Low"}
-                  </span>
-                ) : null}
-              </div>
-
-              {/* Middle: Product Name & Packs (with thumbnail if present) */}
-              <div className="my-2 flex items-start gap-2.5 min-h-[48px]">
-                {product.imageUrl ? (
-                  <img
-                    src={product.imageUrl}
-                    alt={product.name}
-                    className="h-11 w-11 shrink-0 rounded-xl object-cover border border-border/80 bg-surface shadow-2xs"
-                  />
-                ) : null}
-                <div className="flex-1 min-w-0">
-                  <h4 className="font-heading text-xs sm:text-sm font-bold text-ink line-clamp-2 leading-snug">
-                    {product.name}
-                  </h4>
-                  {product.units.length > 0 && (
-                    <p className="mt-0.5 text-[10px] text-ink-muted line-clamp-1">
-                      {product.units.map((u) => `${u.name}×${u.factor}`).join(", ")}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Bottom: Price & Quick Add Button */}
-              <div className="flex items-end justify-between border-t border-border/40 pt-2">
-                <div>
-                  <div className="font-mono text-sm sm:text-base font-bold text-brand leading-none">
-                    {formatNPR(price)}
-                  </div>
-                  <div className="mt-1 text-[10px] font-medium text-ink-muted">
-                    {formatQuantity(product.stockQuantity)} {product.baseUnit}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={isOut}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onAddToCart(product);
-                  }}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-brand-foreground shadow-2xs transition-transform group-hover:scale-110 active:scale-95 disabled:opacity-40 cursor-pointer"
-                  title={`Add 1 ${product.baseUnit} to bill`}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          );
-        })}
+        {filteredProducts.length === 0 && (
+          <div className="rounded-[22px] border border-dashed border-border bg-surface p-8 text-center my-4">
+            <p className="text-base font-bold text-ink">
+              {lang === "ne" ? "कुनै सामान भेटिएन" : "No products found"}
+            </p>
+            <p className="mt-1 text-xs text-ink-muted">
+              {lang === "ne"
+                ? "कृपया खोजी शब्द वा फिल्टर परिवर्तन गर्नुहोस्।"
+                : "Try adjusting your search terms or category filter."}
+            </p>
+          </div>
+        )}
       </div>
-
-      {/* Show more button if list is paginated */}
-      {filteredProducts.length > displayLimit && (
-        <div className="flex justify-center pt-2 pb-2">
-          <Button
-            variant="outline"
-            onClick={() => setDisplayLimit((prev) => prev + 80)}
-            className="rounded-full border-border bg-surface text-ink hover:bg-surface-muted px-6 text-xs font-bold shadow-2xs cursor-pointer"
-          >
-            {lang === "ne"
-              ? `थप सामान देखाउनुहोस् (${filteredProducts.length - displayLimit} बाँकी)`
-              : `Load more items (${filteredProducts.length - displayLimit} remaining)`}
-          </Button>
-        </div>
-      )}
-
-      {filteredProducts.length === 0 && (
-        <div className="rounded-[24px] border border-dashed border-border bg-surface p-12 text-center">
-          <p className="text-base font-bold text-ink">
-            {lang === "ne" ? "कुनै सामान भेटिएन" : "No products found"}
-          </p>
-          <p className="mt-1 text-xs text-ink-muted">
-            {lang === "ne"
-              ? "कृपया खोजी शब्द वा फिल्टर परिवर्तन गर्नुहोस्।"
-              : "Try adjusting your search terms or category filter."}
-          </p>
-        </div>
-      )}
     </div>
   );
 }

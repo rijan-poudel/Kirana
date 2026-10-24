@@ -79,6 +79,7 @@ export function PaymentPanel({
   paymentQrDataUrl,
   receiptWidthMm,
   receiptLogoUrl,
+  initialDiscount,
   className,
 }: {
   cart: CartLine[];
@@ -93,6 +94,7 @@ export function PaymentPanel({
   paymentQrDataUrl?: string | null;
   receiptWidthMm?: number;
   receiptLogoUrl?: string | null;
+  initialDiscount?: { type: "none" | "flat" | "percent"; value: number; note?: string } | null;
   className?: string;
 }) {
   const { lang, t } = useLanguage();
@@ -101,9 +103,13 @@ export function PaymentPanel({
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(pinnedCustomerId);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
   const [tenderedStr, setTenderedStr] = useState<string>("");
-  const [discountType, setDiscountType] = useState<"none" | "flat" | "percent">("none");
-  const [discountValStr, setDiscountValStr] = useState<string>("");
-  const [discountNote, setDiscountNote] = useState<string>("");
+  const [discountType, setDiscountType] = useState<"none" | "flat" | "percent">(
+    initialDiscount?.type && initialDiscount.type !== "none" ? initialDiscount.type : "none"
+  );
+  const [discountValStr, setDiscountValStr] = useState<string>(
+    initialDiscount?.value && initialDiscount.value > 0 ? String(initialDiscount.value) : ""
+  );
+  const [discountNote, setDiscountNote] = useState<string>(initialDiscount?.note || "");
   const [loading, setLoading] = useState(false);
   const [completedResult, setCompletedResult] = useState<CheckoutResult | null>(null);
 
@@ -455,7 +461,7 @@ export function PaymentPanel({
   return (
     <div
       className={cn(
-        "relative flex h-full max-h-[calc(100vh-140px)] flex-col rounded-3xl border border-border bg-surface p-4 shadow-sm overflow-hidden",
+        "relative flex h-full md:min-h-0 md:overflow-hidden flex-col rounded-[22px] border border-border bg-surface p-3 sm:p-4 shadow-sm",
         className
       )}
     >
@@ -561,22 +567,22 @@ export function PaymentPanel({
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto my-3 space-y-3.5 pr-1 scrollbar-none">
+          <div className="flex-1 overflow-y-auto my-2 space-y-2.5 pr-1 scrollbar-thin [scrollbar-gutter:stable]">
             {/* Big Net Total Banner */}
-            <div className="rounded-2xl border border-brand/20 bg-brand/5 p-4 text-center">
-              <p className="text-xs font-semibold text-ink-muted uppercase tracking-wider">
+            <div className="rounded-2xl border border-brand/20 bg-brand/5 p-2.5 sm:p-3 text-center">
+              <p className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">
                 {lang === "ne" ? "भुक्तानी गर्नुपर्ने कुल रकम" : "Total Amount to Pay"}
               </p>
-              <div className="mt-1 font-mono text-3xl sm:text-4xl font-bold tracking-tight text-brand">
+              <div className="mt-0.5 font-mono text-2xl sm:text-3xl font-bold tracking-tight text-brand">
                 <NprFlow value={netTotal} />
               </div>
               {vatBreakdown && (
-                <p className="mt-1 text-xs text-ink-muted font-medium">
+                <p className="mt-0.5 text-[11px] text-ink-muted font-medium">
                   {lang === "ne" ? "करयोग्य:" : "Taxable:"} {formatNPR(vatBreakdown.taxable)} + {lang === "ne" ? "१३% भ्याट:" : "13% VAT:"} {formatNPR(vatBreakdown.vat)}
                 </p>
               )}
               {discountAmount > 0 && (
-                <p className="mt-1 text-xs font-bold text-danger">
+                <p className="mt-0.5 text-xs font-bold text-danger">
                   {lang === "ne" ? `छुट: ${formatNPR(discountAmount)}` : `Discount: ${formatNPR(discountAmount)}`}
                 </p>
               )}
@@ -729,19 +735,19 @@ export function PaymentPanel({
                 </div>
 
                 {/* Keypad */}
-                <div className="rounded-2xl border border-border bg-surface-muted/40 p-3 space-y-2">
-                  <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-3 py-2 font-mono text-lg font-bold text-ink">
+                <div className="rounded-2xl border border-border bg-surface-muted/40 p-2 sm:p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-3 py-1.5 font-mono text-base font-bold text-ink">
                     <span>Rs.</span>
                     <span>{tenderedStr || "0"}</span>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-1.5 text-xs font-bold">
+                  <div className="grid grid-cols-4 gap-1 text-xs font-bold">
                     {["1", "2", "3", "CLEAR"].map((k) => (
                       <button
                         key={k}
                         type="button"
                         onClick={() => handleKeypadPress(k)}
-                        className="h-10 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-8.5 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k === "CLEAR" ? "C" : k}
                       </button>
@@ -751,7 +757,7 @@ export function PaymentPanel({
                         key={k}
                         type="button"
                         onClick={() => handleKeypadPress(k)}
-                        className="h-10 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-8.5 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k === "BACK" ? "⌫" : k}
                       </button>
@@ -761,7 +767,7 @@ export function PaymentPanel({
                         key={k}
                         type="button"
                         onClick={() => handleKeypadPress(k)}
-                        className="h-10 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-8.5 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k}
                       </button>
@@ -774,7 +780,7 @@ export function PaymentPanel({
                           if (k === "EXACT") setTenderedStr(String(netTotal));
                           else handleKeypadPress(k);
                         }}
-                        className="h-10 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-8.5 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k === "EXACT" ? "=" : k}
                       </button>
@@ -913,7 +919,8 @@ export function PaymentPanel({
                 </>
               ) : (
                 <>
-                  <span>{lang === "ne" ? "बिक्री पूरा गर्नुहोस् (Enter)" : "Complete Sale (Enter)"}</span>
+                  <span>{lang === "ne" ? "बिक्री पूरा गर्नुहोस्" : "Complete Sale"}</span>
+                  <span className="pointer-coarse:hidden font-mono text-xs opacity-70">(Enter)</span>
                 </>
               )}
             </Button>

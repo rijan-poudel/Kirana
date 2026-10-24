@@ -79,14 +79,22 @@ export default async function DashboardPage() {
   const todayBillsCount = todayTransactions.length;
 
   let todayCogs = 0;
+  let soldItemsWithCost = 0;
+  let soldItemsWithoutCost = 0;
   for (const t of todayTransactions) {
     for (const item of t.items) {
       const unitCost = item.costAtSale ?? item.product?.costPrice ?? 0;
       todayCogs += item.quantity * unitCost;
+      if (unitCost > 0) soldItemsWithCost++;
+      else soldItemsWithoutCost++;
     }
   }
   const todayProfit = Math.max(0, Math.round(todaySales - todayCogs));
   const profitMargin = todaySales > 0 ? `${Math.round((todayProfit / todaySales) * 100)}%` : "";
+  // Without recorded cost prices COGS counts as zero and the margin reads an
+  // inflated 100% — tell the owner when the number is unreliable instead.
+  const costCoverage: "full" | "partial" | "missing" =
+    soldItemsWithCost === 0 ? (soldItemsWithoutCost === 0 ? "full" : "missing") : "partial";
 
   const yesterdaySales = Math.round(yesterdayTransactions.reduce((acc, t) => acc + t.totalAmount, 0));
   const outstandingKhata = Math.round(outstandingAggr._sum.currentBalance ?? 0);
@@ -232,6 +240,7 @@ export default async function DashboardPage() {
     todayOnline,
     todayUdharo,
     profitMargin,
+    costCoverage,
     yesterdaySales,
     outstandingKhata,
     sevenDaysTrend,

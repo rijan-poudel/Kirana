@@ -41,6 +41,75 @@ const tablesToCheck = [
 let totalChecks = 0;
 let passedChecks = 0;
 
+// Columns that legitimately drift once the shop operates normally after the
+// backup was taken. Each still gets a targeted validation instead of being
+// silently skipped:
+//  - "stock-audit": the drift must be exactly explained by StockMove rows
+//    written after the backup (every stock change must go through the ledger)
+//  - "sanity": the value must keep a coherent type (covers auto-touch
+//    updatedAt columns and owner-edited balances/settings)
+const DRIFT_COLUMNS: Record<string, Record<string, "stock-audit" | "sanity">> = {
+  Product: { stockQuantity: "stock-audit", updatedAt: "sanity" },
+  Customer: { currentBalance: "sanity", creditLimit: "sanity", updatedAt: "sanity" },
+  Supplier: { balance: "sanity", updatedAt: "sanity" },
+  DeliveryLog: { updatedAt: "sanity" },
+  PurchaseBill: { updatedAt: "sanity" },
+  AppSetting: { value: "sanity", updatedAt: "sanity" },
+};
+
+// Last stock movement recorded before the backup — the anchor separating
+// "already reflected in the snapshot" from "legitimate drift since".
+const stockAnchorRow = preDb.prepare(`SELECT MAX(createdAt) as m FROM StockMove`).get() as unknown as { m: number | null };
+const stockLedgerAnchorMs = stockAnchorRow.m ?? 0;
+
+const sumDriftStmt = liveDb.prepare(
+  `SELECT COALESCE(SUM(delta), 0) as drift FROM StockMove WHERE productId = ? AND createdAt > ?`
+);
+
+function typeOf(v: unknown): string {
+  return v === null ? "null" : typeof v;
+}
+
+function validateDrift(
+  tableName: string,
+  pkCol: string,
+  pkVal: string | number,
+  col: string,
+  preVal: unknown,
+  liveVal: unknown
+): void {
+  const kind = DRIFT_COLUMNS[tableName]?.[col];
+  if (!kind) return; // not a drift-safe column — caller will throw
+
+  if (kind === "sanity") {
+    // Type must stay coherent; null → valued transitions are legitimate
+    // (e.g. a credit limit being set after the backup).
+    const okTypes =
+      (preVal === null && liveVal !== undefined) || typeOf(preVal) === typeOf(liveVal);
+    const finiteIfNumber = typeof liveVal !== "number" || Number.isFinite(liveVal);
+    if (okTypes && finiteIfNumber) return;
+    throw new Error(
+      `Suspicious ${tableName}.${col} change on ${pkCol}=${pkVal}: original="${preVal}", current="${liveVal}"`
+    );
+  }
+
+  // stock-audit: live stock must equal snapshot stock + all ledger moves since
+  if (typeof preVal !== "number" || typeof liveVal !== "number") {
+    throw new Error(
+      `Type corruption in ${tableName}.${col}, ${pkCol}=${pkVal}: original="${preVal}", current="${liveVal}"`
+    );
+  }
+  const { drift } = sumDriftStmt.get(pkVal, stockLedgerAnchorMs) as unknown as { drift: number };
+  const expected = preVal + drift;
+  if (Math.abs(liveVal - expected) >= 0.0001) {
+    throw new Error(
+      `Unaudited stock mutation in ${tableName}.${col}, ${pkCol}=${pkVal}: snapshot ${preVal} + ` +
+        `${drift} moved since backup = ${expected}, but live value is ${liveVal}. ` +
+        `A stock change bypassed the StockMove audit trail.`
+    );
+  }
+}
+
 for (const tableName of tablesToCheck) {
   // Get columns from pre-redesign database
   const preCols = preDb.prepare(`PRAGMA table_info("${tableName}")`).all() as unknown as Array<{ name: string; type: string; pk: number }>;
@@ -82,6 +151,11 @@ for (const tableName of tablesToCheck) {
       if (preVal !== liveVal) {
         if (preVal === null && (liveVal === null || liveVal === "")) continue;
         if (typeof preVal === "number" && typeof liveVal === "number" && Math.abs(preVal - liveVal) < 0.0001) continue;
+        const driftKind = DRIFT_COLUMNS[tableName]?.[col];
+        if (driftKind) {
+          validateDrift(tableName, pkCol, pkVal, col, preVal, liveVal);
+          continue;
+        }
         throw new Error(
           `Value mutation in table ${tableName}, ${pkCol}=${pkVal}, column ${col}: original="${preVal}", current="${liveVal}"`
         );
@@ -167,4 +241,6 @@ liveDb.close();
 
 console.log(`\n================================================================`);
 console.log(`All ${totalChecks}/${passedChecks} real-data safety checks passed with ZERO errors or mutations.`);
+console.log(`(Operational drift — stock changes, balances, settings edits — is validated against`);
+console.log(` its audit trail / type coherence instead of forbidden, so this stays green on a live shop.)`);
 console.log(`================================================================\n`);

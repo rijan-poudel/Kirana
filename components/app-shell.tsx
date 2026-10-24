@@ -11,10 +11,12 @@ import {
   BookUser,
   Check,
   ChevronDown,
+  ChevronRight,
   CircleHelp,
   Clock,
   Compass,
   Download,
+  Languages,
   Laptop,
   LayoutDashboard,
   Moon,
@@ -41,6 +43,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 
 export interface NavItem {
   href: string;
@@ -79,10 +86,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Close profile popover on navigation
+  useEffect(() => {
+    setProfileOpen(false);
+  }, [pathname]);
 
   // Pre-warm routes in idle time for instant transitions
   useEffect(() => {
@@ -188,320 +201,435 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => clearInterval(interval);
   }, [pathname]);
 
+  const isCounter = pathname === "/";
+
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink antialiased w-full max-w-full overflow-x-clip">
-      {/* ── TOP NAVIGATION BAR ── */}
-      <header className="sticky top-0 z-30 px-3 py-2 sm:px-4 lg:px-6">
-        <div className="mx-auto flex w-full max-w-[1520px] items-center justify-between gap-2 rounded-full border border-border bg-surface/90 px-2.5 py-1.5 sm:px-3 sm:py-2 shadow-xs backdrop-blur-md min-w-0">
-          {/* Brand Logo & Location */}
+    <div
+      className={cn(
+        "flex flex-col bg-canvas text-ink antialiased w-full max-w-full overflow-x-clip",
+        isCounter
+          ? "min-h-screen md:h-[100dvh] md:max-h-[100dvh] md:overflow-hidden"
+          : "min-h-screen"
+      )}
+    >
+      {/* ── TOP NAVIGATION BAR (Borderless, Apple-Grade Aesthetics) ── */}
+      <header className={cn("sticky top-0 z-30 w-full bg-canvas/80 backdrop-blur-xl transition-colors border-0 outline-none shrink-0", isCounter ? "py-0" : "")}>
+        <div className={cn("mx-auto flex w-full max-w-[1520px] items-center justify-between px-3 sm:px-6 lg:px-8 min-w-0", isCounter ? "py-1.5 sm:py-2" : "py-2.5 sm:py-3")}>
+          {/* Left: Just the Icon */}
           <Link
             href="/"
-            className="flex shrink-0 items-center gap-2 rounded-full py-1 pr-2.5 pl-1.5 transition-opacity hover:opacity-90"
+            className="group relative flex h-10.5 w-10.5 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl bg-brand text-accent shadow-xs transition-all duration-200 hover:scale-[1.03] hover:opacity-95 active:scale-95 outline-none"
             title={`${APP_NAME} (${APP_LOCATION})`}
+            aria-label={`${APP_NAME} Home`}
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-accent font-bold shadow-xs">
-              <Store className="h-4.5 w-4.5" />
-            </div>
-            <div className="hidden sm:block">
-              <div className="flex items-center gap-1.5 leading-none">
-                <span className="font-heading text-sm font-bold tracking-tight text-ink">
-                  {lang === "ne" ? "मिलन किराना" : APP_NAME}
-                </span>
-                <span className="rounded-full bg-accent/20 px-1.5 py-0.5 text-[10px] font-semibold text-accent-foreground">
-                  POS
-                </span>
-              </div>
-              <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
-                {lang === "ne" ? "गैंडाकोट-१" : APP_LOCATION}
-              </p>
-            </div>
+            <Store className="h-5 w-5 transition-transform duration-200 group-hover:scale-105" />
           </Link>
 
-          {/* Desktop Nav Items: Rounded Pill Container */}
-          <nav className="hidden lg:flex items-center gap-1 rounded-full bg-surface-muted/70 p-1 border border-border/70 min-w-0 shrink overflow-x-auto scrollbar-none">
-            {MAIN_NAV_ITEMS.map((item) => {
-              const active = isNavActive(item, pathname);
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    "group relative flex items-center gap-1.5 xl:gap-2 rounded-full px-2.5 xl:px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 shrink-0",
-                    active
-                      ? "bg-brand text-brand-foreground shadow-xs"
-                      : "text-ink-muted hover:bg-surface hover:text-ink"
-                  )}
-                >
-                  <Icon className={cn("h-3.5 w-3.5 transition-colors", active ? "text-accent" : "text-ink-muted group-hover:text-ink")} />
-                  <span>{lang === "ne" ? item.subLabel : item.label}</span>
-                  <span
+          {/* Right: Items (Counter, Dashboard, etc.) + Profile Icon */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Desktop Nav Items (Clean, Apple-grade, comfortable height) */}
+            <nav className="hidden lg:flex items-center gap-1 xl:gap-1.5 min-w-0">
+              {MAIN_NAV_ITEMS.map((item) => {
+                const active = isNavActive(item, pathname);
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
                     className={cn(
-                      "hidden 2xl:flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-mono",
+                      "group relative flex h-10.5 sm:h-11 items-center gap-2 rounded-full px-3.5 xl:px-4 text-[13px] xl:text-sm font-medium transition-all duration-150 shrink-0 outline-none",
                       active
-                        ? "bg-white/20 text-brand-foreground"
-                        : "bg-surface-muted text-ink-muted/80 group-hover:bg-border"
+                        ? "bg-brand text-brand-foreground shadow-xs font-semibold"
+                        : "text-ink-muted hover:bg-surface/80 dark:hover:bg-surface-elevated/80 hover:text-ink active:scale-[0.98]"
                     )}
                   >
-                    {item.shortcut}
-                  </span>
-                </Link>
-              );
-            })}
-          </nav>
+                    <Icon className={cn("h-4 w-4 transition-colors", active ? "text-accent" : "text-ink-muted group-hover:text-ink")} />
+                    <span>{lang === "ne" ? item.subLabel : item.label}</span>
+                    <span
+                      className={cn(
+                        "hidden 2xl:flex h-4.5 w-4.5 items-center justify-center rounded-full text-[10px] font-mono",
+                        active
+                          ? "bg-white/20 text-brand-foreground"
+                          : "bg-surface-muted text-ink-muted/80 group-hover:bg-surface"
+                      )}
+                    >
+                      {item.shortcut}
+                    </span>
+                  </Link>
+                );
+              })}
+            </nav>
 
-          {/* Right Controls: Circular Icon Buttons + Avatar Chip */}
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-            {/* Search / Command palette */}
-            <button
-              type="button"
-              onClick={openCommandMenu}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-ink-muted transition-all hover:border-brand/40 hover:bg-surface-muted hover:text-ink active:scale-95"
-              title={`${lang === "ne" ? "खोज्नुहोस्" : "Quick Search"} (⌘K)`}
-              aria-label="Search"
-            >
-              <Search className="h-4 w-4" />
-            </button>
-
-            {/* Language toggle: EN / ने */}
-            <button
-              type="button"
-              onClick={() => setLang(lang === "en" ? "ne" : "en")}
-              className="flex h-9 min-w-9 items-center justify-center rounded-full border border-border bg-surface px-2.5 text-xs font-semibold text-ink transition-all hover:border-brand/40 hover:bg-surface-muted active:scale-95"
-              title="Switch Language / भाषा फेर्नुहोस्"
-            >
-              {lang === "en" ? "ने" : "EN"}
-            </button>
-
-            {/* Dark Mode toggle */}
-            <button
-              type="button"
-              onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-ink-muted transition-all hover:border-brand/40 hover:bg-surface-muted hover:text-ink active:scale-95"
-              title="Toggle theme (Light / Dark)"
-              aria-label="Toggle theme"
-            >
-              {mounted && resolvedTheme === "dark" ? (
-                <Sun className="h-4 w-4 text-amber-400" />
-              ) : (
-                <Moon className="h-4 w-4 text-ink-muted" />
-              )}
-            </button>
-
-            {/* Notifications Bell */}
-            <DropdownMenu>
-              <DropdownMenuTrigger className="relative flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-ink-muted transition-all hover:border-brand/40 hover:bg-surface-muted hover:text-ink active:scale-95 outline-none cursor-pointer">
-                <Bell className="h-4 w-4" />
+            {/* Profile Icon with Comprehensive Control Popup */}
+            <Popover open={profileOpen} onOpenChange={setProfileOpen}>
+              <PopoverTrigger
+                className={cn(
+                  "relative flex h-10.5 w-10.5 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full bg-surface hover:bg-surface-elevated text-ink transition-all duration-150 hover:scale-[1.02] active:scale-95 outline-none cursor-pointer",
+                  profileOpen && "bg-surface-elevated shadow-xs ring-2 ring-brand/30"
+                )}
+                title={lang === "ne" ? "प्रोफाइल तथा सेटिङ" : "Profile & Quick Settings"}
+                aria-label="Profile and quick settings"
+              >
+                <div className="flex h-8.5 w-8.5 items-center justify-center rounded-full bg-brand text-accent font-heading font-bold text-xs sm:text-sm shadow-2xs">
+                  M
+                </div>
                 {alerts.totalAlerts > 0 ? (
-                  <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-danger-text px-1 text-[10px] font-bold text-white shadow-2xs">
+                  <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-danger-text px-1 text-[9px] font-bold text-white shadow-2xs ring-2 ring-canvas animate-pulse">
                     {alerts.totalAlerts}
                   </span>
                 ) : (
-                  <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface" />
+                  <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-canvas" />
                 )}
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-80 rounded-2xl border-border bg-surface p-2 shadow-lg">
-                <DropdownMenuLabel className="flex items-center justify-between px-2 py-1.5 text-xs font-semibold text-ink">
-                  <span>{lang === "ne" ? "सक्रिय सूचनाहरू" : "Active Alerts"}</span>
-                  <span className="rounded-full bg-brand/10 text-brand px-2 py-0.5 text-[10px] font-bold">
-                    {alerts.totalAlerts} {lang === "ne" ? "चेतावनी" : "alerts"}
-                  </span>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-border" />
+              </PopoverTrigger>
 
-                <div className="space-y-1.5 p-1 text-xs max-h-80 overflow-y-auto">
-                  {/* Critical 7-day backup alert */}
-                  {alerts.backupCritical7Days ? (
-                    <div className="rounded-xl border border-danger/40 bg-status-danger-bg p-2.5 text-status-danger-text">
-                      <div className="flex items-start gap-2">
-                        <AlertTriangle className="h-4 w-4 shrink-0 text-danger mt-0.5" />
-                        <div className="flex-1 min-w-0">
-                          <p className="font-bold text-xs text-danger">
-                            {lang === "ne" ? "अति जरुरी: ७ दिनदेखि ब्याकअप छैन!" : "CRITICAL: No backup in 7+ days!"}
-                          </p>
-                          <p className="text-[11px] mt-0.5 opacity-90 leading-tight">
-                            {lang === "ne"
-                              ? "१ हप्ताभन्दा बढी समयदेखि ब्याकअप लिइएको छैन। डाटा हराउने उच्च जोखिम छ।"
-                              : `Last backup was ${alerts.daysSinceBackup ?? "7+"} days ago. High data loss risk.`}
-                          </p>
-                          <a
-                            href="/api/backup"
-                            download
-                            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-danger hover:bg-danger/90 text-white px-2.5 py-1 text-[11px] font-bold shadow-2xs transition-colors"
-                          >
-                            <Download className="h-3 w-3" />
-                            <span>{lang === "ne" ? "तुरुन्त ब्याकअप लिनुहोस्" : "Backup Now"}</span>
-                          </a>
-                        </div>
-                      </div>
+              <PopoverContent
+                align="end"
+                side="bottom"
+                sideOffset={10}
+                className="w-[360px] max-w-[calc(100vw-24px)] rounded-3xl border border-border/80 bg-surface/95 dark:bg-surface-elevated/95 p-4 shadow-2xl backdrop-blur-2xl text-ink outline-none"
+              >
+                {/* 1. Shop / Profile Header */}
+                <div className="flex items-center justify-between pb-3 border-b border-border/60">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand text-accent font-heading font-bold text-base shadow-xs">
+                      M
                     </div>
-                  ) : alerts.backupOverdue ? (
-                    /* 24-hour backup prompt */
-                    <div className="rounded-xl border border-amber-200 bg-status-warning-bg p-2.5 text-status-warning-text">
-                      <div className="flex items-start gap-2">
-                        <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
-                        <div className="flex-1 min-w-0">
-                          <p className="font-bold text-xs">
-                            {lang === "ne" ? "डाटाबेस ब्याकअप आवश्यक!" : "Database Backup Overdue"}
-                          </p>
-                          <p className="text-[11px] mt-0.5 opacity-90 leading-tight">
-                            {lang === "ne"
-                              ? "२४ घण्टाभन्दा बढी समयदेखि ब्याकअप लिइएको छैन।"
-                              : `Last backup was ${alerts.hoursSinceBackup ?? ">24"} hours ago.`}
-                          </p>
-                          <a
-                            href="/api/backup"
-                            download
-                            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 text-[11px] font-bold shadow-2xs transition-colors"
-                          >
-                            <Download className="h-3 w-3" />
-                            <span>{lang === "ne" ? "अहिले ब्याकअप लिनुहोस्" : "Backup Now"}</span>
-                          </a>
-                        </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <h4 className="font-heading text-sm font-bold tracking-tight text-ink truncate">
+                          {lang === "ne" ? "मिलन किराना" : APP_NAME}
+                        </h4>
+                        <span className="rounded-full bg-brand/10 text-brand px-1.5 py-0.2 text-[10px] font-bold">
+                          POS
+                        </span>
                       </div>
+                      <p className="text-[11px] text-ink-muted truncate">
+                        {lang === "ne" ? "गैंडाकोट-१" : APP_LOCATION} • v{APP_VERSION}
+                      </p>
                     </div>
-                  ) : null}
-
-                  {/* Low Stock Alert */}
-                  {alerts.lowStockCount > 0 && (
-                    <Link
-                      href="/reorder"
-                      className="flex items-start gap-2.5 rounded-xl p-2 hover:bg-surface-muted/60 transition-colors text-ink"
-                    >
-                      <Package className="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-xs">
-                          {alerts.lowStockCount} {lang === "ne" ? "सामान स्टक कम वा सकियो" : "items low or out of stock"}
-                        </p>
-                        <p className="text-[11px] text-ink-muted">
-                          {lang === "ne" ? "पुनः अर्डर सूची हेर्नुहोस्" : "Review reorder sheet"}
-                        </p>
-                      </div>
-                    </Link>
-                  )}
-
-                  {/* Near Expiry Alert */}
-                  {alerts.expiringCount > 0 && (
-                    <Link
-                      href="/inventory"
-                      className="flex items-start gap-2.5 rounded-xl p-2 hover:bg-surface-muted/60 transition-colors text-ink"
-                    >
-                      <Clock className="h-4 w-4 shrink-0 text-rose-500 mt-0.5" />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-xs">
-                          {alerts.expiringCount} {lang === "ne" ? "सामान १५ दिनमा म्याद सकिँदै" : "items expiring within 15 days"}
-                        </p>
-                        <p className="text-[11px] text-ink-muted">
-                          {lang === "ne" ? "स्टक विवरणमा हेर्नुहोस्" : "Check batch inventory"}
-                        </p>
-                      </div>
-                    </Link>
-                  )}
-
-                  {/* Khata credit limit exceeded */}
-                  {alerts.khataExceededCount > 0 && (
-                    <Link
-                      href="/khata"
-                      className="flex items-start gap-2.5 rounded-xl p-2 hover:bg-surface-muted/60 transition-colors text-ink"
-                    >
-                      <BookUser className="h-4 w-4 shrink-0 text-indigo-500 mt-0.5" />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-xs">
-                          {alerts.khataExceededCount} {lang === "ne" ? "ग्राहकको उधारो सीमा नाघ्यो" : "customers over credit limit"}
-                        </p>
-                        <p className="text-[11px] text-ink-muted">
-                          {lang === "ne" ? "खाता खातामा हेर्नुहोस्" : "View customer ledgers"}
-                        </p>
-                      </div>
-                    </Link>
-                  )}
-
-                  {/* Overdue payables to suppliers */}
-                  {alerts.overduePayablesCount > 0 && (
-                    <Link
-                      href="/bills"
-                      className="flex items-start gap-2.5 rounded-xl p-2 hover:bg-surface-muted/60 transition-colors text-ink"
-                    >
-                      <Truck className="h-4 w-4 shrink-0 text-brand mt-0.5" />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-xs">
-                          {alerts.overduePayablesCount} {lang === "ne" ? "आपूर्तिकर्तालाई तिर्न बाँकी" : "suppliers with payables due"}
-                        </p>
-                        <p className="text-[11px] text-ink-muted">
-                          {alerts.overduePayablesAmount ? `कुल रु. ${alerts.overduePayablesAmount.toLocaleString("en-IN")} • ` : ""}
-                          {lang === "ne" ? "बिल तथा भुक्तानी हेर्नुहोस्" : "View supplier bills"}
-                        </p>
-                      </div>
-                    </Link>
-                  )}
-
-                  {/* All healthy empty state */}
-                  {alerts.totalAlerts === 0 && (
-                    <div className="flex items-center gap-2.5 rounded-xl p-2.5 bg-status-success-bg text-status-success-text">
-                      <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
-                      <div>
-                        <p className="font-semibold text-xs">{lang === "ne" ? "सबै प्रणाली सामान्य छ" : "All systems normal"}</p>
-                        <p className="text-[11px] opacity-80">{lang === "ne" ? "कुनै सक्रिय चेतावनी छैन" : "No active warnings"}</p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            {/* Shop Avatar / Profile Dropdown Chip */}
-            <DropdownMenu>
-              <DropdownMenuTrigger className="flex items-center gap-2 rounded-full border border-border bg-surface py-1 pr-2.5 pl-1.5 text-left text-xs font-semibold text-ink transition-all hover:border-brand/40 hover:bg-surface-muted outline-none">
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-brand/10 text-brand font-bold">
-                  M
-                </div>
-                <div className="hidden xl:block leading-none">
-                  <div className="flex items-center gap-1 font-semibold text-ink">
-                    <span>Gaindakot</span>
-                    <ChevronDown className="h-3 w-3 text-ink-muted" />
+                  </div>
+                  <div className="flex items-center gap-1 rounded-full bg-status-success-bg px-2 py-0.5 text-[10px] font-semibold text-status-success-text">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span>{lang === "ne" ? "सक्रिय" : "Online"}</span>
                   </div>
                 </div>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 rounded-2xl border-border bg-surface p-2 shadow-lg">
-                <DropdownMenuLabel className="px-2 py-1.5 text-xs">
-                  <p className="font-semibold text-ink">{APP_NAME}</p>
-                  <p className="text-[11px] text-ink-muted font-normal">{APP_LOCATION} • v{APP_VERSION}</p>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-border" />
-                <DropdownMenuItem
-                  onClick={() => setShiftDialogOpen(true)}
-                  className="flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted"
-                >
-                  <Clock className="h-4 w-4 text-brand" />
-                  <span>{lang === "ne" ? "सिफ्ट व्यवस्थापन (Shift)" : "Cashier Shift"}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={openShortcutHelp}
-                  className="flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted"
-                >
-                  <CircleHelp className="h-4 w-4 text-ink-muted" />
-                  <span>{lang === "ne" ? "किबोर्ड सर्टकट ( ? )" : "Keyboard Shortcuts ( ? )"}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  render={
-                    <Link
-                      href="/reports#backup"
-                      className="flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted"
-                    />
-                  }
-                >
-                  <Wifi className="h-4 w-4 text-emerald-600" />
-                  <span>{lang === "ne" ? "ब्याकअप तथा फोन QR" : "Backup & Phone QR"}</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+
+                {/* 2. Apple Quick Action Toggles (Search, Language, Theme) */}
+                <div className="grid grid-cols-3 gap-2 py-3 border-b border-border/60">
+                  {/* Search */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      openCommandMenu();
+                    }}
+                    className="group flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-muted/70 hover:bg-surface-muted p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer outline-none"
+                    title="Quick Search (⌘K)"
+                  >
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink-muted group-hover:text-brand shadow-2xs">
+                      <Search className="h-4 w-4" />
+                    </div>
+                    <span className="text-[11px] font-semibold text-ink">
+                      {lang === "ne" ? "खोज्नुहोस्" : "Search"}
+                    </span>
+                    <span className="rounded-md bg-surface px-1.5 py-0.2 text-[9px] font-mono text-ink-muted">
+                      ⌘K
+                    </span>
+                  </button>
+
+                  {/* Language */}
+                  <button
+                    type="button"
+                    onClick={() => setLang(lang === "en" ? "ne" : "en")}
+                    className="group flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-muted/70 hover:bg-surface-muted p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer outline-none"
+                    title="Switch Language / भाषा फेर्नुहोस्"
+                  >
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink-muted group-hover:text-brand shadow-2xs">
+                      <span className="text-xs font-bold text-brand">{lang === "en" ? "ने" : "EN"}</span>
+                    </div>
+                    <span className="text-[11px] font-semibold text-ink">
+                      {lang === "ne" ? "भाषा" : "Language"}
+                    </span>
+                    <span className="rounded-md bg-surface px-1.5 py-0.2 text-[9px] font-medium text-ink-muted">
+                      {lang === "en" ? "English" : "नेपाली"}
+                    </span>
+                  </button>
+
+                  {/* Theme Switcher */}
+                  <button
+                    type="button"
+                    onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+                    aria-label="Toggle theme"
+                    className="group flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-muted/70 hover:bg-surface-muted p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer outline-none"
+                    title="Toggle Theme"
+                  >
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink-muted group-hover:text-amber-500 shadow-2xs">
+                      {mounted && resolvedTheme === "dark" ? (
+                        <Sun className="h-4 w-4 text-amber-400" />
+                      ) : (
+                        <Moon className="h-4 w-4 text-ink-muted" />
+                      )}
+                    </div>
+                    <span className="text-[11px] font-semibold text-ink">
+                      {mounted && resolvedTheme === "dark" ? (lang === "ne" ? "लाइट" : "Light") : (lang === "ne" ? "डार्क" : "Dark")}
+                    </span>
+                    <span className="rounded-md bg-surface px-1.5 py-0.2 text-[9px] font-medium text-ink-muted">
+                      Theme
+                    </span>
+                  </button>
+                </div>
+
+                {/* 3. System Alerts & Health */}
+                <div className="py-2.5 border-b border-border/60">
+                  <div className="flex items-center justify-between mb-1.5 px-0.5">
+                    <span className="text-[11px] font-bold text-ink-muted uppercase tracking-wider">
+                      {lang === "ne" ? "सूचना तथा अलर्ट" : "Alerts & Health"}
+                    </span>
+                    {alerts.totalAlerts > 0 ? (
+                      <span className="rounded-full bg-status-danger-bg text-status-danger-text px-2 py-0.5 text-[10px] font-bold">
+                        {alerts.totalAlerts}{" "}
+                        {lang === "ne"
+                          ? "सक्रिय अलर्ट"
+                          : alerts.totalAlerts === 1
+                            ? "active alert"
+                            : "active alerts"}
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
+                        <ShieldCheck className="h-3 w-3" />
+                        {lang === "ne" ? "सबै सामान्य" : "All Normal"}
+                      </span>
+                    )}
+                  </div>
+
+                  {alerts.totalAlerts > 0 ? (
+                    <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5 text-xs">
+                      {/* Critical 7-day backup */}
+                      {alerts.backupCritical7Days ? (
+                        <div className="rounded-xl border border-danger/40 bg-status-danger-bg p-2 text-status-danger-text">
+                          <div className="flex items-start gap-2">
+                            <AlertTriangle className="h-4 w-4 shrink-0 text-danger mt-0.5" />
+                            <div className="flex-1 min-w-0">
+                              <p className="font-bold text-xs text-danger">
+                                {lang === "ne" ? "अति जरुरी: ७ दिनदेखि ब्याकअप छैन!" : "CRITICAL: No backup in 7+ days!"}
+                              </p>
+                              <a
+                                href="/api/backup"
+                                download
+                                className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-danger text-white px-2 py-0.5 text-[10px] font-bold shadow-2xs"
+                              >
+                                <Download className="h-3 w-3" />
+                                <span>{lang === "ne" ? "ब्याकअप डाउनलोड" : "Backup Now"}</span>
+                              </a>
+                            </div>
+                          </div>
+                        </div>
+                      ) : alerts.backupOverdue ? (
+                        <div className="rounded-xl border border-amber-200 bg-status-warning-bg p-2 text-status-warning-text">
+                          <div className="flex items-start gap-2">
+                            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                            <div className="flex-1 min-w-0">
+                              <p className="font-bold text-xs">
+                                {lang === "ne" ? "डाटाबेस ब्याकअप आवश्यक!" : "Database Backup Overdue"}
+                              </p>
+                              <a
+                                href="/api/backup"
+                                download
+                                className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-amber-600 text-white px-2 py-0.5 text-[10px] font-bold shadow-2xs"
+                              >
+                                <Download className="h-3 w-3" />
+                                <span>{lang === "ne" ? "ब्याकअप डाउनलोड" : "Backup Now"}</span>
+                              </a>
+                            </div>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {/* Low Stock */}
+                      {alerts.lowStockCount > 0 && (
+                        <Link
+                          href="/reorder"
+                          onClick={() => setProfileOpen(false)}
+                          className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-surface-muted p-2 transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Package className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                            <span className="text-[11px] font-medium text-ink truncate">
+                              {alerts.lowStockCount} {lang === "ne" ? "सामान कम स्टक वा सकियो" : "low stock items"}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-semibold text-brand shrink-0">
+                            {lang === "ne" ? "हेर्नुहोस् →" : "View →"}
+                          </span>
+                        </Link>
+                      )}
+
+                      {/* Near Expiry */}
+                      {alerts.expiringCount > 0 && (
+                        <Link
+                          href="/inventory"
+                          onClick={() => setProfileOpen(false)}
+                          className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-surface-muted p-2 transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Clock className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                            <span className="text-[11px] font-medium text-ink truncate">
+                              {alerts.expiringCount} {lang === "ne" ? "सामान १५ दिनमा म्याद सकिँदै" : "expiring within 15 days"}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-semibold text-brand shrink-0">
+                            {lang === "ne" ? "हेर्नुहोस् →" : "View →"}
+                          </span>
+                        </Link>
+                      )}
+
+                      {/* Khata credit limit exceeded */}
+                      {alerts.khataExceededCount > 0 && (
+                        <Link
+                          href="/khata"
+                          onClick={() => setProfileOpen(false)}
+                          className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-surface-muted p-2 transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <BookUser className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                            <span className="text-[11px] font-medium text-ink truncate">
+                              {alerts.khataExceededCount} {lang === "ne" ? "ग्राहकको सीमा नाघ्यो" : "customers over limit"}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-semibold text-brand shrink-0">
+                            {lang === "ne" ? "हेर्नुहोस् →" : "View →"}
+                          </span>
+                        </Link>
+                      )}
+
+                      {/* Overdue payables */}
+                      {alerts.overduePayablesCount > 0 && (
+                        <Link
+                          href="/bills"
+                          onClick={() => setProfileOpen(false)}
+                          className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-surface-muted p-2 transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Truck className="h-3.5 w-3.5 shrink-0 text-brand" />
+                            <span className="text-[11px] font-medium text-ink truncate">
+                              {alerts.overduePayablesCount} {lang === "ne" ? "सप्लायर बाँकी रकम" : "overdue supplier bills"}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-semibold text-brand shrink-0">
+                            {lang === "ne" ? "हेर्नुहोस् →" : "View →"}
+                          </span>
+                        </Link>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2.5 rounded-xl bg-status-success-bg/60 p-2 text-xs text-status-success-text">
+                      <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <span className="text-[11px] font-medium">
+                        {lang === "ne" ? "कुनै सक्रिय चेतावनी छैन, सबै सामान्य छ" : "All systems healthy, no active warnings"}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* 4. Action Tools */}
+                <div className="pt-2.5 space-y-1">
+                  {/* Shift */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      setShiftDialogOpen(true);
+                    }}
+                    className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer outline-none"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand/10 text-brand group-hover:bg-brand/20 transition-colors">
+                        <Clock className="h-3.5 w-3.5" />
+                      </div>
+                      <div className="text-left">
+                        <p className="font-semibold text-ink leading-tight">
+                          {lang === "ne" ? "सिफ्ट व्यवस्थापन" : "Cashier Shift"}
+                        </p>
+                        <p className="text-[10px] text-ink-muted">
+                          {lang === "ne" ? "सिफ्ट खोल्ने / बन्द गर्ने" : "Open, count, and close shift"}
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="h-3.5 w-3.5 text-ink-muted group-hover:text-ink transition-transform group-hover:translate-x-0.5" />
+                  </button>
+
+                  {/* Shortcuts */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      openShortcutHelp();
+                    }}
+                    className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer outline-none"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-surface-muted text-ink-muted group-hover:bg-surface transition-colors">
+                        <CircleHelp className="h-3.5 w-3.5" />
+                      </div>
+                      <div className="text-left">
+                        <p className="font-semibold text-ink leading-tight">
+                          {lang === "ne" ? "किबोर्ड सर्टकटहरू" : "Keyboard Shortcuts"}
+                        </p>
+                        <p className="text-[10px] text-ink-muted">
+                          {lang === "ne" ? "छिटो चलाउन किबोर्ड" : "Keys 1-6, F2, ⌘K, Esc"}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-md bg-surface-muted px-1.5 py-0.2 text-[10px] font-mono text-ink-muted">
+                      ?
+                    </span>
+                  </button>
+
+                  {/* Backup & Phone QR */}
+                  <Link
+                    href="/reports#backup"
+                    onClick={() => setProfileOpen(false)}
+                    className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer outline-none"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 group-hover:bg-emerald-500/20 transition-colors">
+                        <Wifi className="h-3.5 w-3.5" />
+                      </div>
+                      <div className="text-left">
+                        <p className="font-semibold text-ink leading-tight">
+                          {lang === "ne" ? "ब्याकअप तथा फोन QR" : "Backup & Phone QR"}
+                        </p>
+                        <p className="text-[10px] text-ink-muted">
+                          {lang === "ne" ? "फोन स्क्यानर र डाटाबेस सुरक्षित" : "Sync phone scanner & save SQLite DB"}
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="h-3.5 w-3.5 text-ink-muted group-hover:text-ink transition-transform group-hover:translate-x-0.5" />
+                  </Link>
+                </div>
+              </PopoverContent>
+            </Popover>
           </div>
         </div>
       </header>
 
       {/* ── MAIN CONTENT CANVAS ── */}
-      <main className="mx-auto w-full max-w-[1520px] flex-1 px-3 py-3 sm:px-6 sm:py-5 pb-24 lg:pb-6">
-        <div className="surface-card min-h-[calc(100vh-120px)] p-4 sm:p-7">
+      <main
+        className={cn(
+          "mx-auto w-full max-w-[1520px] flex-1 min-h-0",
+          isCounter
+            ? "px-2.5 py-1 sm:px-5 sm:py-2 md:overflow-hidden pb-20 md:pb-2 flex flex-col"
+            : "px-3 py-3 sm:px-6 sm:py-5 pb-24 lg:pb-6"
+        )}
+      >
+        <div
+          className={cn(
+            "surface-card",
+            isCounter
+              ? "p-2.5 sm:p-3.5 md:h-full md:flex md:flex-col md:min-h-0 md:overflow-hidden shadow-xs"
+              : "min-h-[calc(100vh-120px)] p-4 sm:p-7"
+          )}
+        >
           {children}
         </div>
       </main>

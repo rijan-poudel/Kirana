@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { setTheme } from "./helpers/theme";
 
 const VIEWPORTS = [
   { name: "desktop-1440", width: 1440, height: 900 },
@@ -30,17 +31,14 @@ test.describe("Phase 2 Counter Screenshots", () => {
       });
 
       // Dark mode: Live Bill & Shelf
-      const themeToggle = page.getByLabel("Toggle theme").first();
-      await themeToggle.click();
-      await page.waitForTimeout(300);
+      await setTheme(page, "dark");
       await page.screenshot({
         path: `redesign-screenshots/phase-2/counter-${vp.name}-dark.png`,
         fullPage: true,
       });
 
       // Switch back to light for payment panel
-      await themeToggle.click();
-      await page.waitForTimeout(200);
+      await setTheme(page, "light");
 
       // Open Inline Checkout
       if (vp.name === "phone-390") {
@@ -63,8 +61,7 @@ test.describe("Phase 2 Counter Screenshots", () => {
       });
 
       // Dark mode: Inline Payment Panel
-      await themeToggle.click();
-      await page.waitForTimeout(300);
+      await setTheme(page, "dark");
       await page.screenshot({
         path: `redesign-screenshots/phase-2/payment-panel-${vp.name}-dark.png`,
         fullPage: true,

@@ -9,6 +9,10 @@ export default defineConfig({
   timeout: 180_000,
   expect: { timeout: 20_000 },
   retries: 0,
+  // The single dev-server process serializes on-demand route compiles;
+  // the default worker count (cores/2) starves it and trips 60s goto
+  // timeouts while the machine is under normal desktop load.
+  workers: 2,
   reporter: [["list"]],
   use: {
     baseURL: "http://localhost:3310",

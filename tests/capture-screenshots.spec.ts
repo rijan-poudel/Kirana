@@ -6,7 +6,7 @@ test("Capture cart and checkout panel screenshots", async ({ page }) => {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto("http://localhost:3000/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
 
   // Find the plus button on the first product card (e.g. Eggs)
