@@ -204,6 +204,14 @@ Comprehensive audit and resolution of navigation continuity, repetitive action l
   - Added "Save & Add Another" in `ProductDialog` (`app/inventory/product-dialog.tsx`), retaining category and unit defaults while auto-refocusing the name field for lightning-fast product batch entry.
   - Added "Save & Add Another" in `KhataCustomerDialog` (`app/khata/khata-customer-dialog.tsx`) to rapidly add notebooks of customer accounts.
   - Added "Save & Add Another" in `SupplierFormDialog` (`app/suppliers/suppliers-client.tsx`) to quickly register multiple vendors.
+  - Added "Save & Record Another" in `BillReviewDialog` (`app/bills/bill-review-dialog.tsx`) to batch-enter stacks of vendor invoices without reopening dialogs.
+  - Added "Log & Add Another" in `DispatchForm` (`app/delivery/dispatch-form.tsx`) to dispatch successive delivery orders smoothly.
+- [x] **Receipt Inspection & Rapid Gallery Navigation**:
+  - In `TransactionsTable` (`app/reports/transactions-table.tsx`), both desktop table rows and mobile card rows are now clickable to instantly view receipt previews.
+  - Added Left/Right chevron controls and keyboard arrow navigation (`←` / `→`) to flip sequentially through receipts like a gallery with position counter (`1/12`).
+  - Added direct "Edit Bill" and "Void Bill" action buttons inside the receipt modal for seamless corrections.
+- [x] **Aisle-by-Aisle Stock Counting**:
+  - In `CountClient` (`app/count/count-client.tsx`), added category filter chips strip so storekeepers can walk shelf by shelf (e.g. counting Spices aisle, then Beverage aisle) rather than one massive unsegmented list.
 - [x] **Udharo Khata History ⇄ Payment Transition**:
   - Added direct "Record Payment (उधारो दाखिला)" and "Refund Advance" action buttons inside `KhataHistoryDialog` (`app/khata/khata-history-dialog.tsx`).
   - Shopkeeper can review a customer's history/balance and immediately record payment without closing the dialog or searching for the customer again.

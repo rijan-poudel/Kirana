@@ -137,7 +137,7 @@ export function DispatchForm({
     return Object.keys(errs).length === 0;
   }
 
-  async function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent, andAnother = false) {
     event.preventDefault();
     if (!validate()) return;
     setSubmitting(true);
@@ -175,12 +175,21 @@ export function DispatchForm({
       });
 
       if (response.ok) {
-        toast.success(
-          t(
-            `Dispatch to ${destination} logged.`,
-            `${destination} को ढुवानी दर्ता भयो।`
-          )
-        );
+        if (andAnother) {
+          toast.success(
+            t(
+              `Dispatch to ${destination} logged. Ready for next order.`,
+              `${destination} को ढुवानी दर्ता भयो। अर्को अर्डर तयार छ।`
+            )
+          );
+        } else {
+          toast.success(
+            t(
+              `Dispatch to ${destination} logged.`,
+              `${destination} को ढुवानी दर्ता भयो।`
+            )
+          );
+        }
         setDriverName("");
         setDriverPhone("");
         setVehicleNumber("");
@@ -192,7 +201,9 @@ export function DispatchForm({
         setTotalValue("");
         setSelectedItems([]);
         setErrors({});
-        onSuccess?.();
+        if (!andAnother) {
+          onSuccess?.();
+        }
         router.refresh();
       } else {
         toast.error(response.error);
@@ -469,20 +480,30 @@ export function DispatchForm({
         />
       </FormField>
 
-      <Button
-        type="submit"
-        disabled={submitting}
-        className="w-full shadow-sm"
-      >
-        {submitting ? (
-          <Loader2 className="animate-spin" />
-        ) : (
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground mr-1.5">
+      <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={submitting}
+          onClick={(e) => void handleSubmit(e, true)}
+          className="flex-1 shadow-xs cursor-pointer"
+        >
+          <Plus size={14} className="stroke-[3]" />
+          <span>{t("Log & Add Another", "दर्ता गरि अर्को थप्नुहोस्")}</span>
+        </Button>
+        <Button
+          type="submit"
+          disabled={submitting}
+          className="flex-1 shadow-xs cursor-pointer"
+        >
+          {submitting ? (
+            <Loader2 className="animate-spin" />
+          ) : (
             <Plus size={14} className="stroke-[3]" />
-          </span>
-        )}
-        {t("Log Dispatch", "ढुवानी दर्ता गर्नुहोस्")}
-      </Button>
+          )}
+          <span>{t("Log Dispatch", "ढुवानी दर्ता गर्नुहोस्")}</span>
+        </Button>
+      </div>
     </form>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleCheck, CircleAlert, ImageIcon, Loader2, Save, Trash2 } from "lucide-react";
+import { CircleCheck, CircleAlert, ImageIcon, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
@@ -74,6 +74,7 @@ export default function BillReviewDialog({
   const [confirmPhoto, setConfirmPhoto] = useState(false);
   const [assignedNo, setAssignedNo] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const vendorInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -222,7 +223,7 @@ export default function BillReviewDialog({
     if (!result.ok) throw new Error(result.error);
   }
 
-  async function handleSave(force = false) {
+  async function handleSave(force = false, andAnother = false) {
     const input = validate();
     if (!input) return;
     setSaving(true);
@@ -244,8 +245,24 @@ export default function BillReviewDialog({
             toast.warning("Bill saved, but the photo failed.", { description: error instanceof Error ? error.message : undefined });
           }
         }
-        toast.success(`Bill recorded as no. ${result.data.billNumber}.`);
-        onOpenChange(false);
+        if (andAnother) {
+          toast.success(`Bill recorded as no. ${result.data.billNumber}. Ready for next bill.`);
+          setForm(emptyForm());
+          setDuplicate(null);
+          setFormError(null);
+          setBsError(null);
+          setReplacePhoto(null);
+          setWantsNewPhoto(false);
+          void previewBillNumber().then((r) => {
+            if (r.ok) setAssignedNo(r.data);
+          });
+          setTimeout(() => {
+            vendorInputRef.current?.focus();
+          }, 50);
+        } else {
+          toast.success(`Bill recorded as no. ${result.data.billNumber}.`);
+          onOpenChange(false);
+        }
       } else {
         const result = await updateBill(bill!.id, input);
         if (!result.ok) {
@@ -346,6 +363,7 @@ export default function BillReviewDialog({
         <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
           <FormField label={t("Vendor (bill from)", "बिक्रेता (बिल कसको)")} htmlFor="bill-vendor">
             <Input
+              ref={vendorInputRef}
               id="bill-vendor"
               value={form.vendorName}
               onChange={(e) => set("vendorName", e.target.value)}
@@ -549,13 +567,25 @@ export default function BillReviewDialog({
           <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm font-semibold text-destructive">{formError}</p>
         )}
 
-        <DialogFooter>
+        <DialogFooter className="flex-col-reverse sm:flex-row sm:justify-end gap-2">
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
+            {t("Cancel", "रद्द")}
           </Button>
-          <Button onClick={() => void handleSave(false)} disabled={saving}>
+          {mode === "create" && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => void handleSave(false, true)}
+              disabled={saving}
+              className="cursor-pointer"
+            >
+              <Plus data-icon="inline-start" />
+              {t("Save & Record Another", "बचत गरि अर्को थप्नुहोस्")}
+            </Button>
+          )}
+          <Button onClick={() => void handleSave(false, false)} disabled={saving} className="cursor-pointer">
             {saving ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Save data-icon="inline-start" />}
-            {saving ? "Saving…" : mode === "edit" ? "Save changes" : "Save bill"}
+            {saving ? t("Saving…", "बचत हुँदैछ…") : mode === "edit" ? t("Save changes", "परिवर्तन बचत") : t("Save bill", "बिल बचत")}
           </Button>
         </DialogFooter>
       </DialogContent>

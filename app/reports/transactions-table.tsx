@@ -1,8 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Loader2, MoreHorizontal, Pencil, Printer, Search, Undo2, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  Printer,
+  Search,
+  Undo2,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -101,6 +112,35 @@ export default function TransactionsTable({
       return true;
     });
   }, [rows, typeFilter, q]);
+
+  const printIndex = useMemo(() => {
+    if (!printTarget) return -1;
+    return visibleRows.findIndex((r) => r.id === printTarget.id);
+  }, [printTarget, visibleRows]);
+
+  const hasPrev = printIndex > 0;
+  const hasNext = printIndex >= 0 && printIndex < visibleRows.length - 1;
+
+  // Keyboard navigation for bills modal (Left/Right to flip bills)
+  useEffect(() => {
+    if (!printTarget) return;
+
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.isContentEditable) return;
+
+      if (e.key === "ArrowLeft" && hasPrev) {
+        e.preventDefault();
+        setPrintTarget(visibleRows[printIndex - 1]);
+      } else if (e.key === "ArrowRight" && hasNext) {
+        e.preventDefault();
+        setPrintTarget(visibleRows[printIndex + 1]);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [printTarget, printIndex, hasPrev, hasNext, visibleRows]);
 
   async function handleVoid() {
     if (!voidTarget) return;
@@ -217,7 +257,12 @@ export default function TransactionsTable({
           {/* Mobile list for phones (< 768px) */}
           <div className="divide-y divide-border/40 md:hidden">
             {visibleRows.map((row) => (
-              <div key={row.id} className="p-3.5 space-y-2">
+              <div
+                key={row.id}
+                onClick={() => setPrintTarget(row)}
+                className="p-3.5 space-y-2 hover:bg-muted/15 cursor-pointer transition-colors"
+                title={t("Click to view receipt", "रसिद हेर्न क्लिक गर्नुहोस्")}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs font-semibold text-muted-foreground">{formatTime(row.time)}</span>
@@ -228,33 +273,35 @@ export default function TransactionsTable({
                       {row.typeLabel}
                     </Badge>
                   </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="coarse:min-h-10 coarse:min-w-10"
-                          aria-label={`Actions for bill at ${row.time}`}
-                        >
-                          <MoreHorizontal />
-                        </Button>
-                      }
-                    />
-                    <DropdownMenuContent align="end">
-                      {isSaleType(row.typeLabel) && (
-                        <DropdownMenuItem onClick={() => setEditTarget(row)}>
-                          <Pencil /> Edit bill (fix lines)
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="coarse:min-h-10 coarse:min-w-10"
+                            aria-label={`Actions for bill at ${row.time}`}
+                          >
+                            <MoreHorizontal />
+                          </Button>
+                        }
+                      />
+                      <DropdownMenuContent align="end">
+                        {isSaleType(row.typeLabel) && (
+                          <DropdownMenuItem onClick={() => setEditTarget(row)}>
+                            <Pencil /> Edit bill (fix lines)
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem onClick={() => setPrintTarget(row)}>
+                          <Printer /> Print receipt again
                         </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem onClick={() => setPrintTarget(row)}>
-                        <Printer /> Print receipt again
-                      </DropdownMenuItem>
-                      <DropdownMenuItem variant="destructive" onClick={() => setVoidTarget(row)}>
-                        <Undo2 /> {t("Void bill (fix mistake)", "बिल रद्द (गलत सच्याउन)")}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                        <DropdownMenuItem variant="destructive" onClick={() => setVoidTarget(row)}>
+                          <Undo2 /> {t("Void bill (fix mistake)", "बिल रद्द (गलत सच्याउन)")}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </div>
 
                 <div className="text-xs">
@@ -311,7 +358,12 @@ export default function TransactionsTable({
               </thead>
               <tbody>
                 {visibleRows.map((row) => (
-                  <tr key={row.id} className="border-b border-border/40 last:border-0 hover:bg-muted/20">
+                  <tr
+                    key={row.id}
+                    onClick={() => setPrintTarget(row)}
+                    className="border-b border-border/40 last:border-0 hover:bg-muted/30 cursor-pointer transition-colors"
+                    title={t("Click to view receipt", "रसिद हेर्न क्लिक गर्नुहोस्")}
+                  >
                     <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">{formatTime(row.time)}</td>
                     <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap text-muted-foreground">
                       {row.billNumber ?? <span className="text-muted-foreground/60">—</span>}
@@ -354,7 +406,7 @@ export default function TransactionsTable({
                         {row.paymentStatus}
                       </Badge>
                     </td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
                         <DropdownMenuTrigger
                           render={
@@ -445,18 +497,49 @@ export default function TransactionsTable({
         </DialogContent>
       </Dialog>
 
-      {/* Reprint */}
+      {/* Receipt Details & Reprint Dialog */}
       <Dialog open={!!printTarget} onOpenChange={(next) => !next && setPrintTarget(null)}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>
-              {printTarget ? `Receipt #${receiptLabel(printTarget.billNumber, printTarget.id)}` : ""}
-            </DialogTitle>
-            <DialogDescription>{t("Print this saved bill again on the receipt printer.", "सुरक्षित बिलको रसिद फेरि छाप्नुहोस्.")}</DialogDescription>
+            <div className="flex items-center justify-between gap-2 pr-6">
+              <DialogTitle className="truncate">
+                {printTarget ? `Receipt #${receiptLabel(printTarget.billNumber, printTarget.id)}` : ""}
+              </DialogTitle>
+              {visibleRows.length > 1 && (
+                <div className="flex items-center gap-1 shrink-0">
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    disabled={!hasPrev}
+                    onClick={() => hasPrev && setPrintTarget(visibleRows[printIndex - 1])}
+                    title="Previous bill (←)"
+                    className="h-7 w-7 rounded-full cursor-pointer disabled:opacity-30"
+                  >
+                    <ChevronLeft size={14} />
+                  </Button>
+                  <span className="font-mono text-xs text-muted-foreground select-none">
+                    {printIndex + 1}/{visibleRows.length}
+                  </span>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    disabled={!hasNext}
+                    onClick={() => hasNext && setPrintTarget(visibleRows[printIndex + 1])}
+                    title="Next bill (→)"
+                    className="h-7 w-7 rounded-full cursor-pointer disabled:opacity-30"
+                  >
+                    <ChevronRight size={14} />
+                  </Button>
+                </div>
+              )}
+            </div>
+            <DialogDescription>
+              {t("Print this saved bill or edit lines.", "सुरक्षित बिलको रसिद छाप्नुहोस् वा सम्पादन गर्नुहोस्.")}
+            </DialogDescription>
           </DialogHeader>
           {printTarget && (
             <>
-              <div className="max-h-[50vh] overflow-y-auto rounded-lg border border-border bg-white p-3">
+              <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-border bg-white p-3 shadow-inner">
                 {/* Screen preview; the print copy goes through ReceiptPrintPortal so
                     long receipts paginate instead of being cut off. */}
                 <div>
@@ -502,13 +585,47 @@ export default function TransactionsTable({
                   }}
                 />
               </ReceiptPrintPortal>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setPrintTarget(null)}>
-                  {t("Close", "बन्द")}
-                </Button>
-                <Button onClick={() => window.print()}>
-                  <Printer /> {t("Print", "छाप्नुहोस्")}
-                </Button>
+              <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+                <div className="flex items-center gap-1.5">
+                  {isSaleType(printTarget.typeLabel) && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const target = printTarget;
+                        setPrintTarget(null);
+                        setEditTarget(target);
+                      }}
+                      className="gap-1 text-xs cursor-pointer"
+                    >
+                      <Pencil size={13} />
+                      <span>{t("Edit", "सम्पादन")}</span>
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      const target = printTarget;
+                      setPrintTarget(null);
+                      setVoidTarget(target);
+                    }}
+                    className="gap-1 text-xs text-destructive hover:text-destructive cursor-pointer"
+                  >
+                    <Undo2 size={13} />
+                    <span>{t("Void", "रद्द")}</span>
+                  </Button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setPrintTarget(null)} className="cursor-pointer">
+                    {t("Close", "बन्द")}
+                  </Button>
+                  <Button size="sm" onClick={() => window.print()} className="cursor-pointer">
+                    <Printer size={14} />
+                    <span>{t("Print", "छाप्नुहोस्")}</span>
+                  </Button>
+                </div>
               </DialogFooter>
             </>
           )}

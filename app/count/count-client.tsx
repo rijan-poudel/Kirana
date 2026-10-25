@@ -45,9 +45,18 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   const [entries, setEntries] = useState<Record<string, string>>({});
   const [term, setTerm] = useState("");
   const [filter, setFilter] = useState<"all" | "uncounted" | "diffs">("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [submitting, setSubmitting] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const inputs = useRef<Map<string, HTMLInputElement>>(new Map());
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of products) {
+      if (p.category) set.add(p.category);
+    }
+    return Array.from(set).sort();
+  }, [products]);
 
   const counted = useMemo(() => {
     const rows: { row: CountRow; counted: number }[] = [];
@@ -70,6 +79,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   const visible = useMemo(() => {
     const needle = term.trim().toLowerCase();
     return products.filter((p) => {
+      if (selectedCategory !== "all" && p.category !== selectedCategory) return false;
       const isCounted = entries[p.id] !== undefined && entries[p.id].trim() !== "";
       if (filter === "uncounted" && isCounted) return false;
       if (filter === "diffs" && !mismatchIds.has(p.id)) return false;
@@ -80,7 +90,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
         (p.barcode ?? "").toLowerCase().includes(needle)
       );
     });
-  }, [products, entries, term, filter, mismatchIds]);
+  }, [products, entries, term, filter, mismatchIds, selectedCategory]);
 
   // A barcode scanner types fast and ends with Enter, so Enter means "next
   // uncounted product" — that is what makes the walk fast.
@@ -345,6 +355,30 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             </span>
           </Chip>
         </div>
+
+        {categories.length > 1 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden touch-pan-x">
+            <Chip
+              type="button"
+              pressed={selectedCategory === "all"}
+              onClick={() => setSelectedCategory("all")}
+              className="shrink-0 text-xs font-semibold"
+            >
+              {t("All Categories", "सबै वर्ग")}
+            </Chip>
+            {categories.map((cat) => (
+              <Chip
+                key={cat}
+                type="button"
+                pressed={selectedCategory === cat}
+                onClick={() => setSelectedCategory(cat)}
+                className="shrink-0 text-xs font-semibold"
+              >
+                {cat}
+              </Chip>
+            ))}
+          </div>
+        )}
       </div>
 
       {visible.length === 0 ? (
@@ -362,17 +396,18 @@ export default function CountClient({ products }: { products: CountRow[] }) {
           description={
             products.length === 0
               ? t("Receive stock first — the count sheet lists whatever is on the shelf.", "पहिले स्टक भर्नुहोस् — गणना सूचीमा सेल्फका सामान देखिन्छन्.")
-              : filter !== "all" || term
+              : filter !== "all" || term || selectedCategory !== "all"
                 ? t("Clear your search or switch filters to view all products.", "सबै सामान हेर्न खोजी खाली गर्नुहोस् वा फिल्टर बदल्नुहोस्।")
                 : t("Try a different product name or barcode.", "अर्को सामानको नाम वा बारकोड खोज्नुहोस्.")
           }
         >
-          {filter !== "all" || term ? (
+          {filter !== "all" || term || selectedCategory !== "all" ? (
             <Button
               variant="outline"
               onClick={() => {
                 setFilter("all");
                 setTerm("");
+                setSelectedCategory("all");
               }}
             >
               {t("Show all products", "सबै सामान देखाउनुहोस्")}
