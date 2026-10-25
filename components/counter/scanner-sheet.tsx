@@ -25,6 +25,10 @@ export function ScannerSheet({
       inline={true}
       active={active}
       onActiveChange={onActiveChange}
+      onDeactivate={() => {
+        onOpenChange(false);
+        onActiveChange(false);
+      }}
       labelForCode={labelForCode}
     />
   );

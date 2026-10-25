@@ -37,6 +37,7 @@ export function ProductShelf({
   onPanModeChange,
   onAddToCart,
   onOpenScanner,
+  scannerOpen,
   onOpenReturn,
   onOpenQuickAdd,
   onOpenRecentBills,
@@ -51,6 +52,7 @@ export function ProductShelf({
   onPanModeChange: (v: boolean) => void;
   onAddToCart: (p: ProductCardData) => void;
   onOpenScanner: () => void;
+  scannerOpen?: boolean;
   onOpenReturn?: () => void;
   onOpenQuickAdd?: (name?: string) => void;
   onOpenRecentBills?: () => void;
@@ -192,7 +194,15 @@ export function ProductShelf({
       const barcodeMatch = products.find(
         (p) => p.barcode && p.barcode.trim().toLowerCase() === trimmed.toLowerCase()
       );
-      if (barcodeMatch && barcodeMatch.stockQuantity > 0) {
+      if (barcodeMatch) {
+        if (barcodeMatch.stockQuantity <= 0) {
+          toast.warning(
+            lang === "ne"
+              ? `${barcodeMatch.name} स्टकमा छैन (० ${barcodeMatch.baseUnit})। पहिले स्टक थप्नुहोस्।`
+              : `${barcodeMatch.name} is out of stock (0 ${barcodeMatch.baseUnit}). Please receive stock in Inventory.`
+          );
+          return;
+        }
         playScanBeep();
         onAddToCart(barcodeMatch);
         setQuery("");
@@ -203,7 +213,15 @@ export function ProductShelf({
       const exactNameMatch = filteredProducts.find(
         (p) => p.name.trim().toLowerCase() === trimmed.toLowerCase()
       );
-      if (exactNameMatch && exactNameMatch.stockQuantity > 0) {
+      if (exactNameMatch) {
+        if (exactNameMatch.stockQuantity <= 0) {
+          toast.warning(
+            lang === "ne"
+              ? `${exactNameMatch.name} स्टकमा छैन (० ${exactNameMatch.baseUnit})। पहिले स्टक थप्नुहोस्।`
+              : `${exactNameMatch.name} is out of stock (0 ${exactNameMatch.baseUnit}). Please receive stock in Inventory.`
+          );
+          return;
+        }
         playScanBeep();
         onAddToCart(exactNameMatch);
         setQuery("");
@@ -211,9 +229,18 @@ export function ProductShelf({
       }
 
       // 3. If there is exactly 1 visible product matching the search
-      if (filteredProducts.length === 1 && filteredProducts[0].stockQuantity > 0) {
+      if (filteredProducts.length === 1) {
+        const singleMatch = filteredProducts[0];
+        if (singleMatch.stockQuantity <= 0) {
+          toast.warning(
+            lang === "ne"
+              ? `${singleMatch.name} स्टकमा छैन (० ${singleMatch.baseUnit})।`
+              : `${singleMatch.name} is out of stock (0 ${singleMatch.baseUnit}).`
+          );
+          return;
+        }
         playScanBeep();
-        onAddToCart(filteredProducts[0]);
+        onAddToCart(singleMatch);
         setQuery("");
         return;
       }
@@ -292,8 +319,17 @@ export function ProductShelf({
             <button
               type="button"
               onClick={onOpenScanner}
-              className="flex h-9.5 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-brand/40 hover:bg-surface-muted active:scale-95 cursor-pointer"
-              title="Open Camera Scanner"
+              className={cn(
+                "flex h-9.5 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold shadow-2xs transition-all active:scale-95 cursor-pointer",
+                scannerOpen
+                  ? "border-brand bg-brand/10 text-brand font-bold"
+                  : "border-border bg-surface text-ink hover:border-brand/40 hover:bg-surface-muted"
+              )}
+              title={
+                scannerOpen
+                  ? (lang === "ne" ? "क्यामेरा बन्द गर्नुहोस् (Esc)" : "Close Camera Scanner (Esc)")
+                  : (lang === "ne" ? "क्यामेरा खोल्नुहोस्" : "Open Camera Scanner")
+              }
             >
               <Camera className="h-4 w-4 text-brand" />
               <span className="hidden sm:inline">{lang === "ne" ? "क्यामेरा" : "Camera"}</span>
@@ -435,14 +471,24 @@ export function ProductShelf({
             return (
               <div
                 key={product.id}
-                onClick={() => !isOut && onAddToCart(product)}
+                onClick={() => {
+                  if (isOut) {
+                    toast.warning(
+                      lang === "ne"
+                        ? `${product.name} स्टकमा छैन (० ${product.baseUnit})। पहिले स्टक थप्नुहोस्।`
+                        : `${product.name} is out of stock (0 ${product.baseUnit}). Please receive stock in Inventory before selling.`
+                    );
+                    return;
+                  }
+                  onAddToCart(product);
+                }}
                 className={cn(
-                  "group relative flex flex-col justify-between rounded-2xl border p-2.5 sm:p-3 transition-all duration-150 select-none",
+                  "group relative flex flex-col justify-between rounded-2xl border p-2.5 sm:p-3 transition-all duration-150 select-none cursor-pointer",
                   theme.bg,
                   theme.border,
                   isOut
-                    ? "opacity-60 cursor-not-allowed"
-                    : "hover:scale-[1.02] hover:shadow-xs hover:border-brand/40 active:scale-[0.98] cursor-pointer"
+                    ? "opacity-60 hover:border-danger/40"
+                    : "hover:scale-[1.02] hover:shadow-xs hover:border-brand/40 active:scale-[0.98]"
                 )}
               >
                 {/* Top row: Category tag & stock status */}
@@ -494,13 +540,25 @@ export function ProductShelf({
 
                   <button
                     type="button"
-                    disabled={isOut}
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (isOut) {
+                        toast.warning(
+                          lang === "ne"
+                            ? `${product.name} स्टकमा छैन (० ${product.baseUnit})।`
+                            : `${product.name} is out of stock (0 ${product.baseUnit}).`
+                        );
+                        return;
+                      }
                       onAddToCart(product);
                     }}
-                    className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-brand-foreground shadow-2xs transition-transform group-hover:scale-110 active:scale-95 disabled:opacity-40 cursor-pointer"
-                    title={`Add 1 ${product.baseUnit} to bill`}
+                    className={cn(
+                      "flex h-7 w-7 items-center justify-center rounded-full shadow-2xs transition-transform cursor-pointer",
+                      isOut
+                        ? "bg-surface-muted text-ink-muted opacity-60"
+                        : "bg-brand text-brand-foreground group-hover:scale-110 active:scale-95"
+                    )}
+                    title={isOut ? "Out of stock" : `Add 1 ${product.baseUnit} to bill`}
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>

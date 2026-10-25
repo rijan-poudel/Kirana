@@ -186,6 +186,38 @@ comes off that screen; analytics is an after-close activity.
 
 ---
 
+## Phase 7: End-to-End User Flow & Action Continuity Audit (2026-10-25)
+
+Comprehensive audit and resolution of navigation continuity, repetitive action loops ("What if I want to do that same thing again?"), stock exploration ("clicking the stock takes me somewhere, how easy is it to go back?"), and checkout transitions.
+
+- [x] **Reorder Sheet In-Place Stock Receiving**:
+  - Replaced jarring `router.push('/inventory?receive=...')` redirect with an in-place `StockAdjustDialog` mounted directly inside `/reorder` (`app/reorder/reorder-client.tsx`).
+  - Receiving an item no longer loses the user's place in the reorder sheet: the user can replenish Item 1, Item 2, and Item 3 sequentially without navigating away.
+  - Added direct "View in Inventory" link for deep product edits, accompanied by a dedicated return banner in `/inventory` (`"← Back to Reorder"`).
+- [x] **Stock Exploration & Movement Ledger Filtering**:
+  - Upgraded `StockMovesTable` with product-specific filtering and real-time movement search (`app/inventory/stock-moves-table.tsx`).
+  - Added "View Movements Ledger / इतिहास" in product quick actions and made the "Stock On Hand" column clickable: clicking immediately scrolls down and filters the ledger to that product.
+  - Added 1-click `"Show All Products"` reset button and `"Back to top"` shortcut, making it effortless to review stock history and return immediately to the catalog.
+  - Added "Expiring Soon" filter chip to `/inventory` and connected notification bell expiring alert to `/inventory?filter=expiring`.
+  - Made StatCards interactive: clicking "Stock Alerts" toggles low/out of stock filters, clicking "Total Products" resets all filters.
+- [x] **Repetitive Action Acceleration ("Save & Add Another")**:
+  - Added "Save & Add Another" in `ProductDialog` (`app/inventory/product-dialog.tsx`), retaining category and unit defaults while auto-refocusing the name field for lightning-fast product batch entry.
+  - Added "Save & Add Another" in `KhataCustomerDialog` (`app/khata/khata-customer-dialog.tsx`) to rapidly add notebooks of customer accounts.
+  - Added "Save & Add Another" in `SupplierFormDialog` (`app/suppliers/suppliers-client.tsx`) to quickly register multiple vendors.
+- [x] **Udharo Khata History ⇄ Payment Transition**:
+  - Added direct "Record Payment (उधारो दाखिला)" and "Refund Advance" action buttons inside `KhataHistoryDialog` (`app/khata/khata-history-dialog.tsx`).
+  - Shopkeeper can review a customer's history/balance and immediately record payment without closing the dialog or searching for the customer again.
+- [x] **Counter Next-Customer Auto-Transition**:
+  - When a previous sale is finished and displaying the receipt, scanning an item (via hardware barcode scanner or phone scanner) or clicking a shelf product now automatically clears the previous receipt and begins a fresh sale with that item.
+  - Clicking or searching out-of-stock items now displays clear, informative feedback toasts rather than failing silently.
+- [x] **Verification**:
+  - Full TypeScript check: 0 errors (`npx tsc --noEmit`).
+  - Full unit & integration test suite: 17/17 suites passing (`npm test`).
+  - Production Next.js build: passing cleanly (`npm run build`).
+  - Full Playwright E2E & visual QA suite: 71/71 tests passing (`npx playwright test`).
+
+---
+
 ## Decisions Made
 - Executed autonomous redesign end-to-end strictly on branch `redesign/v2`.
 - Backed up SQLite database before any schema change to `backups/pre-redesign-20261023_145713.db`.

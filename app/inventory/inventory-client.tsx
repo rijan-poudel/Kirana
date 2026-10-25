@@ -3,8 +3,11 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ArrowLeft,
   Boxes,
   Camera,
+  Clock,
+  History,
   Layers,
   Package,
   PackageCheck,
@@ -49,6 +52,9 @@ export default function InventoryClient({
   receiveId,
   receiveQty,
   receiveUnit,
+  initialFilter = "all",
+  initialSearch = "",
+  returnTo,
 }: {
   products: ProductCardData[];
   moves: StockMoveData[];
@@ -56,14 +62,22 @@ export default function InventoryClient({
   receiveId?: string;
   receiveQty?: number;
   receiveUnit?: string;
+  initialFilter?: string;
+  initialSearch?: string;
+  returnTo?: string;
 }) {
   const router = useRouter();
   const books = useBooksAction();
   const { lang, t } = useLanguage();
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialSearch || "");
   const [selectedCategory, setSelectedCategory] = useState("all");
-  const [stockFilter, setStockFilter] = useState<"all" | "ok" | "low" | "out">("all");
+  const [stockFilter, setStockFilter] = useState<"all" | "ok" | "low" | "out" | "expiring">(
+    (["all", "ok", "low", "out", "expiring"].includes(initialFilter)
+      ? initialFilter
+      : "all") as any
+  );
+  const [selectedMoveProduct, setSelectedMoveProduct] = useState<string | null>(null);
 
   // Dialog targets
   const [productFormTarget, setProductFormTarget] = useState<"new" | ProductCardData | null>(null);
@@ -71,7 +85,7 @@ export default function InventoryClient({
   const [labelsDialogOpen, setLabelsDialogOpen] = useState(false);
   const [selectedLabelProductId, setSelectedLabelProductId] = useState<string | null>(null);
 
-  // Auto-open stock adjustment dialog when redirected from /reorder with receiveId
+  // Auto-open stock adjustment dialog when redirected with receiveId
   useMemo(() => {
     if (receiveId) {
       const match = products.find((p) => p.id === receiveId);
@@ -81,6 +95,26 @@ export default function InventoryClient({
     }
   }, [receiveId, products]);
 
+  function handleCloseStockAdjust() {
+    setStockAdjustTarget(null);
+    if (typeof window !== "undefined" && window.location.search) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("receive");
+      url.searchParams.delete("qty");
+      url.searchParams.delete("unit");
+      const qs = url.searchParams.toString();
+      window.history.replaceState({}, "", url.pathname + (qs ? `?${qs}` : ""));
+    }
+  }
+
+  function handleViewMovements(productName: string) {
+    setSelectedMoveProduct(productName);
+    const el = document.getElementById("stock-moves-ledger");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
   // Categories list
   const existingCategories = useMemo(() => {
     const set = new Set<string>();
@@ -88,6 +122,12 @@ export default function InventoryClient({
       if (p.category) set.add(p.category);
     }
     return Array.from(set).sort();
+  }, [products]);
+
+  // Expiring items (within 15 days or past)
+  const expiringProducts = useMemo(() => {
+    const in15Days = Date.now() + 15 * 86400000;
+    return products.filter((p) => p.expiryDate && new Date(p.expiryDate).getTime() <= in15Days);
   }, [products]);
 
   // Statistics
@@ -112,11 +152,16 @@ export default function InventoryClient({
   // Filtered products list
   const filteredProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const in15Days = Date.now() + 15 * 86400000;
     return products.filter((p) => {
       if (selectedCategory !== "all" && p.category !== selectedCategory) return false;
       if (stockFilter === "low" && (p.stockQuantity > p.lowStockAt || p.stockQuantity <= 0)) return false;
       if (stockFilter === "out" && p.stockQuantity > 0) return false;
       if (stockFilter === "ok" && p.stockQuantity <= p.lowStockAt) return false;
+      if (stockFilter === "expiring") {
+        if (!p.expiryDate) return false;
+        if (new Date(p.expiryDate).getTime() > in15Days) return false;
+      }
 
       if (!q) return true;
       return (
@@ -176,25 +221,75 @@ export default function InventoryClient({
         }
       />
 
+      {/* ── CONTEXT RETURN BANNER (when navigated from Reorder or external) ── */}
+      {returnTo && (
+        <div className="flex items-center justify-between rounded-2xl border border-brand/30 bg-brand/5 px-4 py-2.5 shadow-2xs">
+          <div className="flex items-center gap-2.5 text-xs font-semibold text-ink">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand/10 text-brand">
+              <Boxes className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="font-bold">
+                {lang === "ne" ? "पुनः अर्डर सूचीबाट आउनुभएको हो" : "Navigated from Reorder Sheet"}
+              </p>
+              <p className="text-ink-muted text-xs font-normal">
+                {lang === "ne"
+                  ? "यहाँ स्टक मिलाएपछि सजिलै अर्डर सूचीमा फर्कन सक्नुहुन्छ।"
+                  : "Review or adjust stock, then easily return to finish reordering."}
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => router.push(returnTo)}
+            className="h-8 gap-1.5 rounded-full border-brand/40 text-xs font-bold text-brand hover:bg-brand hover:text-brand-foreground cursor-pointer"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>{lang === "ne" ? "← पुनः अर्डरमा फर्कनुहोस्" : "← Back to Reorder"}</span>
+          </Button>
+        </div>
+      )}
+
       {/* ── SECONDARY PILL SUBNAV (replaces inventory-nav) ── */}
       <InventorySubNav reorderCount={lowStockProducts + outOfStockProducts} />
 
       {/* ── STAT CARDS ── */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label={lang === "ne" ? "कुल सामान संख्या" : "Total Products"}
-          value={`${totalProducts} Items`}
-          subtitle={`${existingCategories.length} Categories`}
-          icon={Boxes}
-          variant="default"
-        />
-        <StatCard
-          label={lang === "ne" ? "कम / सकिएको स्टक" : "Stock Alerts"}
-          value={`${lowStockProducts + outOfStockProducts} Items`}
-          subtitle={`${outOfStockProducts} Out of stock, ${lowStockProducts} Low`}
-          icon={TriangleAlert}
-          variant={lowStockProducts + outOfStockProducts > 0 ? "warning" : "success"}
-        />
+        <div
+          onClick={() => {
+            setStockFilter("all");
+            setSelectedCategory("all");
+            setQuery("");
+          }}
+          className="cursor-pointer transition-transform hover:scale-[1.01] active:scale-[0.99]"
+          title="Click to reset filters and view all products"
+        >
+          <StatCard
+            label={lang === "ne" ? "कुल सामान संख्या" : "Total Products"}
+            value={`${totalProducts} Items`}
+            subtitle={`${existingCategories.length} Categories`}
+            icon={Boxes}
+            variant="default"
+          />
+        </div>
+        <div
+          onClick={() => {
+            setStockFilter(
+              stockFilter === "low" ? "out" : stockFilter === "out" ? "all" : "low"
+            );
+          }}
+          className="cursor-pointer transition-transform hover:scale-[1.01] active:scale-[0.99]"
+          title="Click to filter by low stock or out of stock"
+        >
+          <StatCard
+            label={lang === "ne" ? "कम / सकिएको स्टक" : "Stock Alerts"}
+            value={`${lowStockProducts + outOfStockProducts} Items`}
+            subtitle={`${outOfStockProducts} Out of stock, ${lowStockProducts} Low`}
+            icon={TriangleAlert}
+            variant={lowStockProducts + outOfStockProducts > 0 ? "warning" : "success"}
+          />
+        </div>
         <StatCard
           label={lang === "ne" ? "कुल खुद्रा स्टक मूल्य" : "Retail Valuation"}
           value={<Amount value={totalRetailValuation} size="xl" color="brand" weight="bold" />}
@@ -263,6 +358,17 @@ export default function InventoryClient({
             >
               {lang === "ne" ? "सकियो" : "Out of Stock"} ({outOfStockProducts})
             </Chip>
+            {(expiringProducts.length > 0 || stockFilter === "expiring") && (
+              <Chip
+                tone="danger"
+                pressed={stockFilter === "expiring"}
+                onClick={() => setStockFilter("expiring")}
+                size="sm"
+              >
+                <Clock className="h-3 w-3 mr-1" />
+                {lang === "ne" ? "म्याद सकिँदै" : "Expiring Soon"} ({expiringProducts.length})
+              </Chip>
+            )}
           </div>
         </div>
 
@@ -358,8 +464,16 @@ export default function InventoryClient({
               const isOut = p.stockQuantity <= 0;
               const isLow = p.stockQuantity <= p.lowStockAt && !isOut;
               return (
-                <div className="space-y-1">
-                  <div className="flex items-center gap-1.5 font-mono text-sm font-bold">
+                <div
+                  onClick={() => handleViewMovements(p.name)}
+                  className="space-y-1 cursor-pointer group"
+                  title={
+                    lang === "ne"
+                      ? "यो सामानको कारोबार इतिहास हेर्न क्लिक गर्नुहोस्"
+                      : "Click to view movement history for this product"
+                  }
+                >
+                  <div className="flex items-center gap-1.5 font-mono text-sm font-bold group-hover:underline">
                     <span className={isOut ? "text-status-danger-text" : isLow ? "text-status-warning-text" : "text-ink"}>
                       {formatQuantity(p.stockQuantity)} {p.baseUnit}
                     </span>
@@ -369,6 +483,9 @@ export default function InventoryClient({
                       <StatusPill status="LOW_STOCK" withDot={false} />
                     ) : null}
                   </div>
+                  <p className="text-xs text-brand font-medium opacity-0 group-hover:opacity-100 transition-opacity">
+                    {lang === "ne" ? "इतिहास हेर्नुहोस् ↓" : "View moves ↓"}
+                  </p>
                 </div>
               );
             },
@@ -453,6 +570,10 @@ export default function InventoryClient({
                     onClick: () => setStockAdjustTarget(p),
                   },
                   {
+                    label: lang === "ne" ? "कारोबार इतिहास हेर्नुहोस्" : "View Movements Ledger",
+                    onClick: () => handleViewMovements(p.name),
+                  },
+                  {
                     label: lang === "ne" ? "बारकोड स्टिकर छाप्नुहोस्" : "Print Barcode Sticker",
                     onClick: () => {
                       setSelectedLabelProductId(p.id);
@@ -472,7 +593,11 @@ export default function InventoryClient({
       />
 
       {/* ── STOCK MOVEMENT LEDGER ── */}
-      <StockMovesTable moves={moves} />
+      <StockMovesTable
+        moves={moves}
+        selectedProductName={selectedMoveProduct}
+        onClearSelectedProduct={() => setSelectedMoveProduct(null)}
+      />
 
       {/* ── DIALOGS ── */}
       <ProductDialog
@@ -487,8 +612,11 @@ export default function InventoryClient({
         suppliers={suppliers}
         initialQuantity={stockAdjustTarget?.id === receiveId ? receiveQty : undefined}
         initialUnit={stockAdjustTarget?.id === receiveId ? receiveUnit : undefined}
-        onClose={() => setStockAdjustTarget(null)}
-        onSaved={() => router.refresh()}
+        onClose={handleCloseStockAdjust}
+        onSaved={() => {
+          handleCloseStockAdjust();
+          router.refresh();
+        }}
       />
 
       <BarcodeLabelsDialog

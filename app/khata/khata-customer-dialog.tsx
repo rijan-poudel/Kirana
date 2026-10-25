@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { Loader2 } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +33,7 @@ export function KhataCustomerDialog({
   const [address, setAddress] = useState("");
   const [creditLimitStr, setCreditLimitStr] = useState("");
   const [saving, setSaving] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!target) return;
@@ -108,6 +109,54 @@ export function KhataCustomerDialog({
     }
   }
 
+  async function handleSaveAndAddAnother() {
+    if (saving || target?.mode !== "new") return;
+
+    if (!name.trim()) {
+      toast.error(lang === "ne" ? "ग्राहकको नाम आवश्यक छ।" : "Customer name is required.");
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (!address.trim()) {
+      toast.error(lang === "ne" ? "ठेगाना आवश्यक छ।" : "Address is required.");
+      return;
+    }
+
+    const limitVal = parseFloat(creditLimitStr);
+    const creditLimit = !isNaN(limitVal) && limitVal > 0 ? limitVal : null;
+
+    setSaving(true);
+    try {
+      const res = await createCustomer({
+        name: name.trim(),
+        phone: phone.trim(),
+        address: address.trim(),
+        creditLimit,
+      });
+
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+
+      toast.success(
+        lang === "ne"
+          ? `${name} खातामा थपियो! अर्को ग्राहक थप्नुहोस्।`
+          : `${name} added to khata! Ready for next customer.`
+      );
+      onSaved();
+      setName("");
+      setPhone("");
+      setAddress("");
+      setCreditLimitStr("");
+      setTimeout(() => nameInputRef.current?.focus(), 50);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save customer");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <Dialog open={Boolean(target)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
@@ -131,6 +180,7 @@ export function KhataCustomerDialog({
                 {lang === "ne" ? "ग्राहकको नाम *" : "Customer Name *"}
               </label>
               <Input
+                ref={nameInputRef}
                 autoFocus
                 required
                 value={name}
@@ -185,9 +235,25 @@ export function KhataCustomerDialog({
           </div>
 
           <DialogFooter showCloseButton>
-            <Button type="submit" disabled={saving}>
+            {target.mode === "new" && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleSaveAndAddAnother}
+                disabled={saving}
+                className="gap-1.5 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{lang === "ne" ? "सुरक्षित गरी अर्को थप्नुहोस्" : "Save & Add Another"}</span>
+              </Button>
+            )}
+            <Button type="submit" disabled={saving} className="cursor-pointer">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              <span>{target.mode === "new" ? "Save Customer" : "Update Customer"}</span>
+              <span>
+                {target.mode === "new"
+                  ? lang === "ne" ? "ग्राहक सुरक्षित गर्नुहोस्" : "Save Customer"
+                  : lang === "ne" ? "विवरण अद्यावधिक गर्नुहोस्" : "Update Customer"}
+              </span>
             </Button>
           </DialogFooter>
         </form>

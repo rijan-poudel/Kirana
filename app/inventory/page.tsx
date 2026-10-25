@@ -7,11 +7,25 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Stock" };
 
-export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ receive?: string; qty?: string; unit?: string }> }) {
+export default async function InventoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    receive?: string;
+    qty?: string;
+    unit?: string;
+    filter?: string;
+    search?: string;
+    returnTo?: string;
+  }>;
+}) {
   const params = await searchParams;
   const receiveId = params.receive ?? "";
   const receiveQty = params.qty ? Number(params.qty) : 0;
   const receiveUnit = params.unit ?? "";
+  const initialFilter = params.filter ?? "all";
+  const initialSearch = params.search ?? "";
+  const returnTo = params.returnTo ?? "";
 
   const [products, moves, suppliers] = await Promise.all([
     prisma.product.findMany({
@@ -74,6 +88,9 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       receiveId={receiveId}
       receiveQty={receiveQty}
       receiveUnit={receiveUnit}
+      initialFilter={initialFilter}
+      initialSearch={initialSearch}
+      returnTo={returnTo}
     />
   );
 }

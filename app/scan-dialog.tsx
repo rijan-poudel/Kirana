@@ -435,14 +435,26 @@ export default function ScanDialog({
     setManualCode("");
   }
 
-  function close() {
+  const done = useCallback(() => {
     onOpenChange(false);
-  }
+    onActiveChange?.(false);
+    onDeactivate?.();
+  }, [onOpenChange, onActiveChange, onDeactivate]);
 
-  function done() {
-    if (inline) onDeactivate?.();
-    else onOpenChange(false);
-  }
+  const close = useCallback(() => {
+    done();
+  }, [done]);
+
+  useEffect(() => {
+    if (!open) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        done();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, done]);
 
   // ── Dragging (inline card) ────────────────────────────────────────────
   function startDrag(event: React.PointerEvent) {

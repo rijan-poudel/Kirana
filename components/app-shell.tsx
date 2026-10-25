@@ -547,7 +547,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {/* Near Expiry */}
                       {alerts.expiringCount > 0 && (
                         <Link
-                          href="/inventory"
+                          href="/inventory?filter=expiring"
                           onClick={() => setProfileOpen(false)}
                           className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-surface-muted p-2 transition-colors"
                         >

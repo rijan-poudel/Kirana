@@ -49,6 +49,7 @@ export function ProductDialog({
   const [scanOpen, setScanOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!target) return;
@@ -245,6 +246,94 @@ export function ProductDialog({
     }
   }
 
+  async function handleSaveAndAddAnother() {
+    if (saving || target !== "new") return;
+
+    if (!name.trim()) {
+      toast.error(lang === "ne" ? "सामानको नाम आवश्यक छ।" : "Product name is required.");
+      nameInputRef.current?.focus();
+      return;
+    }
+
+    const rPrice = parseInputNumber(retailPrice);
+    if ("error" in rPrice) {
+      toast.error(rPrice.error);
+      return;
+    }
+
+    const wPrice = wholesalePrice.trim() ? parseInputNumber(wholesalePrice) : rPrice;
+    if ("error" in wPrice) {
+      toast.error(wPrice.error);
+      return;
+    }
+
+    const cPrice = costPrice.trim() ? parseInputNumber(costPrice) : { value: 0 };
+    if ("error" in cPrice) {
+      toast.error(cPrice.error);
+      return;
+    }
+
+    const stockQty = stockQuantity.trim() ? parseInputNumber(stockQuantity) : { value: 0 };
+    if ("error" in stockQty) {
+      toast.error(stockQty.error);
+      return;
+    }
+
+    const lowStock = lowStockAt.trim() ? parseInputNumber(lowStockAt) : null;
+    const finalLowStock = lowStock && !("error" in lowStock) ? lowStock.value : DEFAULT_LOW_STOCK_AT;
+
+    const validUnits = units
+      .filter((u) => u.name.trim() && parseFloat(u.factor) > 0)
+      .map((u) => ({ name: u.name.trim(), factor: parseFloat(u.factor) }));
+
+    const input: ProductInput = {
+      name: name.trim(),
+      category: category.trim() || "General",
+      barcode: barcode.trim(),
+      baseUnit,
+      retailPrice: rPrice.value,
+      wholesalePrice: wPrice.value,
+      costPrice: cPrice.value,
+      openingStock: stockQty.value,
+      lowStockAt: finalLowStock,
+      sellAs,
+      units: validUnits,
+      expiryDate: expiryDate ? new Date(expiryDate).toISOString() : null,
+      imageUrl: imageUrl.trim() || null,
+    };
+
+    setSaving(true);
+    try {
+      const res = await createProduct(input);
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(
+        lang === "ne"
+          ? `${name} दर्ता भयो! अर्को सामान थप्नुहोस्।`
+          : `Created ${name}! Ready for next product.`
+      );
+      onSaved();
+      // Keep category and baseUnit for rapid entry, clear the rest
+      setName("");
+      setBarcode("");
+      setRetailPrice("");
+      setWholesalePrice("");
+      setCostPrice("");
+      setStockQuantity("0");
+      setLowStockAt(String(DEFAULT_LOW_STOCK_AT));
+      setUnits([]);
+      setExpiryDate("");
+      setImageUrl("");
+      setTimeout(() => nameInputRef.current?.focus(), 50);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save product");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <>
       <Dialog open={Boolean(target)} onOpenChange={(open) => !open && onClose()}>
@@ -270,6 +359,8 @@ export function ProductDialog({
                   {lang === "ne" ? "सामानको नाम *" : "Product Name *"}
                 </label>
                 <Input
+                  ref={nameInputRef}
+                  id="product-name-input"
                   required
                   autoFocus
                   value={name}
@@ -553,9 +644,25 @@ export function ProductDialog({
             </div>
 
             <DialogFooter showCloseButton>
-              <Button type="submit" disabled={saving}>
+              {target === "new" && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={handleSaveAndAddAnother}
+                  disabled={saving}
+                  className="gap-1.5 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{lang === "ne" ? "सुरक्षित गरी अर्को थप्नुहोस्" : "Save & Add Another"}</span>
+                </Button>
+              )}
+              <Button type="submit" disabled={saving} className="cursor-pointer">
                 {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                <span>{target === "new" ? "Save Product" : "Save Changes"}</span>
+                <span>
+                  {target === "new"
+                    ? lang === "ne" ? "सामान सुरक्षित गर्नुहोस्" : "Save Product"
+                    : lang === "ne" ? "परिवर्तन सुरक्षित गर्नुहोस्" : "Save Changes"}
+                </span>
               </Button>
             </DialogFooter>
           </form>

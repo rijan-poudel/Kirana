@@ -10,6 +10,7 @@ import {
   Printer,
   Receipt,
   User,
+  Wallet,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -33,9 +34,13 @@ import StatementPrint from "./statement-print";
 export function KhataHistoryDialog({
   customer,
   onClose,
+  onOpenPayment,
+  onOpenPayout,
 }: {
   customer: CustomerOption | null;
   onClose: () => void;
+  onOpenPayment?: (c: CustomerOption) => void;
+  onOpenPayout?: (c: CustomerOption) => void;
 }) {
   const { lang } = useLanguage();
   const [data, setData] = useState<CustomerHistoryData | null>(null);
@@ -102,14 +107,43 @@ export function KhataHistoryDialog({
 
         {/* WhatsApp & Reminder Toolbar */}
         <div className="flex flex-wrap items-center gap-2 border-y border-border/70 py-2.5 my-2">
+          {onOpenPayment && (
+            <Button
+              size="xs"
+              variant="default"
+              onClick={() => {
+                onClose();
+                onOpenPayment(customer);
+              }}
+              className="gap-1.5 rounded-full shadow-2xs cursor-pointer"
+            >
+              <Wallet className="h-3.5 w-3.5" />
+              <span>{lang === "ne" ? "उधारो दाखिला (Payment)" : "Record Payment"}</span>
+            </Button>
+          )}
+
+          {customer.currentBalance < -0.01 && onOpenPayout && (
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                onClose();
+                onOpenPayout(customer);
+              }}
+              className="gap-1.5 rounded-full cursor-pointer"
+            >
+              <span>{lang === "ne" ? "एडभान्स फिर्ता" : "Refund Advance"}</span>
+            </Button>
+          )}
+
           {customer.phone && (
-            <Button size="xs" variant="accent" onClick={openWhatsApp}>
+            <Button size="xs" variant="accent" onClick={openWhatsApp} className="cursor-pointer">
               <MessageCircle className="h-3.5 w-3.5" />
               <span>{lang === "ne" ? "ह्वाट्सएपमा सम्झाउने" : "Send WhatsApp"}</span>
             </Button>
           )}
 
-          <Button size="xs" variant="secondary" onClick={copyReminder}>
+          <Button size="xs" variant="secondary" onClick={copyReminder} className="cursor-pointer">
             <Copy className="h-3.5 w-3.5" />
             <span>{lang === "ne" ? "सन्देश कपी" : "Copy Reminder"}</span>
           </Button>
@@ -119,7 +153,7 @@ export function KhataHistoryDialog({
             entries={data?.entries ?? []}
             totals={data?.totals}
             trigger={(onPrint) => (
-              <Button size="xs" variant="outline" onClick={onPrint}>
+              <Button size="xs" variant="outline" onClick={onPrint} className="cursor-pointer">
                 <Printer className="h-3.5 w-3.5" />
                 <span>{lang === "ne" ? "स्टेटमेन्ट प्रिन्ट" : "Print Statement"}</span>
               </Button>

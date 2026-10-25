@@ -104,6 +104,34 @@ function SupplierFormDialog({
     }
   }
 
+  async function submitAndAddAnother() {
+    if (!name.trim()) {
+      setError("Supplier name is required.");
+      return;
+    }
+    setBusy(true);
+    let response: Awaited<ReturnType<typeof createSupplier>>;
+    try {
+      response = await createSupplier({ name, phone, address });
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setBusy(false);
+      return;
+    }
+    setBusy(false);
+    if (response.ok) {
+      toast.success(`${name} added! Ready for next supplier.`);
+      router.refresh();
+      setName("");
+      setPhone("");
+      setAddress("");
+      setError("");
+      setTimeout(() => document.getElementById("sup-name")?.focus(), 50);
+    } else {
+      setError(response.error);
+    }
+  }
+
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="sm:max-w-md">
@@ -146,7 +174,19 @@ function SupplierFormDialog({
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={busy}>
+          {!supplier && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={submitAndAddAnother}
+              disabled={busy}
+              className="gap-1.5 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Save & Add Another</span>
+            </Button>
+          )}
+          <Button onClick={submit} disabled={busy} className="cursor-pointer">
             {busy ? <Loader2 className="animate-spin" /> : null}
             {supplier ? "Save changes" : "Add supplier"}
           </Button>

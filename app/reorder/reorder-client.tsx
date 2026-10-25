@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import {
   Boxes,
@@ -28,6 +29,7 @@ import type { ProductCardData } from "@/lib/types";
 import { useLanguage } from "@/components/language";
 import { getCategoryTheme } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
+import { StockAdjustDialog } from "@/app/inventory/stock-adjust-dialog";
 
 const LEAD_TIME_DAYS = 7;
 
@@ -66,6 +68,11 @@ export default function ReorderClient({
   const [category, setCategory] = useState<string>("all");
   const [printing, setPrinting] = useState(false);
   const [printingGroup, setPrintingGroup] = useState<SupplierGroup | null>(null);
+  const [receiveTarget, setReceiveTarget] = useState<{
+    product: ProductCardData;
+    suggestedQty: number;
+    unit: string;
+  } | null>(null);
   const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const categories = useMemo(() => {
@@ -569,18 +576,38 @@ export default function ReorderClient({
                               )}
                             </td>
                             <td className="px-4 py-3 text-right sm:px-6">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={suggest <= 0}
-                                onClick={() => {
-                                  router.push(`/inventory?receive=${p.id}&qty=${suggest}&unit=${p.baseUnit}`);
-                                }}
-                                className="h-8 gap-1.5 rounded-full text-xs font-semibold cursor-pointer"
-                              >
-                                <PackagePlus className="h-3.5 w-3.5" />
-                                <span>{lang === "ne" ? "स्टक थप्नुहोस्" : "Receive"}</span>
-                              </Button>
+                              <div className="flex items-center justify-end gap-1.5">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={suggest <= 0}
+                                  onClick={() => {
+                                    setReceiveTarget({
+                                      product: p,
+                                      suggestedQty: suggest,
+                                      unit: p.baseUnit,
+                                    });
+                                  }}
+                                  className="h-8 gap-1.5 rounded-full text-xs font-semibold cursor-pointer"
+                                >
+                                  <PackagePlus className="h-3.5 w-3.5" />
+                                  <span>{lang === "ne" ? "स्टक थप्नुहोस्" : "Receive"}</span>
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  nativeButton={false}
+                                  render={
+                                    <Link
+                                      href={`/inventory?search=${encodeURIComponent(p.name)}&returnTo=/reorder`}
+                                      title={lang === "ne" ? "स्टक विवरण हेर्नुहोस्" : "View in inventory"}
+                                      className="h-8 w-8 p-0 flex items-center justify-center rounded-full text-ink-muted hover:text-ink cursor-pointer"
+                                    />
+                                  }
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -670,18 +697,38 @@ export default function ReorderClient({
                         )}
                       </td>
                       <td className="px-4 py-3 text-right sm:px-6">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={suggest <= 0}
-                          onClick={() => {
-                            router.push(`/inventory?receive=${p.id}&qty=${suggest}&unit=${p.baseUnit}`);
-                          }}
-                          className="h-8 gap-1.5 rounded-full text-xs font-semibold cursor-pointer"
-                        >
-                          <PackagePlus className="h-3.5 w-3.5" />
-                          <span>{lang === "ne" ? "स्टक भर्नुहोस्" : "Receive"}</span>
-                        </Button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={suggest <= 0}
+                            onClick={() => {
+                              setReceiveTarget({
+                                product: p,
+                                suggestedQty: suggest,
+                                unit: p.baseUnit,
+                              });
+                            }}
+                            className="h-8 gap-1.5 rounded-full text-xs font-semibold cursor-pointer"
+                          >
+                            <PackagePlus className="h-3.5 w-3.5" />
+                            <span>{lang === "ne" ? "स्टक भर्नुहोस्" : "Receive"}</span>
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            nativeButton={false}
+                            render={
+                              <Link
+                                href={`/inventory?search=${encodeURIComponent(p.name)}&returnTo=/reorder`}
+                                title={lang === "ne" ? "स्टक विवरण हेर्नुहोस्" : "View in inventory"}
+                                className="h-8 w-8 p-0 flex items-center justify-center rounded-full text-ink-muted hover:text-ink cursor-pointer"
+                              />
+                            }
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -828,6 +875,19 @@ export default function ReorderClient({
           </div>,
           document.body,
         )}
+
+      {/* ── In-place Receive Stock Dialog ── */}
+      <StockAdjustDialog
+        product={receiveTarget?.product ?? null}
+        suppliers={suppliers.map((s) => ({ ...s, balance: 0 }))}
+        initialQuantity={receiveTarget?.suggestedQty}
+        initialUnit={receiveTarget?.unit}
+        onClose={() => setReceiveTarget(null)}
+        onSaved={() => {
+          setReceiveTarget(null);
+          router.refresh();
+        }}
+      />
     </div>
   );
 }

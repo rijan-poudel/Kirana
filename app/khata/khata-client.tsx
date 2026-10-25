@@ -451,6 +451,8 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
       <KhataHistoryDialog
         customer={historyTarget}
         onClose={() => setHistoryTarget(null)}
+        onOpenPayment={(c) => setPaymentTarget(c)}
+        onOpenPayout={(c) => setPayoutTarget(c)}
       />
     </div>
   );

@@ -131,6 +131,11 @@ export default function CounterClient({
   } = useScanner({
     products,
     onScanMatch: (product) => {
+      if (checkoutOpen) {
+        clearCart();
+        setCartDiscount({ type: "none", value: 0 });
+        setCheckoutOpen(false);
+      }
       addToCart(product);
       toast.success(
         lang === "ne"
@@ -166,6 +171,11 @@ export default function CounterClient({
           const match = products.find((p) => p.barcode && p.barcode.trim() === code);
           playScanBeep();
           if (match) {
+            if (checkoutOpen) {
+              clearCart();
+              setCartDiscount({ type: "none", value: 0 });
+              setCheckoutOpen(false);
+            }
             addToCart(match);
             toast.success(
               lang === "ne"
@@ -360,13 +370,24 @@ export default function CounterClient({
             panMode={panMode}
             onPanModeChange={setPanMode}
             onAddToCart={(product) => {
+              if (checkoutOpen) {
+                clearCart();
+                setCartDiscount({ type: "none", value: 0 });
+                setCheckoutOpen(false);
+              }
               addToCart(product);
               playScanBeep();
             }}
             onOpenScanner={() => {
-              setScanDialogOpen(true);
-              setScanCameraActive(true);
+              if (scanDialogOpen) {
+                setScanDialogOpen(false);
+                setScanCameraActive(false);
+              } else {
+                setScanDialogOpen(true);
+                setScanCameraActive(true);
+              }
             }}
+            scannerOpen={scanDialogOpen}
             onOpenReturn={() => setReturnDialogOpen(true)}
             onOpenQuickAdd={(queryOrName) => {
               setQuickAddName(queryOrName || "");
@@ -467,7 +488,10 @@ export default function CounterClient({
       {/* Camera Barcode Scanner Sheet */}
       <ScannerSheet
         open={scanDialogOpen}
-        onOpenChange={setScanDialogOpen}
+        onOpenChange={(v) => {
+          setScanDialogOpen(v);
+          if (!v) setScanCameraActive(false);
+        }}
         active={scanCameraActive}
         onActiveChange={setScanCameraActive}
         onDetected={(code) => {
