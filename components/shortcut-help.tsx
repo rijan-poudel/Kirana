@@ -15,10 +15,12 @@ const ROWS: { keys: string; en: string; ne: string }[] = [
   { keys: "1–6", en: "Jump to any screen", ne: "कुनै पनि स्क्रिनमा जानुहोस्" },
   { keys: "⌘K / Ctrl+K", en: "Search every screen", ne: "सबै स्क्रिन खोज्नुहोस्" },
   { keys: "/", en: "Focus the counter's search box", ne: "काउन्टरको खोजपटीमा जानुहोस्" },
+  { keys: "Enter", en: "Search: add match to cart / Complete sale", ne: "खोज: सामान थप्नुहोस् / बिक्री सम्पन्न" },
   { keys: "F2", en: "Checkout the current bill", ne: "चालु बिलको भुक्तानी" },
+  { keys: "C / Q / U / S", en: "In Payment: Cash / QR / Udharo / Split", ne: "भुक्तानीमा: नगद / क्यूआर / उधारो / स्प्लिट" },
   { keys: "F4", en: "Switch Retail ⇄ Wholesale", ne: "खुद्रा ⇄ थोक बदल्नुहोस्" },
   { keys: "F8", en: "Hold / park the current bill", ne: "चालु बिल राख्नुहोस्" },
-  { keys: "Enter", en: "Count sheet: next uncounted item", ne: "गणना: अर्को नगनिएको सामान" },
+  { keys: "Esc", en: "Close modal / cancel checkout", ne: "मोडल वा भुक्तानी बन्द" },
   { keys: "?", en: "This cheat-sheet", ne: "यो सूची" },
 ];
 

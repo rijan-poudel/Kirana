@@ -28,6 +28,7 @@ import { StatCard } from "@/components/stat-card";
 import { StatusPill } from "@/components/status-pill";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { DataTable } from "@/components/data-table";
+import { Amount } from "@/components/ui/amount";
 import type { ProductCardData, StockMoveData, SupplierOption } from "@/lib/types";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { getCategoryTheme } from "@/lib/category-colors";
@@ -37,6 +38,8 @@ import { useBooksAction } from "@/components/use-books-action";
 import { ProductDialog } from "./product-dialog";
 import { StockAdjustDialog } from "./stock-adjust-dialog";
 import { StockMovesTable } from "./stock-moves-table";
+import { BarcodeLabelsDialog } from "./barcode-labels-dialog";
+import { Tag } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function InventoryClient({
@@ -65,6 +68,17 @@ export default function InventoryClient({
   // Dialog targets
   const [productFormTarget, setProductFormTarget] = useState<"new" | ProductCardData | null>(null);
   const [stockAdjustTarget, setStockAdjustTarget] = useState<ProductCardData | null>(null);
+  const [labelsDialogOpen, setLabelsDialogOpen] = useState(false);
+
+  // Auto-open stock adjustment dialog when redirected from /reorder with receiveId
+  useMemo(() => {
+    if (receiveId) {
+      const match = products.find((p) => p.id === receiveId);
+      if (match && !stockAdjustTarget) {
+        setStockAdjustTarget(match);
+      }
+    }
+  }, [receiveId, products]);
 
   // Categories list
   const existingCategories = useMemo(() => {
@@ -140,12 +154,18 @@ export default function InventoryClient({
         }
         icon={<Package className="h-6 w-6" />}
         actions={
-          <Button onClick={() => setProductFormTarget("new")}>
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
-              <Plus className="h-3.5 w-3.5" />
-            </span>
-            <span>{lang === "ne" ? "नयाँ सामान दर्ता" : "Add Product"}</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => setLabelsDialogOpen(true)}>
+              <Tag className="h-4 w-4 text-brand" />
+              <span>{lang === "ne" ? "बारकोड स्टिकर" : "Print Labels"}</span>
+            </Button>
+            <Button onClick={() => setProductFormTarget("new")}>
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
+                <Plus className="h-3.5 w-3.5" />
+              </span>
+              <span>{lang === "ne" ? "नयाँ सामान दर्ता" : "Add Product"}</span>
+            </Button>
+          </div>
         }
       />
 
@@ -170,14 +190,14 @@ export default function InventoryClient({
         />
         <StatCard
           label={lang === "ne" ? "कुल खुद्रा स्टक मूल्य" : "Retail Valuation"}
-          value={formatNPR(totalRetailValuation)}
+          value={<Amount value={totalRetailValuation} size="xl" color="brand" weight="bold" />}
           subtitle={lang === "ne" ? "हालको बिक्री मूल्यमा" : "At active retail shelf price"}
           icon={Wallet}
           variant="brand"
         />
         <StatCard
           label={lang === "ne" ? "कुल खरिद लागत मूल्य" : "Cost Valuation"}
-          value={formatNPR(totalCostValuation)}
+          value={<Amount value={totalCostValuation} size="xl" color="default" weight="bold" />}
           subtitle={lang === "ne" ? "लागत मूल्य अनुसार" : "Invested inventory capital"}
           icon={PackageCheck}
           variant="info"
@@ -297,7 +317,7 @@ export default function InventoryClient({
                   ) : (
                     <div
                       className={cn(
-                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-[11px] font-bold",
+                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-xs font-bold",
                         theme.bg,
                         theme.border
                       )}
@@ -309,13 +329,13 @@ export default function InventoryClient({
                     <p className="font-heading text-xs sm:text-sm font-bold text-ink truncate">
                       {p.name}
                     </p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
-                      <span className={cn("rounded-full px-1.5 py-0.2 text-[9px] font-bold", theme.badgeBg)}>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", theme.badgeBg)}>
                         {p.category}
                       </span>
                       {p.barcode && <span className="font-mono">#{p.barcode}</span>}
                       {p.units.length > 0 && (
-                        <span className="font-mono text-brand">
+                        <span className="font-mono text-brand font-medium">
                           [{p.units.map((u) => `${u.name}×${u.factor}`).join(", ")}]
                         </span>
                       )}
@@ -349,12 +369,14 @@ export default function InventoryClient({
           {
             header: lang === "ne" ? "दर (खुद/थोक)" : "Prices (Retail / Whol)",
             cell: (p) => (
-              <div className="space-y-0.5 font-mono text-xs">
-                <div className="font-bold text-brand">
-                  R: {formatNPR(p.retailPrice)}
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-ink-muted">R:</span>
+                  <Amount value={p.retailPrice} size="sm" color="brand" weight="bold" />
                 </div>
-                <div className="text-[11px] text-indigo-600 font-semibold">
-                  W: {formatNPR(p.wholesalePrice)}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-ink-muted">W:</span>
+                  <Amount value={p.wholesalePrice} size="sm" color="default" weight="semibold" />
                 </div>
               </div>
             ),
@@ -366,12 +388,16 @@ export default function InventoryClient({
                 ? Math.round(((p.retailPrice - p.costPrice) / p.retailPrice) * 100)
                 : null;
               return (
-                <div className="space-y-0.5 text-xs">
-                  <div className="font-mono text-ink-muted">
-                    {p.costPrice > 0 ? formatNPR(p.costPrice) : "—"}
+                <div className="space-y-1 text-xs">
+                  <div>
+                    {p.costPrice > 0 ? (
+                      <Amount value={p.costPrice} size="xs" color="muted" />
+                    ) : (
+                      <span className="text-ink-muted font-mono">—</span>
+                    )}
                   </div>
                   {margin !== null && (
-                    <span className="rounded-full bg-status-success-bg text-status-success-text px-1.5 py-0.2 text-[10px] font-bold">
+                    <span className="inline-block rounded-full bg-status-success-bg text-status-success-text px-2 py-0.5 text-xs font-semibold">
                       {margin}% margin
                     </span>
                   )}
@@ -445,8 +471,16 @@ export default function InventoryClient({
       <StockAdjustDialog
         product={stockAdjustTarget}
         suppliers={suppliers}
+        initialQuantity={stockAdjustTarget?.id === receiveId ? receiveQty : undefined}
+        initialUnit={stockAdjustTarget?.id === receiveId ? receiveUnit : undefined}
         onClose={() => setStockAdjustTarget(null)}
         onSaved={() => router.refresh()}
+      />
+
+      <BarcodeLabelsDialog
+        products={products}
+        open={labelsDialogOpen}
+        onClose={() => setLabelsDialogOpen(false)}
       />
     </div>
   );

@@ -24,6 +24,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatNPR } from "@/lib/format";
+import { Amount } from "@/components/ui/amount";
 import { useLanguage } from "@/components/language";
 import { searchReturnableBills, processReturn } from "@/actions/shop-actions";
 
@@ -219,15 +220,13 @@ export function CounterReturnDialog({
                             {b.customerName || (lang === "ne" ? "नगद ग्राहक" : "Walk-in Cash")}
                           </span>
                         </div>
-                        <p className="text-[11px] text-ink-muted mt-0.5">
+                        <p className="text-xs text-ink-muted mt-0.5">
                           {b.items.length} {lang === "ne" ? "सामानहरू" : "items"} ·{" "}
                           {new Date(b.createdAt).toLocaleDateString()}
                         </p>
                       </div>
                       <div className="text-right">
-                        <span className="font-mono text-xs font-bold text-brand">
-                          {formatNPR(b.totalAmount)}
-                        </span>
+                        <Amount value={b.totalAmount} size="sm" color="brand" weight="bold" />
                       </div>
                     </div>
                   ))}
@@ -281,15 +280,15 @@ export function CounterReturnDialog({
                     return (
                       <div key={item.id} className="flex items-center justify-between p-3 text-xs bg-surface">
                         <div className="flex-1">
-                          <p className="font-semibold text-ink">{item.productName}</p>
-                          <p className="text-ink-muted text-[11px]">
+                          <p className="font-semibold text-ink text-sm">{item.productName}</p>
+                          <p className="text-ink-muted text-xs mt-0.5">
                             {item.quantity} {item.unitName || "pcs"} @ {formatNPR(item.unitPrice)}
                           </p>
                         </div>
 
                         <div className="flex items-center gap-3">
                           {/* Restock Toggle */}
-                          <label className="flex items-center gap-1.5 text-[11px] text-ink-muted cursor-pointer">
+                          <label className="flex items-center gap-1.5 text-xs text-ink-muted cursor-pointer">
                             <input
                               type="checkbox"
                               checked={sel.restock}
@@ -341,8 +340,8 @@ export function CounterReturnDialog({
                             </button>
                           </div>
 
-                          <div className="w-16 text-right font-mono font-bold text-ink">
-                            {formatNPR(sel.quantity * sel.unitPrice)}
+                          <div className="w-20 text-right">
+                            <Amount value={sel.quantity * sel.unitPrice} size="sm" color="default" weight="bold" />
                           </div>
                         </div>
                       </div>

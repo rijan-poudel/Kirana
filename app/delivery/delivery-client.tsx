@@ -3,6 +3,7 @@
 import { useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { formatNPR, formatDateTime } from "@/lib/format";
+import { Amount } from "@/components/ui/amount";
 import { errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import {
@@ -321,7 +322,7 @@ export default function DeliveryClient({
         />
         <StatCard
           label={t("Unsettled Value", "बाँकी हिसाब")}
-          value={formatNPR(unsettledValue)}
+          value={<Amount value={unsettledValue} size="xl" color="warning" weight="bold" />}
           subtitle={t("Pending cash collection", "उठाउन बाँकी नगद")}
           variant="warning"
           icon={Banknote}
@@ -410,7 +411,7 @@ export default function DeliveryClient({
                     }`}
                   >
                     {getStatusLabel(s)}
-                    <span className={`ml-1.5 text-[11px] font-normal ${isActive ? "opacity-80" : "opacity-60"}`}>
+                    <span className={`ml-1.5 text-xs font-medium ${isActive ? "opacity-80" : "opacity-60"}`}>
                       {counts[s]}
                     </span>
                   </button>
@@ -461,7 +462,7 @@ export default function DeliveryClient({
                           </h3>
                           <StatusPill status={log.status} />
                           {overdue && (
-                            <span className="rounded-full bg-danger/10 px-2 py-0.5 text-[11px] font-bold text-danger">
+                            <span className="rounded-full bg-danger/10 px-2 py-0.5 text-xs font-bold text-danger">
                               {t("Overdue", "ढिला")}
                             </span>
                           )}
@@ -480,9 +481,7 @@ export default function DeliveryClient({
                       <div className="flex items-center gap-2">
                         {log.totalValue > 0 && (
                           <div className="text-right">
-                            <span className="text-base font-bold text-brand">
-                              {formatNPR(log.totalValue)}
-                            </span>
+                            <Amount value={log.totalValue} size="lg" color="brand" weight="bold" />
                           </div>
                         )}
                         <RowActionsMenu

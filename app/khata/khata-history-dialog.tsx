@@ -27,6 +27,8 @@ import { getCustomerHistory } from "@/actions/shop-actions";
 import { buildReminderText, buildStatementText, whatsappLink } from "@/lib/statement";
 import { StatusPill } from "@/components/status-pill";
 import { useLanguage } from "@/components/language";
+import { Amount } from "@/components/ui/amount";
+import StatementPrint from "./statement-print";
 
 export function KhataHistoryDialog({
   customer,
@@ -90,12 +92,10 @@ export function KhataHistoryDialog({
               </DialogDescription>
             </div>
             <div className="text-right">
-              <span className="text-[11px] font-semibold text-ink-muted uppercase block">
+              <span className="text-xs font-semibold text-ink-muted uppercase block">
                 {lang === "ne" ? "बाँकी हिसाब" : "Balance Due"}
               </span>
-              <span className="font-mono text-lg font-bold text-status-danger-text">
-                {formatNPR(customer.currentBalance)}
-              </span>
+              <Amount value={customer.currentBalance} size="xl" color="danger" weight="bold" />
             </div>
           </div>
         </DialogHeader>
@@ -114,10 +114,17 @@ export function KhataHistoryDialog({
             <span>{lang === "ne" ? "सन्देश कपी" : "Copy Reminder"}</span>
           </Button>
 
-          <Button size="xs" variant="outline" onClick={() => window.print()}>
-            <Printer className="h-3.5 w-3.5" />
-            <span>{lang === "ne" ? "स्टेटमेन्ट प्रिन्ट" : "Print Statement"}</span>
-          </Button>
+          <StatementPrint
+            customer={customer}
+            entries={data?.entries ?? []}
+            totals={data?.totals}
+            trigger={(onPrint) => (
+              <Button size="xs" variant="outline" onClick={onPrint}>
+                <Printer className="h-3.5 w-3.5" />
+                <span>{lang === "ne" ? "स्टेटमेन्ट प्रिन्ट" : "Print Statement"}</span>
+              </Button>
+            )}
+          />
         </div>
 
         {/* Timeline Content */}
@@ -135,27 +142,26 @@ export function KhataHistoryDialog({
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <StatusPill status={entry.type} />
-                    <span className="font-mono text-[10px] text-ink-muted">
+                    <span className="font-mono text-xs text-ink-muted">
                       #{entry.id.slice(-6)}
                     </span>
                   </div>
-                  <p className="text-[11px] text-ink-muted">
+                  <p className="text-xs text-ink-muted">
                     {formatDateTime(entry.createdAt)}
                   </p>
                   {entry.discountNote && (
-                    <p className="text-[11px] text-emerald-600 font-medium">
+                    <p className="text-xs text-emerald-600 font-medium">
                       Note: {entry.discountNote}
                     </p>
                   )}
                 </div>
 
                 <div className="text-right space-y-0.5">
-                  <div className="font-mono text-sm font-bold text-ink">
-                    {formatNPR(entry.totalAmount)}
-                  </div>
+                  <Amount value={entry.totalAmount} size="md" color="default" weight="bold" />
                   {entry.paidAmount > 0 && entry.type !== "PAYMENT" && (
-                    <div className="text-[10px] text-emerald-600">
-                      Paid: {formatNPR(entry.paidAmount)}
+                    <div className="flex items-center justify-end gap-1 text-xs text-emerald-600 font-medium">
+                      <span>Paid:</span>
+                      <Amount value={entry.paidAmount} size="xs" color="success" />
                     </div>
                   )}
                 </div>

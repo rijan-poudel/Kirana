@@ -52,6 +52,24 @@
   --color-status-wholesale-text: var(--status-wholesale-text);
   --color-status-wholesale-border: var(--status-wholesale-border);
 
+  /* Semantic status aliases for universal compatibility */
+  --color-danger: var(--status-danger-text);
+  --color-danger-bg: var(--status-danger-bg);
+  --color-danger-border: var(--status-danger-border);
+  --color-danger-foreground: var(--status-danger-text);
+  --color-warning: var(--status-warning-text);
+  --color-warning-bg: var(--status-warning-bg);
+  --color-warning-border: var(--status-warning-border);
+  --color-warning-foreground: var(--status-warning-text);
+  --color-success: var(--status-success-text);
+  --color-success-bg: var(--status-success-bg);
+  --color-success-border: var(--status-success-border);
+  --color-success-foreground: var(--status-success-text);
+  --color-info: var(--status-info-text);
+  --color-info-bg: var(--status-info-bg);
+  --color-info-border: var(--status-info-border);
+  --color-info-foreground: var(--status-info-text);
+
   /* Standard Tailwind / Shadcn mapped tokens */
   --color-background: var(--canvas);
   --color-foreground: var(--ink);

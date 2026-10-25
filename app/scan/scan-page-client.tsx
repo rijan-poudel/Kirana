@@ -377,7 +377,7 @@ export default function ScanPageClient({ products }: { products: ProductCardData
                     ? "मूल्य तथा विवरण मात्र हेर्ने"
                     : "Price Check Only"}
               </p>
-              <p className="text-[10px] text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-400 mt-0.5">
                 {beamToPc
                   ? lang === "ne"
                     ? "स्क्यान गर्दा सिधै पसलको कम्प्युटर बिलमा थपिन्छ"
@@ -392,7 +392,7 @@ export default function ScanPageClient({ products }: { products: ProductCardData
             type="button"
             onClick={() => setBeamToPc(!beamToPc)}
             className={cn(
-              "rounded-full px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer",
+              "rounded-full px-2.5 py-1 text-xs font-bold transition-all cursor-pointer",
               beamToPc
                 ? "bg-emerald-500 text-slate-950 hover:bg-emerald-400"
                 : "bg-slate-800 text-slate-300 hover:bg-slate-700",
@@ -453,7 +453,7 @@ export default function ScanPageClient({ products }: { products: ProductCardData
             </div>
 
             <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center">
-              <span className="rounded-full bg-slate-950/70 px-3 py-1 text-[11px] font-semibold text-slate-300 backdrop-blur-md border border-white/10">
+              <span className="rounded-full bg-slate-950/70 px-3 py-1 text-xs font-semibold text-slate-300 backdrop-blur-md border border-white/10">
                 {lang === "ne" ? "कुनै पनि बारकोडमा देखाउनुहोस्" : "Point camera at any barcode"}
               </span>
             </div>
@@ -482,10 +482,10 @@ export default function ScanPageClient({ products }: { products: ProductCardData
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                  <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-xs font-bold text-emerald-400">
                     {activeProduct.category}
                   </span>
-                  <span className="font-mono text-[10px] text-slate-400">#{activeProduct.barcode}</span>
+                  <span className="font-mono text-xs text-slate-400">#{activeProduct.barcode}</span>
                 </div>
                 <h2 className="mt-1 text-base font-bold text-white truncate">{activeProduct.name}</h2>
               </div>
@@ -514,7 +514,7 @@ export default function ScanPageClient({ products }: { products: ProductCardData
               </div>
 
               {beamToPc && (
-                <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                <span className="flex items-center gap-1 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
                   <CheckCircle2 size={12} />
                   <span>{lang === "ne" ? "कम्प्युटरमा थपियो" : "Sent to PC Bill"}</span>
                 </span>
@@ -544,7 +544,7 @@ export default function ScanPageClient({ products }: { products: ProductCardData
             <p className="text-xs font-semibold text-slate-300">
               {lang === "ne" ? "कुनै पनि सामानको बारकोड स्क्यान गर्नुहोस्" : "Ready to scan items"}
             </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               {beamToPc
                 ? lang === "ne"
                   ? "सामान देखाउनासाथ पसलको कम्प्युटरमा बिल बन्दै जान्छ"
@@ -581,7 +581,7 @@ export default function ScanPageClient({ products }: { products: ProductCardData
               <History size={14} className="text-slate-400" />
               <span>{lang === "ne" ? "भर्खरै स्क्यान गरिएका सामानहरू" : "Scanned This Session"}</span>
             </div>
-            <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-mono font-bold text-slate-400">
+            <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs font-mono font-bold text-slate-400">
               {totalScannedCount} {lang === "ne" ? "वटा" : "items"}
             </span>
           </div>
@@ -601,12 +601,12 @@ export default function ScanPageClient({ products }: { products: ProductCardData
                     <p className="font-semibold text-slate-200 truncate">
                       {item.product ? item.product.name : `#${item.code}`}
                     </p>
-                    <p className="font-mono text-[10px] text-slate-500">
+                    <p className="font-mono text-xs text-slate-500">
                       {item.time} {item.product ? `• ${formatNPR(item.product.retailPrice)}` : "• Uncataloged"}
                     </p>
                   </div>
                   {item.sentToPc && (
-                    <span className="ml-2 shrink-0 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-400">
+                    <span className="ml-2 shrink-0 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-xs font-bold text-emerald-400">
                       ✓ PC
                     </span>
                   )}

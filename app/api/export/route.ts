@@ -39,6 +39,56 @@ export async function GET(request: NextRequest) {
     return new Response("The books are locked — unlock Reports with the owner PIN first.", { status: 403 });
   }
   const params = request.nextUrl.searchParams;
+  const kind = params.get("kind");
+
+  if (kind === "khata") {
+    const customers = await prisma.customer.findMany({
+      orderBy: { currentBalance: "desc" },
+      include: {
+        _count: { select: { transactions: true } },
+      },
+    });
+
+    const rows: string[] = [
+      [
+        "Customer Name",
+        "Phone",
+        "Ward/Address",
+        "Balance Due (Rs.)",
+        "Status",
+        "Credit Limit (Rs.)",
+        "Regular Customer",
+        "Total Bills",
+        "Last Updated",
+      ].join(","),
+    ];
+
+    for (const c of customers) {
+      const status = c.currentBalance > 0.01 ? "UDHARO" : c.currentBalance < -0.01 ? "ADVANCE" : "SETTLED";
+      rows.push(
+        [
+          csvCell(c.name),
+          csvCell(c.phone ?? ""),
+          csvCell(c.address),
+          csvCell(round2(c.currentBalance)),
+          csvCell(status),
+          csvCell(c.creditLimit != null ? round2(c.creditLimit) : "None"),
+          csvCell(c.isFavorite ? "Yes" : "No"),
+          csvCell(c._count.transactions),
+          csvCell(c.updatedAt.toISOString().slice(0, 10)),
+        ].join(",")
+      );
+    }
+
+    const csvContent = "\uFEFF" + rows.join("\r\n");
+    return new Response(csvContent, {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="milan-khata-${new Date().toISOString().slice(0, 10)}.csv"`,
+      },
+    });
+  }
+
   const from = parseDateKey(params.get("from"));
   const to = parseDateKey(params.get("to"));
   if (!from || !to) {
@@ -47,10 +97,10 @@ export async function GET(request: NextRequest) {
   const rangeEnd = new Date(to);
   rangeEnd.setDate(rangeEnd.getDate() + 1);
 
-  const kind = params.get("kind") === "products" ? "products" : "transactions";
+  const reportKind = kind === "products" ? "products" : "transactions";
   const rows: string[] = [];
 
-  if (kind === "transactions") {
+  if (reportKind === "transactions") {
     const [sales, payments] = await Promise.all([
       prisma.transaction.findMany({
         where: { createdAt: { gte: from, lt: rangeEnd }, type: { in: ["RETAIL", "WHOLESALE"] } },

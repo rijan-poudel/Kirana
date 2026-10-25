@@ -128,3 +128,54 @@ function outgoingLine(outstanding: number, advance: number): string {
   if (outstanding <= 0) return "Your khata is fully clear. Dhanyabad! 🙏";
   return "Please clear this balance when convenient. Dhanyabad! 🙏";
 }
+
+/**
+ * Plain-text statement for a supplier / vendor ledger — for WhatsApp or clipboard.
+ */
+export function buildSupplierStatementText(
+  supplier: { name: string; balance: number },
+  purchases: { createdAt: Date | string; costTotal: number | null; supplierBillNo: string | null }[],
+  payments: { createdAt: Date | string; amount: number; note: string | null }[],
+  lifetimeBought?: number,
+  lifetimePaid?: number,
+): string {
+  const owed = round2(Math.max(supplier.balance, 0));
+  const advance = round2(Math.max(-supplier.balance, 0));
+
+  const lines: string[] = [
+    `Namaste ${supplier.name}!`,
+    `Purchase & Payment Ledger from ${APP_NAME}, Gaindakot:`,
+    "",
+    owed > 0
+      ? `Our current payable balance: ${formatNPR(owed)}`
+      : advance > 0
+        ? `Advance held with you: ${formatNPR(advance)}`
+        : `Account is settled: ${formatNPR(0)}`,
+  ];
+
+  if (lifetimeBought != null || lifetimePaid != null) {
+    lines.push(`Total purchases: ${formatNPR(lifetimeBought ?? 0)}`);
+    lines.push(`Total paid to you: ${formatNPR(lifetimePaid ?? 0)}`);
+  }
+
+  lines.push("");
+  lines.push("Recent transactions:");
+  const combined = [
+    ...purchases.slice(0, 5).map((p) => ({
+      date: formatDate(p.createdAt),
+      text: `[Purchase] ${p.supplierBillNo ? `Bill #${p.supplierBillNo}: ` : ""}${formatNPR(p.costTotal ?? 0)}`,
+    })),
+    ...payments.slice(0, 5).map((pm) => ({
+      date: formatDate(pm.createdAt),
+      text: `[Payment Paid] ${formatNPR(pm.amount)}${pm.note ? ` (${pm.note})` : ""}`,
+    })),
+  ].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 6);
+
+  for (const c of combined) {
+    lines.push(`• ${c.date}: ${c.text}`);
+  }
+
+  lines.push("");
+  lines.push(`Dhanyabad — ${APP_NAME}`);
+  return lines.join("\n");
+}

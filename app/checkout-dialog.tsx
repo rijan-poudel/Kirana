@@ -654,7 +654,7 @@ export default function CheckoutDialog({
 
                   {suggestedTenders.length > 0 && (
                     <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                      <span className="text-[11px] font-bold text-green-800/80 shrink-0">
+                      <span className="text-xs font-bold text-green-800/80 shrink-0">
                         {t("Quick note:", "छिटो नोट:")}
                       </span>
                       {suggestedTenders.map((amount) => (

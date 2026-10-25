@@ -38,6 +38,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { deleteBill, pruneBillPhotos } from "@/actions/bill-actions";
 import { formatBytes, formatNPR } from "@/lib/format";
+import { Amount } from "@/components/ui/amount";
 import { calendarDateKey, formatCalendarDate } from "@/lib/calendar-date";
 import { cn, errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
@@ -380,15 +381,21 @@ export default function BillsClient({
                       <span className="font-semibold">{bill.vendorName}</span>
                       {bill.vendorPan && <span className="block text-xs text-muted-foreground">PAN {bill.vendorPan}</span>}
                     </TableCell>
-                    <TableCell className="font-mono text-[13px]">
+                    <TableCell className="font-mono text-xs font-semibold">
                       {bill.billNumber}
                       {bill.vendorBillNo && (
                         <span className="block text-xs font-normal text-muted-foreground">vendor: {bill.vendorBillNo}</span>
                       )}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{bill.isVatBill ? formatNPR(bill.taxableAmount) : "—"}</TableCell>
-                    <TableCell className="text-right font-bold tabular-nums text-brand">{bill.isVatBill ? formatNPR(bill.vatAmount) : "—"}</TableCell>
-                    <TableCell className="text-right font-extrabold tabular-nums">{formatNPR(bill.totalAmount)}</TableCell>
+                    <TableCell className="text-right">
+                      {bill.isVatBill ? <Amount value={bill.taxableAmount} size="sm" color="default" weight="medium" /> : "—"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {bill.isVatBill ? <Amount value={bill.vatAmount} size="sm" color="brand" weight="bold" /> : "—"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Amount value={bill.totalAmount} size="sm" color="default" weight="bold" />
+                    </TableCell>
                     <TableCell>
                       <div className="flex items-center justify-end gap-1.5">
                         <BillBadges bill={bill} />
@@ -614,7 +621,7 @@ function DetailRow({ label, value, mono }: { label: string; value: string; mono?
   return (
     <div>
       <p className="text-xs font-bold text-muted-foreground uppercase">{label}</p>
-      <p className={cn("font-semibold", mono && "font-mono text-[13px]")}>{value}</p>
+      <p className={cn("font-semibold", mono && "font-mono text-xs font-semibold")}>{value}</p>
     </div>
   );
 }

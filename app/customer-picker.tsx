@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { ChevronDown, Search, Star, UserRound, X } from "lucide-react";
 import type { CustomerOption } from "@/lib/types";
 import { formatNPR } from "@/lib/format";
+import { Amount } from "@/components/ui/amount";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { Input } from "@/components/ui/input";
@@ -129,13 +130,13 @@ export default function CustomerPicker({
               {selected.isFavorite && <Star size={13} className="fill-amber-400 text-amber-400" />}
               {selected.name}
             </span>
-            <span className="block truncate text-xs text-muted-foreground">
+            <span className="block truncate text-xs text-muted-foreground mt-0.5">
               {selected.phone || selected.address || "Walk-in"}
-              {selected.currentBalance > 0
-                ? ` • owes ${formatNPR(selected.currentBalance)}`
-                : selected.currentBalance < 0
-                  ? ` • advance ${formatNPR(-selected.currentBalance)}`
-                  : ""}
+              {selected.currentBalance > 0 ? (
+                <> • owes <Amount value={selected.currentBalance} size="xs" color="warning" weight="bold" /></>
+              ) : selected.currentBalance < 0 ? (
+                <> • advance <Amount value={-selected.currentBalance} size="xs" color="success" weight="bold" /></>
+              ) : ""}
             </span>
           </span>
         ) : (
@@ -210,11 +211,9 @@ export default function CustomerPicker({
                     </span>
                   </span>
                   {c.currentBalance > 0 ? (
-                    <span className="shrink-0 text-xs font-semibold text-amber-700">{formatNPR(c.currentBalance)}</span>
+                    <Amount value={c.currentBalance} size="xs" color="warning" weight="bold" />
                   ) : c.currentBalance < -0.01 ? (
-                    <span className="shrink-0 text-xs font-semibold text-sky-700">
-                      −{formatNPR(-c.currentBalance)}
-                    </span>
+                    <Amount value={-c.currentBalance} size="xs" color="success" weight="bold" prefix="−Rs. " />
                   ) : null}
                 </button>
               </li>

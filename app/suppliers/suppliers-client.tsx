@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Banknote,
+  Copy,
   History,
   Loader2,
+  MessageCircle,
   Pencil,
   Phone,
   Plus,
@@ -38,6 +40,8 @@ import { DataTable } from "@/components/data-table";
 import { useLanguage } from "@/components/language";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatDate, formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { Amount } from "@/components/ui/amount";
+import { buildSupplierStatementText, whatsappLink } from "@/lib/statement";
 import { cn, errorMessage } from "@/lib/utils";
 import {
   createSupplier,
@@ -51,8 +55,8 @@ import type { SupplierData, SupplierDetailData } from "@/lib/types";
 /** A balance badge that reads the way the owner thinks: what we still owe to the vendor. */
 function BalanceBadge({ balance }: { balance: number }) {
   const { t } = useLanguage();
-  if (balance > 0.01) return <Badge variant="warning">{t("Payable", "तिर्न बाँकी")} {formatNPR(balance)}</Badge>;
-  if (balance < -0.01) return <Badge variant="info">{t("Advance", "अग्रिम")} {formatNPR(-balance)}</Badge>;
+  if (balance > 0.01) return <Badge variant="warning">{t("Payable", "तिर्न बाँकी")} <Amount value={balance} size="xs" color="warning" className="ml-1" /></Badge>;
+  if (balance < -0.01) return <Badge variant="info">{t("Advance", "अग्रिम")} <Amount value={-balance} size="xs" color="default" className="ml-1" /></Badge>;
   return <Badge variant="success">{t("Settled", "चुक्ता")}</Badge>;
 }
 
@@ -394,6 +398,49 @@ function SupplierDetailDialog({ supplier, onClose }: { supplier: SupplierData; o
             </div>
           </div>
 
+          {/* Quick statement actions */}
+          <div className="flex flex-wrap items-center gap-2">
+            {supplier.phone && (
+              <Button
+                size="xs"
+                variant="accent"
+                onClick={() => {
+                  const text = buildSupplierStatementText(
+                    supplier,
+                    detail?.purchases ?? [],
+                    detail?.payments ?? [],
+                    detail?.lifetimeBought ?? supplier.totalBought,
+                    detail?.lifetimePaid ?? 0
+                  );
+                  const link = whatsappLink(supplier.phone, text);
+                  if (link) window.open(link, "_blank");
+                }}
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>WhatsApp Statement</span>
+              </Button>
+            )}
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                const text = buildSupplierStatementText(
+                  supplier,
+                  detail?.purchases ?? [],
+                  detail?.payments ?? [],
+                  detail?.lifetimeBought ?? supplier.totalBought,
+                  detail?.lifetimePaid ?? 0
+                );
+                navigator.clipboard.writeText(text).then(() => {
+                  toast.success("Statement copied to clipboard!");
+                });
+              }}
+            >
+              <Copy className="h-3.5 w-3.5" />
+              <span>Copy Statement</span>
+            </Button>
+          </div>
+
           <Separator />
 
           <div className="scrollbar-none -mx-1 min-h-0 flex-1 overflow-y-auto px-1">
@@ -558,7 +605,7 @@ export default function SuppliersClient({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           label={t("Total Payables", "कुल तिर्न बाँकी")}
-          value={formatNPR(totalOwed)}
+          value={<Amount value={totalOwed} size="xl" color="warning" weight="bold" />}
           subtitle={`${owedCount} ${t("vendors with dues", "सप्लायरलाई तिर्न बाँकी")}`}
           icon={Wallet}
           variant="warning"

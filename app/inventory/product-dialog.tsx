@@ -316,14 +316,14 @@ export function ProductDialog({
               {/* Product Photo / Camera */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label className="font-semibold text-ink-muted uppercase text-[11px]">
+                  <label className="font-semibold text-ink-muted uppercase text-xs">
                     {lang === "ne" ? "सामानको तस्बिर / क्यामेरा" : "Product Photo / Camera"}
                   </label>
                   {imageUrl && (
                     <button
                       type="button"
                       onClick={() => setImageUrl("")}
-                      className="text-status-danger-text hover:underline text-[10px] font-semibold cursor-pointer"
+                      className="text-status-danger-text hover:underline text-xs font-semibold cursor-pointer"
                     >
                       {lang === "ne" ? "तस्बिर हटाउनुहोस्" : "Remove photo"}
                     </button>
@@ -352,7 +352,7 @@ export function ProductDialog({
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
                         disabled={uploadingImage}
-                        className="mt-0.5 text-brand font-semibold hover:underline text-[11px] cursor-pointer"
+                        className="mt-0.5 text-brand font-semibold hover:underline text-xs cursor-pointer"
                       >
                         {uploadingImage
                           ? (lang === "ne" ? "अपलोड हुँदैछ..." : "Uploading...")
@@ -507,7 +507,7 @@ export function ProductDialog({
                   <button
                     type="button"
                     onClick={addUnitRow}
-                    className="flex items-center gap-1 text-[11px] font-bold text-brand hover:underline cursor-pointer"
+                    className="flex items-center gap-1 text-xs font-bold text-brand hover:underline cursor-pointer"
                   >
                     <Plus className="h-3 w-3" />
                     <span>Add Pack</span>

@@ -168,7 +168,7 @@ export function KhataCustomerDialog({
                 <label className="text-xs font-semibold text-ink-muted uppercase">
                   {lang === "ne" ? "उधारो सीमा (रु.)" : "Credit Limit (Rs.)"}
                 </label>
-                <span className="text-[11px] text-ink-muted">
+                <span className="text-xs text-ink-muted">
                   {lang === "ne" ? "ऐच्छिक" : "Optional"}
                 </span>
               </div>

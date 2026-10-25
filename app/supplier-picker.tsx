@@ -5,6 +5,7 @@ import { ChevronDown, Loader2, Plus, Search, Store, Truck, X } from "lucide-reac
 import { toast } from "sonner";
 import type { SupplierOption } from "@/lib/types";
 import { formatNPR } from "@/lib/format";
+import { Amount } from "@/components/ui/amount";
 import { createSupplier } from "@/actions/shop-actions";
 import { cn, errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
@@ -154,7 +155,9 @@ export default function SupplierPicker({
           <span className="min-w-0 flex-1 text-left">
             <span className="block truncate font-semibold text-foreground">{selected.name}</span>
             {selected.balance > 0 && (
-              <span className="block truncate text-xs text-muted-foreground">{t("owes", "तिर्नु बाँकी")} {formatNPR(selected.balance)}</span>
+              <span className="block truncate text-xs text-muted-foreground mt-0.5">
+                {t("owes", "तिर्नु बाँकी")} <Amount value={selected.balance} size="xs" color="warning" weight="bold" />
+              </span>
             )}
           </span>
         ) : (
@@ -209,10 +212,16 @@ export default function SupplierPicker({
                     {s.phone && <span className="block truncate text-xs text-muted-foreground">{s.phone}</span>}
                   </span>
                   {s.balance > 0.01 && (
-                    <span className="shrink-0 text-xs font-semibold text-amber-700">Due {formatNPR(s.balance)}</span>
+                    <span className="shrink-0 text-xs">
+                      <span className="text-muted-foreground mr-1">Due</span>
+                      <Amount value={s.balance} size="xs" color="warning" weight="bold" />
+                    </span>
                   )}
                   {s.balance < -0.01 && (
-                    <span className="shrink-0 text-xs font-semibold text-green-700">Adv {formatNPR(-s.balance)}</span>
+                    <span className="shrink-0 text-xs">
+                      <span className="text-muted-foreground mr-1">Adv</span>
+                      <Amount value={-s.balance} size="xs" color="success" weight="bold" />
+                    </span>
                   )}
                 </button>
               </li>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   BookUser,
+  Download,
   History,
   MessageCircle,
   Phone,
@@ -25,6 +26,7 @@ import { formatNPR } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { StatusPill } from "@/components/status-pill";
+import { Amount } from "@/components/ui/amount";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { DataTable } from "@/components/data-table";
 import { useLanguage } from "@/components/language";
@@ -131,12 +133,23 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         }
         icon={<BookUser className="h-6 w-6" />}
         actions={
-          <Button onClick={() => setCustomerFormTarget({ mode: "new" })}>
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
-              <Plus className="h-3.5 w-3.5" />
-            </span>
-            <span>{lang === "ne" ? "नयाँ ग्राहक दर्ता" : "Add Customer"}</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <a
+              href="/api/export?kind=khata"
+              download="milan-kirana-khata-ledger.csv"
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-4 text-xs font-semibold text-ink shadow-2xs hover:bg-surface-muted transition-colors cursor-pointer"
+              title={lang === "ne" ? "सबै ग्राहकहरूको उधारो खाता CSV डाउनलोड" : "Download Khata Ledger CSV"}
+            >
+              <Download className="h-4 w-4 text-ink-muted" />
+              <span>{lang === "ne" ? "खाता CSV" : "Export CSV"}</span>
+            </a>
+            <Button onClick={() => setCustomerFormTarget({ mode: "new" })}>
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
+                <Plus className="h-3.5 w-3.5" />
+              </span>
+              <span>{lang === "ne" ? "नयाँ ग्राहक दर्ता" : "Add Customer"}</span>
+            </Button>
+          </div>
         }
       />
 
@@ -144,14 +157,14 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label={lang === "ne" ? "कुल बाँकी उधारो" : "Total Outstanding"}
-          value={formatNPR(totalOutstanding)}
+          value={<Amount value={totalOutstanding} size="xl" color="danger" weight="bold" />}
           subtitle={`${customersWithDues} ${lang === "ne" ? "जनाको बाँकी" : "customers with dues"}`}
           icon={BookUser}
           variant="danger"
         />
         <StatCard
           label={lang === "ne" ? "जम्मा एडभान्स रकम" : "Advance Held On Account"}
-          value={formatNPR(totalAdvance)}
+          value={<Amount value={totalAdvance} size="xl" color="success" weight="bold" />}
           subtitle={`${customersWithAdvance} ${lang === "ne" ? "जनाको क्रेडिट" : "customers holding credit"}`}
           icon={Wallet}
           variant="success"
@@ -256,16 +269,16 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
                 </button>
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <p className="font-heading text-xs sm:text-sm font-bold text-ink">
+                    <p className="font-heading text-sm font-bold text-ink">
                       {c.name}
                     </p>
                     {c.isFavorite && (
-                      <span className="rounded-full bg-accent/20 px-1.5 py-0.2 text-[9px] font-bold text-accent-foreground">
+                      <span className="rounded-full bg-accent/20 px-2 py-0.5 text-xs font-semibold text-accent-foreground">
                         Regular
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] text-ink-muted">
+                  <p className="text-xs text-ink-muted mt-0.5">
                     {c.phone ? `${c.phone} • ` : ""}
                     {c.address}
                   </p>
@@ -278,18 +291,12 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
             cell: (c) => (
               <div>
                 <div className="flex items-center gap-2">
-                  <span
-                    className={cn(
-                      "font-mono text-sm font-bold",
-                      c.currentBalance > 0
-                        ? "text-status-danger-text"
-                        : c.currentBalance < 0
-                        ? "text-emerald-600"
-                        : "text-ink-muted"
-                    )}
-                  >
-                    {formatNPR(c.currentBalance)}
-                  </span>
+                  <Amount
+                    value={c.currentBalance}
+                    size="md"
+                    color={c.currentBalance > 0 ? "danger" : c.currentBalance < 0 ? "success" : "muted"}
+                    weight="bold"
+                  />
                   {c.currentBalance > 0 ? (
                     <StatusPill status="UDHARO" withDot={false}>
                       {lang === "ne" ? "उधारो" : "Dues"}
@@ -299,22 +306,22 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
                       {lang === "ne" ? "एडभान्स" : "Credit"}
                     </StatusPill>
                   ) : (
-                    <span className="text-[11px] font-semibold text-ink-muted">
+                    <span className="text-xs font-semibold text-ink-muted">
                       {lang === "ne" ? "क्लियर" : "Clear"}
                     </span>
                   )}
                 </div>
                 {c.creditLimit && c.creditLimit > 0 && (
-                  <div className="mt-1 flex items-center gap-1.5 text-[11px]">
+                  <div className="mt-1 flex items-center gap-1.5 text-xs">
                     <span className="text-ink-muted">
-                      {lang === "ne" ? "सीमा:" : "Limit:"} {formatNPR(c.creditLimit)}
+                      {lang === "ne" ? "सीमा:" : "Limit:"} <Amount value={c.creditLimit} size="xs" color="muted" />
                     </span>
                     {c.currentBalance >= c.creditLimit ? (
-                      <span className="rounded-full bg-danger/15 px-1.5 py-0.2 text-[10px] font-bold text-danger">
+                      <span className="rounded-full bg-danger/15 px-2 py-0.5 text-xs font-bold text-danger">
                         {lang === "ne" ? "सीमा नाघ्यो" : "Limit Exceeded"}
                       </span>
                     ) : c.currentBalance >= c.creditLimit * 0.8 ? (
-                      <span className="rounded-full bg-warning/20 px-1.5 py-0.2 text-[10px] font-bold text-warning-foreground">
+                      <span className="rounded-full bg-warning/20 px-2 py-0.5 text-xs font-bold text-warning-foreground">
                         {lang === "ne" ? "८०% पुग्यो" : "80% Reached"}
                       </span>
                     ) : null}

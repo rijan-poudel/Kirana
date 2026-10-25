@@ -52,6 +52,7 @@ import type { CartLine } from "@/hooks/use-cart";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { checkout } from "@/actions/shop-actions";
 import { NprFlow } from "@/components/number-flow";
+import { Amount } from "@/components/ui/amount";
 import CustomerPicker from "@/app/customer-picker";
 import Receipt from "@/app/receipt";
 import ReceiptPrintPortal from "@/app/receipt-print";
@@ -395,16 +396,46 @@ export function PaymentPanel({
     }
   }
 
-  // Handle keyboard Enter for rapid checkout
+  // Handle keyboard shortcuts for rapid checkout & new sale
   useEffect(() => {
-    if (!isOpen || completedResult) return;
+    if (!isOpen) return;
 
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
-        const target = e.target as HTMLElement | null;
-        if (target?.tagName !== "TEXTAREA" && target?.tagName !== "INPUT") {
+      const target = e.target as HTMLElement | null;
+      const isTyping = target?.tagName === "TEXTAREA" || target?.tagName === "INPUT" || target?.isContentEditable;
+
+      // When completed: Enter, Space, Escape, or 'N' starts a New Sale
+      if (completedResult) {
+        if (e.key === "Enter" || e.key === "Escape" || (e.key.toLowerCase() === "n" && !isTyping)) {
+          e.preventDefault();
+          handleResetNewSale();
+        }
+        return;
+      }
+
+      // When in checkout:
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+
+      if (!isTyping) {
+        if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
           handleCompleteSale();
+        } else if (e.key.toLowerCase() === "c") {
+          e.preventDefault();
+          setPaymentMethod("CASH");
+        } else if (e.key.toLowerCase() === "q") {
+          e.preventDefault();
+          setPaymentMethod("QR");
+        } else if (e.key.toLowerCase() === "u") {
+          e.preventDefault();
+          setPaymentMethod("UDHARO");
+        } else if (e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          setPaymentMethod("SPLIT");
         }
       }
     }
@@ -483,26 +514,27 @@ export function PaymentPanel({
           </div>
 
           <div className="w-full max-w-sm rounded-2xl border border-border bg-surface-muted/40 p-4 space-y-2 text-xs">
-            <div className="flex justify-between font-semibold">
+            <div className="flex justify-between items-center font-semibold">
               <span className="text-ink-muted">{lang === "ne" ? "कुल रकम:" : "Total Charged:"}</span>
-              <span className="font-bold text-ink">{formatNPR(completedResult.totalAmount)}</span>
+              <Amount value={completedResult.totalAmount} size="md" color="default" weight="bold" />
             </div>
-            <div className="flex justify-between font-semibold">
+            <div className="flex justify-between items-center font-semibold">
               <span className="text-ink-muted">{lang === "ne" ? "प्राप्त रकम:" : "Paid:"}</span>
-              <span className="font-bold text-success">{formatNPR(completedResult.paidAmount)}</span>
+              <Amount value={completedResult.paidAmount} size="md" color="success" weight="bold" />
             </div>
             {changeDue > 0 && paymentMethod === "CASH" && (
-              <div className="flex justify-between border-t border-border pt-2 text-sm font-bold text-success">
-                <span>{lang === "ne" ? "फिर्ता दिनुपर्ने रकम:" : "Change to return:"}</span>
-                <span>{formatNPR(changeDue)}</span>
+              <div className="flex justify-between items-center border-t border-border pt-2 text-sm font-bold">
+                <span className="text-status-success-text">{lang === "ne" ? "फिर्ता दिनुपर्ने रकम:" : "Change to return:"}</span>
+                <Amount value={changeDue} size="lg" color="success" weight="bold" />
               </div>
             )}
             {activeCustomer && (
               <div className="border-t border-border pt-2 text-left">
                 <span className="text-ink-muted">{lang === "ne" ? "ग्राहक:" : "Customer:"} </span>
                 <span className="font-bold text-ink">{activeCustomer.name}</span>
-                <span className="block text-[11px] text-ink-muted">
-                  {lang === "ne" ? "हालको बाँकी:" : "Outstanding balance:"} {formatNPR(activeCustomer.currentBalance)}
+                <span className="flex items-center gap-1 text-xs text-ink-muted mt-0.5">
+                  <span>{lang === "ne" ? "हालको बाँकी:" : "Outstanding balance:"}</span>
+                  <Amount value={activeCustomer.currentBalance} size="xs" color="muted" />
                 </span>
               </div>
             )}
@@ -568,24 +600,24 @@ export function PaymentPanel({
           </div>
 
           <div className="flex-1 overflow-y-auto my-2 space-y-2.5 pr-1 scrollbar-thin [scrollbar-gutter:stable]">
-            {/* Big Net Total Banner */}
-            <div className="rounded-2xl border border-brand/20 bg-brand/5 p-2.5 sm:p-3 text-center">
-              <p className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">
-                {lang === "ne" ? "भुक्तानी गर्नुपर्ने कुल रकम" : "Total Amount to Pay"}
-              </p>
-              <div className="mt-0.5 font-mono text-2xl sm:text-3xl font-bold tracking-tight text-brand">
-                <NprFlow value={netTotal} />
+            {/* Compact Net Total Summary Card */}
+            <div className="rounded-2xl border border-brand/20 bg-brand/5 px-3.5 py-2 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-bold text-ink-muted uppercase tracking-wider">
+                  {lang === "ne" ? "भुक्तानी गर्नुपर्ने कुल रकम" : "Total Amount to Pay"}
+                </p>
+                {vatBreakdown && (
+                  <p className="mt-0.5 text-xs text-ink-muted font-medium">
+                    {lang === "ne" ? "करयोग्य:" : "Tax:"} {formatNPR(vatBreakdown.taxable)} + {formatNPR(vatBreakdown.vat)} VAT
+                  </p>
+                )}
+                {discountAmount > 0 && (
+                  <p className="mt-0.5 text-xs font-bold text-status-danger-text">
+                    {lang === "ne" ? `छुट: -${formatNPR(discountAmount)}` : `Disc: -${formatNPR(discountAmount)}`}
+                  </p>
+                )}
               </div>
-              {vatBreakdown && (
-                <p className="mt-0.5 text-[11px] text-ink-muted font-medium">
-                  {lang === "ne" ? "करयोग्य:" : "Taxable:"} {formatNPR(vatBreakdown.taxable)} + {lang === "ne" ? "१३% भ्याट:" : "13% VAT:"} {formatNPR(vatBreakdown.vat)}
-                </p>
-              )}
-              {discountAmount > 0 && (
-                <p className="mt-0.5 text-xs font-bold text-danger">
-                  {lang === "ne" ? `छुट: ${formatNPR(discountAmount)}` : `Discount: ${formatNPR(discountAmount)}`}
-                </p>
-              )}
+              <Amount value={netTotal} size="2xl" color="brand" weight="bold" animated />
             </div>
 
             {/* Payment Method Switch: Cash / QR / Udharo / Split */}
@@ -675,7 +707,7 @@ export function PaymentPanel({
                               setCreditOverridePin(null);
                               setOverrideCreditLimit(false);
                             }}
-                            className="text-[11px] text-ink-muted hover:text-danger underline cursor-pointer"
+                            className="text-xs text-ink-muted hover:text-danger underline cursor-pointer"
                           >
                             {lang === "ne" ? "रद्द" : "Reset"}
                           </button>
@@ -708,35 +740,36 @@ export function PaymentPanel({
 
             {/* CASH: Tender Input & Keypad */}
             {paymentMethod === "CASH" && (
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-ink-muted uppercase">
                     {lang === "ne" ? "प्राप्त नगद रकम" : "Cash Received"}
                   </label>
                   {changeDue > 0 && (
-                    <span className="text-xs font-bold text-success">
-                      {lang === "ne" ? "फिर्ता:" : "Change:"} {formatNPR(changeDue)}
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-status-success-text">
+                      <span>{lang === "ne" ? "फिर्ता:" : "Change:"}</span>
+                      <Amount value={changeDue} size="sm" color="success" weight="bold" />
                     </span>
                   )}
                 </div>
 
                 {/* Quick Cash Chips */}
-                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
+                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
                   {quickCashOptions.map((amt) => (
                     <button
                       key={amt}
                       type="button"
                       onClick={() => setTenderedStr(String(amt))}
-                      className="rounded-full border border-border bg-surface px-3 py-1 font-mono text-xs font-semibold text-ink hover:border-brand/40 hover:bg-surface-muted transition-colors cursor-pointer shrink-0"
+                      className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink hover:border-brand/40 hover:bg-surface-muted transition-colors cursor-pointer shrink-0"
                     >
-                      {formatNPR(amt)}
+                      <Amount value={amt} size="xs" color="default" weight="semibold" />
                     </button>
                   ))}
                 </div>
 
                 {/* Keypad */}
-                <div className="rounded-2xl border border-border bg-surface-muted/40 p-2 sm:p-2.5 space-y-1.5">
-                  <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-3 py-1.5 font-mono text-base font-bold text-ink">
+                <div className="rounded-xl border border-border bg-surface-muted/40 p-2 space-y-1.5">
+                  <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-1 font-mono text-base font-bold text-ink">
                     <span>Rs.</span>
                     <span>{tenderedStr || "0"}</span>
                   </div>
@@ -747,7 +780,7 @@ export function PaymentPanel({
                         key={k}
                         type="button"
                         onClick={() => handleKeypadPress(k)}
-                        className="h-9 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-8 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k === "CLEAR" ? "C" : k}
                       </button>
@@ -757,7 +790,7 @@ export function PaymentPanel({
                         key={k}
                         type="button"
                         onClick={() => handleKeypadPress(k)}
-                        className="h-9 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-8 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k === "BACK" ? "⌫" : k}
                       </button>
@@ -767,7 +800,7 @@ export function PaymentPanel({
                         key={k}
                         type="button"
                         onClick={() => handleKeypadPress(k)}
-                        className="h-9 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-8 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k}
                       </button>
@@ -780,7 +813,7 @@ export function PaymentPanel({
                           if (k === "EXACT") setTenderedStr(String(netTotal));
                           else handleKeypadPress(k);
                         }}
-                        className="h-9 rounded-xl border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-8 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k === "EXACT" ? "=" : k}
                       </button>

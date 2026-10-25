@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import { adToBs, toNepaliDigits, getStoreCurrentDateHeader } from "../lib/nepali-date";
+
+console.log("Running Bikram Sambat (BS) date engine tests...");
+
+// Test 1: Devanagari digit conversion
+assert.equal(toNepaliDigits("1234567890"), "१२३४५६७८९०");
+assert.equal(toNepaliDigits(2083), "२०८३");
+
+// Test 2: Known reference dates
+// Baishakh 1, 2083 = 2026-04-14
+const newYear2083 = adToBs(new Date("2026-04-14T00:00:00Z"));
+assert.ok(newYear2083);
+assert.equal(newYear2083.year, 2083);
+assert.equal(newYear2083.month, 1);
+assert.equal(newYear2083.day, 1);
+assert.equal(newYear2083.monthNameNe, "बैशाख");
+
+// October 25, 2026
+const oct25 = adToBs(new Date("2026-10-25T12:00:00Z"));
+assert.ok(oct25);
+assert.equal(oct25.year, 2083);
+assert.equal(oct25.month, 7); // Kartik
+assert.equal(oct25.day, 8); // 8th Kartik
+assert.equal(oct25.monthNameNe, "कात्तिक");
+assert.equal(oct25.standardBs, "2083.07.08");
+
+// Test 3: Dual header formatter
+const headerNe = getStoreCurrentDateHeader("ne");
+assert.ok(headerNe.combined.includes("BS"));
+console.log("Current store date header:", headerNe.combined);
+
+console.log("All Bikram Sambat date engine tests passed!");

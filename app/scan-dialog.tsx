@@ -681,7 +681,7 @@ export default function ScanDialog({
           <div className="flex items-center gap-1.5 min-w-0">
             <span className={cn("size-2 shrink-0 rounded-full", camOn && status === "scanning" ? "animate-pulse bg-emerald-400" : "bg-slate-500")} />
             <ScanBarcode size={13} className="text-emerald-400 shrink-0" />
-            <span className="text-[11px] font-bold text-slate-300 truncate">Scan</span>
+            <span className="text-xs font-bold text-slate-300 truncate">Scan</span>
           </div>
           <div className="flex items-center gap-0.5 shrink-0">
             {camOn && hasTorch && (
@@ -755,7 +755,7 @@ export default function ScanDialog({
 
           {/* Flash confirmation tag when scanned */}
           {justAdded && (
-            <div className="pointer-events-none absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 rounded bg-emerald-600/90 py-0.5 px-1.5 text-[10px] font-bold text-white shadow-xs animate-in fade-in duration-100">
+            <div className="pointer-events-none absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 rounded bg-emerald-600/90 py-0.5 px-1.5 text-xs font-bold text-white shadow-xs animate-in fade-in duration-100">
               <CheckCircle2 size={11} />
               <span className="truncate max-w-[120px]">{labelForCode?.(justAdded) ?? justAdded}</span>
             </div>

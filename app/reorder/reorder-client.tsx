@@ -457,7 +457,7 @@ export default function ReorderClient({
                         <h3 className="font-heading text-sm sm:text-base font-bold text-ink">
                           {group.supplierName}
                         </h3>
-                        <Badge variant="outline" className="rounded-full font-mono text-[11px]">
+                        <Badge variant="outline" className="rounded-full font-mono text-xs">
                           {group.items.length} {lang === "ne" ? "सामान" : "items"}
                         </Badge>
                       </div>
@@ -497,7 +497,7 @@ export default function ReorderClient({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-border/80 bg-surface-muted/20 text-[11px] font-bold text-ink-muted uppercase tracking-wider">
+                      <tr className="border-b border-border/80 bg-surface-muted/20 text-xs font-bold text-ink-muted uppercase tracking-wider">
                         <th className="px-4 py-2.5 sm:px-6">{lang === "ne" ? "सामान" : "Product"}</th>
                         <th className="px-3 py-2.5 text-right">{lang === "ne" ? "हालको स्टक" : "Current Stock"}</th>
                         <th className="px-3 py-2.5 text-right">{lang === "ne" ? "चेतावनी तह" : "Low Alert"}</th>
@@ -525,7 +525,7 @@ export default function ReorderClient({
                                 ) : (
                                   <div
                                     className={cn(
-                                      "flex h-9 w-9 items-center justify-center rounded-xl border shrink-0 text-[10px] font-bold",
+                                      "flex h-9 w-9 items-center justify-center rounded-xl border shrink-0 text-xs font-bold",
                                       theme.bg,
                                       theme.border
                                     )}
@@ -535,7 +535,7 @@ export default function ReorderClient({
                                 )}
                                 <div>
                                   <p className="font-heading font-bold text-ink">{p.name}</p>
-                                  <p className="text-[11px] text-ink-muted">
+                                  <p className="text-xs text-ink-muted">
                                     {p.category} {p.barcode ? `· #${p.barcode}` : ""}
                                   </p>
                                 </div>
@@ -598,7 +598,7 @@ export default function ReorderClient({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-border/80 bg-surface-muted/40 text-[11px] font-bold text-ink-muted uppercase tracking-wider">
+                <tr className="border-b border-border/80 bg-surface-muted/40 text-xs font-bold text-ink-muted uppercase tracking-wider">
                   <th className="px-4 py-3 sm:px-6">{lang === "ne" ? "सामान" : "Product"}</th>
                   <th className="px-3 py-3">{lang === "ne" ? "वर्ग" : "Category"}</th>
                   <th className="px-3 py-3 text-right">{lang === "ne" ? "हालको स्टक" : "On Hand"}</th>
@@ -627,7 +627,7 @@ export default function ReorderClient({
                           ) : (
                             <div
                               className={cn(
-                                "flex h-9 w-9 items-center justify-center rounded-xl border shrink-0 text-[10px] font-bold",
+                                "flex h-9 w-9 items-center justify-center rounded-xl border shrink-0 text-xs font-bold",
                                 theme.bg,
                                 theme.border
                               )}
@@ -637,7 +637,7 @@ export default function ReorderClient({
                           )}
                           <div>
                             <p className="font-heading font-bold text-ink">{p.name}</p>
-                            {p.barcode && <p className="font-mono text-[10px] text-ink-muted">#{p.barcode}</p>}
+                            {p.barcode && <p className="font-mono text-xs text-ink-muted">#{p.barcode}</p>}
                           </div>
                         </div>
                       </td>

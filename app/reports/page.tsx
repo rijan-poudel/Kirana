@@ -28,6 +28,7 @@ import PaymentQrCard from "./payment-qr-card";
 import { CategoryPieChart, SalesTrendChart } from "./analytics-charts";
 import { formatNPR, formatPercentage, formatQuantity, round2 } from "@/lib/format";
 import { CountUpNpr } from "@/components/number-flow";
+import { Amount } from "@/components/ui/amount";
 import { cn, describeRange, startOfDay, startOfToday, toDateKey } from "@/lib/utils";
 import BackupPanel from "./backup-panel";
 import AuditTrailSection from "./audit-trail-section";
@@ -704,10 +705,10 @@ export default async function ReportsPage({
             <div className="flex flex-wrap gap-2">
               {weekTopProducts.map((p, i) => (
                 <span
-                  key={p.name}
+                  key={`${p.name}-${i}`}
                   className="flex items-center gap-2 rounded-full border border-border bg-surface-muted/50 px-3 py-1.5 text-xs"
                 >
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand/10 font-mono text-[10px] font-bold text-brand">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand/10 font-mono text-xs font-bold text-brand">
                     {i + 1}
                   </span>
                   <span className="font-semibold text-ink">{p.name}</span>
@@ -759,8 +760,8 @@ export default async function ReportsPage({
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {categorySales.map((c) => (
-                <Badge key={c.category} variant="muted">
+              {categorySales.map((c, i) => (
+                <Badge key={`${c.category}-${i}`} variant="muted">
                   {c.category}: {formatNPR(c.revenue)}
                 </Badge>
               ))}
@@ -988,10 +989,10 @@ export default async function ReportsPage({
             <span className="text-xs font-bold uppercase tracking-wider text-brand">
               {t("Expected Drawer Cash (Count Currency)", "दराजमा हुनुपर्ने नगद (नगद मात्र)")}
             </span>
-            <p className="text-2xl font-black text-brand tracking-tight mt-0.5">
-              {formatNPR(totalCash)}
-            </p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">
+            <div className="mt-0.5">
+              <Amount value={totalCash} size="2xl" color="brand" weight="bold" />
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5">
               {t("Real physical cash from sales + Khata cash in − Advance refunds − Return refunds", "नगद बिक्री + खाता असुली − अग्रिम फिर्ता − सामान फिर्ता")}
             </p>
           </div>
@@ -1014,7 +1015,7 @@ export default async function ReportsPage({
               { label: t("Udharo (उधारो)", "Udharo (उधारो)"), val: methodTotals.UDHARO, color: "text-amber-600 dark:text-amber-400 font-bold" },
             ].map((m) => (
               <div key={m.label} className="rounded-xl border border-border bg-muted/30 p-2.5">
-                <p className="text-[11px] font-semibold text-muted-foreground truncate">{m.label}</p>
+                <p className="text-xs font-semibold text-muted-foreground truncate">{m.label}</p>
                 <p className={cn("text-sm font-bold mt-0.5 truncate", m.color)}>
                   {formatNPR(m.val)}
                 </p>
@@ -1061,14 +1062,14 @@ export default async function ReportsPage({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={phoneQrDataUrl} alt="Camera scanner QR code" loading="lazy" className="h-32 w-32 rounded-lg border border-border bg-white p-1" />
           <code className="min-w-0 max-w-full break-all rounded bg-muted px-2 py-1 font-mono text-xs font-semibold text-brand">{phoneLanUrl}</code>
-          <span className="text-[10px] text-muted-foreground">{t("Run `npm run phone` on computer", "कम्प्युटरमा `npm run phone` चलाउनुहोस्")}</span>
+          <span className="text-xs text-muted-foreground">{t("Run `npm run phone` on computer", "कम्प्युटरमा `npm run phone` चलाउनुहोस्")}</span>
         </div>
         <div className="flex flex-col items-center gap-2 rounded-xl border border-border/70 p-3 bg-surface text-center">
           <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{t("Standard Billing (HTTP)", "साधारण बिलिङ (HTTP)")}</span>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={qrDataUrl} alt="Standard app address QR code" loading="lazy" className="h-32 w-32 rounded-lg border border-border bg-white p-1" />
           <code className="min-w-0 max-w-full break-all rounded bg-muted px-2 py-1 font-mono text-xs">{lanUrl}</code>
-          <span className="text-[10px] text-muted-foreground">{t("Fast billing without camera scanner", "क्यामेरा बिना बिलिङ चल्छ")}</span>
+          <span className="text-xs text-muted-foreground">{t("Fast billing without camera scanner", "क्यामेरा बिना बिलिङ चल्छ")}</span>
         </div>
       </div>
     </section>

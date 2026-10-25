@@ -233,7 +233,7 @@ export function ShiftDialog({
                 placeholder="1000"
                 className="font-mono text-sm font-bold"
               />
-              <p className="text-[11px] text-ink-muted">
+              <p className="text-xs text-ink-muted">
                 {lang === "ne"
                   ? "काउन्टर सुरु गर्दा दराजमा भएको खुद्रा पैसा।"
                   : "Cash already in drawer at start of shift for change."}

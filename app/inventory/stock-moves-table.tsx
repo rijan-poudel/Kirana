@@ -63,7 +63,7 @@ export function StockMovesTable({ moves }: { moves: StockMoveData[] }) {
             cell: (m) => (
               <div>
                 <p className="font-semibold text-ink">{m.productName}</p>
-                {m.note && <p className="text-[11px] text-ink-muted">{m.note}</p>}
+                {m.note && <p className="text-xs text-ink-muted">{m.note}</p>}
               </div>
             ),
           },

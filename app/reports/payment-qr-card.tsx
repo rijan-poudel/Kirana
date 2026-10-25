@@ -179,7 +179,7 @@ export default function PaymentQrCard({
                 type="button"
                 onClick={removeLogo}
                 disabled={savingLogo}
-                className="flex items-center gap-1 rounded-full bg-danger/10 hover:bg-danger/20 text-danger text-[11px] font-bold px-2.5 py-1 transition-colors cursor-pointer"
+                className="flex items-center gap-1 rounded-full bg-danger/10 hover:bg-danger/20 text-danger text-xs font-bold px-2.5 py-1 transition-colors cursor-pointer"
               >
                 <Trash2 size={12} />
                 <span>{t("Remove", "हटाउनुहोस्")}</span>

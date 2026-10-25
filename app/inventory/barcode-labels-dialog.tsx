@@ -1,0 +1,508 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  Check,
+  Minus,
+  Plus,
+  Printer,
+  Search,
+  SlidersHorizontal,
+  Tag,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
+import type { ProductCardData } from "@/lib/types";
+import { formatNPR } from "@/lib/format";
+import { generateBarcodeSvg } from "@/lib/barcode-svg";
+import { APP_LOCATION, APP_NAME } from "@/lib/constants";
+import { useLanguage } from "@/components/language";
+import { cn } from "@/lib/utils";
+
+type LabelPreset = "50x25" | "38x25" | "a4";
+
+export function BarcodeLabelsDialog({
+  products,
+  open,
+  onClose,
+}: {
+  products: ProductCardData[];
+  open: boolean;
+  onClose: () => void;
+}) {
+  const { lang, t } = useLanguage();
+  const [selectedIds, setSelectedIds] = useState<Record<string, number>>({});
+  const [query, setQuery] = useState("");
+  const [preset, setPreset] = useState<LabelPreset>("50x25");
+  const [printing, setPrinting] = useState(false);
+  const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Filter products by search
+  const filteredProducts = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.category?.toLowerCase().includes(q) ||
+        p.barcode?.toLowerCase().includes(q)
+    );
+  }, [products, query]);
+
+  // Set default count = 1 when selecting a product
+  function toggleProduct(id: string) {
+    setSelectedIds((prev) => {
+      const copy = { ...prev };
+      if (copy[id]) {
+        delete copy[id];
+      } else {
+        copy[id] = 1;
+      }
+      return copy;
+    });
+  }
+
+  function updateCount(id: string, delta: number) {
+    setSelectedIds((prev) => {
+      const current = prev[id] ?? 0;
+      const next = Math.max(0, current + delta);
+      const copy = { ...prev };
+      if (next === 0) {
+        delete copy[id];
+      } else {
+        copy[id] = next;
+      }
+      return copy;
+    });
+  }
+
+  function selectAllFiltered() {
+    setSelectedIds((prev) => {
+      const copy = { ...prev };
+      for (const p of filteredProducts) {
+        if (!copy[p.id]) copy[p.id] = 1;
+      }
+      return copy;
+    });
+  }
+
+  function clearAll() {
+    setSelectedIds({});
+  }
+
+  // Selected items array with counts
+  const itemsToPrint = useMemo(() => {
+    const list: { product: ProductCardData; count: number }[] = [];
+    for (const [id, count] of Object.entries(selectedIds)) {
+      if (count > 0) {
+        const prod = products.find((p) => p.id === id);
+        if (prod) list.push({ product: prod, count });
+      }
+    }
+    return list;
+  }, [products, selectedIds]);
+
+  const totalStickersCount = useMemo(
+    () => itemsToPrint.reduce((sum, item) => sum + item.count, 0),
+    [itemsToPrint]
+  );
+
+  // Print execution effect
+  useEffect(() => {
+    if (!printing) return;
+    document.body.classList.add("print-sheet");
+    function finish() {
+      setPrinting(false);
+      if (cleanupTimer.current) {
+        clearTimeout(cleanupTimer.current);
+        cleanupTimer.current = null;
+      }
+    }
+    window.addEventListener("afterprint", finish);
+    cleanupTimer.current = setTimeout(finish, 5000);
+    const raf = requestAnimationFrame(() => window.print());
+    return () => {
+      cancelAnimationFrame(raf);
+      document.body.classList.remove("print-sheet");
+      window.removeEventListener("afterprint", finish);
+      if (cleanupTimer.current) clearTimeout(cleanupTimer.current);
+    };
+  }, [printing]);
+
+  if (!open) return null;
+
+  return (
+    <>
+      <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+        <DialogContent className="sm:max-w-3xl max-h-[90vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Tag className="h-5 w-5 text-brand" />
+              <span>{lang === "ne" ? "बारकोड तथा मूल्य स्टिकर प्रिन्ट" : "Print Barcode & Price Labels"}</span>
+            </DialogTitle>
+            <DialogDescription>
+              {lang === "ne"
+                ? "सामानको सेल्फ स्टिकर वा प्याकेटमा टाँस्नका लागि मूल्य र बारकोड प्रिन्ट गर्नुहोस्।"
+                : "Print thermal shelf edge labels or product packaging barcode stickers."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* Preset format selector & quick actions */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-y border-border py-2.5">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-ink-muted uppercase">
+                {lang === "ne" ? "साइज:" : "Label Size:"}
+              </span>
+              <Segmented>
+                <SegmentedItem checked={preset === "50x25"} onClick={() => setPreset("50x25")}>
+                  50 × 25 mm (Shelf)
+                </SegmentedItem>
+                <SegmentedItem checked={preset === "38x25"} onClick={() => setPreset("38x25")}>
+                  38 × 25 mm (Small)
+                </SegmentedItem>
+                <SegmentedItem checked={preset === "a4"} onClick={() => setPreset("a4")}>
+                  A4 Sheet (Grid)
+                </SegmentedItem>
+              </Segmented>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button size="xs" variant="outline" onClick={selectAllFiltered}>
+                {lang === "ne" ? "सबै छान्नुहोस्" : "Select Filtered"}
+              </Button>
+              {totalStickersCount > 0 && (
+                <Button size="xs" variant="ghost" onClick={clearAll}>
+                  {lang === "ne" ? "खाली गर्नुहोस्" : "Clear All"}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Main 2-column chooser: Products selection on left, preview on right */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 min-h-0 overflow-hidden py-1">
+            {/* Left: Product Selector */}
+            <div className="flex flex-col min-h-0 border border-border rounded-2xl p-3 bg-surface-muted/20">
+              <div className="relative mb-2">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted" />
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={lang === "ne" ? "सामान वा बारकोड खोज्नुहोस्..." : "Search product to label..."}
+                  className="pl-8 h-8.5 text-xs"
+                />
+              </div>
+
+              <div className="flex-1 overflow-y-auto space-y-1 pr-1">
+                {filteredProducts.map((p) => {
+                  const count = selectedIds[p.id] ?? 0;
+                  const isSelected = count > 0;
+                  return (
+                    <div
+                      key={p.id}
+                      onClick={() => toggleProduct(p.id)}
+                      className={cn(
+                        "flex items-center justify-between p-2 rounded-xl border text-xs transition-all cursor-pointer",
+                        isSelected
+                          ? "bg-brand/10 border-brand text-ink"
+                          : "bg-surface border-border hover:border-brand/40 text-ink"
+                      )}
+                    >
+                      <div className="min-w-0 flex-1 pr-2">
+                        <p className="font-bold truncate">{p.name}</p>
+                        <p className="text-[11px] text-ink-muted">
+                          {p.barcode ? `#${p.barcode} • ` : ""}
+                          {formatNPR(p.retailPrice)} / {p.baseUnit}
+                        </p>
+                      </div>
+
+                      {isSelected ? (
+                        <div
+                          className="flex items-center gap-1.5 shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => updateCount(p.id, -1)}
+                            className="h-6 w-6 flex items-center justify-center rounded-lg border border-border bg-surface hover:bg-surface-muted"
+                          >
+                            <Minus className="h-3 w-3" />
+                          </button>
+                          <span className="font-mono font-bold text-xs w-5 text-center">
+                            {count}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateCount(p.id, 1)}
+                            className="h-6 w-6 flex items-center justify-center rounded-lg border border-border bg-surface hover:bg-surface-muted"
+                          >
+                            <Plus className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="h-6 w-6 flex items-center justify-center rounded-lg border border-border bg-surface text-ink-muted hover:text-brand"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Right: Live Label Preview */}
+            <div className="flex flex-col min-h-0 border border-border rounded-2xl p-3 bg-surface">
+              <div className="flex items-center justify-between pb-2 border-b border-border/60">
+                <span className="text-xs font-bold text-ink-muted uppercase">
+                  {lang === "ne" ? "स्टिकर नमुना (Live Preview)" : "Label Preview"}
+                </span>
+                <span className="text-xs font-bold text-brand">
+                  {totalStickersCount} {lang === "ne" ? "स्टिकरहरू" : "labels total"}
+                </span>
+              </div>
+
+              <div className="flex-1 overflow-y-auto py-3 flex flex-col items-center justify-center">
+                {itemsToPrint.length === 0 ? (
+                  <div className="text-center text-ink-muted text-xs p-6">
+                    <Tag className="h-8 w-8 mx-auto mb-2 opacity-40 text-brand" />
+                    <p>{lang === "ne" ? "प्रिन्ट गर्न देब्रेपट्टीबाट सामान छान्नुहोस्।" : "Select products on the left to preview labels."}</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3 w-full max-w-[280px]">
+                    {itemsToPrint.slice(0, 3).map(({ product }) => (
+                      <SingleLabelPreview key={product.id} product={product} preset={preset} />
+                    ))}
+                    {itemsToPrint.length > 3 && (
+                      <p className="text-center text-xs text-ink-muted font-medium">
+                        + {itemsToPrint.length - 3} {lang === "ne" ? "अन्य सामानहरू..." : "more products selected..."}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="sm:justify-between border-t border-border pt-3">
+            <span className="text-xs font-medium text-ink-muted">
+              {totalStickersCount} {lang === "ne" ? "स्टिकर प्रिन्ट हुनेछ" : "labels ready to print"}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={onClose}>
+                {lang === "ne" ? "रद्द" : "Cancel"}
+              </Button>
+              <Button
+                disabled={totalStickersCount === 0}
+                onClick={() => setPrinting(true)}
+                className="gap-1.5"
+              >
+                <Printer className="h-4 w-4" />
+                <span>{lang === "ne" ? "स्टिकर प्रिन्ट गर्नुहोस्" : "Print Labels"}</span>
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── PORTALLED PRINT SHEET FOR PHYSICAL PRINTER ── */}
+      {printing &&
+        createPortal(
+          <div id="print-sheet" className="font-sans text-black">
+            <style dangerouslySetInnerHTML={{ __html: PRINT_LABEL_STYLES }} />
+            <div className={cn("labels-container", `preset-${preset}`)}>
+              {itemsToPrint.map(({ product, count }) =>
+                Array.from({ length: count }).map((_, i) => (
+                  <div key={`${product.id}-${i}`} className="label-card">
+                    <div className="label-header">
+                      <span className="shop-name">{APP_NAME}</span>
+                      <span className="location">{APP_LOCATION}</span>
+                    </div>
+                    <div className="product-title">{product.name}</div>
+                    <div className="barcode-box">
+                      <div
+                        dangerouslySetInnerHTML={{
+                          __html: generateBarcodeSvg(product.barcode || product.id.slice(-8), {
+                            height: preset === "38x25" ? 22 : 28,
+                            barWidth: 1.2,
+                            showText: true,
+                          }),
+                        }}
+                      />
+                    </div>
+                    <div className="label-footer">
+                      <span className="unit-info">Per {product.baseUnit}</span>
+                      <span className="price-tag">{formatNPR(product.retailPrice)}</span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
+
+function SingleLabelPreview({
+  product,
+  preset,
+}: {
+  product: ProductCardData;
+  preset: LabelPreset;
+}) {
+  const code = product.barcode || product.id.slice(-8);
+
+  return (
+    <div className="border border-border shadow-xs rounded-xl p-2.5 bg-surface text-black font-sans select-none">
+      <div className="flex justify-between items-center text-[10px] text-ink-muted border-b border-border/40 pb-1">
+        <span className="font-bold text-ink uppercase tracking-wider">{APP_NAME}</span>
+        <span>{APP_LOCATION}</span>
+      </div>
+      <div className="my-1.5">
+        <p className="font-bold text-xs text-ink line-clamp-1">{product.name}</p>
+        <div
+          className="my-1 flex justify-center overflow-hidden"
+          dangerouslySetInnerHTML={{
+            __html: generateBarcodeSvg(code, {
+              height: preset === "38x25" ? 22 : 28,
+              barWidth: 1.1,
+              showText: true,
+            }),
+          }}
+        />
+      </div>
+      <div className="flex justify-between items-baseline border-t border-border/40 pt-1">
+        <span className="text-[10px] text-ink-muted">Per {product.baseUnit}</span>
+        <span className="text-sm font-extrabold text-brand font-mono">
+          {formatNPR(product.retailPrice)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+const PRINT_LABEL_STYLES = `
+  @media print {
+    body.print-sheet {
+      margin: 0 !important;
+      padding: 0 !important;
+      background: white !important;
+    }
+
+    .labels-container.preset-50x25 {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      padding: 0;
+    }
+
+    .preset-50x25 .label-card {
+      width: 50mm;
+      height: 25mm;
+      padding: 1.5mm 2mm;
+      box-sizing: border-box;
+      page-break-after: always;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    .preset-38x25 .label-card {
+      width: 38mm;
+      height: 25mm;
+      padding: 1mm 1.5mm;
+      box-sizing: border-box;
+      page-break-after: always;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    .preset-a4 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 3mm;
+      padding: 5mm;
+    }
+
+    .preset-a4 .label-card {
+      border: 1px dashed #ccc;
+      padding: 2mm;
+      height: 28mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-sizing: border-box;
+    }
+
+    .label-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 7pt;
+      font-weight: bold;
+      border-bottom: 0.5pt solid #333;
+      padding-bottom: 0.5mm;
+    }
+
+    .product-title {
+      font-size: 8.5pt;
+      font-weight: bold;
+      line-height: 1.1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 0.5mm;
+    }
+
+    .barcode-box {
+      display: flex;
+      justify-content: center;
+      margin: 0.5mm 0;
+    }
+
+    .barcode-box svg {
+      max-width: 100%;
+      height: auto;
+    }
+
+    .label-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-top: 0.5pt solid #333;
+      padding-top: 0.5mm;
+    }
+
+    .unit-info {
+      font-size: 6.5pt;
+      color: #444;
+    }
+
+    .price-tag {
+      font-size: 10.5pt;
+      font-weight: 900;
+      font-family: monospace;
+    }
+  }
+`;

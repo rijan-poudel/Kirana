@@ -19,6 +19,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
 import { InventorySubNav } from "@/components/sub-nav";
+import { StatCard } from "@/components/stat-card";
+import { Amount } from "@/components/ui/amount";
 import { countStock } from "@/actions/shop-actions";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { cn, errorMessage } from "@/lib/utils";
@@ -212,30 +214,35 @@ export default function CountClient({ products }: { products: CountRow[] }) {
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat
+        <StatCard
           label={t("Counted", "गनिएको")}
           value={`${counted.length}/${products.length}`}
+          subtitle={t("items checked", "सामान चेक गरियो")}
+          variant="brand"
+          className={cn("cursor-pointer transition-all", filter === "all" && "ring-2 ring-brand")}
           onClick={() => setFilter("all")}
-          active={filter === "all"}
         />
-        <Stat
+        <StatCard
           label={t("Still to walk", "अझै बाँकी")}
           value={String(uncounted)}
-          muted={uncounted > 0}
+          subtitle={uncounted > 0 ? t("remaining items", "बाँकी सामान") : t("all walked", "सबै गणना भयो")}
+          variant={uncounted > 0 ? "warning" : "success"}
+          className={cn("cursor-pointer transition-all", filter === "uncounted" && "ring-2 ring-status-warning-border")}
           onClick={() => setFilter((prev) => (prev === "uncounted" ? "all" : "uncounted"))}
-          active={filter === "uncounted"}
         />
-        <Stat
+        <StatCard
           label={t("Differences", "फरक")}
           value={String(mismatches.length)}
-          tone={mismatches.length > 0 ? "warn" : "ok"}
+          subtitle={mismatches.length > 0 ? t("variance found", "फरक भेटियो") : t("all matched", "सबै मिल्यो")}
+          variant={mismatches.length > 0 ? "danger" : "success"}
+          className={cn("cursor-pointer transition-all", filter === "diffs" && "ring-2 ring-status-danger-border")}
           onClick={() => setFilter((prev) => (prev === "diffs" ? "all" : "diffs"))}
-          active={filter === "diffs"}
         />
-        <Stat
+        <StatCard
           label={t("Shelf value change", "सेल्फ मूल्य फरक")}
-          value={formatNPR(valueAtRisk)}
-          tone={valueAtRisk === 0 ? "ok" : valueAtRisk < 0 ? "warn" : "info"}
+          value={<Amount value={valueAtRisk} size="xl" color={valueAtRisk === 0 ? "brand" : valueAtRisk < 0 ? "danger" : "success"} weight="bold" showSign />}
+          subtitle={valueAtRisk < 0 ? t("inventory loss", "स्टक नोक्सानी") : valueAtRisk > 0 ? t("inventory surplus", "स्टक बचत") : t("exact match", "बराबर हिसाब")}
+          variant={valueAtRisk < 0 ? "danger" : valueAtRisk > 0 ? "success" : "default"}
         />
       </div>
 
@@ -410,63 +417,6 @@ export default function CountClient({ products }: { products: CountRow[] }) {
           </span>
         </p>
       )}
-    </div>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  tone = "plain",
-  muted,
-  onClick,
-  active,
-}: {
-  label: string;
-  value: string;
-  tone?: "plain" | "ok" | "warn" | "info";
-  muted?: boolean;
-  onClick?: () => void;
-  active?: boolean;
-}) {
-  const content = (
-    <>
-      <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div
-        className={cn(
-          "mt-0.5 font-heading text-lg font-bold tabular-nums",
-          tone === "ok" && "text-green-600",
-          tone === "warn" && "text-amber-600",
-          tone === "info" && "text-foreground",
-          tone === "plain" && muted && "text-amber-600",
-          tone === "plain" && !muted && "text-foreground",
-        )}
-      >
-        {value}
-      </div>
-    </>
-  );
-
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        className={cn(
-          "rounded-2xl border text-left px-3 py-2.5 transition-all cursor-pointer shadow-2xs hover:shadow-xs",
-          active
-            ? "border-emerald-500 ring-2 ring-emerald-500/30 bg-emerald-50/20"
-            : "border-border/60 bg-card hover:border-slate-300",
-        )}
-      >
-        {content}
-      </button>
-    );
-  }
-
-  return (
-    <div className="rounded-2xl border border-border/60 bg-card px-3 py-2.5 shadow-2xs">
-      {content}
     </div>
   );
 }

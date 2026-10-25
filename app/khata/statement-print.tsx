@@ -18,10 +18,14 @@ export default function StatementPrint({
   customer,
   entries,
   totals,
+  trigger,
+  className,
 }: {
   customer: CustomerOption;
   entries: HistoryEntry[];
   totals?: { billed: number; paid: number; refunded: number };
+  trigger?: (onClick: () => void) => React.ReactNode;
+  className?: string;
 }) {
   const [printing, setPrinting] = useState(false);
   const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -65,9 +69,13 @@ export default function StatementPrint({
 
   return (
     <>
-      <Button variant="outline" className="flex-1" onClick={() => setPrinting(true)}>
-        <Printer /> Print
-      </Button>
+      {trigger ? (
+        trigger(() => setPrinting(true))
+      ) : (
+        <Button variant="outline" className={className ?? "flex-1"} onClick={() => setPrinting(true)}>
+          <Printer /> Print
+        </Button>
+      )}
 
       {printing &&
         createPortal(

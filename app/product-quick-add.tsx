@@ -181,7 +181,7 @@ export default function ProductQuickAddDialog({
               <span>{t("Quick Add Item", "नयाँ सामान थप्नुहोस्")}</span>
             </DialogTitle>
             {barcode && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-muted px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-muted shrink-0">
+              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-muted px-2 py-0.5 font-mono text-xs font-semibold text-ink-muted shrink-0">
                 <ScanBarcode size={12} className="text-ink-muted" />
                 {barcode}
               </span>
@@ -203,7 +203,7 @@ export default function ProductQuickAddDialog({
           <div className="space-y-1.5">
             <label htmlFor="quick-name" className="text-xs font-bold text-slate-700 uppercase tracking-wide flex items-center justify-between">
               <span>{t("Product Name", "सामानको नाम")}</span>
-              <span className="text-[11px] font-normal text-muted-foreground">{t("Required", "अनिवार्य")}</span>
+              <span className="text-xs font-normal text-muted-foreground">{t("Required", "अनिवार्य")}</span>
             </label>
             <Input
               id="quick-name"
@@ -231,7 +231,7 @@ export default function ProductQuickAddDialog({
             <div className="space-y-1.5 min-w-0">
               <label htmlFor="quick-price" className="text-xs font-bold text-ink uppercase tracking-wide flex items-center justify-between">
                 <span>{t("Selling Price", "बिक्री मूल्य")} (रु.)</span>
-                <span className="text-[11px] font-normal text-muted-foreground">{t("Required", "अनिवार्य")}</span>
+                <span className="text-xs font-normal text-muted-foreground">{t("Required", "अनिवार्य")}</span>
               </label>
               <div className="relative">
                 <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-ink-muted">
@@ -326,7 +326,7 @@ export default function ProductQuickAddDialog({
                           type="button"
                           onClick={() => setCategory(c)}
                           className={cn(
-                            "rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer",
+                            "rounded-md border px-2 py-0.5 text-xs font-medium transition-colors cursor-pointer",
                             category === c
                               ? "border-brand bg-brand text-brand-foreground"
                               : "border-border bg-surface text-ink-muted hover:bg-surface-muted",

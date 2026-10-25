@@ -329,7 +329,7 @@ export default function CounterClient({
         >
           <span>{lang === "ne" ? "चालु बिल" : "Current Bill"}</span>
           {cart.length > 0 && (
-            <span className="ml-1.5 rounded-full bg-accent px-1.5 py-0.2 text-[10px] font-bold text-accent-foreground">
+            <span className="ml-1.5 rounded-full bg-accent px-1.5 py-0.2 text-xs font-bold text-accent-foreground">
               {cart.length}
             </span>
           )}

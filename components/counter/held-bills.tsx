@@ -3,6 +3,7 @@
 import { Pause, RotateCcw, X } from "lucide-react";
 import type { HeldBill } from "@/hooks/use-held-bills";
 import { formatNPR } from "@/lib/format";
+import { Amount } from "@/components/ui/amount";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
@@ -47,18 +48,16 @@ export function HeldBillsBar({
               <RotateCcw className="h-3 w-3 text-status-warning-text group-hover:text-brand" />
               <span>{bill.label}</span>
               {bill.discount && bill.discount.type === "percent" && (
-                <span className="rounded-full bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold text-brand">
+                <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">
                   −{bill.discount.value}%
                 </span>
               )}
               {bill.discount && bill.discount.type === "flat" && (
-                <span className="rounded-full bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold text-brand">
+                <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">
                   −{formatNPR(bill.discount.value)}
                 </span>
               )}
-              <span className="font-mono font-bold text-status-warning-text">
-                {formatNPR(bill.total)}
-              </span>
+              <Amount value={bill.total} size="sm" color="warning" weight="bold" />
             </button>
             <button
               type="button"

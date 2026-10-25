@@ -16,7 +16,7 @@ test.describe("Phase 2 Counter Screenshots", () => {
       await page.waitForLoadState("networkidle");
 
       // Add 2 items to the bill
-      const addBtns = page.getByRole("button", { name: /^Add 1 /i });
+      const addBtns = page.locator('button:not([disabled])[title^="Add 1 "]');
       if (await addBtns.first().isVisible()) {
         await addBtns.first().click();
         await page.waitForTimeout(150);

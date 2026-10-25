@@ -129,7 +129,8 @@ export default function Receipt({
           <p className="font-bold tracking-wider">SCAN TO PAY (फोनपे/खल्ती)</p>
         </div>
       )}
-      <p className="mt-2 text-center">धन्यवाद! Please come again.</p>
+      <p className="mt-2 text-center font-bold">धन्यवाद! पुन: पाल्नुहोला (Thank you, visit again!)</p>
+      <p className="text-center text-[9px] text-black/70">सामान साट्न ७ दिनभित्र सक्कल बिलसहित सम्पर्क गर्नुहोला।</p>
     </div>
   );
 }

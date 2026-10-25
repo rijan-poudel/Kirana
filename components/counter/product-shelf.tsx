@@ -18,6 +18,7 @@ import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
 import { Badge } from "@/components/ui/badge";
 import type { PriceMode, ProductCardData } from "@/lib/types";
 import { formatNPR, formatQuantity } from "@/lib/format";
+import { Amount } from "@/components/ui/amount";
 import { getCategoryTheme } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
@@ -109,10 +110,45 @@ export function ProductShelf({
     [filteredProducts, displayLimit]
   );
 
+  function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const trimmed = query.trim();
+      if (!trimmed) return;
+
+      // 1. Check exact barcode match first
+      const barcodeMatch = products.find(
+        (p) => p.barcode && p.barcode.trim().toLowerCase() === trimmed.toLowerCase()
+      );
+      if (barcodeMatch && barcodeMatch.stockQuantity > 0) {
+        onAddToCart(barcodeMatch);
+        setQuery("");
+        return;
+      }
+
+      // 2. Check exact name match
+      const exactNameMatch = filteredProducts.find(
+        (p) => p.name.trim().toLowerCase() === trimmed.toLowerCase()
+      );
+      if (exactNameMatch && exactNameMatch.stockQuantity > 0) {
+        onAddToCart(exactNameMatch);
+        setQuery("");
+        return;
+      }
+
+      // 3. If there is exactly 1 visible product matching the search
+      if (filteredProducts.length === 1 && filteredProducts[0].stockQuantity > 0) {
+        onAddToCart(filteredProducts[0]);
+        setQuery("");
+        return;
+      }
+    }
+  }
+
   return (
     <div className={cn("flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-2.5", className)}>
       {/* ── SEARCH & CONTROL HEADER (Pinned) ── */}
-      <div className="shrink-0 flex flex-col gap-2 rounded-[22px] border border-border bg-surface p-2.5 sm:p-3 shadow-2xs">
+      <div className="shrink-0 flex flex-col gap-2 rounded-2xl border border-border bg-surface p-2.5 sm:p-3 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Search Box with Scan Flash Cue */}
           <div className="relative flex-1 min-w-[180px]">
@@ -122,6 +158,7 @@ export function ProductShelf({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
               placeholder={
                 lang === "ne"
                   ? "सामानको नाम वा बारकोड स्क्यान गर्नुहोस्..."
@@ -245,7 +282,7 @@ export function ProductShelf({
                   )}
                 >
                   <span className="font-semibold text-ink line-clamp-1">{p.name}</span>
-                  <span className="font-mono font-bold text-brand">{formatNPR(price)}</span>
+                  <Amount value={price} size="sm" color="brand" weight="bold" />
                   <span className="flex h-4 w-4 items-center justify-center rounded-full bg-brand/10 text-brand group-hover:bg-brand group-hover:text-brand-foreground transition-colors">
                     <Plus className="h-3 w-3" />
                   </span>
@@ -271,7 +308,7 @@ export function ProductShelf({
                 key={product.id}
                 onClick={() => !isOut && onAddToCart(product)}
                 className={cn(
-                  "group relative flex flex-col justify-between rounded-[20px] border p-3 sm:p-3.5 transition-all duration-150 select-none",
+                  "group relative flex flex-col justify-between rounded-2xl border p-2.5 sm:p-3 transition-all duration-150 select-none",
                   theme.bg,
                   theme.border,
                   isOut
@@ -281,36 +318,36 @@ export function ProductShelf({
               >
                 {/* Top row: Category tag & stock status */}
                 <div className="flex items-start justify-between gap-2">
-                  <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold", theme.badgeBg)}>
+                  <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", theme.badgeBg)}>
                     {product.category || "General"}
                   </span>
 
                   {isOut ? (
-                    <span className="rounded-full bg-status-danger-bg text-status-danger-text px-1.5 py-0.2 text-[10px] font-bold">
+                    <span className="rounded-full bg-status-danger-bg text-status-danger-text px-1.5 py-0.5 text-xs font-bold">
                       {lang === "ne" ? "सकियो" : "Out"}
                     </span>
                   ) : isLowStock ? (
-                    <span className="rounded-full bg-status-warning-bg text-status-warning-text px-1.5 py-0.2 text-[10px] font-bold">
+                    <span className="rounded-full bg-status-warning-bg text-status-warning-text px-1.5 py-0.5 text-xs font-bold">
                       {lang === "ne" ? "कम" : "Low"}
                     </span>
                   ) : null}
                 </div>
 
                 {/* Middle: Product Name & Packs (with thumbnail if present) */}
-                <div className="my-2 flex items-start gap-2.5 min-h-[48px]">
+                <div className="my-2 flex items-start gap-2.5 min-h-[44px]">
                   {product.imageUrl ? (
                     <img
                       src={product.imageUrl}
                       alt={product.name}
-                      className="h-11 w-11 shrink-0 rounded-xl object-cover border border-border/80 bg-surface shadow-2xs"
+                      className="h-10 w-10 shrink-0 rounded-xl object-cover border border-border/80 bg-surface shadow-2xs"
                     />
                   ) : null}
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-heading text-xs sm:text-sm font-bold text-ink line-clamp-2 leading-snug">
+                    <h4 className="font-heading text-sm font-bold text-ink line-clamp-2 leading-snug">
                       {product.name}
                     </h4>
                     {product.units.length > 0 && (
-                      <p className="mt-0.5 text-[10px] text-ink-muted line-clamp-1">
+                      <p className="mt-0.5 text-xs text-ink-muted line-clamp-1">
                         {product.units.map((u) => `${u.name}×${u.factor}`).join(", ")}
                       </p>
                     )}
@@ -320,10 +357,8 @@ export function ProductShelf({
                 {/* Bottom: Price & Quick Add Button */}
                 <div className="flex items-end justify-between border-t border-border/40 pt-2">
                   <div>
-                    <div className="font-mono text-sm sm:text-base font-bold text-brand leading-none">
-                      {formatNPR(price)}
-                    </div>
-                    <div className="mt-1 text-[10px] font-medium text-ink-muted">
+                    <Amount value={price} size="lg" color="brand" weight="bold" />
+                    <div className="mt-0.5 text-xs font-medium text-ink-muted">
                       {formatQuantity(product.stockQuantity)} {product.baseUnit}
                     </div>
                   </div>

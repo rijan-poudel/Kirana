@@ -39,7 +39,7 @@ const buttonVariants = cva(
         default:
           "h-9 gap-2 px-4 text-xs font-semibold coarse:min-h-11",
         xs:
-          "h-7 gap-1.5 px-2.5 text-[11px] font-semibold [&_svg:not([class*='size-'])]:size-3 coarse:min-h-9",
+          "h-7 gap-1.5 px-2.5 text-xs font-semibold [&_svg:not([class*='size-'])]:size-3 coarse:min-h-9",
         sm:
           "h-8 gap-1.5 px-3 text-xs font-semibold [&_svg:not([class*='size-'])]:size-3.5 coarse:min-h-10",
         lg:

@@ -81,6 +81,7 @@ export function StatCard({
   trend,
   actions,
   className,
+  onClick,
 }: {
   label: string;
   value: ReactNode;
@@ -93,24 +94,39 @@ export function StatCard({
   };
   actions?: ReactNode;
   className?: string;
+  onClick?: () => void;
 }) {
   const styles = VARIANT_STYLES[variant];
 
   return (
     <div
+      onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
       className={cn(
         "group relative flex flex-col justify-between rounded-[22px] border p-4.5 sm:p-5 transition-all duration-150 hover:shadow-xs",
+        onClick && "cursor-pointer select-none active:scale-[0.99]",
         styles.bg,
         styles.border,
         className
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
-          <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
+        <div className="space-y-1 min-w-0 flex-1">
+          <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase truncate">
             {label}
           </p>
-          <div className={cn("text-2xl sm:text-3xl font-bold tracking-tight", styles.valueText)}>
+          <div className={cn("text-xl sm:text-2xl font-bold tracking-tight whitespace-nowrap truncate", styles.valueText)}>
             {value}
           </div>
         </div>
@@ -133,7 +149,7 @@ export function StatCard({
             {trend && (
               <span
                 className={cn(
-                  "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                  "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold",
                   trend.direction === "up" && "bg-status-success-bg text-status-success-text",
                   trend.direction === "down" && "bg-status-danger-bg text-status-danger-text",
                   trend.direction === "neutral" && "bg-surface-muted text-ink-muted"

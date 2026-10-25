@@ -26,18 +26,22 @@ type Reason = "PURCHASE" | "DAMAGE" | "RETURN" | "ADJUST";
 export function StockAdjustDialog({
   product,
   suppliers,
+  initialQuantity,
+  initialUnit,
   onClose,
   onSaved,
 }: {
   product: ProductCardData | null;
   suppliers: SupplierOption[];
+  initialQuantity?: number;
+  initialUnit?: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const { lang } = useLanguage();
   const [reason, setReason] = useState<Reason>("PURCHASE");
-  const [quantity, setQuantity] = useState("");
-  const [unitName, setUnitName] = useState("");
+  const [quantity, setQuantity] = useState(initialQuantity ? String(initialQuantity) : "");
+  const [unitName, setUnitName] = useState(initialUnit || "");
   const [supplierId, setSupplierId] = useState("");
   const [supplierBillNo, setSupplierBillNo] = useState("");
   const [costTotal, setCostTotal] = useState("");
@@ -46,13 +50,13 @@ export function StockAdjustDialog({
 
   useEffect(() => {
     if (!product) return;
-    setQuantity("");
-    setUnitName(product.baseUnit);
+    setQuantity(initialQuantity ? String(initialQuantity) : "");
+    setUnitName(initialUnit || product.baseUnit);
     setSupplierId("");
     setSupplierBillNo("");
     setCostTotal("");
     setNote("");
-  }, [product]);
+  }, [product, initialQuantity, initialUnit]);
 
   if (!product) return null;
 

@@ -26,6 +26,7 @@ import {
 import { voidTransaction } from "@/actions/shop-actions";
 import { useBooksAction } from "@/components/use-books-action";
 import { formatNPR, formatQuantity, formatTime } from "@/lib/format";
+import { Amount } from "@/components/ui/amount";
 import { receiptLabel } from "@/lib/bill-number";
 import { useLanguage } from "@/components/language";
 import type { CustomerOption, ProductCardData, ReportRowData } from "@/lib/types";
@@ -279,11 +280,11 @@ export default function TransactionsTable({
                     </Badge>
                     {row.discountAmount > 0 && (
                       <span className="text-xs font-semibold text-rose-600">
-                        Disc −{formatNPR(row.discountAmount)}
+                        Disc −<Amount value={row.discountAmount} size="xs" color="danger" />
                       </span>
                     )}
                   </div>
-                  <span className="text-sm font-extrabold text-foreground">{formatNPR(row.totalAmount)}</span>
+                  <Amount value={row.totalAmount} size="md" color="default" weight="bold" />
                 </div>
               </div>
             ))}
@@ -328,17 +329,21 @@ export default function TransactionsTable({
                         ? `Credit payment${row.customerName ? ` from ${row.customerName}` : ""}`
                         : row.items.map((item) => `${formatQuantity(item.quantity)} ${item.name}`).join(", ") || "—"}
                     </td>
-                    <td className="px-4 py-2.5 text-right font-bold whitespace-nowrap text-foreground">
-                      {formatNPR(row.totalAmount)}
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      <Amount value={row.totalAmount} size="md" color="default" weight="bold" />
                     </td>
-                    <td className="hidden px-4 py-2.5 text-right whitespace-nowrap text-foreground/80 md:table-cell">
-                      {formatNPR(row.paidAmount)}
+                    <td className="hidden px-4 py-2.5 text-right whitespace-nowrap md:table-cell">
+                      <Amount value={row.paidAmount} size="sm" color="default" weight="medium" />
                     </td>
                     <td
-                      className="hidden px-4 py-2.5 text-right whitespace-nowrap text-rose-600 lg:table-cell"
+                      className="hidden px-4 py-2.5 text-right whitespace-nowrap lg:table-cell"
                       title={row.discountNote ?? undefined}
                     >
-                      {row.discountAmount > 0 ? `−${formatNPR(row.discountAmount)}` : <span className="text-muted-foreground/50">—</span>}
+                      {row.discountAmount > 0 ? (
+                        <Amount value={-row.discountAmount} size="xs" color="danger" weight="semibold" />
+                      ) : (
+                        <span className="text-muted-foreground/50 font-mono">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-2.5">
                       <Badge

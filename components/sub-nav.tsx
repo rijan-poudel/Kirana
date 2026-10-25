@@ -47,7 +47,7 @@ export function SubNav({ items }: { items: SubNavItem[] }) {
               {item.badge !== undefined && (
                 <span
                   className={cn(
-                    "inline-flex items-center justify-center rounded-full px-1.5 py-0.2 text-[10px] font-mono",
+                    "inline-flex items-center justify-center rounded-full px-1.5 py-0.2 text-xs font-mono",
                     active
                       ? "bg-accent-foreground/15 text-accent-foreground font-bold"
                       : "bg-surface text-ink-muted group-hover:bg-border"

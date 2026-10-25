@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -10,6 +10,7 @@ import {
   Barcode,
   Bell,
   BookUser,
+  Calendar,
   Check,
   ChevronDown,
   ChevronRight,
@@ -35,6 +36,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { APP_LOCATION, APP_NAME, APP_VERSION } from "@/lib/constants";
 import { isScanSoundOn, setScanSound, subscribeScanSound } from "@/lib/scan-sound";
+import { getStoreCurrentDateHeader } from "@/lib/nepali-date";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { ShiftDialog } from "@/components/shifts/shift-dialog";
@@ -97,6 +99,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  const storeDate = useMemo(() => {
+    if (!mounted) return { bsDate: "", adDate: "", combined: "" };
+    return getStoreCurrentDateHeader(lang);
+  }, [mounted, lang]);
 
   // Scan-beep preference (shared with the counter's scanner via lib/scan-sound)
   useEffect(() => {
@@ -227,15 +234,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* ── TOP NAVIGATION BAR (Borderless, Apple-Grade Aesthetics) ── */}
       <header className={cn("sticky top-0 z-30 w-full bg-canvas/80 backdrop-blur-xl transition-colors border-0 outline-none shrink-0", isCounter ? "py-0" : "")}>
         <div className={cn("mx-auto flex w-full max-w-[1520px] items-center justify-between px-3 sm:px-6 lg:px-8 min-w-0", isCounter ? "py-1.5 sm:py-2" : "py-2.5 sm:py-3")}>
-          {/* Left: Just the Icon */}
-          <Link
-            href="/"
-            className="group relative flex h-10.5 w-10.5 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl bg-brand text-accent shadow-xs transition-all duration-200 hover:scale-[1.03] hover:opacity-95 active:scale-95 outline-none"
-            title={`${APP_NAME} (${APP_LOCATION})`}
-            aria-label={`${APP_NAME} Home`}
-          >
-            <Store className="h-5 w-5 transition-transform duration-200 group-hover:scale-105" />
-          </Link>
+          {/* Left: Store Logo & Nepali BS Date */}
+          <div className="flex items-center gap-3 shrink-0">
+            <Link
+              href="/"
+              className="group relative flex h-10.5 w-10.5 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl bg-brand text-accent shadow-xs transition-all duration-200 hover:scale-[1.03] hover:opacity-95 active:scale-95 outline-none"
+              title={`${APP_NAME} (${APP_LOCATION})`}
+              aria-label={`${APP_NAME} Home`}
+            >
+              <Store className="h-5 w-5 transition-transform duration-200 group-hover:scale-105" />
+            </Link>
+            {mounted && storeDate.bsDate ? (
+              <div className="hidden md:flex flex-col min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-ink leading-tight">
+                  <Calendar className="h-3.5 w-3.5 text-brand shrink-0" />
+                  <span className="truncate">{storeDate.bsDate}</span>
+                  <span className="rounded bg-brand/10 text-brand px-1 py-0.2 text-[10px] font-bold">BS</span>
+                </div>
+                <span className="text-[11px] text-ink-muted leading-tight truncate">{storeDate.adDate}</span>
+              </div>
+            ) : null}
+          </div>
 
           {/* Right: Items (Counter, Dashboard, etc.) + Profile Icon */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -269,7 +288,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </span>
                     <span
                       className={cn(
-                        "hidden 2xl:flex h-4.5 w-4.5 items-center justify-center rounded-full text-[10px] font-mono",
+                        "hidden 2xl:flex h-5 w-5 items-center justify-center rounded-full text-xs font-mono font-semibold",
                         active
                           ? "bg-white/20 text-brand-foreground"
                           : "bg-surface-muted text-ink-muted/80 group-hover:bg-surface"
@@ -296,7 +315,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   M
                 </div>
                 {alerts.totalAlerts > 0 ? (
-                  <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-danger-text px-1 text-[9px] font-bold text-white shadow-2xs ring-2 ring-canvas animate-pulse">
+                  <span className="absolute -top-0.5 -right-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-status-danger-text px-1 text-xs font-bold text-white shadow-2xs ring-2 ring-canvas animate-pulse">
                     {alerts.totalAlerts}
                   </span>
                 ) : (
@@ -321,16 +340,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <h4 className="font-heading text-sm font-bold tracking-tight text-ink truncate">
                           {lang === "ne" ? "मिलन किराना" : APP_NAME}
                         </h4>
-                        <span className="rounded-full bg-brand/10 text-brand px-1.5 py-0.2 text-[10px] font-bold">
+                        <span className="rounded-full bg-brand/10 text-brand px-2 py-0.5 text-xs font-bold">
                           POS
                         </span>
                       </div>
-                      <p className="text-[11px] text-ink-muted truncate">
+                      <p className="text-xs text-ink-muted truncate">
                         {lang === "ne" ? "गैंडाकोट-१" : APP_LOCATION} • v{APP_VERSION}
                       </p>
+                      {mounted && storeDate.combined && (
+                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-brand font-medium">
+                          <Calendar className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{storeDate.combined}</span>
+                        </div>
+                      )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 rounded-full bg-status-success-bg px-2 py-0.5 text-[10px] font-semibold text-status-success-text">
+                  <div className="flex items-center gap-1 rounded-full bg-status-success-bg px-2.5 py-0.5 text-xs font-semibold text-status-success-text">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                     <span>{lang === "ne" ? "सक्रिय" : "Online"}</span>
                   </div>
@@ -351,10 +376,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <div className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink-muted group-hover:text-brand shadow-2xs">
                       <Search className="h-4 w-4" />
                     </div>
-                    <span className="text-[11px] font-semibold text-ink">
+                    <span className="text-xs font-semibold text-ink">
                       {lang === "ne" ? "खोज्नुहोस्" : "Search"}
                     </span>
-                    <span className="rounded-md bg-surface px-1.5 py-0.2 text-[9px] font-mono text-ink-muted">
+                    <span className="rounded-md bg-surface px-1.5 py-0.5 text-xs font-mono text-ink-muted">
                       ⌘K
                     </span>
                   </button>
@@ -369,10 +394,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <div className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink-muted group-hover:text-brand shadow-2xs">
                       <span className="text-xs font-bold text-brand">{lang === "en" ? "ने" : "EN"}</span>
                     </div>
-                    <span className="text-[11px] font-semibold text-ink">
+                    <span className="text-xs font-semibold text-ink">
                       {lang === "ne" ? "भाषा" : "Language"}
                     </span>
-                    <span className="rounded-md bg-surface px-1.5 py-0.2 text-[9px] font-medium text-ink-muted">
+                    <span className="rounded-md bg-surface px-1.5 py-0.5 text-xs font-medium text-ink-muted">
                       {lang === "en" ? "English" : "नेपाली"}
                     </span>
                   </button>
@@ -392,10 +417,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <Moon className="h-4 w-4 text-ink-muted" />
                       )}
                     </div>
-                    <span className="text-[11px] font-semibold text-ink">
+                    <span className="text-xs font-semibold text-ink">
                       {mounted && resolvedTheme === "dark" ? (lang === "ne" ? "लाइट" : "Light") : (lang === "ne" ? "डार्क" : "Dark")}
                     </span>
-                    <span className="rounded-md bg-surface px-1.5 py-0.2 text-[9px] font-medium text-ink-muted">
+                    <span className="rounded-md bg-surface px-1.5 py-0.5 text-xs font-medium text-ink-muted">
                       Theme
                     </span>
                   </button>
@@ -422,11 +447,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     >
                       {scanSoundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
                     </div>
-                    <span className="text-[11px] font-semibold text-ink">
+                    <span className="text-xs font-semibold text-ink">
                       {lang === "ne" ? "साउन्ड" : "Sound"}
                     </span>
                     <span className={cn(
-                      "rounded-md px-1.5 py-0.2 text-[9px] font-medium",
+                      "rounded-md px-1.5 py-0.5 text-xs font-medium",
                       scanSoundOn ? "bg-brand/15 text-brand" : "bg-surface text-ink-muted"
                     )}>
                       {scanSoundOn ? (lang === "ne" ? "चालु" : "On") : (lang === "ne" ? "बन्द" : "Off")}
@@ -437,11 +462,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {/* 3. System Alerts & Health */}
                 <div className="py-2.5 border-b border-border/60">
                   <div className="flex items-center justify-between mb-1.5 px-0.5">
-                    <span className="text-[11px] font-bold text-ink-muted uppercase tracking-wider">
+                    <span className="text-xs font-bold text-ink-muted uppercase tracking-wider">
                       {lang === "ne" ? "सूचना तथा अलर्ट" : "Alerts & Health"}
                     </span>
                     {alerts.totalAlerts > 0 ? (
-                      <span className="rounded-full bg-status-danger-bg text-status-danger-text px-2 py-0.5 text-[10px] font-bold">
+                      <span className="rounded-full bg-status-danger-bg text-status-danger-text px-2 py-0.5 text-xs font-bold">
                         {alerts.totalAlerts}{" "}
                         {lang === "ne"
                           ? "सक्रिय अलर्ट"
@@ -450,7 +475,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             : "active alerts"}
                       </span>
                     ) : (
-                      <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
+                      <span className="flex items-center gap-1 text-xs font-semibold text-emerald-600">
                         <ShieldCheck className="h-3 w-3" />
                         {lang === "ne" ? "सबै सामान्य" : "All Normal"}
                       </span>
@@ -471,7 +496,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               <a
                                 href="/api/backup"
                                 download
-                                className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-danger text-white px-2 py-0.5 text-[10px] font-bold shadow-2xs"
+                                className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-danger text-white px-2 py-0.5 text-xs font-bold shadow-2xs"
                               >
                                 <Download className="h-3 w-3" />
                                 <span>{lang === "ne" ? "ब्याकअप डाउनलोड" : "Backup Now"}</span>
@@ -490,7 +515,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               <a
                                 href="/api/backup"
                                 download
-                                className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-amber-600 text-white px-2 py-0.5 text-[10px] font-bold shadow-2xs"
+                                className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-amber-600 text-white px-2 py-0.5 text-xs font-bold shadow-2xs"
                               >
                                 <Download className="h-3 w-3" />
                                 <span>{lang === "ne" ? "ब्याकअप डाउनलोड" : "Backup Now"}</span>
@@ -509,11 +534,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <Package className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-                            <span className="text-[11px] font-medium text-ink truncate">
+                            <span className="text-xs font-medium text-ink truncate">
                               {alerts.lowStockCount} {lang === "ne" ? "सामान कम स्टक वा सकियो" : "low stock items"}
                             </span>
                           </div>
-                          <span className="text-[10px] font-semibold text-brand shrink-0">
+                          <span className="text-xs font-semibold text-brand shrink-0">
                             {lang === "ne" ? "हेर्नुहोस् →" : "View →"}
                           </span>
                         </Link>
@@ -528,11 +553,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <Clock className="h-3.5 w-3.5 shrink-0 text-rose-500" />
-                            <span className="text-[11px] font-medium text-ink truncate">
+                            <span className="text-xs font-medium text-ink truncate">
                               {alerts.expiringCount} {lang === "ne" ? "सामान १५ दिनमा म्याद सकिँदै" : "expiring within 15 days"}
                             </span>
                           </div>
-                          <span className="text-[10px] font-semibold text-brand shrink-0">
+                          <span className="text-xs font-semibold text-brand shrink-0">
                             {lang === "ne" ? "हेर्नुहोस् →" : "View →"}
                           </span>
                         </Link>
@@ -547,11 +572,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <BookUser className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
-                            <span className="text-[11px] font-medium text-ink truncate">
+                            <span className="text-xs font-medium text-ink truncate">
                               {alerts.khataExceededCount} {lang === "ne" ? "ग्राहकको सीमा नाघ्यो" : "customers over limit"}
                             </span>
                           </div>
-                          <span className="text-[10px] font-semibold text-brand shrink-0">
+                          <span className="text-xs font-semibold text-brand shrink-0">
                             {lang === "ne" ? "हेर्नुहोस् →" : "View →"}
                           </span>
                         </Link>
@@ -566,11 +591,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <Truck className="h-3.5 w-3.5 shrink-0 text-brand" />
-                            <span className="text-[11px] font-medium text-ink truncate">
+                            <span className="text-xs font-medium text-ink truncate">
                               {alerts.overduePayablesCount} {lang === "ne" ? "सप्लायर बाँकी रकम" : "overdue supplier bills"}
                             </span>
                           </div>
-                          <span className="text-[10px] font-semibold text-brand shrink-0">
+                          <span className="text-xs font-semibold text-brand shrink-0">
                             {lang === "ne" ? "हेर्नुहोस् →" : "View →"}
                           </span>
                         </Link>
@@ -579,7 +604,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   ) : (
                     <div className="flex items-center gap-2.5 rounded-xl bg-status-success-bg/60 p-2 text-xs text-status-success-text">
                       <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
-                      <span className="text-[11px] font-medium">
+                      <span className="text-xs font-medium">
                         {lang === "ne" ? "कुनै सक्रिय चेतावनी छैन, सबै सामान्य छ" : "All systems healthy, no active warnings"}
                       </span>
                     </div>
@@ -605,7 +630,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <p className="font-semibold text-ink leading-tight">
                           {lang === "ne" ? "सिफ्ट व्यवस्थापन" : "Cashier Shift"}
                         </p>
-                        <p className="text-[10px] text-ink-muted">
+                        <p className="text-xs text-ink-muted">
                           {lang === "ne" ? "सिफ्ट खोल्ने / बन्द गर्ने" : "Open, count, and close shift"}
                         </p>
                       </div>
@@ -630,12 +655,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <p className="font-semibold text-ink leading-tight">
                           {lang === "ne" ? "किबोर्ड सर्टकटहरू" : "Keyboard Shortcuts"}
                         </p>
-                        <p className="text-[10px] text-ink-muted">
+                        <p className="text-xs text-ink-muted">
                           {lang === "ne" ? "छिटो चलाउन किबोर्ड" : "Keys 1-6, F2, ⌘K, Esc"}
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-md bg-surface-muted px-1.5 py-0.2 text-[10px] font-mono text-ink-muted">
+                    <span className="rounded-md bg-surface-muted px-1.5 py-0.2 text-xs font-mono text-ink-muted">
                       ?
                     </span>
                   </button>
@@ -654,7 +679,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <p className="font-semibold text-ink leading-tight">
                           {lang === "ne" ? "ब्याकअप तथा फोन QR" : "Backup & Phone QR"}
                         </p>
-                        <p className="text-[10px] text-ink-muted">
+                        <p className="text-xs text-ink-muted">
                           {lang === "ne" ? "फोन स्क्यानर र डाटाबेस सुरक्षित" : "Sync phone scanner & save SQLite DB"}
                         </p>
                       </div>
@@ -696,14 +721,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link
             href="/"
             className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2.5 text-[11px] font-semibold transition-all",
+              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-semibold transition-all",
               pathname === "/"
                 ? "bg-brand text-brand-foreground"
                 : "text-ink-muted hover:text-ink active:bg-surface-muted"
             )}
           >
             <ShoppingCart className={cn("h-4 w-4", pathname === "/" ? "text-accent" : "text-ink-muted")} />
-            <span className={cn("whitespace-nowrap", lang === "ne" && "text-[12px]")}>
+            <span className="whitespace-nowrap">
               {lang === "ne" ? "बिक्री" : "Counter"}
             </span>
           </Link>
@@ -712,14 +737,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link
             href="/scan"
             className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2.5 text-[11px] font-bold transition-all relative",
+              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-bold transition-all relative",
               pathname === "/scan"
                 ? "bg-emerald-600 text-white shadow-xs"
                 : "text-emerald-500 hover:text-emerald-400 active:bg-surface-muted"
             )}
           >
             <Barcode className={cn("h-4 w-4", pathname === "/scan" ? "text-white" : "text-emerald-500")} />
-            <span className={cn("whitespace-nowrap", lang === "ne" && "text-[12px]")}>
+            <span className="whitespace-nowrap">
               {lang === "ne" ? "स्क्यान" : "Scan"}
             </span>
           </Link>
@@ -728,14 +753,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link
             href="/khata"
             className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2.5 text-[11px] font-semibold transition-all",
+              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-semibold transition-all",
               pathname.startsWith("/khata")
                 ? "bg-brand text-brand-foreground"
                 : "text-ink-muted hover:text-ink active:bg-surface-muted"
             )}
           >
             <BookUser className={cn("h-4 w-4", pathname.startsWith("/khata") ? "text-accent" : "text-ink-muted")} />
-            <span className={cn("whitespace-nowrap", lang === "ne" && "text-[12px]")}>
+            <span className="whitespace-nowrap">
               {lang === "ne" ? "उधारो" : "Khata"}
             </span>
           </Link>
@@ -744,14 +769,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link
             href="/inventory"
             className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2.5 text-[11px] font-semibold transition-all",
+              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-semibold transition-all",
               pathname.startsWith("/inventory")
                 ? "bg-brand text-brand-foreground"
                 : "text-ink-muted hover:text-ink active:bg-surface-muted"
             )}
           >
             <Package className={cn("h-4 w-4", pathname.startsWith("/inventory") ? "text-accent" : "text-ink-muted")} />
-            <span className={cn("whitespace-nowrap", lang === "ne" && "text-[12px]")}>
+            <span className="whitespace-nowrap">
               {lang === "ne" ? "स्टक" : "Stock"}
             </span>
           </Link>
@@ -759,7 +784,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* 5. "More" Sheet trigger for remaining items */}
           <DropdownMenu open={moreMenuOpen} onOpenChange={setMoreMenuOpen}>
             <DropdownMenuTrigger className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2.5 text-[11px] font-semibold transition-all outline-none",
+              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-semibold transition-all outline-none",
               pathname === "/suppliers" || pathname === "/delivery" || pathname === "/reports" || pathname === "/bills" || pathname === "/count" || pathname === "/reorder"
                 ? "bg-brand text-brand-foreground"
                 : "text-ink-muted hover:text-ink active:bg-surface-muted"

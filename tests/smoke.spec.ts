@@ -14,7 +14,7 @@ test("billing round-trip: sell, see the receipt, void from Reports", async ({ pa
   await page.goto("/");
   await page.waitForLoadState("networkidle");
 
-  const tiles = page.getByRole("button", { name: /^Add 1 .+ to bill/ });
+  const tiles = page.locator('button:not([disabled])[title^="Add 1 "]');
   await expect(tiles.first()).toBeVisible();
   await tiles.first().click();
   await tiles.nth(1).click();
