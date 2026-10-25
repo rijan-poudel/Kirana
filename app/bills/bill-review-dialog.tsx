@@ -319,11 +319,11 @@ export default function BillReviewDialog({
         </DialogHeader>
 
         {duplicate && (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
-            <p className="flex items-center gap-1.5 font-bold text-amber-900">
+          <div className="rounded-xl border border-status-warning-border bg-status-warning-bg p-3 text-sm">
+            <p className="flex items-center gap-1.5 font-bold text-status-warning-text">
               <CircleAlert size={15} /> Already recorded?
             </p>
-            <p className="mt-1 text-amber-900/80">
+            <p className="mt-1 text-status-warning-text/90">
               {duplicate.vendorName}
               {duplicate.billNumber ? `’s bill ${duplicate.billNumber}` : "’s bill"} is already in the list.
               {duplicate.match === "pan"

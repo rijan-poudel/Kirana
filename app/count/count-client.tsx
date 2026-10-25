@@ -25,6 +25,7 @@ import { countStock } from "@/actions/shop-actions";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { cn, errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
+import { playScanBeep } from "@/lib/scan-sound";
 
 type CountRow = {
   id: string;
@@ -110,6 +111,53 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   function setEntry(id: string, value: string) {
     setEntries((prev) => ({ ...prev, [id]: value }));
   }
+
+  // Barcode scanner integration for walking shelf count
+  useEffect(() => {
+    let buffer = "";
+    let lastTime = 0;
+
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const isInput = !!target?.closest("input, textarea, select");
+
+      const now = performance.now();
+      if (now - lastTime > 120) {
+        buffer = "";
+      }
+      lastTime = now;
+
+      if (e.key === "Enter") {
+        const code = buffer.trim();
+        buffer = "";
+        if (code.length >= 3) {
+          const match = products.find((p) => p.barcode && p.barcode.trim() === code);
+          if (match) {
+            e.preventDefault();
+            playScanBeep();
+            setEntries((prev) => {
+              const current = prev[match.id] ? Number(prev[match.id]) : 0;
+              const nextVal = Number.isFinite(current) ? current + 1 : 1;
+              return { ...prev, [match.id]: String(nextVal) };
+            });
+            const el = inputs.current.get(match.id);
+            if (el) {
+              el.focus();
+              el.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+            toast.success(t(`Scanned: ${match.name}`, `स्क्यान भयो: ${match.name}`));
+          } else if (!isInput) {
+            toast.warning(t(`Unknown barcode: ${code}`, `अज्ञात बारकोड: ${code}`));
+          }
+        }
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        buffer += e.key;
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [products, t]);
 
   /** Fills the sheet with what the system believes, so only real variances
    *  need typing — the usual case on a shelf that has not moved. */

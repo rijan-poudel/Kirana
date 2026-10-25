@@ -656,7 +656,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           {lang === "ne" ? "किबोर्ड सर्टकटहरू" : "Keyboard Shortcuts"}
                         </p>
                         <p className="text-xs text-ink-muted">
-                          {lang === "ne" ? "छिटो चलाउन किबोर्ड" : "Keys 1-6, F2, ⌘K, Esc"}
+                          {lang === "ne" ? "छिटो चलाउन किबोर्ड" : "Keys 1-9, F1, F2, ⌘K, Esc"}
                         </p>
                       </div>
                     </div>

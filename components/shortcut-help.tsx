@@ -12,16 +12,18 @@ import { useLanguage } from "@/components/language";
  */
 
 const ROWS: { keys: string; en: string; ne: string }[] = [
-  { keys: "1–6", en: "Jump to any screen", ne: "कुनै पनि स्क्रिनमा जानुहोस्" },
-  { keys: "⌘K / Ctrl+K", en: "Search every screen", ne: "सबै स्क्रिन खोज्नुहोस्" },
-  { keys: "/", en: "Focus the counter's search box", ne: "काउन्टरको खोजपटीमा जानुहोस्" },
+  { keys: "1–9", en: "Jump to screens (Counter, Khata, Stock, etc.)", ne: "स्क्रिनहरूमा जानुहोस् (काउन्टर, खाता, स्टक...)" },
+  { keys: "⌘K / Ctrl+K", en: "Command palette: search every screen", ne: "कमान्ड प्यालेट: सबै स्क्रिन र सेटिङ" },
+  { keys: "/", en: "Focus counter search bar", ne: "काउन्टरको खोजपटीमा जानुहोस्" },
   { keys: "Enter", en: "Search: add match to cart / Complete sale", ne: "खोज: सामान थप्नुहोस् / बिक्री सम्पन्न" },
-  { keys: "F2", en: "Checkout the current bill", ne: "चालु बिलको भुक्तानी" },
+  { keys: "F2", en: "Open payment checkout", ne: "चालु बिलको भुक्तानी" },
   { keys: "C / Q / U / S", en: "In Payment: Cash / QR / Udharo / Split", ne: "भुक्तानीमा: नगद / क्यूआर / उधारो / स्प्लिट" },
+  { keys: "Alt+R", en: "Recent bills recall & reprint", ne: "हालैका बिलहरू र रसिद" },
+  { keys: "N", en: "New sale (after checkout)", ne: "नयाँ बिल (भुक्तानी पछि)" },
   { keys: "F4", en: "Switch Retail ⇄ Wholesale", ne: "खुद्रा ⇄ थोक बदल्नुहोस्" },
-  { keys: "F8", en: "Hold / park the current bill", ne: "चालु बिल राख्नुहोस्" },
+  { keys: "F8", en: "Hold / park the current bill", ne: "चालु बिल थाँती राख्नुहोस्" },
   { keys: "Esc", en: "Close modal / cancel checkout", ne: "मोडल वा भुक्तानी बन्द" },
-  { keys: "?", en: "This cheat-sheet", ne: "यो सूची" },
+  { keys: "F1 / ?", en: "Open this keyboard cheat-sheet", ne: "यो सर्टकट सूची खोल्नुहोस्" },
 ];
 
 export default function ShortcutHelp() {
@@ -32,7 +34,7 @@ export default function ShortcutHelp() {
     function onKey(event: globalThis.KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       const typing = !!target?.closest("input, textarea, select, [contenteditable='true']");
-      if (event.key === "?" && !event.metaKey && !event.ctrlKey && !event.altKey && !typing) {
+      if ((event.key === "?" || event.key === "F1") && !event.metaKey && !event.ctrlKey && !event.altKey && !typing) {
         event.preventDefault();
         setOpen((v) => !v);
       }
