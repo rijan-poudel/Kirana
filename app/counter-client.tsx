@@ -32,6 +32,7 @@ import { CounterReturnDialog } from "@/components/counter/return-dialog";
 import ProductQuickAddDialog from "./product-quick-add";
 import CustomerPicker from "./customer-picker";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { playSuccessChime } from "@/lib/scan-sound";
 import { cn } from "@/lib/utils";
 
 export default function CounterClient({
@@ -59,6 +60,7 @@ export default function CounterClient({
 
   // Quick-add mid-scan product state
   const [quickAddBarcode, setQuickAddBarcode] = useState<string | null>(null);
+  const [quickAddName, setQuickAddName] = useState<string | null>(null);
   const [localProducts, setLocalProducts] = useState<ProductCardData[]>([]);
 
   // Combined product catalog (props + local mid-scan additions)
@@ -361,6 +363,10 @@ export default function CounterClient({
               setScanCameraActive(true);
             }}
             onOpenReturn={() => setReturnDialogOpen(true)}
+            onOpenQuickAdd={(queryOrName) => {
+              setQuickAddName(queryOrName || "");
+              setQuickAddBarcode("");
+            }}
             scanFlash={scanFlash}
           />
         </div>
@@ -473,22 +479,28 @@ export default function CounterClient({
         }}
       />
 
-      {/* Quick Add Product Dialog (for unknown scanned barcodes) */}
+      {/* Quick Add Product Dialog (for unknown scanned barcodes or manual counter addition) */}
       <ProductQuickAddDialog
-        open={Boolean(quickAddBarcode)}
+        open={quickAddBarcode !== null || quickAddName !== null}
         barcode={quickAddBarcode ?? ""}
+        initialName={quickAddName ?? ""}
         existingCategories={Array.from(new Set(products.map((p) => p.category).filter(Boolean)))}
         onCreated={(newProduct) => {
           setLocalProducts((prev) => [newProduct, ...prev]);
           addToCart(newProduct);
           setQuickAddBarcode(null);
+          setQuickAddName(null);
+          playSuccessChime();
           toast.success(
             lang === "ne"
               ? `${newProduct.name} क्याटलग र बिलमा थपियो`
               : `Added ${newProduct.name} to catalog and bill`
           );
         }}
-        onCancel={() => setQuickAddBarcode(null)}
+        onCancel={() => {
+          setQuickAddBarcode(null);
+          setQuickAddName(null);
+        }}
         resumeScan={false}
       />
 

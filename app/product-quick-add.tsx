@@ -37,6 +37,7 @@ function num(s: string): number {
 export default function ProductQuickAddDialog({
   open,
   barcode,
+  initialName = "",
   existingCategories,
   onCreated,
   onCancel,
@@ -44,6 +45,7 @@ export default function ProductQuickAddDialog({
 }: {
   open: boolean;
   barcode: string;
+  initialName?: string;
   existingCategories: string[];
   onCreated: (product: ProductCardData, addToBill: boolean) => void;
   onCancel: () => void;
@@ -73,7 +75,7 @@ export default function ProductQuickAddDialog({
     if (!open) return;
     setBusy(false);
     setErrors({});
-    setName("");
+    setName(initialName || "");
     setRetailStr("");
     setBaseUnit("pcs");
     setShowMore(false);
@@ -82,7 +84,7 @@ export default function ProductQuickAddDialog({
     setCostStr("");
     setWholesaleStr("");
     setOpeningStock("1");
-  }, [open, barcode]);
+  }, [open, barcode, initialName]);
 
   useEffect(() => {
     if (open) {

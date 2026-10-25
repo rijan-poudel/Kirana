@@ -37,6 +37,7 @@ export function ProductShelf({
   onAddToCart,
   onOpenScanner,
   onOpenReturn,
+  onOpenQuickAdd,
   scanFlash,
   className,
 }: {
@@ -49,6 +50,7 @@ export function ProductShelf({
   onAddToCart: (p: ProductCardData) => void;
   onOpenScanner: () => void;
   onOpenReturn?: () => void;
+  onOpenQuickAdd?: (name?: string) => void;
   scanFlash: boolean;
   className?: string;
 }) {
@@ -307,6 +309,19 @@ export function ProductShelf({
               </button>
             )}
 
+            {/* Quick Add Product Button */}
+            {onOpenQuickAdd && (
+              <button
+                type="button"
+                onClick={() => onOpenQuickAdd(query)}
+                className="flex h-9.5 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-brand/40 hover:bg-surface-muted active:scale-95 cursor-pointer"
+                title={lang === "ne" ? "नयाँ सामान थप्नुहोस्" : "Quick Add Product"}
+              >
+                <Plus className="h-4 w-4 text-brand" />
+                <span className="hidden sm:inline">{lang === "ne" ? "नयाँ सामान" : "New Item"}</span>
+              </button>
+            )}
+
             {/* Mode Switch: Retail ⇄ Wholesale */}
             <Segmented aria-label="Pricing Mode">
               <SegmentedItem
@@ -501,9 +516,28 @@ export function ProductShelf({
             </p>
             <p className="mt-1 text-xs text-ink-muted">
               {lang === "ne"
-                ? "कृपया खोजी शब्द वा फिल्टर परिवर्तन गर्नुहोस्।"
-                : "Try adjusting your search terms or category filter."}
+                ? "यो सामान क्याटलगमा भेटिएन। सिधै यहाँबाट दर्ता गरी बिलमा थप्न सक्नुहुन्छ:"
+                : "This item is not in your catalog yet. You can add it directly to store & bill:"}
             </p>
+            {onOpenQuickAdd && (
+              <div className="mt-4 flex justify-center">
+                <Button
+                  onClick={() => onOpenQuickAdd(query)}
+                  className="rounded-full bg-brand text-brand-foreground shadow-xs hover:bg-brand/90 px-5 text-xs font-bold"
+                >
+                  <Plus className="h-4 w-4 mr-1" />
+                  <span>
+                    {lang === "ne"
+                      ? query
+                        ? `"${query}" क्याटलग र बिलमा थप्नुहोस्`
+                        : "नयाँ सामान थप्नुहोस्"
+                      : query
+                        ? `Add "${query}" to Store & Bill`
+                        : "Add New Product"}
+                  </span>
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>

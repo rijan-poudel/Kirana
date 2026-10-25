@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   BookUser,
+  Copy,
   Download,
   History,
   MessageCircle,
@@ -23,6 +24,7 @@ import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import type { CustomerOption } from "@/lib/types";
 import { formatNPR } from "@/lib/format";
+import { buildReminderText, whatsappLink } from "@/lib/statement";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { StatusPill } from "@/components/status-pill";
@@ -372,6 +374,39 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
             cell: (c) => (
               <RowActionsMenu
                 actions={[
+                  ...(c.currentBalance > 0 && c.phone
+                    ? [
+                        {
+                          label: lang === "ne" ? "WhatsApp ताकेता सन्देश" : "WhatsApp Balance Reminder",
+                          icon: MessageCircle,
+                          onClick: () => {
+                            const text = buildReminderText(c, lang);
+                            const link = whatsappLink(c.phone, text);
+                            if (link) {
+                              window.open(link, "_blank");
+                            } else {
+                              toast.error(lang === "ne" ? "अमान्य फोन नम्बर" : "Invalid phone number");
+                            }
+                          },
+                        },
+                      ]
+                    : []),
+                  ...(c.currentBalance > 0
+                    ? [
+                        {
+                          label: lang === "ne" ? "ताकेता सन्देश कपी गर्नुहोस्" : "Copy Reminder Text",
+                          icon: Copy,
+                          onClick: async () => {
+                            try {
+                              await navigator.clipboard.writeText(buildReminderText(c, lang));
+                              toast.success(lang === "ne" ? "सन्देश कपी भयो" : "Reminder copied to clipboard");
+                            } catch {
+                              toast.error(lang === "ne" ? "कपी गर्न सकिएन" : "Failed to copy");
+                            }
+                          },
+                        },
+                      ]
+                    : []),
                   {
                     label: lang === "ne" ? "विवरण सम्पादन" : "Edit Customer",
                     onClick: () => setCustomerFormTarget({ mode: "edit", customer: c }),

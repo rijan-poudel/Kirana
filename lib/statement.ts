@@ -27,7 +27,23 @@ export function whatsappLink(phoneRaw: string | null | undefined, text: string):
 }
 
 /** Short nudge for the customer card menu — balance only, no full ledger. */
-export function buildReminderText(customer: CustomerOption): string {
+export function buildReminderText(customer: CustomerOption, lang: "ne" | "en" = "en"): string {
+  if (lang === "ne") {
+    return [
+      `नमस्ते ${customer.name}ज्यू!`,
+      "",
+      `यो ${APP_NAME}, गैंडाकोटबाट पठाएको विनम्र सम्झौता सन्देश हो।`,
+      customer.currentBalance < 0
+        ? `तपाईंको हाम्रो पसलमा अग्रिम (एडभान्स) रकम रहेको छ: ${formatNPR(-customer.currentBalance)}`
+        : `तपाईंको उधारो खाता बाँकी हिसाब: ${formatNPR(customer.currentBalance)}`,
+      customer.currentBalance < 0
+        ? "काउन्टरमा आउँदा यो रकम फिर्ता लिन वा अर्को खरिदमा मिलाउन सक्नुहुन्छ।"
+        : customer.currentBalance <= 0
+          ? "तपाईंको खाता चुक्ता छ — धन्यवाद!"
+          : "सहुलियत अनुसार भुक्तानी गरिदिनुहुन अनुरोध गर्दछौं। धन्यवाद!",
+    ].join("\n");
+  }
+
   return [
     `Namaste ${customer.name}!`,
     "",
