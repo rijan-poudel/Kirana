@@ -56,6 +56,7 @@ import { Amount } from "@/components/ui/amount";
 import CustomerPicker from "@/app/customer-picker";
 import Receipt from "@/app/receipt";
 import ReceiptPrintPortal from "@/app/receipt-print";
+import { playSuccessChime, playErrorBuzz } from "@/lib/scan-sound";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
@@ -274,6 +275,7 @@ export function PaymentPanel({
     if (cart.length === 0 || loading) return;
 
     if (paymentMethod === "UDHARO" && !selectedCustomerId) {
+      playErrorBuzz();
       toast.error(
         lang === "ne"
           ? "उधारो बिलका लागि ग्राहक छान्नुहोस्।"
@@ -284,6 +286,7 @@ export function PaymentPanel({
 
     if (paymentMethod === "SPLIT") {
       if (Math.abs(splitRemaining) > 0.05) {
+        playErrorBuzz();
         toast.error(
           lang === "ne"
             ? `रकम मिलेन। बाँकी: ${formatNPR(splitRemaining)}`
@@ -295,6 +298,7 @@ export function PaymentPanel({
         (l) => l.method === "UDHARO" && (parseFloat(l.amount) || 0) > 0
       );
       if (hasUdharo && !selectedCustomerId) {
+        playErrorBuzz();
         toast.error(
           lang === "ne"
             ? "उधारो अंशका लागि ग्राहक छान्नुहोस्।"
@@ -379,10 +383,12 @@ export function PaymentPanel({
       const res = await checkout(input);
 
       if (!res.ok) {
+        playErrorBuzz();
         toast.error(res.error);
         return;
       }
 
+      playSuccessChime();
       setCompletedResult(res.data);
       toast.success(
         lang === "ne"
@@ -390,6 +396,7 @@ export function PaymentPanel({
           : `Sale completed! Bill #${res.data.billNumber || ""}`
       );
     } catch (err: any) {
+      playErrorBuzz();
       toast.error(err.message || "Checkout failed");
     } finally {
       setLoading(false);

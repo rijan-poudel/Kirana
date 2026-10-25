@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Boxes,
   Camera,
   Check,
   Flame,
+  Mic,
+  MicOff,
   Plus,
   RotateCcw,
   ScanBarcode,
   Search,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
@@ -20,6 +23,7 @@ import type { PriceMode, ProductCardData } from "@/lib/types";
 import { formatNPR, formatQuantity } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
 import { getCategoryTheme } from "@/lib/category-colors";
+import { playScanBeep } from "@/lib/scan-sound";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
@@ -52,6 +56,69 @@ export function ProductShelf({
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [displayLimit, setDisplayLimit] = useState(80);
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
+
+  function toggleVoiceSearch() {
+    if (listening) {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+      setListening(false);
+      return;
+    }
+
+    if (typeof window === "undefined") return;
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      toast.error(
+        lang === "ne"
+          ? "यो ब्राउजरमा आवाज पहिचान उपलब्ध छैन (Chrome प्रयोग गर्नुहोस्)।"
+          : "Voice recognition is not supported in this browser (Use Chrome)."
+      );
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognitionRef.current = recognition;
+      recognition.lang = lang === "ne" ? "ne-NP" : "en-US";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => setListening(true);
+      recognition.onend = () => setListening(false);
+      recognition.onerror = () => setListening(false);
+
+      recognition.onresult = (event: any) => {
+        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+        if (transcript) {
+          setQuery(transcript);
+          const match = products.find(
+            (p) =>
+              p.name.toLowerCase().includes(transcript.toLowerCase()) &&
+              p.stockQuantity > 0
+          );
+          if (match) {
+            playScanBeep();
+            toast.success(
+              lang === "ne"
+                ? `"${transcript}" भेटियो र छानियो`
+                : `Matched "${transcript}"`
+            );
+          }
+        }
+      };
+
+      recognition.start();
+    } catch {
+      setListening(false);
+    }
+  }
 
   // Reset display limit when query/category/mode changes
   useEffect(() => {
@@ -121,6 +188,7 @@ export function ProductShelf({
         (p) => p.barcode && p.barcode.trim().toLowerCase() === trimmed.toLowerCase()
       );
       if (barcodeMatch && barcodeMatch.stockQuantity > 0) {
+        playScanBeep();
         onAddToCart(barcodeMatch);
         setQuery("");
         return;
@@ -131,6 +199,7 @@ export function ProductShelf({
         (p) => p.name.trim().toLowerCase() === trimmed.toLowerCase()
       );
       if (exactNameMatch && exactNameMatch.stockQuantity > 0) {
+        playScanBeep();
         onAddToCart(exactNameMatch);
         setQuery("");
         return;
@@ -138,6 +207,7 @@ export function ProductShelf({
 
       // 3. If there is exactly 1 visible product matching the search
       if (filteredProducts.length === 1 && filteredProducts[0].stockQuantity > 0) {
+        playScanBeep();
         onAddToCart(filteredProducts[0]);
         setQuery("");
         return;
@@ -150,7 +220,7 @@ export function ProductShelf({
       {/* ── SEARCH & CONTROL HEADER (Pinned) ── */}
       <div className="shrink-0 flex flex-col gap-2 rounded-2xl border border-border bg-surface p-2.5 sm:p-3 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Search Box with Scan Flash Cue */}
+          {/* Search Box with Scan Flash Cue & Voice Search */}
           <div className="relative flex-1 min-w-[180px]">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
             <input
@@ -160,27 +230,55 @@ export function ProductShelf({
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleSearchKeyDown}
               placeholder={
-                lang === "ne"
-                  ? "सामानको नाम वा बारकोड स्क्यान गर्नुहोस्..."
-                  : "Scan barcode or search product ( / )..."
+                listening
+                  ? lang === "ne"
+                    ? "आवाज सुन्दैछ... बोल्नुहोस्"
+                    : "Listening... speak now"
+                  : lang === "ne"
+                    ? "सामानको नाम वा बारकोड स्क्यान गर्नुहोस्..."
+                    : "Scan barcode or search product ( / )..."
               }
               className={cn(
-                "h-9.5 w-full rounded-full border bg-surface-muted/50 pl-10 pr-9 text-xs font-semibold text-ink placeholder:text-ink-muted/60 transition-all outline-none focus:border-brand focus:bg-surface focus:ring-3 focus:ring-brand/20",
-                scanFlash
-                  ? "border-accent ring-4 ring-accent/30 bg-accent/10"
-                  : "border-border hover:border-brand/40"
+                "h-9.5 w-full rounded-full border bg-surface-muted/50 pl-10 pr-16 text-xs font-semibold text-ink placeholder:text-ink-muted/60 transition-all outline-none focus:border-brand focus:bg-surface focus:ring-3 focus:ring-brand/20",
+                listening
+                  ? "border-status-danger-text ring-4 ring-status-danger-text/20 bg-status-danger-bg/40 animate-pulse"
+                  : scanFlash
+                    ? "border-accent ring-4 ring-accent/30 bg-accent/10"
+                    : "border-border hover:border-brand/40"
               )}
             />
-            {query && (
+            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  className="text-ink-muted hover:text-ink cursor-pointer p-0.5"
+                  aria-label="Clear search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink cursor-pointer"
-                aria-label="Clear search"
+                onClick={toggleVoiceSearch}
+                className={cn(
+                  "flex h-6.5 w-6.5 items-center justify-center rounded-full transition-all cursor-pointer",
+                  listening
+                    ? "bg-status-danger-text text-white animate-pulse"
+                    : "text-ink-muted hover:text-brand hover:bg-surface"
+                )}
+                title={
+                  listening
+                    ? "Listening (Tap to stop)"
+                    : lang === "ne"
+                      ? "आवाजद्वारा खोज्नुहोस् (Voice Search)"
+                      : "Voice Search"
+                }
+                aria-label="Voice Search"
               >
-                <X className="h-4 w-4" />
+                {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
               </button>
-            )}
+            </div>
           </div>
 
           {/* Quick Action Tools Group */}

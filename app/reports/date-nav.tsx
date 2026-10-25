@@ -5,6 +5,7 @@ import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, X } from "lucid
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/format";
+import { adToBs } from "@/lib/nepali-date";
 import { describeRange, startOfToday, toDateKey } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
@@ -41,7 +42,7 @@ export type ReportsView = { mode: "day"; dateKey: string } | { mode: "range"; fr
  * (week/month/custom) that switch the page into range mode via ?from=&to=.
  */
 export default function DateNav({ view }: { view: ReportsView }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const router = useRouter();
 
   function goDay(next: Date) {
@@ -87,9 +88,20 @@ export default function DateNav({ view }: { view: ReportsView }) {
         <Button variant="outline" onClick={() => goRange(startOfWeek(picked), picked)}>
           <CalendarRange /> {t("Range view", "अवधि दृश्य")}
         </Button>
-        <p className="w-full text-sm text-muted-foreground sm:w-auto">
-          {t("Showing", "देखाइँदै")} {WEEKDAYS[picked.getDay()]}, {formatDate(picked)}
-        </p>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted sm:ml-auto">
+          {(() => {
+            const bs = adToBs(picked);
+            return bs ? (
+              <span className="font-semibold text-brand bg-brand/10 px-2.5 py-1 rounded-full">
+                {lang === "ne" ? bs.formattedNe : bs.formattedEn}
+              </span>
+            ) : null;
+          })()}
+          <span>•</span>
+          <span className="font-medium text-ink">
+            {lang === "ne" ? "" : `${WEEKDAYS[picked.getDay()]}, `}{formatDate(picked)}
+          </span>
+        </div>
       </div>
     );
   }
@@ -146,7 +158,23 @@ export default function DateNav({ view }: { view: ReportsView }) {
           className="w-[150px]"
         />
       </div>
-      <p className="w-full text-sm text-muted-foreground sm:w-auto">Showing {describeRange(view.fromKey, view.toKey)}</p>
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted sm:ml-auto">
+        <span className="font-medium text-ink">
+          {t("Showing", "देखाइँदै")} {describeRange(view.fromKey, view.toKey)}
+        </span>
+        {(() => {
+          const bsFrom = adToBs(from);
+          const bsTo = adToBs(to);
+          if (!bsFrom || !bsTo) return null;
+          return (
+            <span className="font-semibold text-brand bg-brand/10 px-2.5 py-1 rounded-full">
+              {lang === "ne"
+                ? `${bsFrom.formattedNe.split(",")[0]} देखि ${bsTo.formattedNe.split(",")[0]} सम्म`
+                : `${bsFrom.formattedEn.split(",")[0]} to ${bsTo.formattedEn.split(",")[0]}`}
+            </span>
+          );
+        })()}
+      </div>
     </div>
   );
 }

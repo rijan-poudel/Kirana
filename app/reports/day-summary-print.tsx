@@ -6,6 +6,7 @@ import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 import { formatDate, formatNPR, formatTime } from "@/lib/format";
+import { adToBs } from "@/lib/nepali-date";
 import type { ReportRowData } from "@/lib/types";
 
 export type DaySummaryData = {
@@ -98,7 +99,10 @@ function DaySummarySheet({ summary, rows }: { summary: DaySummaryData; rows: Rep
         <p className="text-sm">{APP_LOCATION}</p>
       </div>
       <p className="mt-1 text-lg font-bold">
-        Day Summary — {summary.weekday}, {formatDate(summary.dateKey + "T00:00:00")}
+        Day Summary (दैनिक हिसाब) — {(() => {
+          const bs = adToBs(new Date(summary.dateKey + "T00:00:00"));
+          return bs ? `${bs.formattedNe.split(",")[0]} (BS) · ` : "";
+        })()}{summary.weekday}, {formatDate(summary.dateKey + "T00:00:00")}
       </p>
       <p className="text-xs">
         {summary.bills} bill{summary.bills === 1 ? "" : "s"} • sales worth {formatNPR(summary.salesTotal)}

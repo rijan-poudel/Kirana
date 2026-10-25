@@ -40,10 +40,14 @@ import {
   RotateCcw,
   Trash2,
   Share2,
+  Copy,
+  MapPin,
+  MessageCircle,
   FileText,
   AlertTriangle,
   Plus,
 } from "lucide-react";
+import { buildDeliveryDispatchText, buildDeliveryCustomerNoticeText, whatsappLink } from "@/lib/statement";
 import { toast } from "sonner";
 
 type StatusFilter =
@@ -489,11 +493,55 @@ export default function DeliveryClient({
                             ...(log.driverPhone
                               ? [
                                   {
-                                    label: t("WhatsApp Driver", "चालकलाई WhatsApp"),
+                                    label: t("WhatsApp Driver Dispatch", "चालकलाई अर्डर WhatsApp"),
                                     icon: Share2,
                                     onClick: () => {
-                                      const phone = phoneToWa(log.driverPhone || "");
-                                      window.open(`https://wa.me/${phone}`, "_blank");
+                                      const link = whatsappLink(log.driverPhone, buildDeliveryDispatchText(log));
+                                      if (link) {
+                                        window.open(link, "_blank");
+                                      } else {
+                                        toast.error(t("Invalid driver phone number", "अमान्य चालक फोन नम्बर"));
+                                      }
+                                    },
+                                  },
+                                  {
+                                    label: t("Copy Dispatch Note", "अर्डर विवरण कपी"),
+                                    icon: Copy,
+                                    onClick: async () => {
+                                      try {
+                                        await navigator.clipboard.writeText(buildDeliveryDispatchText(log));
+                                        toast.success(t("Dispatch note copied to clipboard", "अर्डर विवरण कपी भयो"));
+                                      } catch {
+                                        toast.error(t("Could not copy to clipboard", "कपी गर्न सकिएन"));
+                                      }
+                                    },
+                                  },
+                                ]
+                              : []),
+                            ...(log.customerPhone
+                              ? [
+                                  {
+                                    label: t("WhatsApp Customer Notice", "ग्राहकलाई WhatsApp सूचना"),
+                                    icon: MessageCircle,
+                                    onClick: () => {
+                                      const link = whatsappLink(log.customerPhone, buildDeliveryCustomerNoticeText(log));
+                                      if (link) {
+                                        window.open(link, "_blank");
+                                      } else {
+                                        toast.error(t("Invalid customer phone number", "अमान्य ग्राहक फोन नम्बर"));
+                                      }
+                                    },
+                                  },
+                                ]
+                              : []),
+                            ...(log.destinationClient || log.customerAddress
+                              ? [
+                                  {
+                                    label: t("Open in Google Maps", "Google नक्सामा हेर्नुहोस्"),
+                                    icon: MapPin,
+                                    onClick: () => {
+                                      const query = `${log.destinationClient || log.customerAddress || ""}, Gaindakot, Nepal`;
+                                      window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`, "_blank");
                                     },
                                   },
                                 ]

@@ -1,7 +1,7 @@
 import { APP_NAME } from "@/lib/constants";
 import { formatDate, formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { isMoneyIn, isMoneyOut, isSaleType } from "@/lib/transaction-types";
-import type { CustomerOption, HistoryEntry } from "@/lib/types";
+import type { CustomerOption, DeliveryLogData, HistoryEntry } from "@/lib/types";
 
 /** Nepal country code prefix for wa.me deep links. */
 const CC = "977";
@@ -179,3 +179,52 @@ export function buildSupplierStatementText(
   lines.push(`Dhanyabad — ${APP_NAME}`);
   return lines.join("\n");
 }
+
+/**
+ * WhatsApp dispatch instruction text sent to the driver for home/B2B delivery.
+ */
+export function buildDeliveryDispatchText(log: DeliveryLogData): string {
+  const itemsText =
+    log.items && log.items.length > 0
+      ? log.items
+          .map((i) => `• ${i.productName} (${formatQuantity(i.quantity)} ${i.unitName || i.productBaseUnit})`)
+          .join("\n")
+      : log.itemsSummary || "सामानहरू";
+
+  return [
+    `📦 *${APP_NAME} - ढुवानी आदेश*`,
+    `चालक: ${log.driverName}${log.vehicleNumber ? ` (${log.vehicleNumber})` : ""}`,
+    "------------------------------",
+    `👤 *ग्राहक:* ${log.customerName || log.destinationClient}`,
+    log.customerPhone ? `📞 *ग्राहक फोन:* ${log.customerPhone}` : "",
+    `📍 *ठेगाना:* ${log.destinationClient || log.customerAddress || "Gaindakot"}`,
+    "",
+    "📋 *सामानहरूको विवरण:*",
+    itemsText,
+    "",
+    log.totalValue > 0 ? `💰 *उठाउनुपर्ने रकम:* ${formatNPR(log.totalValue)}` : "💰 *रकम:* पहिले नै चुक्ता / खाता",
+    log.deliveryNotes ? `📝 *कैफियत:* ${log.deliveryNotes}` : "",
+    "------------------------------",
+    "कृपया सामान सुरक्षित डेलिभर गरी हस्ताक्षर/पुष्टि लिनुहोला।",
+  ]
+    .filter((line) => line !== "")
+    .join("\n");
+}
+
+/**
+ * WhatsApp notification sent to the customer that their delivery is on the way.
+ */
+export function buildDeliveryCustomerNoticeText(log: DeliveryLogData): string {
+  return [
+    `नमस्ते ${log.customerName || "ग्राहक महानुभाव"}!`,
+    "",
+    `तपाईंको ${APP_NAME} बाट अर्डर ढुवानीको लागि निस्किएको छ।`,
+    `🚚 चालक: ${log.driverName}${log.driverPhone ? ` (${log.driverPhone})` : ""}`,
+    log.totalValue > 0 ? `💰 डेलिभरीमा तिर्नुपर्ने रकम: ${formatNPR(log.totalValue)}` : "",
+    "",
+    "चालक छिट्टै तपाईंको ठेगानामा पुग्दै हुनुहुन्छ। धन्यवाद!",
+  ]
+    .filter((line) => line !== "")
+    .join("\n");
+}
+

@@ -1,6 +1,7 @@
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 import { receiptLabel } from "@/lib/bill-number";
 import { formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { adToBs } from "@/lib/nepali-date";
 import type { ReceiptData } from "@/lib/types";
 
 /**
@@ -35,9 +36,16 @@ export default function Receipt({
       )}
       <p className="text-center text-sm font-bold uppercase">{APP_NAME}</p>
       <p className="text-center">{APP_LOCATION}</p>
-      <p className="mt-1 text-center">
+      <p className="mt-1 text-center font-bold">
         {data.isPanBill ? "Tax Invoice (कर विजक)" : "Receipt"} #
-        {receiptLabel(data.billNumber, data.id)} — {formatDateTime(data.createdAt)}
+        {receiptLabel(data.billNumber, data.id)}
+      </p>
+      <p className="text-center text-[10px]">
+        {(() => {
+          const bs = adToBs(new Date(data.createdAt));
+          return bs ? `${bs.formattedNe.split(",")[0]} (BS) · ` : "";
+        })()}
+        {formatDateTime(data.createdAt)}
       </p>
       <p className="text-center font-bold tracking-wider">{data.type === "WHOLESALE" ? "WHOLESALE (थोक)" : "RETAIL (खुद्रा)"}</p>
       {data.operatorName && <p className="text-center text-[10px]">Operator: {data.operatorName}</p>}
