@@ -372,7 +372,7 @@ export default function CheckoutDialog({
                 Receipt #{receiptLabel(result.billNumber, result.transactionId)}
               </p>
 
-              <div className="mt-4 rounded-2xl border border-faded-gray bg-card p-4 text-left">
+              <div className="mt-4 rounded-2xl border border-border bg-surface-muted/40 p-4 text-left">
                 {result.lines.map((line) => (
                   <div key={`${line.productId}-${line.unitName}`} className="flex items-baseline justify-between py-1 text-sm">
                     <span className="min-w-0 text-muted-foreground">
@@ -413,13 +413,13 @@ export default function CheckoutDialog({
                     </>
                   )}
                   {result.advanceApplied > 0 && (
-                    <div className="flex justify-between font-semibold text-sky-700">
+                    <div className="flex justify-between font-semibold text-status-info-text">
                       <span>{t("Advance used from khata", "खाताको अग्रिमबाट")}</span>
                       <span>−{formatNPR(result.advanceApplied)}</span>
                     </div>
                   )}
                   {result.dueAmount > 0 && (
-                    <div className="flex justify-between font-semibold text-red-600">
+                    <div className="flex justify-between font-semibold text-status-danger-text">
                       <span>{t("Added to", "थपियो")} {customerLabel}{t("'s khata", "को खातामा")}</span>
                       <span>{formatNPR(result.dueAmount)}</span>
                     </div>
@@ -615,7 +615,7 @@ export default function CheckoutDialog({
                       {advanceUsed > 0 && (
                         <>
                           {" · "}
-                          {t("Advance", "अग्रिम")} <strong className="text-sky-700">−{formatNPR(advanceUsed)}</strong>
+                          {t("Advance", "अग्रिम")} <strong className="text-status-info-text">−{formatNPR(advanceUsed)}</strong>
                         </>
                       )}
                     </span>
@@ -740,7 +740,7 @@ export default function CheckoutDialog({
                   {advanceUsed > 0 && (
                     <>
                       {" · "}
-                      Advance <strong className="text-sky-700">−{formatNPR(advanceUsed)}</strong> applied
+                      Advance <strong className="text-status-info-text">−{formatNPR(advanceUsed)}</strong> applied
                     </>
                   )}
                 </p>
@@ -748,7 +748,7 @@ export default function CheckoutDialog({
             )}
 
             {choice === "UDHARO" && (
-              <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+              <p className="mt-3 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-sm font-medium text-status-danger-text">
                 {advanceUsed > 0
                   ? dueAmount > 0
                     ? `Advance of ${formatNPR(advanceUsed)} comes off first — the remaining ${formatNPR(dueAmount)} goes on ${customerLabel}'s khata.`
@@ -758,7 +758,7 @@ export default function CheckoutDialog({
             )}
 
             {needsCustomer && (
-              <div className="mt-4 rounded-xl border border-red-200 bg-red-50/50 p-3">
+              <div className="mt-4 rounded-xl border border-status-danger-border bg-status-danger-bg/40 p-3">
                 <FormField label={t("Khata customer", "खाता ग्राहक")}>
                   <Segmented aria-label="Khata customer" className="grid h-11 grid-cols-2">
                     <SegmentedItem
@@ -820,18 +820,18 @@ export default function CheckoutDialog({
                     variant="link"
                     size="sm"
                     onClick={() => setCustomerId("")}
-                    className="px-0 text-xs font-medium text-red-600"
+                    className="px-0 text-xs font-medium text-status-danger-text"
                   >
                     Remove from bill
                   </Button>
                 </div>
                 {selectedCustomer?.currentBalance != null && selectedCustomer.currentBalance > 0 && (
-                  <p className="mt-1 text-xs font-medium text-amber-700">
+                  <p className="mt-1 text-xs font-medium text-status-warning-text">
                     {t("They already owe", "उनीहरूको बाँकी")} {formatNPR(selectedCustomer.currentBalance)} {t("on khata.", "खातामा छ.")}
                   </p>
                 )}
                 {selectedCustomer?.currentBalance != null && selectedCustomer.currentBalance < -0.01 && (
-                  <p className="mt-1 text-xs font-medium text-sky-700">
+                  <p className="mt-1 text-xs font-medium text-status-info-text">
                     {t("They are holding", "उनीहरूसँग")} {formatNPR(-selectedCustomer.currentBalance)}{" "}
                     {t("in advance — it will come off this bill automatically, so only pay the difference in cash.", "अग्रिम छ — यो बिलबाट आफै घट्छ, त्यसैले फरक मात्र नगदमा तिर्नुहोस्.")}
                   </p>

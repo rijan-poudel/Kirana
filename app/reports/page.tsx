@@ -723,7 +723,7 @@ export default async function ReportsPage({
       {isRange && (
         <section className="card flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-status-info-bg text-status-info-text">
               <ReceiptText size={18} />
             </span>
             <div>

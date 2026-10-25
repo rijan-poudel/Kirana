@@ -146,7 +146,7 @@ export default function CustomerPicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 sm:right-auto z-50 mt-1.5 min-w-[280px] max-w-[calc(100vw-2rem)] sm:max-w-md overflow-hidden rounded-xl border border-charcoal/20 bg-popover text-popover-foreground shadow-xl">
+        <div className="absolute left-0 right-0 sm:right-auto z-50 mt-1.5 min-w-[280px] max-w-[calc(100vw-2rem)] sm:max-w-md overflow-hidden rounded-xl border border-border bg-surface dark:bg-surface-elevated text-ink shadow-xl">
           <div className="relative border-b border-border p-2">
             <Search size={15} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted-foreground" />
             <Input

@@ -772,7 +772,7 @@ export default function ScanDialog({
       aria-label="Barcode scanner"
       style={style}
       className={cn(
-        "fixed z-50 flex w-[min(20rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-white shadow-xl shadow-charcoal/25",
+        "fixed z-50 flex w-[min(20rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-surface dark:bg-surface-elevated text-ink shadow-xl shadow-black/20",
         // Pulsing edge while live so it's obvious at a glance the scanner is on.
         camOn && status === "scanning"
           ? "border-brand"
@@ -854,7 +854,7 @@ export default function ScanDialog({
 
       <form
         onSubmit={submitManual}
-        className="flex items-center gap-2 border-t-2 border-faded-gray/70 p-2.5"
+        className="flex items-center gap-2 border-t border-border p-2.5"
       >
         <Input
           value={manualCode}

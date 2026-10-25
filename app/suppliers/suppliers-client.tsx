@@ -382,19 +382,23 @@ function SupplierDetailDialog({ supplier, onClose }: { supplier: SupplierData; o
           </DialogHeader>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div className="rounded-xl border border-border bg-muted/40 p-3">
-              <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">Still owed</p>
-              <p className="font-heading text-lg font-bold text-amber-700">{formatNPR(Math.max(supplier.balance, 0))}</p>
+            <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+              <p className="text-xs font-bold tracking-wide text-ink-muted uppercase">Still owed</p>
+              <div className="mt-1">
+                <Amount value={Math.max(supplier.balance, 0)} size="lg" color="warning" weight="bold" />
+              </div>
             </div>
-            <div className="rounded-xl border border-border bg-muted/40 p-3">
-              <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">Total bought</p>
-              <p className="font-heading text-lg font-bold text-foreground">
-                {formatNPR(detail?.lifetimeBought ?? supplier.totalBought)}
-              </p>
+            <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+              <p className="text-xs font-bold tracking-wide text-ink-muted uppercase">Total bought</p>
+              <div className="mt-1">
+                <Amount value={detail?.lifetimeBought ?? supplier.totalBought} size="lg" weight="bold" />
+              </div>
             </div>
-            <div className="rounded-xl border border-border bg-muted/40 p-3">
-              <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">Total paid</p>
-              <p className="font-heading text-lg font-bold text-foreground">{formatNPR(detail?.lifetimePaid ?? 0)}</p>
+            <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+              <p className="text-xs font-bold tracking-wide text-ink-muted uppercase">Total paid</p>
+              <div className="mt-1">
+                <Amount value={detail?.lifetimePaid ?? 0} size="lg" color="success" weight="bold" />
+              </div>
             </div>
           </div>
 

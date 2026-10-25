@@ -268,7 +268,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             className="shrink-0 font-bold"
           >
             {t("All items", "सबै सामान")}
-            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "all" ? "bg-white/25 text-white" : "bg-slate-100 text-slate-600")}>
+            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "all" ? "bg-white/25 text-white" : "bg-surface-muted text-ink-muted")}>
               {products.length}
             </span>
           </Chip>
@@ -277,10 +277,10 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             type="button"
             pressed={filter === "uncounted"}
             onClick={() => setFilter("uncounted")}
-            className={cn("shrink-0 font-bold", filter !== "uncounted" && uncounted > 0 && "border-amber-200 bg-amber-50/50 text-amber-900 hover:bg-amber-100/70")}
+            className={cn("shrink-0 font-bold", filter !== "uncounted" && uncounted > 0 && "border-status-warning-border bg-status-warning-bg text-status-warning-text")}
           >
             {t("Uncounted", "नगनिएको")}
-            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "uncounted" ? "bg-white/25 text-white" : "bg-amber-200/70 text-amber-900")}>
+            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "uncounted" ? "bg-white/25 text-white" : "bg-status-warning-bg text-status-warning-text")}>
               {uncounted}
             </span>
           </Chip>
@@ -289,10 +289,10 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             type="button"
             pressed={filter === "diffs"}
             onClick={() => setFilter("diffs")}
-            className={cn("shrink-0 font-bold", filter !== "diffs" && mismatches.length > 0 && "border-rose-200 bg-rose-50/50 text-rose-900 hover:bg-rose-100/70")}
+            className={cn("shrink-0 font-bold", filter !== "diffs" && mismatches.length > 0 && "border-status-danger-border bg-status-danger-bg text-status-danger-text")}
           >
             {t("Differences", "फरक परेको")}
-            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "diffs" ? "bg-white/25 text-white" : "bg-rose-200/70 text-rose-900")}>
+            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "diffs" ? "bg-white/25 text-white" : "bg-status-danger-bg text-status-danger-text")}>
               {mismatches.length}
             </span>
           </Chip>
@@ -406,7 +406,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
       )}
 
       {mismatches.length > 0 && (
-        <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+        <p className="mt-3 flex items-start gap-2 rounded-xl border border-status-warning-border bg-status-warning-bg px-3.5 py-2.5 text-xs text-status-warning-text font-medium">
           <AlertTriangle size={14} className="mt-0.5 shrink-0" />
           <span>
             {t("products will change", "सामानको मात्रा बदलिन्छ")} ({mismatches.length})

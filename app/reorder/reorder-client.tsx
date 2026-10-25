@@ -344,7 +344,7 @@ export default function ReorderClient({
               className={cn(
                 "rounded-full px-2.5 py-1 text-xs font-bold transition-all cursor-pointer",
                 severity === "low"
-                  ? "bg-amber-600 text-white shadow-xs"
+                  ? "bg-status-warning-text text-white shadow-xs"
                   : lowCount > 0
                     ? "bg-status-warning-bg text-status-warning-text hover:brightness-95"
                     : "bg-surface-muted text-ink-muted"
