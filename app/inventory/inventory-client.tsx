@@ -69,6 +69,7 @@ export default function InventoryClient({
   const [productFormTarget, setProductFormTarget] = useState<"new" | ProductCardData | null>(null);
   const [stockAdjustTarget, setStockAdjustTarget] = useState<ProductCardData | null>(null);
   const [labelsDialogOpen, setLabelsDialogOpen] = useState(false);
+  const [selectedLabelProductId, setSelectedLabelProductId] = useState<string | null>(null);
 
   // Auto-open stock adjustment dialog when redirected from /reorder with receiveId
   useMemo(() => {
@@ -155,7 +156,13 @@ export default function InventoryClient({
         icon={<Package className="h-6 w-6" />}
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => setLabelsDialogOpen(true)}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setSelectedLabelProductId(null);
+                setLabelsDialogOpen(true);
+              }}
+            >
               <Tag className="h-4 w-4 text-brand" />
               <span>{lang === "ne" ? "बारकोड स्टिकर" : "Print Labels"}</span>
             </Button>
@@ -446,6 +453,13 @@ export default function InventoryClient({
                     onClick: () => setStockAdjustTarget(p),
                   },
                   {
+                    label: lang === "ne" ? "बारकोड स्टिकर छाप्नुहोस्" : "Print Barcode Sticker",
+                    onClick: () => {
+                      setSelectedLabelProductId(p.id);
+                      setLabelsDialogOpen(true);
+                    },
+                  },
+                  {
                     label: lang === "ne" ? "सामान मेटाउनुहोस्" : "Delete Product",
                     variant: "destructive",
                     onClick: () => handleDeleteProduct(p),
@@ -480,7 +494,11 @@ export default function InventoryClient({
       <BarcodeLabelsDialog
         products={products}
         open={labelsDialogOpen}
-        onClose={() => setLabelsDialogOpen(false)}
+        initialProductId={selectedLabelProductId}
+        onClose={() => {
+          setLabelsDialogOpen(false);
+          setSelectedLabelProductId(null);
+        }}
       />
     </div>
   );

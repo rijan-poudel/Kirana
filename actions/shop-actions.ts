@@ -24,6 +24,8 @@ import type {
   HistoryEntry,
   ProcessReturnInput,
   ProductInput,
+  ReceiptData,
+  ReceiptLine,
   ReceiveStockLineInput,
   StockAdjustInput,
   StockMoveData,
@@ -2713,6 +2715,62 @@ export async function searchReturnableBills(query: string): Promise<
         unitPrice: i.unitPrice,
         subtotal: i.subtotal,
         unitName: i.unitName,
+      })),
+    }));
+
+    return { ok: true, data };
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
+}
+
+/** Loads recent sales bills with line items and payments for fast counter recall and 1-click reprinting. */
+export async function getRecentSalesBills(limit = 15): Promise<ActionResult<ReceiptData[]>> {
+  try {
+    const txns = await prisma.transaction.findMany({
+      where: {
+        type: { in: ["RETAIL", "WHOLESALE"] },
+      },
+      orderBy: { createdAt: "desc" },
+      take: Math.min(limit, 50),
+      include: {
+        customer: { select: { id: true, name: true, phone: true } },
+        items: {
+          include: {
+            product: { select: { name: true, baseUnit: true } },
+          },
+        },
+        payments: true,
+      },
+    });
+
+    const data: ReceiptData[] = txns.map((t) => ({
+      id: t.id,
+      billNumber: t.billNumber,
+      isPanBill: t.isPanBill,
+      taxableAmount: t.taxableAmount,
+      vatAmount: t.vatAmount,
+      operatorName: t.operatorName,
+      createdAt: t.createdAt.toISOString(),
+      type: t.type,
+      totalAmount: t.totalAmount,
+      discountAmount: t.discountAmount ?? 0,
+      discountNote: t.discountNote,
+      paidAmount: t.paidAmount,
+      advanceApplied: t.advanceApplied ?? 0,
+      paymentStatus: t.paymentStatus,
+      customerLabel: t.customer?.name ?? null,
+      items: t.items.map((i) => ({
+        name: i.product?.name ?? "Item",
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        subtotal: i.subtotal,
+        unitName: i.unitName ?? i.product?.baseUnit ?? "pcs",
+        baseUnit: i.product?.baseUnit ?? "pcs",
+      })),
+      payments: t.payments.map((p) => ({
+        method: p.method as any,
+        amount: p.amount,
       })),
     }));
 

@@ -9,6 +9,7 @@ import {
   Mic,
   MicOff,
   Plus,
+  ReceiptText,
   RotateCcw,
   ScanBarcode,
   Search,
@@ -38,6 +39,7 @@ export function ProductShelf({
   onOpenScanner,
   onOpenReturn,
   onOpenQuickAdd,
+  onOpenRecentBills,
   scanFlash,
   className,
 }: {
@@ -51,6 +53,7 @@ export function ProductShelf({
   onOpenScanner: () => void;
   onOpenReturn?: () => void;
   onOpenQuickAdd?: (name?: string) => void;
+  onOpenRecentBills?: () => void;
   scanFlash: boolean;
   className?: string;
 }) {
@@ -319,6 +322,19 @@ export function ProductShelf({
               >
                 <Plus className="h-4 w-4 text-brand" />
                 <span className="hidden sm:inline">{lang === "ne" ? "नयाँ सामान" : "New Item"}</span>
+              </button>
+            )}
+
+            {/* Recent Sales Bills Recall & Reprint */}
+            {onOpenRecentBills && (
+              <button
+                type="button"
+                onClick={onOpenRecentBills}
+                className="flex h-9.5 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-brand/40 hover:bg-surface-muted active:scale-95 cursor-pointer"
+                title={lang === "ne" ? "हालैका बिलहरू हेर्नुहोस् (Alt+R)" : "Recent Bills & Reprint (Alt+R)"}
+              >
+                <ReceiptText className="h-4 w-4 text-brand" />
+                <span className="hidden sm:inline">{lang === "ne" ? "हालैका बिल" : "Recent"}</span>
               </button>
             )}
 

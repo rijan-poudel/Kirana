@@ -36,10 +36,12 @@ type LabelPreset = "50x25" | "38x25" | "a4";
 export function BarcodeLabelsDialog({
   products,
   open,
+  initialProductId,
   onClose,
 }: {
   products: ProductCardData[];
   open: boolean;
+  initialProductId?: string | null;
   onClose: () => void;
 }) {
   const { lang, t } = useLanguage();
@@ -48,6 +50,17 @@ export function BarcodeLabelsDialog({
   const [preset, setPreset] = useState<LabelPreset>("50x25");
   const [printing, setPrinting] = useState(false);
   const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      if (initialProductId) {
+        setSelectedIds({ [initialProductId]: 1 });
+      } else {
+        setSelectedIds({});
+      }
+      setQuery("");
+    }
+  }, [open, initialProductId]);
 
   // Filter products by search
   const filteredProducts = useMemo(() => {

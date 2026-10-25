@@ -29,6 +29,7 @@ import { PaymentPanel } from "@/components/counter/payment-panel";
 import { HeldBillsBar } from "@/components/counter/held-bills";
 import { ScannerSheet } from "@/components/counter/scanner-sheet";
 import { CounterReturnDialog } from "@/components/counter/return-dialog";
+import { RecentBillsDialog } from "@/components/counter/recent-bills-dialog";
 import ProductQuickAddDialog from "./product-quick-add";
 import CustomerPicker from "./customer-picker";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -76,6 +77,7 @@ export default function CounterClient({
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [customerPickerModalOpen, setCustomerPickerModalOpen] = useState(false);
   const [returnDialogOpen, setReturnDialogOpen] = useState(false);
+  const [recentBillsOpen, setRecentBillsOpen] = useState(false);
 
   // Counter quick discount
   const [cartDiscount, setCartDiscount] = useState<{
@@ -256,6 +258,9 @@ export default function CounterClient({
       } else if (e.key === "F8") {
         e.preventDefault();
         handleHoldBill();
+      } else if (e.altKey && e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        setRecentBillsOpen((prev) => !prev);
       } else if (e.key === "/") {
         // The helper strip promises "/ = Search" — only honor it when not
         // already typing somewhere, and never type the slash into the field.
@@ -367,6 +372,7 @@ export default function CounterClient({
               setQuickAddName(queryOrName || "");
               setQuickAddBarcode("");
             }}
+            onOpenRecentBills={() => setRecentBillsOpen(true)}
             scanFlash={scanFlash}
           />
         </div>
@@ -530,6 +536,15 @@ export default function CounterClient({
         isOpen={returnDialogOpen}
         onClose={() => setReturnDialogOpen(false)}
         onSuccess={() => router.refresh()}
+      />
+
+      {/* Recent Counter Bills Recall & Reprint Dialog */}
+      <RecentBillsDialog
+        open={recentBillsOpen}
+        onClose={() => setRecentBillsOpen(false)}
+        paymentQrDataUrl={paymentQrDataUrl}
+        receiptWidthMm={receiptWidthMm}
+        receiptLogoUrl={receiptLogoUrl}
       />
     </div>
   );
