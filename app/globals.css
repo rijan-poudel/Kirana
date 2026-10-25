@@ -284,6 +284,14 @@
   @apply inline-flex items-center justify-center rounded-full font-medium transition-all duration-150 active:scale-[0.98];
 }
 
+@utility pill-primary {
+  @apply inline-flex items-center justify-center rounded-full font-semibold border border-transparent bg-brand text-brand-foreground shadow-xs hover:bg-brand-hover active:scale-[0.98] transition-all duration-150;
+}
+
+@utility pill-secondary {
+  @apply inline-flex items-center justify-center rounded-full font-semibold border border-border bg-surface text-ink hover:bg-surface-muted active:scale-[0.98] transition-all duration-150;
+}
+
 @keyframes page-progress {
   0% { transform: scaleX(0.05); }
   35% { transform: scaleX(0.45); }

@@ -562,7 +562,7 @@ export function PaymentPanel({
               variant="outline"
               size="lg"
               onClick={() => window.print()}
-              className="pill-secondary w-full justify-center"
+              className="w-full justify-center"
             >
               <Printer className="h-4 w-4" />
               <span>{lang === "ne" ? "बिल प्रिन्ट गर्नुहोस्" : "Print Receipt"}</span>
@@ -571,7 +571,7 @@ export function PaymentPanel({
             <Button
               size="lg"
               onClick={handleResetNewSale}
-              className="pill-primary w-full justify-center shadow-xs"
+              className="w-full justify-center shadow-xs"
             >
               <RotateCcw className="h-4 w-4" />
               <span>{lang === "ne" ? "नयाँ बिल (New Sale)" : "New Sale"}</span>
@@ -726,13 +726,13 @@ export function PaymentPanel({
                           </span>
                           <Button
                             type="button"
-                            size="sm"
+                            size="xs"
                             onClick={() => {
                               setPinInput("");
                               setPinError(null);
                               setPinModalOpen(true);
                             }}
-                            className="pill-primary text-xs h-7 px-2.5 bg-brand text-brand-foreground hover:bg-brand-hover"
+                            className="bg-brand text-brand-foreground hover:bg-brand-hover"
                           >
                             <LockKeyhole size={12} className="mr-1" />
                             {lang === "ne" ? "मालिकको PIN प्रविष्ट गर्नुहोस्" : "Enter Owner PIN"}
@@ -930,7 +930,7 @@ export function PaymentPanel({
                   variant="outline"
                   size="sm"
                   onClick={addSplitLine}
-                  className="pill-secondary w-full text-xs"
+                  className="w-full text-xs"
                 >
                   <Plus size={13} />
                   {lang === "ne" ? "थप भुक्तानी विधि जोड्नुहोस्" : "Add Payment Method"}
@@ -950,7 +950,7 @@ export function PaymentPanel({
                 (creditLimitStatus?.isExceeded && !creditOverridePin)
               }
               onClick={handleCompleteSale}
-              className="pill-primary w-full justify-center shadow-xs"
+              className="w-full justify-center shadow-xs"
             >
               {loading ? (
                 <>
@@ -1035,7 +1035,7 @@ export function PaymentPanel({
                 variant="outline"
                 size="sm"
                 onClick={() => setPinModalOpen(false)}
-                className="pill-secondary text-xs"
+                className="text-xs"
               >
                 {lang === "ne" ? "रद्द" : "Cancel"}
               </Button>
@@ -1043,7 +1043,7 @@ export function PaymentPanel({
                 type="submit"
                 size="sm"
                 disabled={pinInput.length < 4 || pinVerifying}
-                className="pill-primary text-xs"
+                className="text-xs"
               >
                 {pinVerifying ? (
                   <Loader2 className="h-3 w-3 animate-spin mr-1" />

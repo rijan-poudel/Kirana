@@ -291,7 +291,7 @@ export default function DeliveryClient({
         actions={
           <Button
             onClick={() => setIsNewDialogOpen(true)}
-            className="pill-primary shadow-sm"
+            className="shadow-sm"
           >
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground mr-1.5">
               <Plus size={14} className="stroke-[3]" />
@@ -376,7 +376,7 @@ export default function DeliveryClient({
 
             <Button
               onClick={() => setIsNewDialogOpen(true)}
-              className="lg:hidden pill-primary"
+              className="lg:hidden"
             >
               <Plus size={16} />
               {t("New Dispatch", "नयाँ ढुवानी")}
@@ -658,7 +658,7 @@ export default function DeliveryClient({
                         <Button
                           variant="default"
                           size="sm"
-                          className="pill-primary text-xs"
+                          className="text-xs"
                           onClick={() => advance(log, next.status)}
                         >
                           <PackageCheck size={14} />
@@ -671,7 +671,7 @@ export default function DeliveryClient({
                           <Button
                             variant="default"
                             size="sm"
-                            className="pill-primary text-xs"
+                            className="text-xs"
                             onClick={() => setProofTarget(log)}
                           >
                             <CheckCircle2 size={14} /> {t("Deliver with Proof", "प्रमाणसहित डेलिभर")}
@@ -679,7 +679,7 @@ export default function DeliveryClient({
                           <Button
                             variant="outline"
                             size="sm"
-                            className="pill-secondary text-xs"
+                            className="text-xs"
                             onClick={() => advance(log, "DELIVERED")}
                           >
                             <PackageCheck size={14} /> {t("Quick Deliver", "छिटो डेलिभर")}
@@ -691,7 +691,7 @@ export default function DeliveryClient({
                         <Button
                           variant="default"
                           size="sm"
-                          className="pill-primary text-xs"
+                          className="text-xs"
                           onClick={() => setSettleTarget(log)}
                         >
                           <Banknote size={14} /> {t("Settle Payment", "भुक्तानी मिलाउनुहोस्")}
@@ -702,7 +702,7 @@ export default function DeliveryClient({
                         <Button
                           variant="outline"
                           size="sm"
-                          className="pill-secondary text-xs text-danger hover:border-danger/40"
+                          className="text-xs text-danger hover:border-danger/40"
                           onClick={() => setReturnTarget(log)}
                         >
                           <RotateCcw size={13} /> {t("Return", "फिर्ता")}

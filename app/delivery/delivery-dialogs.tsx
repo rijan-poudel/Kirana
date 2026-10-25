@@ -135,7 +135,7 @@ export function ProofDialog({
           <Button variant="outline" onClick={onClose} disabled={submitting}>
             {t("Cancel", "रद्द")}
           </Button>
-          <Button onClick={handleSubmit} disabled={submitting} className="pill-primary">
+          <Button onClick={handleSubmit} disabled={submitting}>
             {submitting ? <Loader2 className="animate-spin" /> : <CheckCircle2 size={16} />}
             {t("Confirm Delivered", "डेलिभर भयो")}
           </Button>
@@ -214,7 +214,7 @@ export function SettleDialog({
                   type="button"
                   variant={paymentType === method ? "default" : "outline"}
                   onClick={() => setPaymentType(method)}
-                  className={`flex-1 ${paymentType === method ? "pill-primary" : "pill-secondary"}`}
+                  className="flex-1"
                 >
                   {method === "CASH" ? (
                     <Banknote size={15} />
@@ -271,7 +271,6 @@ export function SettleDialog({
           <Button
             onClick={handleSubmit}
             disabled={submitting || (paymentType === "KHATA" && !log.customerName)}
-            className="pill-primary"
           >
             {submitting ? <Loader2 className="animate-spin" /> : <CheckCircle2 size={16} />}
             {t("Settle", "मिलाउनुहोस्")} {formatNPR(log.totalValue)}

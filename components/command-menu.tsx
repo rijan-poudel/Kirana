@@ -7,15 +7,20 @@ import {
   BarChart3,
   BookUser,
   ClipboardList,
+  Languages,
+  Moon,
   Package,
   PackagePlus,
+  QrCode,
   ReceiptText,
   Search,
   ShoppingCart,
   Store,
+  Sun,
   Truck,
   Warehouse,
 } from "lucide-react";
+import { useTheme } from "next-themes";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
@@ -46,13 +51,15 @@ const GROUPS = [
       { id: "bills", href: "/bills", en: "Purchase Bills & VAT", ne: "खरिद बिल तथा भ्याट", hint: "Vendor bills, QR records & input VAT [7]", neHint: "खरिद बिल, QR र भ्याट [7]", icon: ReceiptText },
       { id: "reorder", href: "/reorder", en: "Reorder Sheet", ne: "पुनः अर्डर फारम", hint: "Low stock with suggested order quantities [8]", neHint: "कम स्टक र सुझाव गरिएको परिमाण [8]", icon: PackagePlus },
       { id: "count", href: "/count", en: "Stock Count", ne: "स्टक गणना", hint: "Walk the shelves and count what is there [9]", neHint: "सेल्फ गनी बिल खडेरी मिलाउनु [9]", icon: ClipboardList },
+      { id: "scan", href: "/scan", en: "Phone Barcode Scanner", ne: "मोबाइल बारकोड स्क्यानर", hint: "Wireless phone camera scanner with live PC beam", neHint: "मोबाइललाई वायरलेस बारकोड स्क्यानर बनाउनुहोस्", icon: QrCode },
     ],
   },
 ] as const;
 
 export function CommandMenu() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { lang, setLang, t } = useLanguage();
+  const { theme, setTheme, resolvedTheme } = useTheme();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -119,6 +126,52 @@ export function CommandMenu() {
             })}
           </Command.Group>
         ))}
+
+        <Command.Group heading={t("Quick Preferences", "द्रुत सेटिङ")}>
+          <Command.Item
+            value={`Switch Language ${lang === "ne" ? "English" : "नेपाली"} भाषा फेर्नुहोस्`}
+            onSelect={() => {
+              setLang(lang === "ne" ? "en" : "ne");
+              setOpen(false);
+            }}
+            className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand ring-1 ring-brand/15">
+              <Languages size={17} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">
+                {lang === "ne" ? "Switch to English" : "नेपाली भाषामा बदल्नुहोस्"}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {t("Currently in English", "अहिले नेपालीमा छ")}
+              </span>
+            </span>
+          </Command.Item>
+
+          <Command.Item
+            value={`Toggle Dark Light Mode थिम बदल्नुहोस् ${resolvedTheme === "dark" ? "light daylight" : "dark night"}`}
+            onSelect={() => {
+              setTheme(resolvedTheme === "dark" ? "light" : "dark");
+              setOpen(false);
+            }}
+            className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand ring-1 ring-brand/15">
+              {resolvedTheme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">
+                {resolvedTheme === "dark"
+                  ? t("Switch to Light Mode", "लाइट मोडमा बदल्नुहोस्")
+                  : t("Switch to Dark Mode", "डार्क मोडमा बदल्नुहोस्")}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {resolvedTheme === "dark" ? t("Crisp day paper theme", "उज्यालो थिम") : t("Soft night screen theme", "रात्रिकालीन थिम")}
+              </span>
+            </span>
+          </Command.Item>
+        </Command.Group>
 
         <div className="flex items-center justify-between border-t border-border px-3.5 py-2.5">
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">

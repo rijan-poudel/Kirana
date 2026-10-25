@@ -33,7 +33,7 @@ test.describe("Profile Popup & Navbar Execution Verification", () => {
     await expect(page.getByText(/Milan Grocery|Milan Kirana|मिलन किराना/i).first()).toBeVisible();
 
     // Quick action buttons: Search, Language, Theme
-    await expect(page.getByRole("button", { name: /Search|खोज्नुहोस्/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Search ⌘K|Quick Search|खोज्नुहोस्/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /Language|भाषा/i })).toBeVisible();
     const themeBtn = page.getByRole("button", { name: /Toggle theme/i });
     await expect(themeBtn).toBeVisible();

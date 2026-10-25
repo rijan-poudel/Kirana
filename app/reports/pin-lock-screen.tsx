@@ -70,7 +70,7 @@ export default function PinLockScreen() {
           />
           <Button
             type="submit"
-            className="pill-primary w-48 shadow-sm"
+            className="w-48 shadow-sm"
             disabled={busy || pin.length < 4}
           >
             {busy ? <Loader2 className="animate-spin" /> : <ShieldCheck size={16} />}
@@ -81,7 +81,7 @@ export default function PinLockScreen() {
           <Button
             variant="ghost"
             size="sm"
-            className="pill-secondary text-xs text-ink-muted"
+            className="text-xs text-ink-muted"
             nativeButton={false}
             render={<Link href="/" />}
           >

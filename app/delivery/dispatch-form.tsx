@@ -250,7 +250,6 @@ export function DispatchForm({
               type="button"
               variant={!useManual ? "default" : "outline"}
               size="sm"
-              className={!useManual ? "pill-primary" : "pill-secondary"}
               onClick={() => {
                 setUseManual(false);
                 setManualDestination("");
@@ -263,7 +262,6 @@ export function DispatchForm({
               type="button"
               variant={useManual ? "default" : "outline"}
               size="sm"
-              className={useManual ? "pill-primary" : "pill-secondary"}
               onClick={() => {
                 setUseManual(true);
                 setCustomerId(null);
@@ -474,7 +472,7 @@ export function DispatchForm({
       <Button
         type="submit"
         disabled={submitting}
-        className="pill-primary w-full shadow-sm"
+        className="w-full shadow-sm"
       >
         {submitting ? (
           <Loader2 className="animate-spin" />

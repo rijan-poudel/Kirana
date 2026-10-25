@@ -27,7 +27,7 @@ export default function OfflinePage() {
           The counter computer isn't answering. Any completed bills are safely saved.
         </p>
         <div className="mt-6 flex justify-center">
-          <Button render={<Link href="/" />} className="pill-primary">
+          <Button render={<Link href="/" />}>
             <RefreshCw size={15} />
             पुनः प्रयास गर्नुहोस् / Try Again
           </Button>

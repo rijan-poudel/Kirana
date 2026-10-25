@@ -196,7 +196,7 @@ export function CounterReturnDialog({
                     autoFocus
                   />
                 </div>
-                <Button onClick={handleSearch} disabled={searching} className="pill-primary">
+                <Button onClick={handleSearch} disabled={searching}>
                   {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
                   <span>{lang === "ne" ? "खोज्नुहोस्" : "Search"}</span>
                 </Button>
@@ -248,13 +248,13 @@ export function CounterReturnDialog({
                   </p>
                 </div>
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                   onClick={() => {
                     setSelectedBill(null);
                     setReturnItems({});
                   }}
-                  className="pill-secondary text-xs"
+                  className="text-xs"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>{lang === "ne" ? "अर्को बिल रोज्नुहोस्" : "Change Bill"}</span>
@@ -362,7 +362,7 @@ export function CounterReturnDialog({
                       variant={refundMethod === "CASH" ? "default" : "outline"}
                       size="sm"
                       onClick={() => setRefundMethod("CASH")}
-                      className={`flex-1 text-xs ${refundMethod === "CASH" ? "pill-primary" : "pill-secondary"}`}
+                      className="flex-1 text-xs"
                     >
                       <Banknote size={13} />
                       {lang === "ne" ? "नगद" : "Cash"}
@@ -373,7 +373,7 @@ export function CounterReturnDialog({
                       size="sm"
                       disabled={!selectedBill.customerId}
                       onClick={() => setRefundMethod("KHATA")}
-                      className={`flex-1 text-xs ${refundMethod === "KHATA" ? "pill-primary" : "pill-secondary"}`}
+                      className="flex-1 text-xs"
                     >
                       <BookUser size={13} />
                       {lang === "ne" ? "खाता" : "Khata"}
@@ -412,7 +412,6 @@ export function CounterReturnDialog({
             <Button
               onClick={handleSubmitReturn}
               disabled={submitting || selectedList.length === 0}
-              className="pill-primary"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
               <span>

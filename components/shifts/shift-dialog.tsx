@@ -245,9 +245,9 @@ export function ShiftDialog({
         <DialogFooter showCloseButton>
           {currentShift ? (
             <Button
+              variant="destructive-solid"
               onClick={handleCloseShift}
               disabled={submitting || !countedCash}
-              className="pill-primary bg-danger text-white hover:bg-danger/90"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
               <span>{lang === "ne" ? "सिफ्ट बन्द गर्नुहोस्" : "Close Shift"}</span>
@@ -256,7 +256,6 @@ export function ShiftDialog({
             <Button
               onClick={handleOpenShift}
               disabled={submitting || !cashierName.trim()}
-              className="pill-primary"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
               <span>{lang === "ne" ? "सिफ्ट सुरु गर्नुहोस्" : "Start Shift"}</span>
