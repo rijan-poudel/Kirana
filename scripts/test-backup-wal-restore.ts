@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
+import { execSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import prisma from "@/lib/prisma";
-import { BACKUPS_DIR, createBackupFile } from "@/lib/backup";
 import { PrismaClient } from "@prisma/client";
+
+// Set isolated scratch database for WAL backup & restore test
+const scratch = path.join(os.tmpdir(), `kirana-wal-test-${process.pid}.db`);
+process.env.DATABASE_URL = `file:${scratch}`;
+execSync("npx prisma db push --skip-generate", {
+  cwd: path.resolve(import.meta.dirname, ".."),
+  stdio: "pipe",
+  env: process.env,
+});
+
+const prisma = (await import("@/lib/prisma")).default;
+const { BACKUPS_DIR, createBackupFile } = await import("@/lib/backup");
 
 async function run() {
   console.log("backup & restore safety under WAL mode");
@@ -88,4 +100,9 @@ run()
     console.error(err);
     process.exit(1);
   })
-  .finally(() => prisma.$disconnect());
+  .finally(async () => {
+    await prisma.$disconnect();
+    fs.rmSync(scratch, { force: true });
+    fs.rmSync(`${scratch}-wal`, { force: true });
+    fs.rmSync(`${scratch}-shm`, { force: true });
+  });

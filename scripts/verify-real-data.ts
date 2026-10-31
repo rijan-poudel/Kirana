@@ -8,6 +8,12 @@ const tempCopyPath = "/tmp/verify-real-data.db";
 
 console.log("=== Real-Data Safety Verification ===");
 
+// In CI runners or clean clones, proprietary real-life shop databases are not checked into Git.
+if (!fs.existsSync(prePath) || !fs.existsSync(currentLivePath)) {
+  console.log("  skip: real-data verification skipped (proprietary database fixtures not present in fresh clone/CI)");
+  process.exit(0);
+}
+
 // 1. Copy live db to /tmp/verify-real-data.db
 fs.copyFileSync(currentLivePath, tempCopyPath);
 if (fs.existsSync(`${currentLivePath}-wal`)) {

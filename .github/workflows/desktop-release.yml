@@ -12,6 +12,8 @@ jobs:
   build-macos:
     name: Build macOS (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
+    env:
+      DATABASE_URL: "file:./prisma/shop.db"
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +64,8 @@ jobs:
   build-windows:
     name: Build Windows (x64)
     runs-on: windows-latest
+    env:
+      DATABASE_URL: "file:./prisma/shop.db"
 
     steps:
       - name: Checkout Code

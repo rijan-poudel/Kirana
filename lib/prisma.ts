@@ -1,4 +1,10 @@
 import { PrismaClient } from "@prisma/client";
+import { formatSqliteUrl, getDatabasePath } from "./paths";
+
+// Ensure DATABASE_URL is initialized if not present in process.env
+if (!process.env.DATABASE_URL) {
+  process.env.DATABASE_URL = formatSqliteUrl(getDatabasePath());
+}
 
 // Reuse a single PrismaClient across hot reloads in development so the SQLite
 // connection pool is never exhausted.
@@ -12,6 +18,11 @@ const isFreshClient = !globalForPrisma.prisma;
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
+    datasources: {
+      db: {
+        url: process.env.DATABASE_URL,
+      },
+    },
     log: ["error", "warn"],
   });
 

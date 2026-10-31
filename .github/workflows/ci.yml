@@ -10,6 +10,8 @@ jobs:
   test-and-build:
     name: Test & Build Verification
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: "file:./prisma/shop.db"
 
     steps:
       - name: Checkout Code

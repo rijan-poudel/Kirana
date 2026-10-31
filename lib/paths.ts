@@ -68,6 +68,16 @@ export function getNextCacheDir(): string {
 
 /** Resolved filesystem path to the primary SQLite database */
 export function getDatabasePath(): string {
+  // If an explicit data directory is configured (e.g., tests or Electron host), respect it.
+  if (process.env.KIRANA_DATA_DIR && process.env.KIRANA_DATA_DIR.trim().length > 0) {
+    return path.join(getDataDir(), "shop.db");
+  }
+
+  // In development and test runs without explicit KIRANA_DATA_DIR, if prisma/shop.db exists, use it.
+  const legacyPrismaPath = path.join(process.cwd(), "prisma", "shop.db");
+  if (process.env.NODE_ENV !== "production" && fs.existsSync(legacyPrismaPath)) {
+    return legacyPrismaPath;
+  }
   return path.join(getDataDir(), "shop.db");
 }
 
