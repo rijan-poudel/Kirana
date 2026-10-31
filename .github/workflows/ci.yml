@@ -27,7 +27,7 @@ jobs:
       - name: Generate Multi-Architecture Prisma Client
         run: npx prisma generate
 
-      - name: Run Test Suite (19 Suites: Money Math, Barcodes, Migrations, 3-2-1 Backups)
+      - name: "Run Test Suite (19 Suites: Money Math, Barcodes, Migrations, 3-2-1 Backups)"
         run: npm test
 
       - name: Compile Electron Host
