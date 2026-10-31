@@ -22,7 +22,6 @@ import {
   Laptop,
   Moon,
   Package,
-  Search,
   ShieldCheck,
   ShoppingCart,
   Store,
@@ -36,7 +35,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { APP_LOCATION, APP_NAME, APP_VERSION } from "@/lib/constants";
 import { isScanSoundOn, setScanSound, subscribeScanSound } from "@/lib/scan-sound";
-import { getStoreCurrentDateHeader } from "@/lib/nepali-date";
+import { getStoreCleanDate, getStoreCurrentDateHeader } from "@/lib/nepali-date";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { ShiftDialog } from "@/components/shifts/shift-dialog";
@@ -105,6 +104,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return getStoreCurrentDateHeader(lang);
   }, [mounted, lang]);
 
+  const cleanDate = useMemo(() => {
+    if (!mounted) return "";
+    return getStoreCleanDate(lang);
+  }, [mounted, lang]);
+
   // Scan-beep preference (shared with the counter's scanner via lib/scan-sound)
   useEffect(() => {
     setScanSoundOnState(isScanSoundOn());
@@ -170,11 +174,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [router]);
 
-  // Command palette opener shortcut helper
-  function openCommandMenu() {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
-  }
-
   function openShortcutHelp() {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true }));
   }
@@ -231,34 +230,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           : "min-h-screen"
       )}
     >
-      {/* ── TOP NAVIGATION BAR (Borderless, Apple-Grade Aesthetics) ── */}
-      <header className={cn("sticky top-0 z-30 w-full bg-canvas/80 backdrop-blur-xl transition-colors border-0 outline-none shrink-0", isCounter ? "py-0" : "")}>
+      {/* ── TOP NAVIGATION BAR (Borderless, Fast, Apple-Grade Aesthetics) ── */}
+      <header className={cn("sticky top-0 z-30 w-full bg-canvas/95 border-b border-border/40 transition-colors border-0 outline-none shrink-0", isCounter ? "py-0" : "")}>
         <div className={cn("mx-auto flex w-full max-w-[1520px] items-center justify-between px-3 sm:px-6 lg:px-8 min-w-0", isCounter ? "py-1.5 sm:py-2" : "py-2.5 sm:py-3")}>
-          {/* Left: Store Logo & Nepali BS Date */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Left: Store Logo & Meat & Grocery Branding */}
+          <div className="flex items-center gap-2.5 shrink-0">
             <Link
               href="/"
-              className="group relative flex h-10.5 w-10.5 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl bg-brand text-accent shadow-xs transition-all duration-200 hover:scale-[1.03] hover:opacity-95 active:scale-95 outline-none"
-              title={`${APP_NAME} (${APP_LOCATION})`}
-              aria-label={`${APP_NAME} Home`}
+              prefetch={true}
+              className="group relative flex h-10 w-10 sm:h-10.5 sm:w-10.5 shrink-0 items-center justify-center rounded-2xl bg-brand text-accent shadow-xs transition-transform duration-100 hover:scale-[1.02] active:scale-95 outline-none"
+              title={lang === "ne" ? "मिलन मासु तथा किराना" : "Milan Meat & Grocery"}
+              aria-label="Milan Meat & Grocery Home"
             >
-              <Store className="h-5 w-5 transition-transform duration-200 group-hover:scale-105" />
+              <Store className="h-5 w-5 transition-transform duration-150 group-hover:scale-105" />
             </Link>
-            {mounted && storeDate.bsDate ? (
-              <div className="hidden md:flex flex-col min-w-0">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-ink leading-tight">
-                  <Calendar className="h-3.5 w-3.5 text-brand shrink-0" />
-                  <span className="truncate">{storeDate.bsDate}</span>
-                  <span className="rounded bg-brand/10 text-brand px-1 py-0.2 text-[10px] font-bold">BS</span>
-                </div>
-                <span className="text-[11px] text-ink-muted leading-tight truncate">{storeDate.adDate}</span>
-              </div>
-            ) : null}
+            <div className="hidden sm:flex flex-col min-w-0">
+              <span className="font-heading text-sm font-bold tracking-tight text-ink leading-tight truncate">
+                {lang === "ne" ? "मिलन मासु तथा किराना" : "Milan Meat & Grocery"}
+              </span>
+              <span className="text-[11px] font-medium text-ink-muted leading-tight truncate">
+                {lang === "ne" ? "मासु तथा किराना स्टोर" : "Meat & Grocery Store"}
+              </span>
+            </div>
           </div>
 
           {/* Right: Items (Counter, Dashboard, etc.) + Profile Icon */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {/* Desktop Nav Items (Clean, Apple-grade, comfortable height) */}
+            {/* Desktop Nav Items (Clean, Instant, Tactile) */}
             <nav className="hidden lg:flex items-center gap-1.5 xl:gap-2 min-w-0">
               {MAIN_NAV_ITEMS.map((item) => {
                 const active = isNavActive(item, pathname);
@@ -267,11 +265,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={true}
                     className={cn(
-                      "group relative flex h-10.5 sm:h-11 items-center gap-2 rounded-full px-3.5 xl:px-4 text-[13px] xl:text-sm font-medium transition-all duration-150 shrink-0 outline-none",
+                      "group relative flex h-10 sm:h-10.5 items-center gap-2 rounded-full px-3.5 xl:px-4 text-[13px] xl:text-sm font-medium transition-all duration-100 ease-out shrink-0 outline-none select-none cursor-pointer",
                       active
                         ? "bg-brand text-brand-foreground shadow-xs font-semibold"
-                        : "text-ink-muted hover:bg-surface/80 dark:hover:bg-surface-elevated/80 hover:text-ink active:scale-[0.98]"
+                        : "text-ink-muted hover:bg-surface/90 hover:text-ink active:scale-[0.96] active:bg-brand/15"
                     )}
                   >
                     <Icon className={cn("h-4 w-4 shrink-0 transition-colors", active ? "text-accent" : "text-ink-muted group-hover:text-ink")} />
@@ -330,59 +329,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="w-[360px] max-w-[calc(100vw-24px)] rounded-3xl border border-border/80 bg-surface/95 dark:bg-surface-elevated/95 p-4 shadow-2xl backdrop-blur-2xl text-ink outline-none"
               >
                 {/* 1. Shop / Profile Header */}
-                <div className="flex items-center justify-between pb-3 border-b border-border/60">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand text-accent font-heading font-bold text-base shadow-xs">
-                      M
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h4 className="font-heading text-sm font-bold tracking-tight text-ink truncate">
-                          {lang === "ne" ? "मिलन किराना" : APP_NAME}
-                        </h4>
-                        <span className="rounded-full bg-brand/10 text-brand px-2 py-0.5 text-xs font-bold">
-                          POS
-                        </span>
-                      </div>
-                      <p className="text-xs text-ink-muted truncate">
-                        {lang === "ne" ? "गैंडाकोट-१" : APP_LOCATION} • v{APP_VERSION}
-                      </p>
-                      {mounted && storeDate.combined && (
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-brand font-medium">
-                          <Calendar className="h-3 w-3 shrink-0" />
-                          <span className="truncate">{storeDate.combined}</span>
-                        </div>
-                      )}
-                    </div>
+                <div className="flex items-center gap-3 pb-3 border-b border-border/60">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand text-accent font-heading font-bold text-base shadow-xs">
+                    M
                   </div>
-                  <div className="flex items-center gap-1 rounded-full bg-status-success-bg px-2.5 py-0.5 text-xs font-semibold text-status-success-text">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>{lang === "ne" ? "सक्रिय" : "Online"}</span>
+                  <div className="min-w-0 flex-1">
+                    <h4 className="font-heading text-sm font-bold tracking-tight text-ink truncate">
+                      {lang === "ne" ? "मिलन मासु तथा किराना" : "Milan Meat & Grocery"}
+                    </h4>
+                    <p className="text-xs font-medium text-ink-muted truncate">
+                      {lang === "ne" ? "मासु तथा किराना स्टोर" : "Meat & Grocery Store"}
+                    </p>
+                    {mounted && cleanDate && (
+                      <div className="flex items-center gap-1.5 mt-0.5 text-xs text-brand font-semibold">
+                        <Calendar className="h-3.5 w-3.5 shrink-0" />
+                        <span>{cleanDate}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* 2. Quick Action Toggles (Search, Language, Theme, Scan Sound) */}
-                <div className="grid grid-cols-4 gap-2 py-3 border-b border-border/60">
-                  {/* Search */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProfileOpen(false);
-                      openCommandMenu();
-                    }}
-                    className="group flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-muted/70 hover:bg-surface-muted p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer outline-none"
-                    title="Quick Search (⌘K)"
-                  >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink-muted group-hover:text-brand shadow-2xs">
-                      <Search className="h-4 w-4" />
-                    </div>
-                    <span className="text-xs font-semibold text-ink">
-                      {lang === "ne" ? "खोज्नुहोस्" : "Search"}
-                    </span>
-                    <span className="rounded-md bg-surface px-1.5 py-0.5 text-xs font-mono text-ink-muted">
-                      ⌘K
-                    </span>
-                  </button>
+                {/* 2. Quick Action Toggles (Language, Theme, Scan Sound) */}
+                <div className="grid grid-cols-3 gap-2 py-3 border-b border-border/60">
 
                   {/* Language */}
                   <button

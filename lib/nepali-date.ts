@@ -263,3 +263,21 @@ export function getStoreCurrentDateHeader(lang: "ne" | "en" = "ne"): {
     combined: `${bsDate} (BS) • ${adDate}`,
   };
 }
+
+/**
+ * Format a clean, human-readable date for the profile popup.
+ * E.g. "14th of Kartik" or "१४ कात्तिक"
+ */
+export function getStoreCleanDate(lang: "ne" | "en" = "en"): string {
+  const bs = adToBs(new Date());
+  if (!bs) return "";
+  if (lang === "ne") {
+    return `${toNepaliDigits(bs.day)} ${bs.monthNameNe}`;
+  }
+  const ordinal = (n: number) => {
+    const s = ["th", "st", "nd", "rd"];
+    const v = n % 100;
+    return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  };
+  return `${ordinal(bs.day)} of ${bs.monthNameEn}`;
+}
