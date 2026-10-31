@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { getBackupsDir } from "@/lib/paths";
-import { STARTER_PRODUCTS } from "@/lib/starter-catalog";
+import { getBackupsDir } from "./paths";
+import { STARTER_PRODUCTS } from "./starter-catalog";
 
 export interface MigrationResult {
   ok: boolean;

@@ -8,9 +8,9 @@ import {
   getDatabasePath,
   getBillPhotosDir,
   getProductUploadsDir,
-} from "@/lib/paths";
-import { packTarGz, unpackTarGz } from "@/lib/tar-archive";
-import { verifyDatabaseIntegrity } from "@/lib/migrate";
+} from "./paths";
+import { packTarGz, unpackTarGz } from "./tar-archive";
+import { verifyDatabaseIntegrity } from "./migrate";
 
 export interface BackupManifest {
   version: string;
