@@ -11,17 +11,13 @@ permissions:
 jobs:
   build-macos:
     name: Build macOS (${{ matrix.arch }})
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     env:
       DATABASE_URL: "file:./prisma/shop.db"
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-14
-            arch: arm64
-          - os: macos-13
-            arch: x64
+        arch: [arm64, x64]
 
     steps:
       - name: Checkout Code
@@ -108,10 +104,21 @@ jobs:
         with:
           path: release-artifacts
 
-      - name: Flatten and Compute Checksums
+      - name: Flatten, Rename and Compute Checksums
         run: |
           mkdir -p release-dist
-          find release-artifacts -type f \( -name "*.dmg" -o -name "*.exe" \) ! -name "*.blockmap" -exec cp {} release-dist/ \;
+          for f in $(find release-artifacts -type f \( -name "*.dmg" -o -name "*.exe" \) ! -name "*.blockmap"); do
+            bname=$(basename "$f")
+            if [[ "$bname" == *"arm64"* ]]; then
+              dest="release-dist/Kirana-POS-${{ github.ref_name }}-macOS-AppleSilicon-M1-M2-M3.dmg"
+            elif [[ "$bname" == *".dmg" ]]; then
+              dest="release-dist/Kirana-POS-${{ github.ref_name }}-macOS-Intel.dmg"
+            elif [[ "$bname" == *".exe" ]]; then
+              dest="release-dist/Kirana-POS-${{ github.ref_name }}-Windows-Setup.exe"
+            fi
+            echo "Formatting artifact: $f -> $dest"
+            cp "$f" "$dest"
+          done
           cd release-dist
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
@@ -119,10 +126,27 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          name: "Kirana POS ${{ github.ref_name }}"
+          body: |
+            ### 📥 Which file should I download?
+
+            | Your Computer / Laptop | Download Installer | Notes |
+            | :--- | :--- | :--- |
+            | 🍏 **Mac (Apple Silicon M1 / M2 / M3 / M4)** | **`Kirana-POS-${{ github.ref_name }}-macOS-AppleSilicon-M1-M2-M3.dmg`** | All modern Macs (MacBook Air/Pro, iMac, Mac mini) |
+            | 💻 **Mac (Intel Processor)** | **`Kirana-POS-${{ github.ref_name }}-macOS-Intel.dmg`** | Older Intel Macs (pre-2020) |
+            | 🪟 **Windows PC / Laptop** | **`Kirana-POS-${{ github.ref_name }}-Windows-Setup.exe`** | Setup Wizard for Windows 10 & 11 (64-bit) |
+
+            ---
+
+            ### ⚡ macOS First-Time Setup (If Gatekeeper says "cannot verify"):
+            Apple blocks independent apps on first run. Open **Terminal** (`Cmd + Space` → Terminal), paste and press Enter:
+            ```bash
+            xattr -cr "/Applications/Kirana POS.app" && codesign --force --deep --sign - "/Applications/Kirana POS.app"
+            ```
+            Then launch **Kirana POS** from Applications!
           files: |
             release-dist/*.dmg
             release-dist/*.exe
             release-dist/SHA256SUMS.txt
-          generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

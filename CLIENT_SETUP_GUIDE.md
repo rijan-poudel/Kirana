@@ -7,15 +7,15 @@
 ## 1. Quick Installation
 
 ### Windows (10 or 11)
-1. Download `Kirana-Setup-x.x.x.exe` from your GitHub Releases page.
+1. Download `Kirana-POS-vX.X.X-Windows-Setup.exe` from your GitHub Releases page.
 2. Double-click the installer. Follow the setup wizard (default options are recommended).
 3. A **Kirana POS** shortcut will appear on your Desktop and Start Menu.
 4. Click the icon to launch the POS counter.
 
 ### macOS (Apple Silicon M1/M2/M3/M4 or Intel)
-1. Download the appropriate `.dmg` file:
-   * **Apple Silicon:** `Kirana-POS-x.x.x-arm64.dmg`
-   * **Intel Mac:** `Kirana-POS-x.x.x-x64.dmg`
+1. Download the installer matching your Mac model:
+   * **Apple Silicon (M1, M2, M3, M4):** `Kirana-POS-vX.X.X-macOS-AppleSilicon-M1-M2-M3.dmg`
+   * **Intel Mac (Older Macs):** `Kirana-POS-vX.X.X-macOS-Intel.dmg`
 2. Open the `.dmg` file and drag **Kirana POS** into your **Applications** folder.
 3. Launch **Kirana POS** from Applications or Spotlight (`Cmd + Space`).
    *(On macOS Sequoia / modern macOS, Apple blocks unnotarized apps without an "Open Anyway" button. Simply run this 1-liner in Terminal to authorize it permanently:*
