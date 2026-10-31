@@ -12,9 +12,14 @@
 }
 
 @theme {
-  --font-sans: var(--font-plus-jakarta), var(--font-noto-devanagari), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-heading: var(--font-plus-jakarta), var(--font-noto-devanagari), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-plus-jakarta), var(--font-noto-devanagari), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-heading: var(--font-plus-jakarta), var(--font-noto-devanagari), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --ease-out-quart: cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+:root {
+  --font-plus-jakarta: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-noto-devanagari: "Noto Sans Devanagari", "Mangal", "Kalimati", "Kohinoor Devanagari", "Apple Devanagari", ui-sans-serif, system-ui, sans-serif;
 }
 
 @theme inline {

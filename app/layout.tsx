@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Noto_Sans_Devanagari } from "next/font/google";
 import { Suspense } from "react";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
@@ -11,20 +10,6 @@ import PwaRegister from "@/components/pwa";
 import ShortcutHelp from "@/components/shortcut-help";
 import { Toaster } from "@/components/ui/sonner";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
-
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-plus-jakarta",
-  display: "swap",
-});
-
-const notoSansDevanagari = Noto_Sans_Devanagari({
-  subsets: ["devanagari"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-noto-devanagari",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: {
@@ -49,11 +34,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${plusJakarta.variable} ${notoSansDevanagari.variable}`}
-    >
+    <html lang="en" suppressHydrationWarning>
       <body className="antialiased min-h-screen bg-canvas text-ink">
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
           <LanguageProvider>
