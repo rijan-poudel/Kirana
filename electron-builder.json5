@@ -8,12 +8,19 @@
     "buildResources": "build-resources"
   },
   "files": [
-    "dist-electron/**/*",
-    ".next-prod/standalone/**/*",
-    ".next-prod/static/**/*",
-    "public/**/*"
+    "dist-electron/**/*"
   ],
   "extraResources": [
+    {
+      "from": ".next-prod/standalone",
+      "to": "standalone",
+      "filter": ["**/*"]
+    },
+    {
+      "from": ".next-prod/standalone/node_modules",
+      "to": "standalone/node_modules",
+      "filter": ["**/*"]
+    },
     {
       "from": "prisma/migrations",
       "to": "prisma/migrations"
