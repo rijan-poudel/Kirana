@@ -28,6 +28,7 @@
     }
   ],
   "mac": {
+    "artifactName": "Kirana-POS-${version}-${arch}.${ext}",
     "category": "public.app-category.business",
     "target": [
       {
@@ -42,6 +43,7 @@
     "writeUpdateInfo": false
   },
   "win": {
+    "artifactName": "Kirana-POS-${version}-Windows-Setup.${ext}",
     "target": [
       {
         "target": "nsis",

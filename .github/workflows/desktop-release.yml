@@ -106,19 +106,29 @@ jobs:
 
       - name: Flatten, Rename and Compute Checksums
         run: |
-          mkdir -p release-dist
-          for f in $(find release-artifacts -type f \( -name "*.dmg" -o -name "*.exe" \) ! -name "*.blockmap"); do
-            bname=$(basename "$f")
-            if [[ "$bname" == *"arm64"* ]]; then
-              dest="release-dist/Kirana-POS-${{ github.ref_name }}-macOS-AppleSilicon-M1-M2-M3.dmg"
-            elif [[ "$bname" == *".dmg" ]]; then
-              dest="release-dist/Kirana-POS-${{ github.ref_name }}-macOS-Intel.dmg"
-            elif [[ "$bname" == *".exe" ]]; then
-              dest="release-dist/Kirana-POS-${{ github.ref_name }}-Windows-Setup.exe"
-            fi
-            echo "Formatting artifact: $f -> $dest"
-            cp "$f" "$dest"
-          done
+          python3 -c '
+          import os, shutil
+
+          os.makedirs("release-dist", exist_ok=True)
+          ref_name = "${{ github.ref_name }}"
+
+          for root, _, files in os.walk("release-artifacts"):
+              for file in files:
+                  if file.endswith(".blockmap"):
+                      continue
+                  full_path = os.path.join(root, file)
+                  dest = None
+                  if "arm64" in file and file.endswith(".dmg"):
+                      dest = f"release-dist/Kirana-POS-{ref_name}-macOS-AppleSilicon-M1-M2-M3.dmg"
+                  elif file.endswith(".dmg"):
+                      dest = f"release-dist/Kirana-POS-{ref_name}-macOS-Intel.dmg"
+                  elif file.endswith(".exe"):
+                      dest = f"release-dist/Kirana-POS-{ref_name}-Windows-Setup.exe"
+
+                  if dest:
+                      print(f"Formatting artifact: {full_path} -> {dest}")
+                      shutil.copy2(full_path, dest)
+          '
           cd release-dist
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
