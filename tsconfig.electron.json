@@ -19,6 +19,7 @@
     "electron/**/*.ts",
     "lib/paths.ts",
     "lib/migrate.ts",
+    "lib/starter-catalog.ts",
     "lib/backup-321.ts",
     "lib/tar-archive.ts"
   ]

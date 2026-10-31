@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { getBackupsDir } from "@/lib/paths";
+import { STARTER_PRODUCTS } from "@/lib/starter-catalog";
 
 export interface MigrationResult {
   ok: boolean;
@@ -180,6 +181,47 @@ export function runPreFlightMigrations(
         db.exec("ROLLBACK;");
         throw migrationErr;
       }
+    }
+
+    // 6. If brand new database with 0 products, seed starter staple catalog
+    try {
+      const prodCountRow = db.prepare(`SELECT count(*) as cnt FROM "Product";`).get() as { cnt: number } | undefined;
+      if (isBrandNewDb && (!prodCountRow || prodCountRow.cnt === 0)) {
+        db.exec("BEGIN IMMEDIATE;");
+        const insertProd = db.prepare(`
+          INSERT INTO "Product" (
+            "id", "name", "category", "barcode", "retailPrice", "wholesalePrice",
+            "costPrice", "sellAs", "stockQuantity", "baseUnit", "lowStockAt",
+            "createdAt", "updatedAt"
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, 'BOTH', ?, ?, ?, datetime('now'), datetime('now'));
+        `);
+        const insertUnit = db.prepare(`
+          INSERT INTO "ProductUnit" ("id", "productId", "name", "factor")
+          VALUES (?, ?, ?, ?);
+        `);
+
+        for (const p of STARTER_PRODUCTS) {
+          insertProd.run(
+            p.id,
+            p.name,
+            p.category,
+            p.barcode,
+            p.retailPrice,
+            p.wholesalePrice,
+            p.costPrice,
+            p.stockQuantity,
+            p.baseUnit,
+            p.lowStockAt
+          );
+          for (const u of p.units) {
+            insertUnit.run(u.id, p.id, u.name, u.factor);
+          }
+        }
+        db.exec("COMMIT;");
+      }
+    } catch (seedErr) {
+      // Non-fatal if seed fails
+      console.warn("Could not seed starter catalog on clean database:", seedErr);
     }
 
     db.close();
