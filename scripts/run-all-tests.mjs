@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 /**
  * Cross-platform test runner for Kirana POS & ERP.
@@ -8,7 +9,8 @@ import process from "node:process";
  */
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
-const REGISTER_ALIAS = path.join(ROOT_DIR, "scripts", "register-alias.mjs");
+// Node ESM --import requires a valid file:// URL on Windows to avoid ERR_UNSUPPORTED_ESM_URL_SCHEME ('d:')
+const REGISTER_ALIAS = pathToFileURL(path.join(ROOT_DIR, "scripts", "register-alias.mjs")).href;
 
 const testSuites = [
   { name: "VAT QR Parser & Validator", file: "scripts/test-vat-qr.ts", alias: false },
@@ -48,7 +50,7 @@ for (let i = 0; i < testSuites.length; i++) {
   if (suite.alias) {
     args.push("--import", REGISTER_ALIAS);
   }
-  args.push(targetScript);
+  args.push(suite.file);
 
   const env = {
     ...process.env,
