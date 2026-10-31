@@ -2,16 +2,17 @@ import fs from "fs";
 import path from "path";
 import prisma from "@/lib/prisma";
 import type { BackupInfo } from "@/lib/types";
+import { getBackupsDir } from "@/lib/paths";
 
 /**
  * Offline database backup utilities.
  *
  * Backups are produced with SQLite's `VACUUM INTO`, which writes a complete,
  * transactionally-consistent copy of the live database even while the shop is
- * mid-bill. Files land in the `backups/` folder at the project root.
+ * mid-bill. Files land in the persistent backups folder.
  */
 
-export const BACKUPS_DIR = path.join(process.cwd(), "backups");
+export const BACKUPS_DIR = getBackupsDir();
 
 /** The newest backups that survive a sweep — manual downloads included. */
 const BACKUP_KEEP = 30;

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
+  "appId": "com.milan.kirana",
+  "productName": "Kirana POS",
+  "directories": {
+    "output": "dist-packages",
+    "buildResources": "build-resources"
+  },
+  "files": [
+    "dist-electron/**/*",
+    ".next-prod/standalone/**/*",
+    ".next-prod/static/**/*",
+    "public/**/*"
+  ],
+  "extraResources": [
+    {
+      "from": "prisma/migrations",
+      "to": "prisma/migrations"
+    },
+    {
+      "from": "prisma/schema.prisma",
+      "to": "prisma/schema.prisma"
+    },
+    {
+      "from": "prisma/seed.js",
+      "to": "prisma/seed.js"
+    }
+  ],
+  "mac": {
+    "category": "public.app-category.business",
+    "target": [
+      {
+        "target": "dmg",
+        "arch": ["arm64", "x64"]
+      },
+      {
+        "target": "zip",
+        "arch": ["arm64", "x64"]
+      }
+    ],
+    "hardenedRuntime": true,
+    "gatekeeperAssess": false
+  },
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ]
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Kirana POS",
+    "deleteAppDataOnUninstall": false
+  }
+}

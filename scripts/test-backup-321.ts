@@ -1,0 +1,92 @@
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert";
+import { DatabaseSync } from "node:sqlite";
+import { create321BackupArchive, restore321BackupArchive } from "../lib/backup-321.ts";
+import { getDatabasePath, getBillPhotosDir, getProductUploadsDir } from "../lib/paths.ts";
+
+const TEST_DIR = "/tmp/kirana-backup321-tests";
+fs.rmSync(TEST_DIR, { recursive: true, force: true });
+fs.mkdirSync(TEST_DIR, { recursive: true });
+
+process.env.KIRANA_DATA_DIR = TEST_DIR;
+
+console.log("=== Testing Kirana 3-2-1 Backup & Disaster Recovery Engine ===");
+
+// 1. Create a test SQLite database
+const dbPath = getDatabasePath();
+const db = new DatabaseSync(dbPath);
+db.exec(`
+  CREATE TABLE "Product" ("id" TEXT PRIMARY KEY, "name" TEXT NOT NULL, "retailPrice" REAL NOT NULL);
+  CREATE TABLE "Customer" ("id" TEXT PRIMARY KEY, "name" TEXT NOT NULL, "currentBalance" REAL NOT NULL);
+  CREATE TABLE "Transaction" ("id" TEXT PRIMARY KEY, "totalAmount" REAL NOT NULL);
+  CREATE TABLE "StockMove" ("id" TEXT PRIMARY KEY, "delta" REAL NOT NULL);
+
+  INSERT INTO "Product" VALUES ('p1', 'Sugar 1kg', 105.0), ('p2', 'Salt 1kg', 25.0);
+  INSERT INTO "Customer" VALUES ('c1', 'Hari Prasad', 450.0);
+  INSERT INTO "Transaction" VALUES ('t1', 130.0);
+  INSERT INTO "StockMove" VALUES ('sm1', -1.0);
+`);
+db.close();
+
+// 2. Create sample bill photo and product image
+const billPhotosDir = getBillPhotosDir();
+fs.mkdirSync(billPhotosDir, { recursive: true });
+fs.writeFileSync(path.join(billPhotosDir, "bill-101.jpg"), "sample-bill-photo-bytes-test");
+
+const productUploadsDir = getProductUploadsDir();
+fs.mkdirSync(productUploadsDir, { recursive: true });
+fs.writeFileSync(path.join(productUploadsDir, "sugar-thumb.webp"), "sample-product-image-bytes-test");
+
+// 3. Test Archive Creation
+console.log("-> Test 1: Full 3-2-1 archive generation");
+const backup = await create321BackupArchive();
+assert.strictEqual(backup.ok, true, `Backup failed: ${backup.error}`);
+assert(fs.existsSync(backup.filePath), "Archive file must exist on disk");
+assert.strictEqual(backup.manifest.database.productCount, 2, "Manifest must reflect 2 products");
+assert.strictEqual(backup.manifest.database.customerCount, 1, "Manifest must reflect 1 customer");
+assert.strictEqual(backup.manifest.billPhotosCount, 1, "Manifest must reflect 1 bill photo");
+assert.strictEqual(backup.manifest.productUploadsCount, 1, "Manifest must reflect 1 product upload");
+console.log(`   ✓ Archive created: ${backup.fileName} (${(backup.sizeBytes / 1024).toFixed(1)} KB)`);
+
+// 4. Test Disaster Simulation: Corrupt live DB and delete photos
+console.log("-> Test 2: Disaster simulation and full recovery");
+fs.writeFileSync(dbPath, "CORRUPTED_GARBAGE_DATA_TRIGGERING_CRASH");
+fs.rmSync(path.join(billPhotosDir, "bill-101.jpg"));
+fs.rmSync(path.join(productUploadsDir, "sugar-thumb.webp"));
+
+const restore = await restore321BackupArchive(backup.filePath);
+assert.strictEqual(restore.ok, true, `Restore failed: ${restore.error}`);
+assert(restore.quarantinePath && fs.existsSync(restore.quarantinePath), "Quarantine folder must be created");
+
+// 5. Verify Quarantine preserved the corrupted state
+const quarantinedFile = path.join(restore.quarantinePath!, "shop.db");
+assert(fs.existsSync(quarantinedFile), "Quarantine must contain the previous state");
+const quarantinedContent = fs.readFileSync(quarantinedFile, "utf-8");
+assert.strictEqual(quarantinedContent, "CORRUPTED_GARBAGE_DATA_TRIGGERING_CRASH", "Quarantine must retain exact prior state");
+console.log("   ✓ Quarantine mechanism successfully preserved prior state before restore");
+
+// 6. Verify restored database integrity and row counts
+const restoredDb = new DatabaseSync(dbPath, { readOnly: true });
+const prodRows = restoredDb.prepare(`SELECT * FROM "Product" ORDER BY id;`).all() as { id: string; name: string }[];
+assert.strictEqual(prodRows.length, 2);
+assert.strictEqual(prodRows[0].name, "Sugar 1kg");
+assert.strictEqual(prodRows[1].name, "Salt 1kg");
+
+const custRows = restoredDb.prepare(`SELECT * FROM "Customer";`).all() as { name: string; currentBalance: number }[];
+assert.strictEqual(custRows.length, 1);
+assert.strictEqual(custRows[0].name, "Hari Prasad");
+assert.strictEqual(custRows[0].currentBalance, 450.0);
+restoredDb.close();
+console.log("   ✓ Restored database verified with 100% data fidelity");
+
+// 7. Verify restored bill photos and product uploads
+assert(fs.existsSync(path.join(billPhotosDir, "bill-101.jpg")), "Restored bill photo must exist");
+assert.strictEqual(fs.readFileSync(path.join(billPhotosDir, "bill-101.jpg"), "utf-8"), "sample-bill-photo-bytes-test");
+assert(fs.existsSync(path.join(productUploadsDir, "sugar-thumb.webp")), "Restored product upload must exist");
+assert.strictEqual(fs.readFileSync(path.join(productUploadsDir, "sugar-thumb.webp"), "utf-8"), "sample-product-image-bytes-test");
+console.log("   ✓ Restored photos and image uploads verified");
+
+// Clean up
+fs.rmSync(TEST_DIR, { recursive: true, force: true });
+console.log("\nAll 3-2-1 backup and disaster recovery tests passed successfully!\n");

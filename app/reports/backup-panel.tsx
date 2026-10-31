@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { DatabaseBackup, Download, Loader2, RotateCcw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +20,27 @@ export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
   // one mis-tap must never be able to replace the books.
   const [restoreTarget, setRestoreTarget] = useState<BackupInfo | null>(null);
   const [restoring, setRestoring] = useState(false);
+
+  const [isDesktop, setIsDesktop] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && (window as any).kiranaDesktop?.isDesktop) {
+      setIsDesktop(true);
+    }
+  }, []);
+
+  async function onExportUsb() {
+    try {
+      const res = await (window as any).kiranaDesktop.exportBackupToUSB();
+      if (res.ok) {
+        toast.success(t(`Full 3-2-1 backup exported to: ${res.fileName}`, `पूर्ण ३-२-१ ब्याकअप सुरक्षित गरियो: ${res.fileName}`));
+      } else if (res.error && res.error !== "Export cancelled by user") {
+        toast.error(res.error);
+      }
+    } catch (err: any) {
+      toast.error(errorMessage(err));
+    }
+  }
 
   async function onSave() {
     setSaving(true);
@@ -70,8 +91,16 @@ export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
           {saving ? t("Saving…", "सुरक्षित हुँदै…") : t("Save backup to backups/ folder", "backups/ फोल्डरमा ब्याकअप")}
         </Button>
         <Button variant="outline" nativeButton={false} render={<a href="/api/backup" />}>
-          <Download /> {t("Download database backup", "डाटाबेस ब्याकअप डाउनलोड")}
+          <Download /> {t("Download SQLite db", "डाटाबेस डाउनलोड")}
         </Button>
+        <Button variant="outline" nativeButton={false} render={<a href="/api/backup?full=true" />}>
+          <Download /> {t("Export Complete 3-2-1 Archive", "पूर्ण ३-२-१ ब्याकअप (DB + Photos)")}
+        </Button>
+        {isDesktop && (
+          <Button variant="secondary" onClick={onExportUsb}>
+            <DatabaseBackup /> {t("Export to USB Drive", "USB मा ब्याकअप पठाउनुहोस्")}
+          </Button>
+        )}
       </div>
 
       {backups.length > 0 && (

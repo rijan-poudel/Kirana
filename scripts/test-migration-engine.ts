@@ -1,0 +1,129 @@
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert";
+import { DatabaseSync } from "node:sqlite";
+import { runPreFlightMigrations, verifyDatabaseIntegrity } from "../lib/migrate.ts";
+
+const TEST_DIR = "/tmp/kirana-migration-tests";
+fs.rmSync(TEST_DIR, { recursive: true, force: true });
+fs.mkdirSync(TEST_DIR, { recursive: true });
+
+process.env.KIRANA_DATA_DIR = TEST_DIR;
+
+console.log("=== Testing Kirana Versioned Migration Engine ===");
+
+// 1. Setup mock migrations directory
+const mockMigrationsDir = path.join(TEST_DIR, "migrations");
+fs.mkdirSync(mockMigrationsDir, { recursive: true });
+
+const initMigrationDir = path.join(mockMigrationsDir, "20261031120000_init");
+fs.mkdirSync(initMigrationDir, { recursive: true });
+fs.writeFileSync(
+  path.join(initMigrationDir, "migration.sql"),
+  `
+  CREATE TABLE "Product" (
+    "id" TEXT PRIMARY KEY,
+    "name" TEXT NOT NULL,
+    "retailPrice" REAL NOT NULL
+  );
+  `
+);
+
+const v2MigrationDir = path.join(mockMigrationsDir, "20261101000000_add_barcode");
+fs.mkdirSync(v2MigrationDir, { recursive: true });
+fs.writeFileSync(
+  path.join(v2MigrationDir, "migration.sql"),
+  `
+  ALTER TABLE "Product" ADD COLUMN "barcode" TEXT;
+  `
+);
+
+// Test Scenario 1: Fresh Database Initialization
+console.log("-> Test 1: Fresh database initialization");
+const testDb1 = path.join(TEST_DIR, "test1.db");
+const res1 = runPreFlightMigrations(testDb1, mockMigrationsDir);
+assert.strictEqual(res1.ok, true, `Expected ok, got: ${res1.error}`);
+assert.strictEqual(res1.appliedCount, 2, "Expected 2 migrations applied on fresh DB");
+
+const db1 = new DatabaseSync(testDb1);
+const cols1 = db1.prepare(`PRAGMA table_info("Product");`).all() as { name: string }[];
+const colNames1 = cols1.map((c) => c.name);
+assert(colNames1.includes("id"));
+assert(colNames1.includes("name"));
+assert(colNames1.includes("barcode"));
+db1.close();
+console.log("   ✓ Fresh DB initialized with both migrations applied");
+
+// Test Scenario 2: Existing Database Baselining
+console.log("-> Test 2: Existing database baselining");
+const testDb2 = path.join(TEST_DIR, "test2.db");
+const db2 = new DatabaseSync(testDb2);
+db2.exec(`
+  CREATE TABLE "Product" (
+    "id" TEXT PRIMARY KEY,
+    "name" TEXT NOT NULL,
+    "retailPrice" REAL NOT NULL
+  );
+  INSERT INTO "Product" VALUES ('p1', 'Basmati Rice', 120.0);
+`);
+db2.close();
+
+// Run migrations on existing DB (only v2 should apply since init is baselined)
+const res2 = runPreFlightMigrations(testDb2, mockMigrationsDir);
+assert.strictEqual(res2.ok, true, `Expected ok, got: ${res2.error}`);
+assert.strictEqual(res2.appliedCount, 1, "Expected 1 migration applied (v2) after baselining init");
+assert(res2.snapshotPath && fs.existsSync(res2.snapshotPath), "Pre-migration snapshot must exist");
+
+const checkDb2 = new DatabaseSync(testDb2);
+const row2 = checkDb2.prepare(`SELECT * FROM "Product" WHERE id='p1';`).get() as { name: string; retailPrice: number };
+assert.strictEqual(row2.name, "Basmati Rice");
+assert.strictEqual(row2.retailPrice, 120.0);
+checkDb2.close();
+console.log("   ✓ Existing data preserved and baselined cleanly");
+
+// Test Scenario 3: Pre-migration Snapshot Integrity
+console.log("-> Test 3: Snapshot integrity validation");
+const validation = verifyDatabaseIntegrity(res2.snapshotPath!);
+assert.strictEqual(validation.ok, true, "Snapshot must pass PRAGMA integrity_check");
+console.log("   ✓ Snapshot verified with PRAGMA integrity_check");
+
+// Test Scenario 4: Downgrade Protection Gate
+console.log("-> Test 4: Downgrade protection");
+const downgradeMigrationsDir = path.join(TEST_DIR, "old_migrations");
+fs.mkdirSync(downgradeMigrationsDir, { recursive: true });
+// Copy only init migration (simulating older app version)
+fs.cpSync(initMigrationDir, path.join(downgradeMigrationsDir, "20261031120000_init"), { recursive: true });
+
+// Attempt to run older app migrations against testDb2 (which has v2 applied)
+const res4 = runPreFlightMigrations(testDb2, downgradeMigrationsDir);
+assert.strictEqual(res4.ok, false, "Older app must refuse to run against newer DB");
+assert(res4.error?.includes("Downgrade prevented"), `Error must state downgrade prevented, got: ${res4.error}`);
+console.log("   ✓ Downgrade successfully detected and blocked");
+
+// Test Scenario 5: Faulty Migration Rollback to Snapshot
+console.log("-> Test 5: Broken migration rollback");
+const faultyMigrationDir = path.join(mockMigrationsDir, "20261102000000_broken");
+fs.mkdirSync(faultyMigrationDir, { recursive: true });
+fs.writeFileSync(
+  path.join(faultyMigrationDir, "migration.sql"),
+  `
+  CREATE TABLE "ValidTable" ("id" TEXT PRIMARY KEY);
+  THIS IS INVALID SQL ERROR SYNTAX;
+  `
+);
+
+const res5 = runPreFlightMigrations(testDb2, mockMigrationsDir);
+assert.strictEqual(res5.ok, false, "Faulty migration must fail");
+
+// Verify that testDb2 is still intact and does not have ValidTable
+const checkDb5 = new DatabaseSync(testDb2);
+const hasValidTable = (checkDb5.prepare(`SELECT count(*) as cnt FROM sqlite_master WHERE type='table' AND name='ValidTable';`).get() as { cnt: number }).cnt > 0;
+assert.strictEqual(hasValidTable, false, "Rolled-back database must not retain partial tables");
+const row5 = checkDb5.prepare(`SELECT * FROM "Product" WHERE id='p1';`).get() as { name: string };
+assert.strictEqual(row5.name, "Basmati Rice", "Existing data must remain untouched after rollback");
+checkDb5.close();
+console.log("   ✓ Broken migration rolled back safely to pre-migration snapshot");
+
+// Clean up test directory
+fs.rmSync(TEST_DIR, { recursive: true, force: true });
+console.log("\nAll 5/5 migration engine tests passed successfully!\n");

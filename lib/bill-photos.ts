@@ -1,16 +1,17 @@
 import fs from "fs";
 import path from "path";
+import { getBillPhotosDir } from "@/lib/paths";
 
 /**
  * Disk storage for optional bill photos.
  *
  * Records live in SQLite (a QR record is ~300 bytes — a decade of daily bills
  * is a few megabytes); photos are the only part that eats space, so they live
- * outside the database in `data/bill-photos/`, already compressed on the
+ * outside the database in persistent data storage, already compressed on the
  * client, and can be pruned in bulk without touching the records.
  */
 
-export const BILL_PHOTOS_DIR = path.join(process.cwd(), "data", "bill-photos");
+export const BILL_PHOTOS_DIR = getBillPhotosDir();
 
 const MAX_PHOTO_BYTES = 1.5 * 1024 * 1024; // 1.5 MB after client-side compression
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
+import { getProductUploadsDir } from "@/lib/paths";
 
 export const dynamic = "force-dynamic";
 
@@ -25,8 +26,8 @@ export async function POST(req: Request) {
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    // Ensure upload dir exists
-    const uploadsDir = path.join(process.cwd(), "public", "uploads", "products");
+    // Ensure upload dir exists in persistent storage
+    const uploadsDir = getProductUploadsDir();
     await mkdir(uploadsDir, { recursive: true });
 
     // Determine extension
@@ -41,6 +42,19 @@ export async function POST(req: Request) {
 
     const filePath = path.join(uploadsDir, filename);
     await writeFile(filePath, buffer);
+
+    // Also copy to public/uploads/products in development if running locally
+    if (process.env.NODE_ENV !== "production") {
+      const publicUploads = path.join(process.cwd(), "public", "uploads", "products");
+      if (publicUploads !== uploadsDir) {
+        try {
+          await mkdir(publicUploads, { recursive: true });
+          await writeFile(path.join(publicUploads, filename), buffer);
+        } catch {
+          // Non-critical mirror
+        }
+      }
+    }
 
     const imageUrl = `/uploads/products/${filename}?v=${Date.now()}`;
     return NextResponse.json({ ok: true, imageUrl });
