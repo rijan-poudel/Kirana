@@ -2,6 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
   "appId": "com.milan.kirana",
   "productName": "Kirana POS",
+  "publish": null,
   "directories": {
     "output": "dist-packages",
     "buildResources": "build-resources"
@@ -32,29 +33,25 @@
       {
         "target": "dmg",
         "arch": ["arm64", "x64"]
-      },
-      {
-        "target": "zip",
-        "arch": ["arm64", "x64"]
       }
     ],
     "hardenedRuntime": true,
     "gatekeeperAssess": false
+  },
+  "dmg": {
+    "writeUpdateInfo": false
   },
   "win": {
     "target": [
       {
         "target": "nsis",
         "arch": ["x64"]
-      },
-      {
-        "target": "portable",
-        "arch": ["x64"]
       }
     ]
   },
   "nsis": {
     "oneClick": false,
+    "differentialPackage": false,
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,

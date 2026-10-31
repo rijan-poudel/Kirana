@@ -48,18 +48,14 @@ jobs:
       - name: Build Next.js Standalone Bundle
         run: npm run build:standalone
 
-      - name: Package macOS Application (.dmg and .zip)
-        run: npx electron-builder --mac --${{ matrix.arch }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Package macOS Application (.dmg only)
+        run: npx electron-builder --mac --${{ matrix.arch }} --publish never
 
       - name: Upload macOS Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
-          path: |
-            dist-packages/*.dmg
-            dist-packages/*.zip
+          path: dist-packages/*.dmg
 
   build-windows:
     name: Build Windows (x64)
@@ -93,16 +89,13 @@ jobs:
         run: npm run build:standalone
 
       - name: Package Windows Installer (.exe NSIS)
-        run: npx electron-builder --win --x64
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win --x64 --publish never
 
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: windows-x64
-          path: |
-            dist-packages/*.exe
+          path: dist-packages/*.exe
 
   publish-release:
     name: Publish Release to GitHub
@@ -118,7 +111,7 @@ jobs:
       - name: Flatten and Compute Checksums
         run: |
           mkdir -p release-dist
-          find release-artifacts -type f \( -name "*.dmg" -o -name "*.zip" -o -name "*.exe" \) -exec cp {} release-dist/ \;
+          find release-artifacts -type f \( -name "*.dmg" -o -name "*.exe" \) ! -name "*.blockmap" -exec cp {} release-dist/ \;
           cd release-dist
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
@@ -128,7 +121,6 @@ jobs:
         with:
           files: |
             release-dist/*.dmg
-            release-dist/*.zip
             release-dist/*.exe
             release-dist/SHA256SUMS.txt
           generate_release_notes: true

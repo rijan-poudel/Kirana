@@ -18,7 +18,11 @@
    * **Intel Mac:** `Kirana-POS-x.x.x-x64.dmg`
 2. Open the `.dmg` file and drag **Kirana POS** into your **Applications** folder.
 3. Launch **Kirana POS** from Applications or Spotlight (`Cmd + Space`).
-   *(If prompted by Gatekeeper on first launch, right-click the app and choose **Open**, or run `xattr -cr "/Applications/Kirana POS.app"` in Terminal).*
+   *(On macOS Sequoia / modern macOS, Apple blocks unnotarized apps without an "Open Anyway" button. Simply run this 1-liner in Terminal to authorize it permanently:*
+   ```bash
+   xattr -cr "/Applications/Kirana POS.app" && codesign --force --deep --sign - "/Applications/Kirana POS.app"
+   ```
+   *)*
 
 ---
 
