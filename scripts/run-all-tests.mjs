@@ -1,0 +1,77 @@
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import process from "node:process";
+
+/**
+ * Cross-platform test runner for Kirana POS & ERP.
+ * Executes all 19 test suites across Windows, macOS, and Linux without shell divergence.
+ */
+
+const ROOT_DIR = path.resolve(import.meta.dirname, "..");
+const REGISTER_ALIAS = path.join(ROOT_DIR, "scripts", "register-alias.mjs");
+
+const testSuites = [
+  { name: "VAT QR Parser & Validator", file: "scripts/test-vat-qr.ts", alias: false },
+  { name: "Calendar Date & Bill Numbering", file: "scripts/test-calendar-date.ts", alias: false },
+  { name: "Owner PIN Cryptography & Cookie", file: "scripts/test-pin-crypto.ts", alias: false },
+  { name: "Format & Rounding Helpers", file: "scripts/test-format.ts", alias: false },
+  { name: "GS1 Price/Weight Barcode Parser", file: "scripts/test-barcode-parser.ts", alias: false },
+  { name: "Multi-Tab Collision Lock Simulation", file: "scripts/test-tab-lock.ts", alias: false },
+  { name: "Code 128-B SVG Barcode Generator", file: "scripts/test-barcode-svg.ts", alias: true },
+  { name: "Nepali Bikram Sambat Date Engine", file: "scripts/test-nepali-date.ts", alias: true },
+  { name: "Checkout & Bill Void Money Reversals", file: "scripts/test-checkout-void.ts", alias: true },
+  { name: "Khata Advance Balance Math", file: "scripts/test-khata-advance.ts", alias: true },
+  { name: "Split Tender Payment Transactions", file: "scripts/test-split-payments.ts", alias: true },
+  { name: "Stock Returns & Restock Ledger", file: "scripts/test-returns.ts", alias: true },
+  { name: "SQLite WAL Mode & Null Barcode Hardening", file: "scripts/test-hardening.ts", alias: true },
+  { name: "Live WAL Checkpoint & Disaster Recovery Restore", file: "scripts/test-backup-wal-restore.ts", alias: true },
+  { name: "Customer Credit Limits & Owner PIN Override", file: "scripts/test-credit-limit.ts", alias: true },
+  { name: "Returns, Voids & Split Payment Consistency", file: "scripts/test-returns-void-consistency.ts", alias: true },
+  { name: "Versioned Database Migration Engine", file: "scripts/test-migration-engine.ts", alias: true },
+  { name: "3-2-1 Backup Engine & Recovery Archive", file: "scripts/test-backup-321.ts", alias: true },
+  { name: "Proprietary Real-Data Safety Verification", file: "scripts/verify-real-data.ts", alias: true },
+];
+
+console.log(`\n======================================================`);
+console.log(`  Starting Kirana Test Suite (19 Suites)`);
+console.log(`  Platform: ${process.platform} (${process.arch})`);
+console.log(`======================================================\n`);
+
+let passedCount = 0;
+let failedCount = 0;
+
+for (let i = 0; i < testSuites.length; i++) {
+  const suite = testSuites[i];
+  const targetScript = path.join(ROOT_DIR, suite.file);
+  const args = [];
+
+  if (suite.alias) {
+    args.push("--import", REGISTER_ALIAS);
+  }
+  args.push(targetScript);
+
+  const env = {
+    ...process.env,
+    KIRANA_TEST_STUBS: "1",
+    DATABASE_URL: process.env.DATABASE_URL || "file:./prisma/shop.db",
+  };
+
+  const result = spawnSync(process.execPath, args, {
+    cwd: ROOT_DIR,
+    env,
+    stdio: "inherit",
+  });
+
+  if (result.status === 0) {
+    passedCount++;
+  } else {
+    failedCount++;
+    console.error(`\n[FAIL] Test suite failed: ${suite.name} (${suite.file}) with exit code ${result.status}\n`);
+    process.exit(result.status || 1);
+  }
+}
+
+console.log(`\n======================================================`);
+console.log(`  All ${passedCount}/${testSuites.length} test suites passed successfully!`);
+console.log(`======================================================\n`);
+process.exit(0);
