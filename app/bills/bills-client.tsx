@@ -33,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/page-header";
 import { SuppliersSubNav } from "@/components/sub-nav";
 import { StatCard } from "@/components/stat-card";
+import { SummaryDisclosure } from "@/components/summary-disclosure";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -211,56 +212,57 @@ export default function BillsClient({
     <div className="space-y-6">
       <SuppliersSubNav vatBillCount={bills.length} />
       <PageHeader
-        title={t("Vendor Bills & VAT", "खरिद बिल तथा भ्याट")}
+        title={t("Purchase bills", "खरिद बिल")}
         icon={<ReceiptText size={22} />}
-        subtitle={t("Every bill the shop receives — QR in, record kept, VAT tallied.", "पसलले पाएका सबै बिल — QR बाट, रेकर्ड सुरक्षित, भ्याट जोडिएको.")}
+        subtitle={t("Record a supplier’s bill by scanning its QR code or entering the details.", "सप्लायरको बिल QR स्क्यान गरेर वा विवरण लेखेर दर्ता गर्नुहोस्।")}
         actions={
           <>
             <Button onClick={() => setScanOpen(true)}>
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
                 <ScanLine className="h-3.5 w-3.5" />
               </span>
-              <span>Scan Bill QR</span>
+              <span>{t("Scan bill QR", "बिलको QR स्क्यान")}</span>
             </Button>
             <Button variant="outline" onClick={() => setReview({ mode: "create", fields: null, raw: null, photoFile: null })}>
               <FileText className="h-3.5 w-3.5" />
-              <span>Add manually</span>
+              <span>{t("Enter bill manually", "बिल आफैँ लेख्नुहोस्")}</span>
             </Button>
           </>
         }
       />
 
-      {/* ── Totals for the current filter ───────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          label="Input VAT (13%)"
-          value={formatNPR(totals.vat)}
-          subtitle={`Paid on purchases • ${scopeLabel}`}
-          icon={ReceiptText}
-          variant="brand"
-        />
-        <StatCard
-          label="Billed Total"
-          value={formatNPR(totals.total)}
-          subtitle={`${filtered.length} bills in ${scopeLabel}`}
-          icon={FileText}
-          variant="default"
-        />
-        <StatCard
-          label="VAT Invoices"
-          value={`${filtered.filter((b) => b.isVatBill).length} Bills`}
-          subtitle="Carry verified PAN number"
-          icon={ScanLine}
-          variant="success"
-        />
-        <StatCard
-          label="Photos Storage"
-          value={photoStats.count === 0 ? "None" : formatBytes(photoStats.bytes)}
-          subtitle={`${photoStats.count} cached photos on disk`}
-          icon={HardDrive}
-          variant="info"
-        />
-      </div>
+      <SummaryDisclosure label={t("Purchase totals & photo storage", "खरिद जम्मा र फोटो भण्डारण")}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard
+            label="Input VAT (13%)"
+            value={formatNPR(totals.vat)}
+            subtitle={`Paid on purchases • ${scopeLabel}`}
+            icon={ReceiptText}
+            variant="brand"
+          />
+          <StatCard
+            label="Billed Total"
+            value={formatNPR(totals.total)}
+            subtitle={`${filtered.length} bills in ${scopeLabel}`}
+            icon={FileText}
+            variant="default"
+          />
+          <StatCard
+            label="VAT Invoices"
+            value={`${filtered.filter((b) => b.isVatBill).length} Bills`}
+            subtitle="Carry verified PAN number"
+            icon={ScanLine}
+            variant="success"
+          />
+          <StatCard
+            label="Photos Storage"
+            value={photoStats.count === 0 ? "None" : formatBytes(photoStats.bytes)}
+            subtitle={`${photoStats.count} cached photos on disk`}
+            icon={HardDrive}
+            variant="info"
+          />
+        </div>
+      </SummaryDisclosure>
 
       {/* ── Filters ─────────────────────────────────────────────────────── */}
       <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -271,7 +273,7 @@ export default function BillsClient({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("Search vendor, PAN, bill number…", "बिक्रेता, PAN वा बिल नं. खोज्नुहोस्…")}
             className="pr-9 pl-9"
-            aria-label="Search bills"
+            aria-label={t("Search bills", "बिल खोज्नुहोस्")}
           />
           {query && (
             <button
@@ -309,7 +311,7 @@ export default function BillsClient({
           onClick={() => setVatOnly((v) => !v)}
           className="gap-1.5"
         >
-          <ScanLine size={13} /> VAT bills only
+          <ScanLine size={13} /> {t("VAT bills only", "भ्याट बिल मात्र")}
         </Button>
         <Button variant="ghost" size="sm" onClick={exportCsv} disabled={filtered.length === 0}>
           <Download data-icon="inline-start" /> {t("Export CSV", "CSV डाउनलोड")}
@@ -320,26 +322,22 @@ export default function BillsClient({
       {filtered.length === 0 ? (
         <EmptyState
           icon={<ReceiptText size={26} />}
-          title={bills.length > 0 ? "Nothing matches this filter" : "No bills recorded yet"}
+          title={bills.length > 0 ? t("No matching bills", "मिल्ने बिल छैन") : t("No purchase bills yet", "अहिलेसम्म खरिद बिल छैन")}
           description={
             bills.length > 0
-              ? "Try clearing the search or the fiscal-year filter."
-              : "Point the camera at the QR printed on a vendor's VAT bill — the details fill themselves and the record is ~300 bytes. Photos are optional and compressed; the data stays forever."
+              ? t("Try a different search or clear the filters.", "अर्को शब्द खोज्नुहोस् वा फिल्टर हटाउनुहोस्।")
+              : t("Scan a QR code to fill in a bill, or enter it manually if there’s no QR code.", "बिल भर्न QR स्क्यान गर्नुहोस्। QR नभए विवरण आफैँ लेख्नुहोस्।")
           }
           className="mt-4"
         >
-          {bills.length === 0 && (
-            <>
-              <Button onClick={() => setScanOpen(true)}>
-                <Camera data-icon="inline-start" /> Scan your first bill
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => setReview({ mode: "create", fields: null, raw: null, photoFile: null })}
-              >
-                Type it manually
-              </Button>
-            </>
+          {bills.length > 0 && (
+            <Button variant="outline" onClick={() => {
+              setQuery("");
+              setFyFilter("all");
+              setVatOnly(false);
+            }}>
+              {t("Clear filters", "फिल्टर हटाउनुहोस्")}
+            </Button>
           )}
         </EmptyState>
       ) : (

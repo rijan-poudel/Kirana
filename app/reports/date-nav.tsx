@@ -41,16 +41,18 @@ export type ReportsView = { mode: "day"; dateKey: string } | { mode: "range"; fr
  * Reports navigation: day stepping (prev/next/pick/Today) plus range presets
  * (week/month/custom) that switch the page into range mode via ?from=&to=.
  */
-export default function DateNav({ view }: { view: ReportsView }) {
+export default function DateNav({ view, preserveClosing }: { view: ReportsView; preserveClosing?: boolean }) {
   const { t, lang } = useLanguage();
   const router = useRouter();
 
+  const closingQuery = preserveClosing ? "&tab=closing" : "";
+
   function goDay(next: Date) {
-    router.push(`/reports?date=${key(next)}`);
+    router.push(`/reports?date=${key(next)}${closingQuery}`);
   }
 
   function goRange(from: Date, to: Date) {
-    router.push(`/reports?from=${key(from)}&to=${key(to)}`);
+    router.push(`/reports?from=${key(from)}&to=${key(to)}${closingQuery}`);
   }
 
   const today = startOfToday();

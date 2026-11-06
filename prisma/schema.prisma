@@ -30,6 +30,7 @@ model Product {
   stockMoves        StockMove[]
   deliveryItems     DeliveryItem[]
   returnItems       ReturnItem[]
+  supplierOrderLines SupplierOrderLine[]
 }
 
 /// A sellable pack size above/below the base unit: "Carton" ×30 pcs, "Dozen" ×12, "gram" ×0.001…
@@ -57,12 +58,12 @@ model StockMove {
   supplier       Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   supplierBillNo String? // the vendor's own bill/invoice number for this lot
   costTotal      Float? // what this lot cost in total, when a supplier price was typed
-  refType        String? // TRANSACTION, DELIVERY
+  refType        String? // TRANSACTION, DELIVERY, SUPPLIER_ORDER_LINE
   refId          String?
   createdAt      DateTime  @default(now())
 
   @@index([supplierId])
-  @@index([productId]) // the inventory screen reads the ledger per product
+  @@index([productId, createdAt]) // product ledger and latest supplier lookup
   @@index([createdAt]) // recent-movements lists slice on time
 }
 
@@ -80,8 +81,35 @@ model Supplier {
 
   stockMoves StockMove[]
   payments   SupplierPayment[]
+  orders     SupplierOrder[]
 
   @@index([name])
+}
+
+model SupplierOrder {
+  id         String              @id
+  supplierId String
+  supplier   Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  status     String              @default("OPEN") // OPEN, RECEIVED, CLOSED (closed short)
+  createdAt  DateTime            @default(now())
+  closedAt   DateTime?
+  lines      SupplierOrderLine[]
+
+  @@index([supplierId])
+  @@index([status, createdAt])
+}
+
+model SupplierOrderLine {
+  id               String        @id @default(cuid())
+  orderId          String
+  order            SupplierOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId        String
+  product          Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity         Float         // ordered in base units
+  receivedQuantity Float         @default(0)
+
+  @@unique([orderId, productId])
+  @@index([productId])
 }
 
 /// Cash handed to a supplier to settle what the shop owes them. The link is
@@ -118,6 +146,7 @@ model Transaction {
   customerId     String? // Nullable for cash walk-ins
   type           String // 'RETAIL', 'WHOLESALE', 'PAYMENT' (cash in) or 'PAYOUT' (refund out)
   totalAmount    Float // net of any discount
+  unitemizedCost Float? // owner-entered stock cost for a sale without catalog items
   discountAmount Float             @default(0) // bhaansi given off this bill, in rupees
   discountNote   String? // e.g. "5% bhaansi"; on a PAYOUT, why the advance was refunded
   paidAmount     Float // cash received + advance spent; a PAYOUT leaves this at 0
@@ -137,7 +166,9 @@ model Transaction {
 
   @@unique([billNumber]) // no two sales bills ever share a number; NULLs exempt
   @@index([createdAt]) // every reports load and CSV export slices on this
-  @@index([customerId]) // khata history timeline
+  @@index([customerId, createdAt]) // khata history timeline
+  @@index([type, createdAt]) // report totals and date-range queries
+  @@index([shiftId, createdAt]) // drawer reconciliation
 }
 
 model TransactionItem {
@@ -184,6 +215,7 @@ model DeliveryLog {
   @@index([customerId])
   @@index([status])
   @@index([scheduledAt])
+  @@index([createdAt]) // delivery history, newest first
 }
 
 model DeliveryItem {
@@ -196,6 +228,9 @@ model DeliveryItem {
   unitName      String // unit billed in
   unitPrice     Float // price at delivery time
   subtotal      Float
+
+  @@index([deliveryLogId])
+  @@index([productId])
 }
 
 /// A bill the shop RECEIVES (purchases) — the permanent paper trail for the
@@ -312,4 +347,12 @@ model CashierShift {
 
   @@index([status])
   @@index([openedAt])
+}
+
+/// Retained even if a bill is voided, so a delayed retry cannot recreate it.
+model CheckoutAttempt {
+  id          String   @id
+  fingerprint String
+  result      String?
+  createdAt   DateTime @default(now())
 }

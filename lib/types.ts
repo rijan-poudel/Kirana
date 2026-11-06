@@ -1,3 +1,4 @@
+import type { PriceChoice } from "@/lib/pricing-types";
 /**
  * Shared types used by both server actions and client components.
  */
@@ -5,7 +6,7 @@
 /** Why an action refused. `LOCKED` means the owner PIN is on and this browser
  *  isn't unlocked — the client answers that with a PIN prompt and a retry
  *  instead of an error toast. */
-export type ActionErrorCode = "LOCKED";
+export type ActionErrorCode = "LOCKED" | "SALE_VOIDED" | "SALE_UNCERTAIN" | "PRICING_CHANGED";
 
 /** Standard envelope returned by every server action. */
 export type ActionResult<T = null> =
@@ -98,6 +99,7 @@ export type CheckoutLineInput = {
   unitName?: string; // omit = product base unit
   /** Per base unit, in rupees. Omit to charge the product's current retail/wholesale price. */
   unitPrice?: number;
+  pricing?: { token: string; choice: PriceChoice; reason?: string };
 };
 
 /** Bhaansi choice applied to a whole bill. `value` is rupees (flat) or a percent. */
@@ -122,6 +124,7 @@ export type SplitPaymentLine = {
 };
 
 export type CheckoutInput = {
+  attemptId?: string;
   type: "RETAIL" | "WHOLESALE";
   customerId: string | null;
   newCustomer: { name: string; phone: string; address: string } | null;
@@ -158,6 +161,7 @@ export type EditTransactionInput = {
 
 export type CheckoutResult = {
   transactionId: string;
+  createdAt?: string;
   billNumber: string | null; // automatic, unique
   isPanBill: boolean;
   taxableAmount?: number;
@@ -172,6 +176,7 @@ export type CheckoutResult = {
   advanceApplied: number; // part of the bill settled from the customer's existing advance
   dueAmount: number;
   paymentStatus: string;
+  payments?: SplitPaymentLine[];
   lines: CheckoutLineResult[];
 };
 
@@ -210,10 +215,13 @@ export type StockAdjustInput = {
   unitName?: string;
   note?: string;
   costTotal?: number;
+  landedCost?: number; // transport and other receiving costs for this lot
   manufacturingDate?: string | null; // batch dates, applied on PURCHASE
   expiryDate?: string | null; // batch dates, applied on PURCHASE
   supplierId?: string | null; // vendors we buy from, applied on PURCHASE
   supplierBillNo?: string | null; // the vendor's own bill number for this lot
+  purchasePayment?: "CREDIT" | "PAID";
+  orderReceipt?: { lineId: string; id: string };
 };
 
 /** One line of the batch "Receive stock" flow. Existing products are matched by
@@ -227,6 +235,7 @@ export type ReceiveStockLineInput = {
   quantity: number;
   unitName?: string;
   costTotal?: number;
+  landedCost?: number;
 };
 
 export type StockMoveData = {
@@ -469,6 +478,7 @@ export type ReportRowData = {
   discountAmount: number;
   discountNote: string | null;
   paidAmount: number;
+  advanceApplied?: number;
   payments?: SplitPaymentLine[];
   paymentStatus: string;
 };

@@ -36,12 +36,13 @@ if (process.env.NODE_ENV !== "production") {
 // for every new client, not just in production. Skipping them in dev is what
 // caused SQLITE_BUSY errors when a backup ran alongside a sale.
 if (isFreshClient) {
+  const lowMemory = process.env.KIRANA_LOW_MEMORY === "1";
   prisma
     .$queryRawUnsafe(`PRAGMA busy_timeout = 5000;`)
     .then(() => prisma.$queryRawUnsafe(`PRAGMA journal_mode = WAL;`))
     .then(() => prisma.$queryRawUnsafe(`PRAGMA synchronous = NORMAL;`))
-    .then(() => prisma.$queryRawUnsafe(`PRAGMA cache_size = -64000;`))
-    .then(() => prisma.$queryRawUnsafe(`PRAGMA temp_store = MEMORY;`))
+    .then(() => prisma.$queryRawUnsafe(`PRAGMA cache_size = ${lowMemory ? -16000 : -64000};`))
+    .then(() => prisma.$queryRawUnsafe(`PRAGMA temp_store = ${lowMemory ? "FILE" : "MEMORY"};`))
     .catch(() => {});
 }
 

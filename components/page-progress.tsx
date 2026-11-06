@@ -1,46 +1,49 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
-/**
- * Top navigation progress bar. Fires instantly on any internal link click or
- * shortcut, giving the cashier immediate tactile feedback (0ms perceived latency)
- * while the next screen's React tree mounts.
- */
 export function PageProgress() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [active, setActive] = useState(false);
+  const delay = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
+    clearTimeout(delay.current);
     setActive(false);
   }, [pathname, searchParams]);
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
-      const target = (e.target as HTMLElement).closest("a");
+      const target = (e.target as HTMLElement | null)?.closest("a");
       if (!target) return;
       const href = target.getAttribute("href");
       if (
         href &&
         href.startsWith("/") &&
-        !href.startsWith("#") &&
+        !target.hasAttribute("download") &&
+        e.button === 0 &&
         target.target !== "_blank" &&
         !e.ctrlKey &&
         !e.metaKey &&
         !e.shiftKey &&
         !e.altKey
       ) {
-        const current = window.location.pathname + window.location.search;
-        if (href !== current) {
-          setActive(true);
+        const next = new URL(href, window.location.href);
+        const current = window.location;
+        if (next.origin === current.origin && (next.pathname !== current.pathname || next.search !== current.search)) {
+          clearTimeout(delay.current);
+          delay.current = setTimeout(() => setActive(true), 150);
         }
       }
     }
 
     document.addEventListener("click", handleClick, { capture: true });
-    return () => document.removeEventListener("click", handleClick, { capture: true });
+    return () => {
+      clearTimeout(delay.current);
+      document.removeEventListener("click", handleClick, { capture: true });
+    };
   }, []);
 
   if (!active) return null;

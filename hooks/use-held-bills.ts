@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { CartDiscountState, PriceMode, ProductCardData } from "@/lib/types";
-import type { CartLine } from "@/hooks/use-cart";
+import { cartLineTotal, type CartLine } from "@/hooks/use-cart";
 import { round2 } from "@/lib/format";
 
 export interface HeldBill {
@@ -73,7 +73,7 @@ export function useHeldBills(products: ProductCardData[]) {
     }
 
     const grossTotal = round2(
-      cart.reduce((sum, line) => sum + line.quantity * line.rate, 0)
+      cart.reduce((sum, line) => sum + cartLineTotal(line), 0)
     );
     const activeDiscount =
       discount && discount.type !== "none" && discount.value > 0 ? discount : null;

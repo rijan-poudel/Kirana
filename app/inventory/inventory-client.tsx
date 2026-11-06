@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -12,7 +13,6 @@ import {
   Package,
   PackageCheck,
   PackagePlus,
-  Pencil,
   Plus,
   Printer,
   Search,
@@ -28,11 +28,12 @@ import { Chip } from "@/components/ui/chip";
 import { PageHeader } from "@/components/page-header";
 import { InventorySubNav } from "@/components/sub-nav";
 import { StatCard } from "@/components/stat-card";
+import { SummaryDisclosure } from "@/components/summary-disclosure";
 import { StatusPill } from "@/components/status-pill";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { DataTable } from "@/components/data-table";
 import { Amount } from "@/components/ui/amount";
-import type { ProductCardData, StockMoveData, SupplierOption } from "@/lib/types";
+import type { ProductCardData, SupplierOption } from "@/lib/types";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { getCategoryTheme } from "@/lib/category-colors";
 import { useLanguage } from "@/components/language";
@@ -40,14 +41,12 @@ import { deleteProduct } from "@/actions/shop-actions";
 import { useBooksAction } from "@/components/use-books-action";
 import { ProductDialog } from "./product-dialog";
 import { StockAdjustDialog } from "./stock-adjust-dialog";
-import { StockMovesTable } from "./stock-moves-table";
 import { BarcodeLabelsDialog } from "./barcode-labels-dialog";
 import { Tag } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function InventoryClient({
   products,
-  moves,
   suppliers,
   receiveId,
   receiveQty,
@@ -57,7 +56,6 @@ export default function InventoryClient({
   returnTo,
 }: {
   products: ProductCardData[];
-  moves: StockMoveData[];
   suppliers: SupplierOption[];
   receiveId?: string;
   receiveQty?: number;
@@ -77,20 +75,19 @@ export default function InventoryClient({
       ? initialFilter
       : "all") as any
   );
-  const [selectedMoveProduct, setSelectedMoveProduct] = useState<string | null>(null);
 
   // Dialog targets
   const [productFormTarget, setProductFormTarget] = useState<"new" | ProductCardData | null>(null);
-  const [stockAdjustTarget, setStockAdjustTarget] = useState<ProductCardData | null>(null);
+  const [stockAdjustTarget, setStockAdjustTarget] = useState<{ product: ProductCardData; workflow: "receive" | "adjust" } | null>(null);
   const [labelsDialogOpen, setLabelsDialogOpen] = useState(false);
   const [selectedLabelProductId, setSelectedLabelProductId] = useState<string | null>(null);
 
   // Auto-open stock adjustment dialog when redirected with receiveId
-  useMemo(() => {
+  useEffect(() => {
     if (receiveId) {
       const match = products.find((p) => p.id === receiveId);
       if (match && !stockAdjustTarget) {
-        setStockAdjustTarget(match);
+        setStockAdjustTarget({ product: match, workflow: "receive" });
       }
     }
   }, [receiveId, products]);
@@ -104,14 +101,6 @@ export default function InventoryClient({
       url.searchParams.delete("unit");
       const qs = url.searchParams.toString();
       window.history.replaceState({}, "", url.pathname + (qs ? `?${qs}` : ""));
-    }
-  }
-
-  function handleViewMovements(productName: string) {
-    setSelectedMoveProduct(productName);
-    const el = document.getElementById("stock-moves-ledger");
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }
 
@@ -188,6 +177,72 @@ export default function InventoryClient({
     }
   }
 
+  function stockBalance(p: ProductCardData) {
+    const isOut = p.stockQuantity <= 0;
+    const isLow = p.stockQuantity <= p.lowStockAt && !isOut;
+    return (
+      <div className="space-y-1">
+        <div className="flex items-center gap-1.5 font-mono text-sm font-bold group-hover:underline">
+          <span className={isOut ? "text-status-danger-text" : isLow ? "text-status-warning-text" : "text-ink"}>
+            {formatQuantity(p.stockQuantity)} {p.baseUnit}
+          </span>
+          {isOut ? (
+            <StatusPill status="OUT_OF_STOCK" withDot={false} />
+          ) : isLow ? (
+            <StatusPill status="LOW_STOCK" withDot={false} />
+          ) : null}
+        </div>
+        <Link
+          href={`/inventory/history?product=${encodeURIComponent(p.id)}`}
+          prefetch={false}
+          className="text-xs font-medium text-brand underline-offset-4 hover:underline"
+        >
+          {lang === "ne" ? "स्टक इतिहास" : "Stock history"}
+        </Link>
+      </div>
+    );
+  }
+
+  function stockActions(p: ProductCardData) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => setStockAdjustTarget({ product: p, workflow: "receive" })}>
+          <Plus size={14} />
+          {lang === "ne" ? "स्टक थप" : "Receive stock"}
+        </Button>
+        <RowActionsMenu
+          label={lang === "ne" ? `${p.name} का थप काम` : `More actions for ${p.name}`}
+          actions={[
+            {
+              label: lang === "ne" ? "सामान सम्पादन" : "Edit Details",
+              onClick: () => setProductFormTarget(p),
+            },
+            {
+              label: lang === "ne" ? "स्टक मिलान / नोक्सानी" : "Adjust Stock",
+              onClick: () => setStockAdjustTarget({ product: p, workflow: "adjust" }),
+            },
+            {
+              label: lang === "ne" ? "कारोबार इतिहास हेर्नुहोस्" : "View Movements Ledger",
+              onClick: () => router.push(`/inventory/history?product=${encodeURIComponent(p.id)}`),
+            },
+            {
+              label: lang === "ne" ? "बारकोड स्टिकर छाप्नुहोस्" : "Print Barcode Sticker",
+              onClick: () => {
+                setSelectedLabelProductId(p.id);
+                setLabelsDialogOpen(true);
+              },
+            },
+            {
+              label: lang === "ne" ? "सामान मेटाउनुहोस्" : "Delete Product",
+              variant: "destructive",
+              onClick: () => handleDeleteProduct(p),
+            },
+          ]}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* ── PAGE HEADER & ACTIONS ── */}
@@ -196,21 +251,11 @@ export default function InventoryClient({
         subtitle={
           lang === "ne"
             ? "सामानको मौज्दात, खरिद दाखिला, नोक्सानी मिलान तथा प्याक एकाइहरू।"
-            : "Live shelf inventory, pack conversions, cost margins & stock movement audit."
+            : "Find a product to receive stock, change its price, or check what’s on the shelf."
         }
         icon={<Package className="h-6 w-6" />}
         actions={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setSelectedLabelProductId(null);
-                setLabelsDialogOpen(true);
-              }}
-            >
-              <Tag className="h-4 w-4 text-brand" />
-              <span>{lang === "ne" ? "बारकोड स्टिकर" : "Print Labels"}</span>
-            </Button>
             <Button onClick={() => setProductFormTarget("new")}>
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
                 <Plus className="h-3.5 w-3.5" />
@@ -254,57 +299,68 @@ export default function InventoryClient({
       {/* ── SECONDARY PILL SUBNAV (replaces inventory-nav) ── */}
       <InventorySubNav reorderCount={lowStockProducts + outOfStockProducts} />
 
-      {/* ── STAT CARDS ── */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div
+      <SummaryDisclosure label={lang === "ne" ? "स्टक सारांश र उपकरण" : "Stock summary & tools"}>
+        <Button
+          variant="outline"
           onClick={() => {
-            setStockFilter("all");
-            setSelectedCategory("all");
-            setQuery("");
+            setSelectedLabelProductId(null);
+            setLabelsDialogOpen(true);
           }}
-          className="cursor-pointer transition-transform hover:scale-[1.01] active:scale-[0.99]"
-          title="Click to reset filters and view all products"
         >
+          <Tag className="h-4 w-4 text-brand" />
+          <span>{lang === "ne" ? "बारकोड स्टिकर" : "Print Labels"}</span>
+        </Button>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div
+            onClick={() => {
+              setStockFilter("all");
+              setSelectedCategory("all");
+              setQuery("");
+            }}
+            className="cursor-pointer transition-transform hover:scale-[1.01] active:scale-[0.99]"
+            title="Click to reset filters and view all products"
+          >
+            <StatCard
+              label={lang === "ne" ? "कुल सामान संख्या" : "Total Products"}
+              value={`${totalProducts} Items`}
+              subtitle={`${existingCategories.length} Categories`}
+              icon={Boxes}
+              variant="default"
+            />
+          </div>
+          <div
+            onClick={() => {
+              setStockFilter(
+                stockFilter === "low" ? "out" : stockFilter === "out" ? "all" : "low"
+              );
+            }}
+            className="cursor-pointer transition-transform hover:scale-[1.01] active:scale-[0.99]"
+            title="Click to filter by low stock or out of stock"
+          >
+            <StatCard
+              label={lang === "ne" ? "कम / सकिएको स्टक" : "Stock Alerts"}
+              value={`${lowStockProducts + outOfStockProducts} Items`}
+              subtitle={`${outOfStockProducts} Out of stock, ${lowStockProducts} Low`}
+              icon={TriangleAlert}
+              variant={lowStockProducts + outOfStockProducts > 0 ? "warning" : "success"}
+            />
+          </div>
           <StatCard
-            label={lang === "ne" ? "कुल सामान संख्या" : "Total Products"}
-            value={`${totalProducts} Items`}
-            subtitle={`${existingCategories.length} Categories`}
-            icon={Boxes}
-            variant="default"
+            label={lang === "ne" ? "कुल खुद्रा स्टक मूल्य" : "Retail Valuation"}
+            value={<Amount value={totalRetailValuation} size="xl" color="brand" weight="bold" />}
+            subtitle={lang === "ne" ? "हालको बिक्री मूल्यमा" : "At active retail shelf price"}
+            icon={Wallet}
+            variant="brand"
+          />
+          <StatCard
+            label={lang === "ne" ? "कुल खरिद लागत मूल्य" : "Cost Valuation"}
+            value={<Amount value={totalCostValuation} size="xl" color="default" weight="bold" />}
+            subtitle={lang === "ne" ? "लागत मूल्य अनुसार" : "Invested inventory capital"}
+            icon={PackageCheck}
+            variant="info"
           />
         </div>
-        <div
-          onClick={() => {
-            setStockFilter(
-              stockFilter === "low" ? "out" : stockFilter === "out" ? "all" : "low"
-            );
-          }}
-          className="cursor-pointer transition-transform hover:scale-[1.01] active:scale-[0.99]"
-          title="Click to filter by low stock or out of stock"
-        >
-          <StatCard
-            label={lang === "ne" ? "कम / सकिएको स्टक" : "Stock Alerts"}
-            value={`${lowStockProducts + outOfStockProducts} Items`}
-            subtitle={`${outOfStockProducts} Out of stock, ${lowStockProducts} Low`}
-            icon={TriangleAlert}
-            variant={lowStockProducts + outOfStockProducts > 0 ? "warning" : "success"}
-          />
-        </div>
-        <StatCard
-          label={lang === "ne" ? "कुल खुद्रा स्टक मूल्य" : "Retail Valuation"}
-          value={<Amount value={totalRetailValuation} size="xl" color="brand" weight="bold" />}
-          subtitle={lang === "ne" ? "हालको बिक्री मूल्यमा" : "At active retail shelf price"}
-          icon={Wallet}
-          variant="brand"
-        />
-        <StatCard
-          label={lang === "ne" ? "कुल खरिद लागत मूल्य" : "Cost Valuation"}
-          value={<Amount value={totalCostValuation} size="xl" color="default" weight="bold" />}
-          subtitle={lang === "ne" ? "लागत मूल्य अनुसार" : "Invested inventory capital"}
-          icon={PackageCheck}
-          variant="info"
-        />
-      </div>
+      </SummaryDisclosure>
 
       {/* ── SEARCH & FILTER CONTROLS ── */}
       <div className="flex flex-col gap-3 rounded-[24px] border border-border bg-surface p-3 sm:p-4 shadow-2xs">
@@ -314,6 +370,7 @@ export default function InventoryClient({
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
             <input
               type="text"
+              aria-label={lang === "ne" ? "सामान खोज्नुहोस्" : "Search stock"}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={
@@ -409,195 +466,124 @@ export default function InventoryClient({
         </div>
       </div>
 
-      {/* ── PRODUCTS DATA TABLE ── */}
-      <DataTable
-        data={filteredProducts}
-        keyExtractor={(p) => p.id}
-        caption="Kirana Product Catalog and Stock"
-        columns={[
-          {
-            header: lang === "ne" ? "सामानको विवरण" : "Product & Category",
-            cell: (p) => {
-              const theme = getCategoryTheme(p.category);
-              return (
-                <div className="flex items-center gap-3">
-                  {p.imageUrl ? (
-                    <img
-                      src={p.imageUrl}
-                      alt={p.name}
-                      className="h-10 w-10 shrink-0 rounded-xl object-cover border border-border shadow-2xs bg-surface"
-                    />
-                  ) : (
-                    <div
-                      className={cn(
-                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-xs font-bold",
-                        theme.bg,
-                        theme.border
-                      )}
-                    >
-                      <span className={cn("h-2.5 w-2.5 rounded-full", theme.dot)} />
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="font-heading text-xs sm:text-sm font-bold text-ink truncate">
-                      {p.name}
-                    </p>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", theme.badgeBg)}>
-                        {p.category}
-                      </span>
-                      {p.barcode && <span className="font-mono">#{p.barcode}</span>}
-                      {p.units.length > 0 && (
-                        <span className="font-mono text-brand font-medium">
-                          [{p.units.map((u) => `${u.name}×${u.factor}`).join(", ")}]
-                        </span>
-                      )}
-                    </div>
-                  </div>
+      {filteredProducts.length > 0 && (
+        <ul aria-label={lang === "ne" ? "सामानको स्टक" : "Product stock"} className="space-y-2 md:hidden">
+          {filteredProducts.map((product) => (
+            <li key={product.id} className="min-w-0 space-y-2 rounded-xl border border-border bg-surface p-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="font-semibold text-ink [overflow-wrap:anywhere]">{product.name}</h2>
+                  <p className="text-xs text-ink-muted">{product.category}</p>
                 </div>
-              );
-            },
-          },
-          {
-            header: lang === "ne" ? "स्टक मौज्दात" : "Stock On Hand",
-            cell: (p) => {
-              const isOut = p.stockQuantity <= 0;
-              const isLow = p.stockQuantity <= p.lowStockAt && !isOut;
-              return (
-                <div
-                  onClick={() => handleViewMovements(p.name)}
-                  className="space-y-1 cursor-pointer group"
-                  title={
-                    lang === "ne"
-                      ? "यो सामानको कारोबार इतिहास हेर्न क्लिक गर्नुहोस्"
-                      : "Click to view movement history for this product"
-                  }
-                >
-                  <div className="flex items-center gap-1.5 font-mono text-sm font-bold group-hover:underline">
-                    <span className={isOut ? "text-status-danger-text" : isLow ? "text-status-warning-text" : "text-ink"}>
-                      {formatQuantity(p.stockQuantity)} {p.baseUnit}
-                    </span>
-                    {isOut ? (
-                      <StatusPill status="OUT_OF_STOCK" withDot={false} />
-                    ) : isLow ? (
-                      <StatusPill status="LOW_STOCK" withDot={false} />
-                    ) : null}
-                  </div>
-                  <p className="text-xs text-brand font-medium opacity-0 group-hover:opacity-100 transition-opacity">
-                    {lang === "ne" ? "इतिहास हेर्नुहोस् ↓" : "View moves ↓"}
-                  </p>
-                </div>
-              );
-            },
-          },
-          {
-            header: lang === "ne" ? "दर (खुद/थोक)" : "Prices (Retail / Whol)",
-            cell: (p) => (
-              <div className="space-y-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-ink-muted">R:</span>
-                  <Amount value={p.retailPrice} size="sm" color="brand" weight="bold" />
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-semibold text-ink-muted">W:</span>
-                  <Amount value={p.wholesalePrice} size="sm" color="default" weight="semibold" />
-                </div>
+                {stockBalance(product)}
               </div>
-            ),
-          },
-          {
-            header: lang === "ne" ? "लागत तथा नाफा" : "Cost & Margin",
-            cell: (p) => {
-              const margin = p.retailPrice > 0 && p.costPrice > 0
-                ? Math.round(((p.retailPrice - p.costPrice) / p.retailPrice) * 100)
-                : null;
-              return (
-                <div className="space-y-1 text-xs">
-                  <div>
-                    {p.costPrice > 0 ? (
-                      <Amount value={p.costPrice} size="xs" color="muted" />
+              {stockActions(product)}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className={filteredProducts.length > 0 ? "hidden md:block" : undefined}>
+        <DataTable
+          data={filteredProducts}
+          keyExtractor={(p) => p.id}
+          caption="Kirana Product Catalog and Stock"
+          columns={[
+            {
+              header: lang === "ne" ? "सामानको विवरण" : "Product & Category",
+              cell: (p) => {
+                const theme = getCategoryTheme(p.category);
+                return (
+                  <div className="flex items-center gap-3">
+                    {p.imageUrl ? (
+                      <img
+                        src={p.imageUrl}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-10 w-10 shrink-0 rounded-xl object-cover border border-border shadow-2xs bg-surface"
+                      />
                     ) : (
-                      <span className="text-ink-muted font-mono">—</span>
+                      <div
+                        className={cn(
+                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-xs font-bold",
+                          theme.bg,
+                          theme.border
+                        )}
+                      >
+                        <span className={cn("h-2.5 w-2.5 rounded-full", theme.dot)} />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-heading text-xs sm:text-sm font-bold text-ink truncate">
+                        {p.name}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                        <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", theme.badgeBg)}>
+                          {p.category}
+                        </span>
+                        {p.barcode && <span className="font-mono">#{p.barcode}</span>}
+                        {p.units.length > 0 && (
+                          <span className="font-mono text-brand font-medium">
+                            [{p.units.map((u) => `${u.name}×${u.factor}`).join(", ")}]
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              },
+            },
+            {
+              header: lang === "ne" ? "स्टक मौज्दात" : "Stock On Hand",
+              cell: stockBalance,
+            },
+            {
+              header: lang === "ne" ? "दर (खुद/थोक)" : "Prices (Retail / Whol)",
+              cell: (p) => (
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-ink-muted">R:</span>
+                    <Amount value={p.retailPrice} size="sm" color="brand" weight="bold" />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-semibold text-ink-muted">W:</span>
+                    <Amount value={p.wholesalePrice} size="sm" color="default" weight="semibold" />
+                  </div>
+                </div>
+              ),
+            },
+            {
+              header: lang === "ne" ? "लागत तथा नाफा" : "Cost & Margin",
+              cell: (p) => {
+                const margin = p.retailPrice > 0 && p.costPrice > 0
+                  ? Math.round(((p.retailPrice - p.costPrice) / p.retailPrice) * 100)
+                  : null;
+                return (
+                  <div className="space-y-1 text-xs">
+                    <div>
+                      {p.costPrice > 0 ? (
+                        <Amount value={p.costPrice} size="xs" color="muted" />
+                      ) : (
+                        <span className="text-ink-muted font-mono">—</span>
+                      )}
+                    </div>
+                    {margin !== null && (
+                      <span className="inline-block rounded-full bg-status-success-bg text-status-success-text px-2 py-0.5 text-xs font-semibold">
+                        {margin}% margin
+                      </span>
                     )}
                   </div>
-                  {margin !== null && (
-                    <span className="inline-block rounded-full bg-status-success-bg text-status-success-text px-2 py-0.5 text-xs font-semibold">
-                      {margin}% margin
-                    </span>
-                  )}
-                </div>
-              );
+                );
+              },
             },
-          },
-          {
-            header: lang === "ne" ? "कार्यहरू" : "Quick Actions",
-            cell: (p) => (
-              <div className="flex items-center gap-1.5">
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => setStockAdjustTarget(p)}
-                  className="rounded-full"
-                >
-                  <Plus className="h-3 w-3" />
-                  <span>{lang === "ne" ? "स्टक थप" : "Add Stock"}</span>
-                </Button>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => setProductFormTarget(p)}
-                  className="rounded-full"
-                  title="Edit Product"
-                >
-                  <Pencil className="h-3 w-3" />
-                </Button>
-              </div>
-            ),
-          },
-          {
-            header: "",
-            headerClassName: "text-right",
-            className: "text-right",
-            cell: (p) => (
-              <RowActionsMenu
-                actions={[
-                  {
-                    label: lang === "ne" ? "सामान सम्पादन" : "Edit Details",
-                    onClick: () => setProductFormTarget(p),
-                  },
-                  {
-                    label: lang === "ne" ? "स्टक मिलान / नोक्सानी" : "Adjust Stock",
-                    onClick: () => setStockAdjustTarget(p),
-                  },
-                  {
-                    label: lang === "ne" ? "कारोबार इतिहास हेर्नुहोस्" : "View Movements Ledger",
-                    onClick: () => handleViewMovements(p.name),
-                  },
-                  {
-                    label: lang === "ne" ? "बारकोड स्टिकर छाप्नुहोस्" : "Print Barcode Sticker",
-                    onClick: () => {
-                      setSelectedLabelProductId(p.id);
-                      setLabelsDialogOpen(true);
-                    },
-                  },
-                  {
-                    label: lang === "ne" ? "सामान मेटाउनुहोस्" : "Delete Product",
-                    variant: "destructive",
-                    onClick: () => handleDeleteProduct(p),
-                  },
-                ]}
-              />
-            ),
-          },
-        ]}
-      />
-
-      {/* ── STOCK MOVEMENT LEDGER ── */}
-      <StockMovesTable
-        moves={moves}
-        selectedProductName={selectedMoveProduct}
-        onClearSelectedProduct={() => setSelectedMoveProduct(null)}
-      />
+            {
+              header: lang === "ne" ? "कार्यहरू" : "Actions",
+              cell: stockActions,
+            },
+          ]}
+        />
+      </div>
 
       {/* ── DIALOGS ── */}
       <ProductDialog
@@ -607,17 +593,22 @@ export default function InventoryClient({
         onSaved={() => router.refresh()}
       />
 
-      <StockAdjustDialog
-        product={stockAdjustTarget}
-        suppliers={suppliers}
-        initialQuantity={stockAdjustTarget?.id === receiveId ? receiveQty : undefined}
-        initialUnit={stockAdjustTarget?.id === receiveId ? receiveUnit : undefined}
-        onClose={handleCloseStockAdjust}
-        onSaved={() => {
-          handleCloseStockAdjust();
-          router.refresh();
-        }}
-      />
+      {stockAdjustTarget && (
+        <StockAdjustDialog
+          product={stockAdjustTarget.product}
+          workflow={stockAdjustTarget.workflow}
+          suppliers={suppliers}
+          runBooksAction={books.run}
+          initialQuantity={stockAdjustTarget.product.id === receiveId ? receiveQty : undefined}
+          initialUnit={stockAdjustTarget.product.id === receiveId ? receiveUnit : undefined}
+          onClose={handleCloseStockAdjust}
+          onSaved={() => {
+            router.refresh();
+          }}
+        />
+      )}
+
+      {books.prompt}
 
       <BarcodeLabelsDialog
         products={products}

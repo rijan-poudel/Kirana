@@ -25,7 +25,8 @@ export default function Receipt({
 }) {
   const dueAmount = Math.max(data.totalAmount - data.paidAmount, 0);
   const advanceApplied = data.advanceApplied ?? 0;
-  const cashPaid = Math.max(data.paidAmount - advanceApplied, 0);
+  const received = Math.max(data.paidAmount - advanceApplied, 0);
+  const tenders = (data.payments ?? []).filter((payment) => payment.method !== "UDHARO" && payment.amount > 0);
   return (
     <div className="font-mono text-[11px] leading-snug text-black">
       {data.logoUrl && (
@@ -94,11 +95,11 @@ export default function Receipt({
       )}
       <div className="flex justify-between">
         <span>PAID</span>
-        <span>{formatNPR(cashPaid)}</span>
+        <span>{formatNPR(received)}</span>
       </div>
-      {data.payments && data.payments.length > 1 && (
+      {(tenders.length > 1 || tenders.some((payment) => payment.method !== "CASH")) && (
         <div className="my-0.5 pl-2 text-[10px] opacity-90">
-          {data.payments.map((p, idx) => (
+          {tenders.map((p, idx) => (
             <div key={idx} className="flex justify-between">
               <span>• {p.method}{p.reference ? ` (${p.reference})` : ""}</span>
               <span>{formatNPR(p.amount)}</span>

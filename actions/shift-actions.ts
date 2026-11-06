@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { saleCashAmount } from "@/lib/sale-cash";
 import { round2 } from "@/lib/format";
 import { errorMessage } from "@/lib/utils";
 import type { ActionResult } from "@/lib/types";
@@ -58,21 +59,19 @@ export async function openShift({
   try {
     const name = cashierName.trim();
     if (!name) throw new Error("Enter the cashier's name.");
-    const flt = round2(Number(openingFloat) || 0);
-    if (flt < 0) throw new Error("Opening float cannot be negative.");
+    const flt = round2(openingFloat);
+    if (!Number.isFinite(flt) || flt < 0) throw new Error("Enter a valid opening float.");
 
-    // Close any previous hanging open shift automatically
-    await prisma.cashierShift.updateMany({
-      where: { status: "OPEN" },
-      data: { status: "CLOSED", closedAt: new Date() },
-    });
+    const shift = await prisma.$transaction(async (tx) => {
+      const closed = await tx.cashierShift.updateMany({
+        where: { status: "OPEN" },
+        data: { status: "CLOSED", closedAt: new Date() },
+      });
+      if (closed.count > 0) throw new Error("Close the current shift before starting another.");
 
-    const shift = await prisma.cashierShift.create({
-      data: {
-        cashierName: name,
-        openingFloat: flt,
-        status: "OPEN",
-      },
+      return tx.cashierShift.create({
+        data: { cashierName: name, openingFloat: flt, status: "OPEN" },
+      });
     });
 
     revalidatePath("/", "layout");
@@ -106,68 +105,70 @@ export async function closeShift({
   notes?: string;
 }): Promise<ActionResult<{ shiftId: string; variance: number; expectedCash: number }>> {
   try {
-    const shift = await prisma.cashierShift.findUnique({
-      where: { id: shiftId },
-    });
-    if (!shift) throw new Error("Shift not found.");
-    if (shift.status === "CLOSED") throw new Error("Shift is already closed.");
+    const counted = round2(countedCash);
+    if (!Number.isFinite(counted) || counted < 0) throw new Error("Enter a valid counted cash amount.");
 
-    const counted = round2(Number(countedCash) || 0);
-    if (counted < 0) throw new Error("Counted cash cannot be negative.");
+    const { variance, expectedCash } = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.cashierShift.updateMany({
+        where: { id: shiftId, status: "OPEN" },
+        data: { status: "CLOSED", closedAt: new Date() },
+      });
+      if (!claimed.count) throw new Error("This shift is no longer open.");
+      const shift = await tx.cashierShift.findUniqueOrThrow({ where: { id: shiftId } });
 
-    // Calculate cash in drawer from transactions during this shift
-    const transactions = await prisma.transaction.findMany({
-      where: {
-        OR: [
-          { shiftId: shift.id },
-          { createdAt: { gte: shift.openedAt }, shiftId: null },
-        ],
-      },
-      include: { payments: true },
-    });
+      // Calculate cash in drawer from transactions during this shift
+      const transactions = await tx.transaction.findMany({
+        where: {
+          OR: [
+            { shiftId: shift.id },
+            { createdAt: { gte: shift.openedAt }, shiftId: null },
+          ],
+        },
+        include: { payments: true },
+      });
 
-    // Also deduct any CASH returns paid out during this shift
-    const cashReturns = await prisma.returnRecord.findMany({
-      where: {
-        createdAt: { gte: shift.openedAt },
-        refundMethod: "CASH",
-      },
-    });
-    const returnCashOut = cashReturns.reduce((sum, r) => sum + r.totalRefund, 0);
+      // Also deduct any CASH returns paid out during this shift
+      const cashReturns = await tx.returnRecord.aggregate({
+        _sum: { totalRefund: true },
+        where: {
+          createdAt: { gte: shift.openedAt },
+          refundMethod: "CASH",
+        },
+      });
+      const supplierPayments = await tx.supplierPayment.aggregate({
+        _sum: { amount: true },
+        where: { createdAt: { gte: shift.openedAt } },
+      });
+      const returnCashOut = cashReturns._sum.totalRefund ?? 0;
+      const supplierCashOut = supplierPayments._sum.amount ?? 0;
 
-    let cashFromSales = 0;
-    for (const t of transactions) {
-      if (t.type === "RETAIL" || t.type === "WHOLESALE") {
-        if (t.payments && t.payments.length > 0) {
-          for (const p of t.payments) {
-            if (p.method === "CASH") cashFromSales += p.amount;
-          }
-        } else {
-          // If no payments breakdown, paidAmount less advance is cash
-          cashFromSales += Math.max(0, t.paidAmount - t.advanceApplied);
+      let cashFromSales = 0;
+      for (const t of transactions) {
+        if (t.type === "RETAIL" || t.type === "WHOLESALE") {
+          cashFromSales += saleCashAmount(t);
+        } else if (t.type === "PAYMENT") {
+          // Customer paying khata in cash
+          cashFromSales += t.totalAmount;
+        } else if (t.type === "PAYOUT") {
+          // Cash paid back out for advance refund
+          cashFromSales -= t.totalAmount;
         }
-      } else if (t.type === "PAYMENT") {
-        // Customer paying khata in cash
-        cashFromSales += t.totalAmount;
-      } else if (t.type === "PAYOUT") {
-        // Cash paid back out for advance refund
-        cashFromSales -= t.totalAmount;
       }
-    }
 
-    const expectedCash = round2(shift.openingFloat + cashFromSales - returnCashOut);
-    const variance = round2(counted - expectedCash);
+      const expectedCash = round2(shift.openingFloat + cashFromSales - returnCashOut - supplierCashOut);
+      const variance = round2(counted - expectedCash);
 
-    await prisma.cashierShift.update({
-      where: { id: shiftId },
-      data: {
-        status: "CLOSED",
-        closedAt: new Date(),
-        expectedCash,
-        countedCash: counted,
-        variance,
-        notes: notes?.trim() || null,
-      },
+      await tx.cashierShift.update({
+        where: { id: shiftId },
+        data: {
+          expectedCash,
+          countedCash: counted,
+          variance,
+          notes: notes?.trim() || null,
+        },
+      });
+
+      return { variance, expectedCash };
     });
 
     revalidatePath("/", "layout");

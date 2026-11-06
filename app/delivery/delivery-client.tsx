@@ -4,7 +4,7 @@ import { useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { formatNPR, formatDateTime } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
-import { errorMessage } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import {
   updateDeliveryStatus,
@@ -13,6 +13,7 @@ import {
 import type { CustomerOption, DeliveryLogData, DeliveryItemData, ProductCardData } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
+import { SummaryDisclosure } from "@/components/summary-disclosure";
 import { StatusPill } from "@/components/status-pill";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -51,6 +52,8 @@ import { buildDeliveryDispatchText, buildDeliveryCustomerNoticeText, whatsappLin
 import { toast } from "sonner";
 
 type StatusFilter =
+  | "ACTIVE"
+  | "HISTORY"
   | "ALL"
   | "TODAY"
   | "OVERDUE"
@@ -78,8 +81,13 @@ const NEXT_ACTION: Record<string, { status: string; label: string } | undefined>
   IN_TRANSIT: { status: "DELIVERED", label: "Mark Delivered" },
 };
 
+const ACTIVE_STATUSES = new Set(["PENDING", "ASSIGNED", "LOADED", "IN_TRANSIT"]);
+const HISTORY_STATUSES = new Set(["SETTLED", "RETURNED", "CANCELLED"]);
+const DELIVERY_VIEWS = ["ACTIVE", "DELIVERED", "HISTORY"] as const;
+const DELIVERY_STAGE_FILTERS = ["ALL", "TODAY", "OVERDUE", "UPCOMING", "PENDING", "ASSIGNED", "LOADED", "IN_TRANSIT", "SETTLED", "RETURNED", "CANCELLED"] as const;
+
 function isOverdue(log: DeliveryLogData): boolean {
-  if (["DELIVERED", "SETTLED", "RETURNED", "CANCELLED"].includes(log.status)) return false;
+  if (!ACTIVE_STATUSES.has(log.status)) return false;
   if (!log.scheduledAt) return false;
   const now = new Date();
   const scheduled = new Date(log.scheduledAt);
@@ -116,7 +124,7 @@ export default function DeliveryClient({
 }) {
   const { t } = useLanguage();
   const router = useRouter();
-  const [filter, setFilter] = useState<StatusFilter>("ALL");
+  const [filter, setFilter] = useState<StatusFilter>("ACTIVE");
   const [search, setSearch] = useState("");
   const [isNewDialogOpen, setIsNewDialogOpen] = useState(false);
 
@@ -129,6 +137,12 @@ export default function DeliveryClient({
 
   function getStatusLabel(s: string): string {
     switch (s) {
+      case "ACTIVE":
+        return t("In progress", "चालु ढुवानी");
+      case "HISTORY":
+        return t("History", "पुराना ढुवानी");
+      case "DELIVERED":
+        return t("Delivered", "डेलिभर");
       case "ALL":
         return t("All", "सबै");
       case "TODAY":
@@ -145,8 +159,6 @@ export default function DeliveryClient({
         return t("Loaded", "लोड भएको");
       case "IN_TRANSIT":
         return t("In Transit", "बाटोमा");
-      case "DELIVERED":
-        return t("Delivered", "डेलिभर");
       case "SETTLED":
         return t("Settled", "हिसाब मिल्यो");
       case "RETURNED":
@@ -175,6 +187,8 @@ export default function DeliveryClient({
 
   const counts = useMemo(() => {
     const c: Record<StatusFilter, number> = {
+      ACTIVE: 0,
+      HISTORY: 0,
       ALL: logs.length,
       TODAY: 0,
       OVERDUE: 0,
@@ -189,6 +203,8 @@ export default function DeliveryClient({
       CANCELLED: 0,
     };
     for (const l of logs) {
+      if (ACTIVE_STATUSES.has(l.status)) c.ACTIVE++;
+      if (HISTORY_STATUSES.has(l.status)) c.HISTORY++;
       if (l.status in c) c[l.status as StatusFilter]++;
       if (isToday(l)) c.TODAY++;
       if (isOverdue(l)) c.OVERDUE++;
@@ -197,7 +213,7 @@ export default function DeliveryClient({
     return c;
   }, [logs]);
 
-  const activeCount = counts.PENDING + counts.ASSIGNED + counts.LOADED + counts.IN_TRANSIT;
+  const activeCount = counts.ACTIVE;
   const unsettledValue = useMemo(() => {
     return logs
       .filter((l) => !["SETTLED", "RETURNED", "CANCELLED"].includes(l.status))
@@ -207,6 +223,12 @@ export default function DeliveryClient({
   const visible = useMemo(() => {
     let list: DeliveryLogData[];
     switch (filter) {
+      case "ACTIVE":
+        list = logs.filter((log) => ACTIVE_STATUSES.has(log.status));
+        break;
+      case "HISTORY":
+        list = logs.filter((log) => HISTORY_STATUSES.has(log.status));
+        break;
       case "ALL":
         list = logs;
         break;
@@ -282,9 +304,9 @@ export default function DeliveryClient({
     <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8 space-y-6">
       {/* Header */}
       <PageHeader
-        title={t("Deliveries & Logistics", "डेलिभरी तथा ढुवानी")}
+        title={t("Deliveries", "डेलिभरी")}
         subtitle={t(
-          "Track wholesale dispatches from shop door to verified cash settlement.",
+          "Send stock out, track its progress, and record payment when it arrives.",
           "थोक ढुवानी सेटल नहुँदासम्म ट्र्याक गर्नुहोस्।"
         )}
         icon={<Truck size={22} />}
@@ -296,56 +318,45 @@ export default function DeliveryClient({
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground mr-1.5">
               <Plus size={14} className="stroke-[3]" />
             </span>
-            {t("New Dispatch", "नयाँ ढुवानी")}
+            {t("Create delivery", "नयाँ ढुवानी")}
           </Button>
         }
       />
 
-      {/* Metric Stat Cards */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <StatCard
-          label={t("Active Dispatches", "सक्रिय ढुवानी")}
-          value={activeCount}
-          subtitle={`${counts.IN_TRANSIT} ${t("in transit", "बाटोमा")}`}
-          variant="brand"
-          icon={Truck}
-        />
-        <StatCard
-          label={t("Today's Dispatches", "आजको ढुवानी")}
-          value={counts.TODAY}
-          subtitle={`${counts.DELIVERED} ${t("delivered", "डेलिभर")}`}
-          variant="info"
-          icon={Clock}
-        />
-        <StatCard
-          label={t("Overdue Deliveries", "ढिला भएका")}
-          value={counts.OVERDUE}
-          subtitle={counts.OVERDUE > 0 ? t("Requires attention", "ध्यान दिनुहोस्") : t("All on time", "सबै समयमा")}
-          variant={counts.OVERDUE > 0 ? "danger" : "default"}
-          icon={AlertTriangle}
-        />
-        <StatCard
-          label={t("Unsettled Value", "बाँकी हिसाब")}
-          value={<Amount value={unsettledValue} size="xl" color="warning" weight="bold" />}
-          subtitle={t("Pending cash collection", "उठाउन बाँकी नगद")}
-          variant="warning"
-          icon={Banknote}
-        />
-      </div>
-
-      {/* Main Content Layout */}
-      <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
-        {/* Desktop Side Form */}
-        <div className="hidden lg:block">
-          <div className="sticky top-20 rounded-2xl border border-border bg-surface p-5 shadow-xs">
-            <h2 className="flex items-center gap-2 text-base font-bold text-ink mb-4">
-              <Truck size={18} className="text-brand" /> {t("Log New Dispatch", "नयाँ ढुवानी दर्ता")}
-            </h2>
-            <DispatchForm customers={customers} products={products} />
-          </div>
+      <SummaryDisclosure label={t("Delivery summary", "ढुवानी सारांश")}>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <StatCard
+            label={t("Active Dispatches", "सक्रिय ढुवानी")}
+            value={activeCount}
+            subtitle={`${counts.IN_TRANSIT} ${t("in transit", "बाटोमा")}`}
+            variant="brand"
+            icon={Truck}
+          />
+          <StatCard
+            label={t("Today's Dispatches", "आजको ढुवानी")}
+            value={counts.TODAY}
+            subtitle={`${counts.DELIVERED} ${t("delivered", "डेलिभर")}`}
+            variant="info"
+            icon={Clock}
+          />
+          <StatCard
+            label={t("Overdue Deliveries", "ढिला भएका")}
+            value={counts.OVERDUE}
+            subtitle={counts.OVERDUE > 0 ? t("Requires attention", "ध्यान दिनुहोस्") : t("All on time", "सबै समयमा")}
+            variant={counts.OVERDUE > 0 ? "danger" : "default"}
+            icon={AlertTriangle}
+          />
+          <StatCard
+            label={t("Unsettled Value", "बाँकी हिसाब")}
+            value={<Amount value={unsettledValue} size="xl" color="warning" weight="bold" />}
+            subtitle={t("Pending cash collection", "उठाउन बाँकी नगद")}
+            variant="warning"
+            icon={Banknote}
+          />
         </div>
+      </SummaryDisclosure>
 
-        {/* Deliveries Feed & Search */}
+      <section aria-label={t("Delivery list", "ढुवानी सूची")}>
         <div className="min-w-0 space-y-4">
           {/* Controls: Search + Filter Pills */}
           <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
@@ -355,6 +366,7 @@ export default function DeliveryClient({
                 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted"
               />
               <Input
+                aria-label={t("Search deliveries", "ढुवानी खोज्नुहोस्")}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t(
@@ -366,6 +378,7 @@ export default function DeliveryClient({
               {search && (
                 <button
                   type="button"
+                  aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
                   onClick={() => setSearch("")}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink"
                 >
@@ -373,54 +386,34 @@ export default function DeliveryClient({
                 </button>
               )}
             </div>
-
-            <Button
-              onClick={() => setIsNewDialogOpen(true)}
-              className="lg:hidden"
-            >
-              <Plus size={16} />
-              {t("New Dispatch", "नयाँ ढुवानी")}
-            </Button>
           </div>
 
-          {/* Filter Pills Bar */}
-          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-            {(
-              [
-                "ALL",
-                "TODAY",
-                "OVERDUE",
-                "UPCOMING",
-                "PENDING",
-                "ASSIGNED",
-                "LOADED",
-                "IN_TRANSIT",
-                "DELIVERED",
-                "SETTLED",
-                "RETURNED",
-              ] as StatusFilter[]
-            )
-              .filter((s) => s === "ALL" || counts[s] > 0 || filter === s)
-              .map((s) => {
-                const isActive = filter === s;
-                return (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setFilter(s)}
-                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                      isActive
-                        ? "bg-brand text-brand-foreground shadow-xs"
-                        : "bg-surface-muted text-ink-muted hover:bg-border/60 hover:text-ink"
-                    }`}
-                  >
-                    {getStatusLabel(s)}
-                    <span className={`ml-1.5 text-xs font-medium ${isActive ? "opacity-80" : "opacity-60"}`}>
-                      {counts[s]}
-                    </span>
-                  </button>
-                );
-              })}
+          <div className="flex flex-wrap items-center gap-2">
+            {DELIVERY_VIEWS.map((status) => (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={filter === status}
+                onClick={() => setFilter(status)}
+                className={cn(
+                  "rounded-full px-3 py-2 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-ring",
+                  filter === status ? "bg-brand text-brand-foreground" : "bg-surface-muted text-ink-muted hover:text-ink"
+                )}
+              >
+                {status === "DELIVERED" ? t("Awaiting payment", "भुक्तानी बाँकी") : getStatusLabel(status)} ({counts[status]})
+              </button>
+            ))}
+            <select
+              aria-label={t("Filter by delivery stage", "ढुवानी अवस्था छान्नुहोस्")}
+              value={DELIVERY_STAGE_FILTERS.some((status) => status === filter) ? filter : ""}
+              onChange={(event) => setFilter((event.target.value || "ACTIVE") as StatusFilter)}
+              className="min-h-9 max-w-full rounded-xl border border-border bg-surface px-2 text-xs text-ink"
+            >
+              <option value="">{t("More stages", "थप अवस्था")}</option>
+              {DELIVERY_STAGE_FILTERS.map((status) => (
+                <option key={status} value={status}>{getStatusLabel(status)} ({counts[status]})</option>
+              ))}
+            </select>
           </div>
 
           {/* List of Deliveries */}
@@ -435,7 +428,9 @@ export default function DeliveryClient({
                     ? "No overdue deliveries"
                     : filter === "TODAY"
                     ? "Nothing scheduled for today"
-                    : "No dispatches recorded"
+                    : filter !== "ALL"
+                      ? t("No deliveries at this stage", "यो अवस्थामा कुनै ढुवानी छैन")
+                      : t("No deliveries yet", "अहिलेसम्म ढुवानी छैन")
                 }
                 description={t(
                   "Log a dispatch to track orders from shop floor to verified customer settlement.",
@@ -715,9 +710,9 @@ export default function DeliveryClient({
             </div>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* Mobile/Tablet New Dispatch Dialog */}
+      {/* Create Delivery Dialog */}
       <Dialog open={isNewDialogOpen} onOpenChange={setIsNewDialogOpen}>
         <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
@@ -735,7 +730,11 @@ export default function DeliveryClient({
             <DispatchForm
               customers={customers}
               products={products}
-              onSuccess={() => setIsNewDialogOpen(false)}
+              onSuccess={() => {
+                setFilter("ACTIVE");
+                setSearch("");
+                setIsNewDialogOpen(false);
+              }}
             />
           </div>
         </DialogContent>

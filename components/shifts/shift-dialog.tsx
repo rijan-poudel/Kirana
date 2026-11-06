@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   Clock,
   Banknote,
@@ -45,36 +45,61 @@ export function ShiftDialog({
   const [currentShift, setCurrentShift] = useState<CashierShiftData | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const cashierId = useId();
+  const openingId = useId();
+  const countedId = useId();
+  const notesId = useId();
 
   // Open Shift Form
   const [cashierName, setCashierName] = useState("");
-  const [openingFloat, setOpeningFloat] = useState("1000");
+  const [openingFloat, setOpeningFloat] = useState("");
 
   // Close Shift Form
   const [countedCash, setCountedCash] = useState("");
   const [closingNotes, setClosingNotes] = useState("");
 
   useEffect(() => {
-    if (isOpen) {
-      setLoading(true);
-      getCurrentShift()
-        .then((res) => {
-          if (res.ok) setCurrentShift(res.data);
-        })
-        .finally(() => setLoading(false));
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+
+    let active = true;
+    setLoading(true);
+    setLoadError("");
+    setCashierName("");
+    setOpeningFloat("");
+    setCountedCash("");
+    setClosingNotes("");
+    getCurrentShift()
+      .then((res) => {
+        if (!active) return;
+        if (res.ok) setCurrentShift(res.data);
+        else setLoadError(res.error);
+      })
+      .catch(() => {
+        if (active) setLoadError(t("Couldn’t load the shift. Close this window and try again.", "सिफ्ट खोल्न सकिएन। यो झ्याल बन्द गरेर फेरि प्रयास गर्नुहोस्।"));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [isOpen, lang]);
 
   async function handleOpenShift() {
     if (!cashierName.trim()) {
       toast.error(lang === "ne" ? "क्यासियरको नाम लेख्नुहोस्।" : "Enter cashier's name.");
       return;
     }
+    const float = Number(openingFloat);
+    if (!openingFloat.trim() || !Number.isFinite(float) || float < 0) {
+      toast.error(t("Enter the cash already in the drawer, or 0 if it’s empty.", "दराजमा भएको नगद वा खाली भए ० लेख्नुहोस्।"));
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await openShift({
         cashierName: cashierName.trim(),
-        openingFloat: parseFloat(openingFloat) || 0,
+        openingFloat: float,
       });
       if (res.ok) {
         toast.success(
@@ -88,6 +113,8 @@ export function ShiftDialog({
       } else {
         toast.error(res.error);
       }
+    } catch {
+      toast.error(t("Couldn’t save the shift. Check its status before trying again.", "सिफ्ट सुरक्षित गर्न सकिएन। फेरि प्रयास गर्नुअघि अवस्था जाँच्नुहोस्।"));
     } finally {
       setSubmitting(false);
     }
@@ -119,6 +146,8 @@ export function ShiftDialog({
       } else {
         toast.error(res.error);
       }
+    } catch {
+      toast.error(t("Couldn’t save the shift. Check its status before trying again.", "सिफ्ट सुरक्षित गर्न सकिएन। फेरि प्रयास गर्नुअघि अवस्था जाँच्नुहोस्।"));
     } finally {
       setSubmitting(false);
     }
@@ -127,13 +156,15 @@ export function ShiftDialog({
   if (!isOpen) return null;
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open && !submitting) onClose(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-ink">
             <Clock className="h-5 w-5 text-brand" />
             <span>
-              {currentShift
+              {loading || loadError
+                ? t("Cashier shift", "क्यासियर सिफ्ट")
+                : currentShift
                 ? lang === "ne"
                   ? "सिफ्ट बन्द तथा नगद हिसाब (End Shift)"
                   : "Close Cashier Shift"
@@ -143,7 +174,11 @@ export function ShiftDialog({
             </span>
           </DialogTitle>
           <DialogDescription>
-            {currentShift
+            {loading
+              ? t("Checking the current shift…", "चालु सिफ्ट जाँच्दै…")
+              : loadError
+              ? t("The shift status is unavailable.", "सिफ्टको अवस्था उपलब्ध छैन।")
+              : currentShift
               ? lang === "ne"
                 ? `चालु सिफ्ट: ${currentShift.cashierName} (सुरु: ${new Date(currentShift.openedAt).toLocaleTimeString()})`
                 : `Active Shift: ${currentShift.cashierName} · Count cash in drawer to close.`
@@ -157,6 +192,8 @@ export function ShiftDialog({
           <div className="flex h-32 items-center justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-brand" />
           </div>
+        ) : loadError ? (
+          <p role="alert" className="text-sm text-danger">{loadError}</p>
         ) : currentShift ? (
           /* ── CLOSE SHIFT MODAL ── */
           <div className="space-y-4 py-2">
@@ -176,10 +213,11 @@ export function ShiftDialog({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-ink-muted uppercase">
+              <label htmlFor={countedId} className="text-xs font-bold text-ink-muted uppercase">
                 {lang === "ne" ? "दराजमा गनिएको कुल नगद (रु.) *" : "Counted Cash in Drawer (Rs.) *"}
               </label>
               <Input
+                id={countedId}
                 type="number"
                 inputMode="decimal"
                 min="0"
@@ -193,10 +231,11 @@ export function ShiftDialog({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-ink-muted uppercase">
+              <label htmlFor={notesId} className="text-xs font-bold text-ink-muted uppercase">
                 {lang === "ne" ? "कैफियत / टिप्पणी" : "Shift Closing Notes"}
               </label>
               <Input
+                id={notesId}
                 value={closingNotes}
                 onChange={(e) => setClosingNotes(e.target.value)}
                 placeholder={lang === "ne" ? "जस्तै, खुद्रा पैसा अपुग, थप नगद राखियो" : "e.g. Short on Rs. 10 notes"}
@@ -208,10 +247,11 @@ export function ShiftDialog({
           /* ── OPEN SHIFT MODAL ── */
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-ink-muted uppercase">
+              <label htmlFor={cashierId} className="text-xs font-bold text-ink-muted uppercase">
                 {lang === "ne" ? "क्यासियरको नाम *" : "Cashier Name *"}
               </label>
               <Input
+                id={cashierId}
                 value={cashierName}
                 onChange={(e) => setCashierName(e.target.value)}
                 placeholder="e.g. Ramesh / Milan"
@@ -220,17 +260,18 @@ export function ShiftDialog({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-ink-muted uppercase">
+              <label htmlFor={openingId} className="text-xs font-bold text-ink-muted uppercase">
                 {lang === "ne" ? "सुरुवाती खुद्रा नगद (Opening Float Rs.)" : "Opening Drawer Float (Rs.)"}
               </label>
               <Input
+                id={openingId}
                 type="number"
                 inputMode="decimal"
                 min="0"
-                step="100"
+                step="any"
                 value={openingFloat}
                 onChange={(e) => setOpeningFloat(e.target.value)}
-                placeholder="1000"
+                placeholder="0.00"
                 className="font-mono text-sm font-bold"
               />
               <p className="text-xs text-ink-muted">
@@ -243,7 +284,7 @@ export function ShiftDialog({
         )}
 
         <DialogFooter showCloseButton>
-          {currentShift ? (
+          {loading || loadError ? null : currentShift ? (
             <Button
               variant="destructive-solid"
               onClick={handleCloseShift}
@@ -255,7 +296,7 @@ export function ShiftDialog({
           ) : (
             <Button
               onClick={handleOpenShift}
-              disabled={submitting || !cashierName.trim()}
+              disabled={submitting || !cashierName.trim() || !openingFloat.trim()}
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
               <span>{lang === "ne" ? "सिफ्ट सुरु गर्नुहोस्" : "Start Shift"}</span>

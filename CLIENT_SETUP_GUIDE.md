@@ -12,6 +12,8 @@
 3. A **Kirana POS** shortcut will appear on your Desktop and Start Menu.
 4. Click the icon to launch the POS counter.
 
+Kirana automatically uses a smaller database cache on Windows computers with 4 GB of RAM or less. Pricing and checkout run on the shop computer and work offline.
+
 ### macOS (Apple Silicon M1/M2/M3/M4 or Intel)
 1. Download the installer matching your Mac model:
    * **Apple Silicon (M1, M2, M3, M4):** `Kirana-POS-vX.X.X-macOS-AppleSilicon-M1-M2-M3.dmg`
@@ -92,10 +94,11 @@ The recovery tool:
 
 ## 5. Software Updates
 
-1. When a new version is released, download the latest `.exe` or `.dmg`.
-2. Run the installer.
+1. Save a fresh backup from **Shop settings → Backups** and keep a copy off the shop computer.
+2. Close Kirana and run the installer for your computer.
 3. On first boot of the new version:
    * Kirana **blocks all writers** and takes an automatic safety snapshot (`pre-migration-<timestamp>.db`).
    * Applies any new database columns cleanly via versioned migrations.
    * If any migration error occurs, it rolls back to the pre-migration snapshot automatically.
    * Your customer khata, cash drawer history, and active inventory remain 100% intact.
+4. Before opening the till, check the last receipt, one customer balance, and one stock count. Verify barcode scanning and receipt printing with the shop's actual hardware.

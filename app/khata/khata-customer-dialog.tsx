@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { FormField, parseInputNumber } from "@/components/form-field";
+import { parseOptionalNumber } from "@/components/form-field";
 import type { CustomerOption } from "@/lib/types";
 import { useLanguage } from "@/components/language";
 import { createCustomer, updateCustomer } from "@/actions/shop-actions";
@@ -28,6 +28,7 @@ export function KhataCustomerDialog({
   onSaved: () => void;
 }) {
   const { lang, t } = useLanguage();
+  const fieldId = useId();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
@@ -52,109 +53,60 @@ export function KhataCustomerDialog({
 
   if (!target) return null;
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function saveCustomer(keepOpen = false) {
     if (saving || !target) return;
-
     if (!name.trim()) {
-      toast.error(lang === "ne" ? "ग्राहकको नाम आवश्यक छ।" : "Customer name is required.");
-      return;
-    }
-    if (!address.trim()) {
-      toast.error(lang === "ne" ? "ठेगाना आवश्यक छ।" : "Address is required.");
+      toast.error(t("Enter the customer’s name.", "ग्राहकको नाम लेख्नुहोस्।"));
+      nameInputRef.current?.focus();
       return;
     }
 
-    const limitVal = parseFloat(creditLimitStr);
-    const creditLimit = !isNaN(limitVal) && limitVal > 0 ? limitVal : null;
+    const limit = parseOptionalNumber(creditLimitStr);
+    if ("error" in limit) {
+      toast.error(t("Enter a valid credit limit, or leave it blank.", "मान्य उधारो सीमा लेख्नुहोस् वा खाली राख्नुहोस्।"));
+      return;
+    }
 
     setSaving(true);
     try {
-      if (target.mode === "new") {
-        const res = await createCustomer({
-          name: name.trim(),
-          phone: phone.trim(),
-          address: address.trim(),
-          creditLimit,
-        });
-
-        if (!res.ok) {
-          toast.error(res.error);
-          return;
-        }
-
-        toast.success(lang === "ne" ? `${name} खातामा थपियो।` : `${name} added to khata.`);
-      } else {
-        const res = await updateCustomer(target.customer.id, {
-          name: name.trim(),
-          phone: phone.trim(),
-          address: address.trim(),
-          creditLimit,
-        });
-
-        if (!res.ok) {
-          toast.error(res.error);
-          return;
-        }
-
-        toast.success(lang === "ne" ? "ग्राहकको विवरण अद्यावधिक भयो।" : "Customer updated.");
+      const input = {
+        name: name.trim(),
+        phone: phone.trim(),
+        address: address.trim(),
+        creditLimit: limit.value,
+      };
+      const result = target.mode === "new"
+        ? await createCustomer(input)
+        : await updateCustomer(target.customer.id, input);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
       }
 
+      toast.success(target.mode === "new"
+        ? t(`${input.name} added to khata.`, `${input.name} खातामा थपियो।`)
+        : t("Customer updated.", "ग्राहकको विवरण अद्यावधिक भयो।"));
       onSaved();
-      onClose();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to save customer");
+      if (!keepOpen) {
+        onClose();
+        return;
+      }
+
+      setName("");
+      setPhone("");
+      setAddress("");
+      setCreditLimitStr("");
+      nameInputRef.current?.focus();
+    } catch {
+      toast.error(t("Couldn’t save the customer. Try again.", "ग्राहक सुरक्षित गर्न सकिएन। फेरि प्रयास गर्नुहोस्।"));
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleSaveAndAddAnother() {
-    if (saving || target?.mode !== "new") return;
-
-    if (!name.trim()) {
-      toast.error(lang === "ne" ? "ग्राहकको नाम आवश्यक छ।" : "Customer name is required.");
-      nameInputRef.current?.focus();
-      return;
-    }
-    if (!address.trim()) {
-      toast.error(lang === "ne" ? "ठेगाना आवश्यक छ।" : "Address is required.");
-      return;
-    }
-
-    const limitVal = parseFloat(creditLimitStr);
-    const creditLimit = !isNaN(limitVal) && limitVal > 0 ? limitVal : null;
-
-    setSaving(true);
-    try {
-      const res = await createCustomer({
-        name: name.trim(),
-        phone: phone.trim(),
-        address: address.trim(),
-        creditLimit,
-      });
-
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-
-      toast.success(
-        lang === "ne"
-          ? `${name} खातामा थपियो! अर्को ग्राहक थप्नुहोस्।`
-          : `${name} added to khata! Ready for next customer.`
-      );
-      onSaved();
-      setName("");
-      setPhone("");
-      setAddress("");
-      setCreditLimitStr("");
-      setTimeout(() => nameInputRef.current?.focus(), 50);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to save customer");
-    } finally {
-      setSaving(false);
-    }
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    void saveCustomer();
   }
 
   return (
@@ -170,16 +122,17 @@ export function KhataCustomerDialog({
             <DialogDescription>
               {lang === "ne"
                 ? "नियमित उधारो खाता तथा सम्पर्क विवरण।"
-                : "Record customer details for credit tracking and reminders."}
+                : "Start with a name. Add contact details or a credit limit when you need them."}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-ink-muted uppercase">
-                {lang === "ne" ? "ग्राहकको नाम *" : "Customer Name *"}
+              <label htmlFor={`${fieldId}-name`} className="text-xs font-semibold text-ink-muted">
+                {t("Customer name", "ग्राहकको नाम")}
               </label>
               <Input
+                id={`${fieldId}-name`}
                 ref={nameInputRef}
                 autoFocus
                 required
@@ -190,10 +143,11 @@ export function KhataCustomerDialog({
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-ink-muted uppercase">
-                {lang === "ne" ? "फोन नम्बर" : "Phone Number"}
+              <label htmlFor={`${fieldId}-phone`} className="text-xs font-semibold text-ink-muted">
+                {t("Phone number (optional)", "फोन नम्बर (वैकल्पिक)")}
               </label>
               <Input
+                id={`${fieldId}-phone`}
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
@@ -202,11 +156,11 @@ export function KhataCustomerDialog({
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-ink-muted uppercase">
-                {lang === "ne" ? "ठेगाना / टोल *" : "Address / Area *"}
+              <label htmlFor={`${fieldId}-address`} className="text-xs font-semibold text-ink-muted">
+                {t("Address (optional)", "ठेगाना (वैकल्पिक)")}
               </label>
               <Input
-                required
+                id={`${fieldId}-address`}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="e.g. Gaindakot Ward No. 1, Milan Chowk"
@@ -215,18 +169,19 @@ export function KhataCustomerDialog({
 
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-ink-muted uppercase">
-                  {lang === "ne" ? "उधारो सीमा (रु.)" : "Credit Limit (Rs.)"}
+                <label htmlFor={`${fieldId}-limit`} className="text-xs font-semibold text-ink-muted">
+                  {t("Credit limit (Rs.)", "उधारो सीमा (रु.)")}
                 </label>
                 <span className="text-xs text-ink-muted">
                   {lang === "ne" ? "ऐच्छिक" : "Optional"}
                 </span>
               </div>
               <Input
+                id={`${fieldId}-limit`}
                 type="number"
                 inputMode="decimal"
                 min="0"
-                step="100"
+                step="any"
                 value={creditLimitStr}
                 onChange={(e) => setCreditLimitStr(e.target.value)}
                 placeholder={lang === "ne" ? "जस्तै, ५००० (८०% मा सतर्क, १००% मा रोक्छ)" : "e.g. 5000 (Warns @ 80%, blocks @ 100%)"}
@@ -239,7 +194,7 @@ export function KhataCustomerDialog({
               <Button
                 type="button"
                 variant="secondary"
-                onClick={handleSaveAndAddAnother}
+                onClick={() => void saveCustomer(true)}
                 disabled={saving}
                 className="gap-1.5 cursor-pointer"
               >

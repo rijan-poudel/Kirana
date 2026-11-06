@@ -15,6 +15,9 @@ export type RangeSummaryData = {
   discountsGiven: number;
   cashFromSales: number;
   creditPayments: number;
+  advanceRefunded: number;
+  cashRefundsFromReturns: number;
+  supplierCashOut: number;
   udharoAdded: number;
   totalCash: number;
   profitToday: number | null;
@@ -80,7 +83,10 @@ function RangeSummarySheet({ summary }: { summary: RangeSummaryData }) {
     ["Bhaansi (discounts) given", formatNPR(summary.discountsGiven)],
     ["Cash from sales", formatNPR(summary.cashFromSales)],
     ["Credit payments received", formatNPR(summary.creditPayments)],
-    ["Total cash in hand", formatNPR(summary.totalCash)],
+    ["Advance refunds", formatNPR(summary.advanceRefunded)],
+    ["Cash refunds on returns", formatNPR(summary.cashRefundsFromReturns)],
+    ["Cash paid to suppliers", formatNPR(summary.supplierCashOut)],
+    ["Net cash movement", formatNPR(summary.totalCash)],
     ["Udharo added", formatNPR(summary.udharoAdded)],
   ];
   if (summary.purchasesTotal !== null) {

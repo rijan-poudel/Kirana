@@ -1,5 +1,6 @@
-import { NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 import prisma from "@/lib/prisma";
+import { saleCost } from "@/lib/sale-cost";
 import { receiptLabel } from "@/lib/bill-number";
 import { MONEY_IN_TYPE, MONEY_OUT_TYPE, isMoneyOut } from "@/lib/transaction-types";
 import { formatQuantity, round2 } from "@/lib/format";
@@ -28,7 +29,7 @@ function csvCell(value: string | number | null): string {
   const text = value === null ? "" : String(value);
   // Guard spreadsheet formula injection: a leading = + - @ tab would execute
   // as a formula when the accountant opens the file. Prefix with a quote.
-  const guarded = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  const guarded = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
   // Quote anything with a comma, quote or newline; double the quotes inside.
   return /[",\n]/.test(guarded) ? `"${guarded.replace(/"/g, '""')}"` : guarded;
 }
@@ -107,7 +108,7 @@ export async function GET(request: NextRequest) {
         orderBy: { createdAt: "asc" },
         include: {
           customer: { select: { name: true } },
-          items: { include: { product: { select: { name: true, baseUnit: true } } } },
+          items: { include: { product: { select: { name: true, baseUnit: true, costPrice: true } } } },
         },
       }),
       prisma.transaction.findMany({
@@ -136,12 +137,15 @@ export async function GET(request: NextRequest) {
         "Due",
         "Status",
         "Operator",
+        "Cost of goods",
+        "Gross profit",
       ].join(","),
     );
     for (const t of sales) {
       const itemsText = t.items
         .map((i) => `${formatQuantity(i.quantity)} ${i.product.name}${i.unitName ? ` (${i.unitName})` : ""}`)
         .join("; ");
+      const cost = saleCost(t);
       const gross = round2(t.totalAmount + t.discountAmount);
       const taxable = t.taxableAmount ?? (t.isPanBill ? round2(t.totalAmount / 1.13) : 0);
       const vat = t.vatAmount ?? (t.isPanBill ? round2(t.totalAmount - taxable) : 0);
@@ -169,6 +173,8 @@ export async function GET(request: NextRequest) {
           Math.max(round2(t.totalAmount - t.paidAmount), 0).toFixed(2),
           t.paymentStatus,
           t.operatorName ?? "",
+          cost === null ? null : round2(cost),
+          cost === null ? null : round2(t.totalAmount - cost),
         ]
           .map(csvCell)
           .join(","),
@@ -195,6 +201,8 @@ export async function GET(request: NextRequest) {
           "0.00",
           "PAID",
           p.operatorName ?? "",
+          null,
+          null,
         ]
           .map(csvCell)
           .join(","),

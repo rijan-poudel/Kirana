@@ -212,6 +212,17 @@ async function run() {
     assert.match(retOver.error, /Cannot return more than purchased/i);
     console.log("  ok   D1: return exceeding quantity rejected");
 
+    const repeatedLines = await processReturn({
+      transactionId: billB.data.transactionId,
+      customerId: customer.id,
+      items: [
+        { productId: p1.id, quantity: 2, unitPrice: 100 },
+        { productId: p1.id, quantity: 1, unitPrice: 100 },
+      ],
+      refundMethod: "CASH",
+    });
+    assert.equal(repeatedLines.ok, false, "duplicate return lines cannot exceed the remaining quantity");
+
     // D2: Return twice exceeding remaining quantity
     // First return 2 (which reaches the sold cap of 3)
     const retD2_1 = await processReturn({

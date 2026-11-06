@@ -17,6 +17,9 @@ export type DaySummaryData = {
   discountsGiven: number;
   cashFromSales: number;
   creditPayments: number;
+  advanceRefunded: number;
+  cashRefundsFromReturns: number;
+  supplierCashOut: number;
   udharoAdded: number;
   totalCash: number;
   profitToday: number | null;
@@ -87,7 +90,10 @@ function DaySummarySheet({ summary, rows }: { summary: DaySummaryData; rows: Rep
   const totals: [string, string][] = [
     ["Cash from sales", formatNPR(summary.cashFromSales)],
     ["Credit payments received", formatNPR(summary.creditPayments)],
-    ["Total cash in hand", formatNPR(summary.totalCash)],
+    ["Advance refunds", formatNPR(summary.advanceRefunded)],
+    ["Cash refunds on returns", formatNPR(summary.cashRefundsFromReturns)],
+    ["Cash paid to suppliers", formatNPR(summary.supplierCashOut)],
+    ["Net cash movement", formatNPR(summary.totalCash)],
     ["Udharo added today", formatNPR(summary.udharoAdded)],
     ["Bhaansi (discounts) given", formatNPR(summary.discountsGiven)],
   ];

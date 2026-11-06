@@ -34,6 +34,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { VoidImpact } from "@/components/counter/void-impact";
 import { voidTransaction } from "@/actions/shop-actions";
 import { useBooksAction } from "@/components/use-books-action";
 import { formatNPR, formatQuantity, formatTime } from "@/lib/format";
@@ -155,8 +156,9 @@ export default function TransactionsTable({
     });
     setBusy(false);
     // A locked refusal is already showing the PIN prompt — don't also toast it.
-    if (!response.ok && response.code !== "LOCKED") {
-      toast.error(response.error);
+    if (!response.ok) {
+      if (response.code === "LOCKED") setVoidTarget(null);
+      else toast.error(response.error);
     }
   }
 
@@ -467,24 +469,15 @@ export default function TransactionsTable({
                 ? isMoneyOut(voidTarget.typeLabel)
                   ? t("The refunded amount goes back onto the customer's advance and the record is removed.", "फिर्ता गरिएको रकम ग्राहकको अग्रिममा फर्किन्छ र अभिलेख हटाइन्छ।")
                   : t("The payment amount goes back onto the customer's khata and the record is removed.", "भुक्तानीको रकम ग्राहकको खातामा फर्किन्छ र अभिलेख हटाइन्छ।")
-                : t("Everything is rolled back: items return to the shelf, any udharo amount leaves the customer's khata, and the record is removed. Use this for wrong bills.", "सबै फर्किन्छ: सामान सेल्फमा जान्छ, उधारो खाताबाट घट्छ, र अभिलेख हटाइन्छ। गलत बिलका लागि प्रयोग गर्नुहोस्।")}
+                : t("Review the changes before voiding the bill. The correction is recorded in change history.", "सबै फर्किन्छ: सामान सेल्फमा जान्छ, उधारो खाताबाट घट्छ, र अभिलेख हटाइन्छ। गलत बिलका लागि प्रयोग गर्नुहोस्।")}
             </DialogDescription>
           </DialogHeader>
-          {voidTarget && (
-            <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
-              <p className="font-semibold text-foreground">
-                {voidTarget.customerName ?? t("Cash walk-in", "नगद ग्राहक")} — {formatNPR(voidTarget.totalAmount)}
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {voidTarget.items.map((item) => `${formatQuantity(item.quantity)} ${item.name}`).join(", ")}
-              </p>
-              {voidTarget.discountAmount > 0 && (
-                <p className="mt-0.5 text-xs font-semibold text-rose-600">
-                  {t("Discount given:", "छूट दिइयो:")} −{formatNPR(voidTarget.discountAmount)}
-                  {voidTarget.discountNote ? ` (${voidTarget.discountNote})` : ""}
-                </p>
-              )}
-            </div>
+          {voidTarget && isSaleType(voidTarget.typeLabel) ? (
+            <VoidImpact bill={{ ...voidTarget, customerLabel: voidTarget.customerName }} />
+          ) : voidTarget && (
+            <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm font-semibold">
+              {voidTarget.customerName} · {formatNPR(voidTarget.totalAmount)}
+            </p>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setVoidTarget(null)}>

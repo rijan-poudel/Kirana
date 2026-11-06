@@ -81,6 +81,11 @@ assert.strictEqual(row2.retailPrice, 120.0);
 checkDb2.close();
 console.log("   ✓ Existing data preserved and baselined cleanly");
 
+const repeat = runPreFlightMigrations(testDb2, mockMigrationsDir);
+assert.strictEqual(repeat.ok, true);
+assert.strictEqual(repeat.appliedCount, 0);
+assert.strictEqual(repeat.snapshotPath, undefined, "An up-to-date database needs no upgrade snapshot");
+
 // Test Scenario 3: Pre-migration Snapshot Integrity
 console.log("-> Test 3: Snapshot integrity validation");
 const validation = verifyDatabaseIntegrity(res2.snapshotPath!);
@@ -102,7 +107,10 @@ console.log("   ✓ Downgrade successfully detected and blocked");
 
 // Test Scenario 5: Faulty Migration Rollback to Snapshot
 console.log("-> Test 5: Broken migration rollback");
-const faultyMigrationDir = path.join(mockMigrationsDir, "20261102000000_broken");
+const validMigrationDir = path.join(mockMigrationsDir, "20261102000000_valid");
+fs.mkdirSync(validMigrationDir, { recursive: true });
+fs.writeFileSync(path.join(validMigrationDir, "migration.sql"), 'CREATE TABLE "EarlierChange" ("id" TEXT);');
+const faultyMigrationDir = path.join(mockMigrationsDir, "20261103000000_broken");
 fs.mkdirSync(faultyMigrationDir, { recursive: true });
 fs.writeFileSync(
   path.join(faultyMigrationDir, "migration.sql"),
@@ -117,7 +125,7 @@ assert.strictEqual(res5.ok, false, "Faulty migration must fail");
 
 // Verify that testDb2 is still intact and does not have ValidTable
 const checkDb5 = new DatabaseSync(testDb2);
-const hasValidTable = (checkDb5.prepare(`SELECT count(*) as cnt FROM sqlite_master WHERE type='table' AND name='ValidTable';`).get() as { cnt: number }).cnt > 0;
+const hasValidTable = (checkDb5.prepare(`SELECT count(*) as cnt FROM sqlite_master WHERE type='table' AND name IN ('ValidTable', 'EarlierChange');`).get() as { cnt: number }).cnt > 0;
 assert.strictEqual(hasValidTable, false, "Rolled-back database must not retain partial tables");
 const row5 = checkDb5.prepare(`SELECT * FROM "Product" WHERE id='p1';`).get() as { name: string };
 assert.strictEqual(row5.name, "Basmati Rice", "Existing data must remain untouched after rollback");

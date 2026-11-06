@@ -109,6 +109,31 @@ try {
     eq("sita balance owes Rs. 250", sitaReloaded?.currentBalance, 250);
   }
 
+  const mismatched = await checkout({
+    type: "RETAIL",
+    customerId: null,
+    newCustomer: null,
+    items: [{ productId: oil.id, quantity: 1 }],
+    paidAmount: 250,
+    payments: [{ method: "CASH", amount: 100 }, { method: "FONEPAY", amount: 149.99 }],
+  });
+  check("a one-paisa tender mismatch is rejected", !mismatched.ok);
+
+  await prisma.customer.update({ where: { id: sita.id }, data: { currentBalance: -100 } });
+  const withAdvance = await checkout({
+    type: "RETAIL",
+    customerId: sita.id,
+    newCustomer: null,
+    items: [{ productId: oil.id, quantity: 1 }],
+    paidAmount: 50,
+    payments: [{ method: "FONEPAY", amount: 50 }, { method: "UDHARO", amount: 200 }],
+  });
+  check("split tender with advance succeeds", withAdvance.ok, withAdvance.ok ? "" : withAdvance.error);
+  if (withAdvance.ok) {
+    eq("advance used is Rs. 100", withAdvance.data.advanceApplied, 100);
+    eq("payment ledger records only new udharo", withAdvance.data.payments?.find((payment) => payment.method === "UDHARO")?.amount, 100);
+  }
+
   console.log("all split tender payment tests passed\n");
 } finally {
   await prisma.$disconnect();

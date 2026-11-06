@@ -13,6 +13,9 @@ import { getLang, tFor } from "@/lib/server-lang";
 const ACTION_LABEL: Record<string, { en: string; ne: string; variant: "destructive" | "warning" | "success" | "info" | "muted" }> = {
   void: { en: "Voided", ne: "रद्द", variant: "destructive" },
   edit_bill: { en: "Corrected", ne: "सच्याइयो", variant: "warning" },
+  pricing_setting: { en: "Pricing settings", ne: "मूल्य सेटिङ", variant: "warning" },
+  pricing_sale: { en: "Sale pricing", ne: "बिक्री मूल्य", variant: "info" },
+  pricing_discarded: { en: "Cleared cart", ne: "खाली बिल", variant: "muted" },
   price_change: { en: "Prices", ne: "दर", variant: "warning" },
   product_update: { en: "Product", ne: "सामान", variant: "muted" },
   stock_adjust: { en: "Stock", ne: "स्टक", variant: "muted" },

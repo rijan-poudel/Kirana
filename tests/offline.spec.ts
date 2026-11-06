@@ -14,42 +14,19 @@ test.describe("Offline & Zero-External-Asset Verification", () => {
       return route.continue();
     });
 
-    // 1. Visit Counter (POS)
-    await page.goto("/");
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("body")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Proceed to Payment|बिल भुक्तानी गर्नुहोस्/i })).toBeVisible();
-
-    // 2. Visit Inventory
-    await page.goto("/inventory");
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("body")).toBeVisible();
-
-    // 3. Visit Customers
-    await page.goto("/customers");
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("body")).toBeVisible();
-
-    // 4. Visit Suppliers
-    await page.goto("/suppliers");
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("body")).toBeVisible();
-
-    // 5. Visit Reports
-    await page.goto("/reports");
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("body")).toBeVisible();
-
-    // 6. Visit Reorder
-    await page.goto("/reorder");
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("body")).toBeVisible();
+    for (const path of ["/", "/inventory", "/khata", "/suppliers", "/reports", "/reorder"]) {
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(200);
+      await page.waitForLoadState("networkidle");
+      await expect(page.locator("main")).toBeVisible();
+      if (path === "/reports") await expect(page.locator(".recharts-wrapper").first()).toBeVisible();
+    }
 
     // Assert that zero external requests were attempted
     expect(externalRequests).toEqual([]);
   });
 
-  test("verifies self-hosted font styling is loaded and applied", async ({ page }) => {
+  test("applies the configured local font stack", async ({ page }) => {
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 

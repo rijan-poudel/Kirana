@@ -159,13 +159,15 @@ export function SettleDialog({
   const { t } = useLanguage();
   const [paymentType, setPaymentType] = useState<"CASH" | "KHATA" | "ONLINE">("CASH");
   const [notes, setNotes] = useState("");
+  const [cost, setCost] = useState("");
+  const textOnly = log.items.length === 0;
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit() {
-    if (paymentType === "KHATA" && !log.customerName) return;
+    if (submitting || (paymentType === "KHATA" && !log.customerName) || (textOnly && !(Number(cost) > 0))) return;
     setSubmitting(true);
     try {
-      const response = await settleDelivery(log.id, notes, paymentType);
+      const response = await settleDelivery(log.id, notes, paymentType, textOnly ? Number(cost) : undefined);
       if (response.ok) {
         toast.success(
           t(
@@ -197,13 +199,14 @@ export function SettleDialog({
               ` · ${log.customerName}'s khata: ${formatNPR(log.customerBalance)}`}
           </DialogDescription>
         </DialogHeader>
-        {log.items.length === 0 && (
-          <p className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs font-medium text-warning-foreground">
-            {t(
-              "This order was logged as a text summary only — settling it raises a bill with no item lines, which shows in Reports as revenue with no cost of goods.",
-              "यो अर्डर केवल विवरणको रूपमा राखिएको थियो — सामान बिनाको बिल बन्छ."
-            )}
-          </p>
+        {textOnly && (
+          <FormField
+            label={t("Total stock cost (Rs.)", "जम्मा स्टक लागत (रु.)")}
+            htmlFor="delivery-stock-cost"
+            hint={t("The owner must enter the actual cost of the goods in this text-only delivery.", "विवरणमा मात्र रहेको यो डेलिभरीका सामानको वास्तविक लागत मालिकले लेख्नुपर्छ।")}
+          >
+            <Input id="delivery-stock-cost" type="number" inputMode="decimal" min="0.01" step="0.01" value={cost} onChange={(event) => setCost(event.target.value)} />
+          </FormField>
         )}
         <div className="space-y-3">
           <FormField label={t("Payment Method", "भुक्तानी विधि")}>
@@ -270,7 +273,7 @@ export function SettleDialog({
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={submitting || (paymentType === "KHATA" && !log.customerName)}
+            disabled={submitting || (paymentType === "KHATA" && !log.customerName) || (textOnly && !(Number(cost) > 0))}
           >
             {submitting ? <Loader2 className="animate-spin" /> : <CheckCircle2 size={16} />}
             {t("Settle", "मिलाउनुहोस्")} {formatNPR(log.totalValue)}

@@ -17,9 +17,10 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { CustomerOption, PriceMode, ProductCardData } from "@/lib/types";
-import { previewSalesBillNumber } from "@/actions/shop-actions";
+import { previewSalesBillNumber, recordDiscardedPricing } from "@/actions/shop-actions";
 import { useLanguage } from "@/components/language";
 import { useCart } from "@/hooks/use-cart";
+import { useCartPricing } from "@/hooks/use-cart-pricing";
 import { useHeldBills } from "@/hooks/use-held-bills";
 import { useScanner } from "@/hooks/use-scanner";
 import { useTabLock } from "@/hooks/use-tab-lock";
@@ -35,10 +36,13 @@ import CustomerPicker from "./customer-picker";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { playSuccessChime } from "@/lib/scan-sound";
 import { cn } from "@/lib/utils";
+import { round2 } from "@/lib/format";
+import { readPendingCheckout, storePendingCheckout, type PendingCheckout } from "@/lib/pending-checkout";
+import { CART_STORAGE_KEY, PINNED_CUSTOMER_STORAGE_KEY } from "@/lib/constants";
 
 export default function CounterClient({
   products: initialProducts,
-  customers,
+  customers: serverCustomers,
   quickIds,
   paymentQrDataUrl,
   receiptWidthMm,
@@ -66,17 +70,48 @@ export default function CounterClient({
 
   // Combined product catalog (props + local mid-scan additions)
   const products = useMemo(
-    () => [...localProducts, ...initialProducts],
+    () => {
+      const serverIds = new Set(initialProducts.map((product) => product.id));
+      return [...localProducts.filter((product) => !serverIds.has(product.id)), ...initialProducts];
+    },
     [localProducts, initialProducts]
   );
+
+  const [localCustomers, setLocalCustomers] = useState<CustomerOption[]>([]);
+  const customers = useMemo(() => {
+    const serverIds = new Set(serverCustomers.map((customer) => customer.id));
+    return [...localCustomers.filter((customer) => !serverIds.has(customer.id)), ...serverCustomers];
+  }, [localCustomers, serverCustomers]);
+  const [recentIds, setRecentIds] = useState<string[]>([]);
+  const [selectedLineKey, setSelectedLineKey] = useState<string | null>(null);
 
   // Phone tab view: "shelf" vs "bill" (< 768px only)
   const [mobileTab, setMobileTab] = useState<"shelf" | "bill">("shelf");
 
   // Inline checkout panel state
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [pendingCheckout, setPendingCheckout] = useState<PendingCheckout | null>(null);
+
+  useEffect(() => {
+    const attempt = readPendingCheckout();
+    if (!attempt) return;
+    setPendingCheckout(attempt);
+    setMode(attempt.input.type === "WHOLESALE" ? "wholesale" : "retail");
+    setPanMode(attempt.input.isPanBill ?? false);
+    const discount = attempt.input.discount;
+    if (discount) setCartDiscount({ type: discount.type, value: discount.value, note: discount.note ?? undefined });
+    setMobileTab("bill");
+    setCheckoutOpen(true);
+  }, []);
+
+  function updatePendingCheckout(attempt: PendingCheckout | null) {
+    storePendingCheckout(attempt);
+    setPendingCheckout(attempt);
+  }
+
   const [customerPickerModalOpen, setCustomerPickerModalOpen] = useState(false);
   const [returnDialogOpen, setReturnDialogOpen] = useState(false);
+  const [returnBillId, setReturnBillId] = useState<string | null>(null);
   const [recentBillsOpen, setRecentBillsOpen] = useState(false);
 
   // Counter quick discount
@@ -112,8 +147,49 @@ export default function CounterClient({
     updateRate,
     changeUnit,
     clearCart,
-    subtotal,
   } = useCart(products, mode);
+  const pricing = useCartPricing(cart, products, pinnedCustomerId, mode, panMode);
+  const subtotal = pricing.subtotal;
+
+  function addProduct(product: ProductCardData) {
+    addToCart(product);
+    setSelectedLineKey(null);
+    setRecentIds((previous) => [product.id, ...previous.filter((id) => id !== product.id)].slice(0, 8));
+  }
+
+  const billRevision = useRef(0);
+  function openCheckout() {
+    if (cart.length === 0) return;
+    if (!pricing.ready) {
+      toast.error(pricing.error ?? "Checking prices. Try again in a moment.");
+      return;
+    }
+    billRevision.current += 1;
+    setMobileTab("bill");
+    setCheckoutOpen(true);
+  }
+
+  function removeBillLine(productId: string, unitName: string) {
+    const removed = cart.find((line) => line.productId === productId && line.unitName === unitName);
+    if (!removed) return;
+    const revision = billRevision.current;
+    removeFromCart(productId, unitName);
+    toast.info(t("Item removed from bill", "बिलबाट सामान हटाइयो"), {
+      duration: 5000,
+      action: {
+        label: t("Undo", "फिर्ता ल्याउनुहोस्"),
+        onClick: () => {
+          if (billRevision.current !== revision) return;
+          setCart((previous) => {
+            const match = previous.find((line) => line.productId === productId && line.unitName === unitName);
+            return match
+              ? previous.map((line) => line === match ? { ...line, quantity: round2(line.quantity + removed.quantity) } : line)
+              : [...previous, removed];
+          });
+        },
+      },
+    });
+  }
 
   // Held bills hook
   const { heldBills, holdCurrentBill, restoreHeldBill, removeHeldBill } =
@@ -130,13 +206,9 @@ export default function CounterClient({
     playModeSwitchSound,
   } = useScanner({
     products,
+    enabled: !checkoutOpen,
     onScanMatch: (product) => {
-      if (checkoutOpen) {
-        clearCart();
-        setCartDiscount({ type: "none", value: 0 });
-        setCheckoutOpen(false);
-      }
-      addToCart(product);
+      addProduct(product);
       toast.success(
         lang === "ne"
           ? `${product.name} बिलमा थपियो`
@@ -148,60 +220,53 @@ export default function CounterClient({
     },
   });
 
-  // ── Remote Phone Scanner Listener ──
-  // Listens for barcodes beamed from the phone scanner (/scan) over the shop WiFi
+  const receivePhoneScan = useRef<(barcode: string) => void>(() => {});
   useEffect(() => {
-    let lastTime = Date.now();
-    let isMounted = true;
-
-    const interval = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/remote-scan?since=${lastTime}`);
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!isMounted || !data.ok || !Array.isArray(data.scans)) return;
-
-        if (data.serverTime) {
-          lastTime = data.serverTime;
-        }
-
-        for (const scan of data.scans) {
-          const code = String(scan.barcode).trim();
-          if (!code) continue;
-          const match = products.find((p) => p.barcode && p.barcode.trim() === code);
-          playScanBeep();
-          if (match) {
-            if (checkoutOpen) {
-              clearCart();
-              setCartDiscount({ type: "none", value: 0 });
-              setCheckoutOpen(false);
-            }
-            addToCart(match);
-            toast.success(
-              lang === "ne"
-                ? `📱 फोनबाट थपियो: ${match.name}`
-                : `📱 Beamed from phone: Added ${match.name} to bill`,
-              { duration: 2500 }
-            );
-          } else {
-            setQuickAddBarcode(code);
-            toast.info(
-              lang === "ne"
-                ? `📱 फोनबाट नयाँ बारकोड #${code}`
-                : `📱 Phone scanned uncataloged barcode #${code}`
-            );
-          }
-        }
-      } catch {
-        /* best effort polling */
+    receivePhoneScan.current = (barcode) => {
+      const match = products.find((product) => product.barcode?.trim() === barcode);
+      playScanBeep();
+      if (match) {
+        addProduct(match);
+        toast.success(lang === "ne" ? `फोनबाट थपियो: ${match.name}` : `Added from phone: ${match.name}`);
+      } else {
+        setQuickAddBarcode(barcode);
       }
-    }, 1000);
-
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
     };
   }, [products, addToCart, playScanBeep, lang]);
+
+  const phoneScanCursor = useRef<number | null>(null);
+  useEffect(() => {
+    if (checkoutOpen) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+
+    async function poll() {
+      try {
+        const cursor = phoneScanCursor.current;
+        const query = cursor === null ? "?start=1" : `?since=${cursor}`;
+        const res = await fetch(`/api/remote-scan${query}`, { signal: controller.signal });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (controller.signal.aborted || !data.ok || !Array.isArray(data.scans)) return;
+
+        phoneScanCursor.current = data.serverTime;
+        for (const scan of data.scans) {
+          const barcode = String(scan.barcode).trim();
+          if (barcode) receivePhoneScan.current(barcode);
+        }
+      } catch {
+        // A disconnected phone or server can recover on the next poll.
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(poll, 1000);
+      }
+    }
+
+    void poll();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [checkoutOpen]);
 
   // Switch pricing mode with sound feedback
   function handleModeChange(newMode: PriceMode) {
@@ -213,9 +278,11 @@ export default function CounterClient({
   // Hold current bill (cart, pricing mode, customer pin AND discount travel together)
   function handleHoldBill() {
     if (cart.length === 0) return;
-    const held = holdCurrentBill(cart, mode, pinnedCustomerId, cartDiscount);
+    const held = holdCurrentBill(pricing.lines, mode, pinnedCustomerId, cartDiscount);
     if (held) {
+      billRevision.current += 1;
       clearCart();
+      setPinnedCustomerId(null);
       setCartDiscount({ type: "none", value: 0 });
       toast.info(
         lang === "ne"
@@ -229,10 +296,11 @@ export default function CounterClient({
   function handleRestoreHeldBill(held: any) {
     // If current cart has items, park it first
     if (cart.length > 0) {
-      holdCurrentBill(cart, mode, pinnedCustomerId, cartDiscount);
+      holdCurrentBill(pricing.lines, mode, pinnedCustomerId, cartDiscount);
     }
     const restored = restoreHeldBill(held.id);
     if (restored) {
+      billRevision.current += 1;
       setCart(restored.cart);
       setMode(restored.mode);
       // Restore the bill's exact context — including no-customer walk-ins,
@@ -247,44 +315,79 @@ export default function CounterClient({
     }
   }
 
-  // Pre-fetch next bill number preview
+  // Refresh the preview when a bill starts or clears, without querying for each line.
+  const hasCart = cart.length > 0;
   useEffect(() => {
+    let active = true;
     previewSalesBillNumber()
       .then((res) => {
-        if (res.ok) setPreviewBillNo(res.data);
+        if (active && res.ok) setPreviewBillNo(res.data);
       })
       .catch(() => {});
-  }, [panMode, cart.length]);
+    return () => { active = false; };
+  }, [hasCart]);
 
-  // Global POS Hotkeys (F2: Checkout, F4: Mode, F8: Hold, /: Search)
+  const counterDialogOpen = customerPickerModalOpen || returnDialogOpen || recentBillsOpen ||
+    scanDialogOpen || quickAddBarcode !== null || quickAddName !== null;
+  const activeLine = cart.find((line) => `${line.productId}:${line.unitName}` === selectedLineKey)
+    ?? cart.find((line) => `${line.productId}:${line.unitName}` === lastAddedKey)
+    ?? cart[0];
+  const activeLineKey = activeLine ? `${activeLine.productId}:${activeLine.unitName}` : null;
+
   useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "F2") {
-        e.preventDefault();
-        if (cart.length > 0) setCheckoutOpen(true);
-      } else if (e.key === "F4") {
-        e.preventDefault();
+    if (checkoutOpen || counterDialogOpen || !window.matchMedia("(min-width: 768px) and (pointer: fine)").matches) return;
+    const frame = requestAnimationFrame(() => document.getElementById("pos-search-input")?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [checkoutOpen, counterDialogOpen]);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (checkoutOpen || counterDialogOpen || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[role='dialog'], [role='menu']")) return;
+      const editing = target?.closest("input, textarea, select, [contenteditable=true]");
+      const emptySearch = target instanceof HTMLInputElement && target.id === "pos-search-input" && target.value === "";
+
+      if (event.altKey && event.key.toLowerCase() === "r") {
+        event.preventDefault();
+        setRecentBillsOpen(true);
+      } else if (!event.altKey && event.key === "F2" && !event.repeat) {
+        event.preventDefault();
+        openCheckout();
+      } else if (!event.altKey && event.key === "F4" && !event.repeat) {
+        event.preventDefault();
         handleModeChange(mode === "retail" ? "wholesale" : "retail");
-      } else if (e.key === "F8") {
-        e.preventDefault();
+      } else if (!event.altKey && event.key === "F6" && !event.repeat) {
+        event.preventDefault();
+        setCustomerPickerModalOpen(true);
+      } else if (!event.altKey && event.key === "F7" && !event.repeat && cart.length > 0) {
+        event.preventDefault();
+        setMobileTab("bill");
+        requestAnimationFrame(() => {
+          const discount = document.getElementById("pos-discount-toggle");
+          discount?.click();
+          discount?.focus();
+        });
+      } else if (!event.altKey && event.key === "F8" && !event.repeat) {
+        event.preventDefault();
         handleHoldBill();
-      } else if (e.altKey && e.key.toLowerCase() === "r") {
-        e.preventDefault();
-        setRecentBillsOpen((prev) => !prev);
-      } else if (e.key === "/") {
-        // The helper strip promises "/ = Search" — only honor it when not
-        // already typing somewhere, and never type the slash into the field.
-        const target = e.target as HTMLElement | null;
-        if (!target || (target.tagName !== "INPUT" && target.tagName !== "TEXTAREA" && !target.isContentEditable)) {
-          e.preventDefault();
-          document.getElementById("pos-search-input")?.focus();
+      } else if (!event.altKey && event.key === "/" && (!editing || emptySearch)) {
+        event.preventDefault();
+        setMobileTab("shelf");
+        requestAnimationFrame(() => document.getElementById("pos-search-input")?.focus());
+      } else if (!event.altKey && (!editing || emptySearch) && (event.key === "+" || event.key === "-")) {
+        const line = cart.find((item) => `${item.productId}:${item.unitName}` === activeLineKey);
+        if (line) {
+          event.preventDefault();
+          if (event.key === "-" && line.quantity <= 1) removeBillLine(line.productId, line.unitName);
+          else updateQuantity(line.productId, line.unitName, event.key === "+" ? 1 : -1, false);
         }
       }
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [cart, mode, pinnedCustomerId, cartDiscount]);
+  }, [cart, mode, pinnedCustomerId, cartDiscount, checkoutOpen, counterDialogOpen, activeLineKey, updateQuantity]);
 
   return (
     <div className="flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-2">
@@ -312,7 +415,7 @@ export default function CounterClient({
       )}
 
       {/* Held Bills Chip Bar */}
-      <div className="shrink-0">
+      <div className="shrink-0" inert={checkoutOpen}>
         <HeldBillsBar
           heldBills={heldBills}
           onRestore={handleRestoreHeldBill}
@@ -325,6 +428,7 @@ export default function CounterClient({
         <button
           type="button"
           onClick={() => setMobileTab("shelf")}
+          disabled={checkoutOpen}
           className={cn(
             "flex-1 rounded-xl py-2 text-xs font-bold transition-all cursor-pointer",
             mobileTab === "shelf"
@@ -359,24 +463,21 @@ export default function CounterClient({
         <div
           className={cn(
             "md:col-span-7 xl:col-span-7 flex flex-col md:h-full md:min-h-0 md:overflow-hidden",
-            mobileTab !== "shelf" && "hidden md:flex"
+            checkoutOpen ? "hidden" : mobileTab !== "shelf" && "hidden md:flex"
           )}
         >
           <ProductShelf
+            disabled={checkoutOpen}
             products={products}
-            quickIds={quickIds}
+            quickIds={[...new Set([...recentIds, ...quickIds])]}
             mode={mode}
             onModeChange={handleModeChange}
-            panMode={panMode}
-            onPanModeChange={setPanMode}
             onAddToCart={(product) => {
-              if (checkoutOpen) {
-                clearCart();
-                setCartDiscount({ type: "none", value: 0 });
-                setCheckoutOpen(false);
-              }
-              addToCart(product);
+              addProduct(product);
               playScanBeep();
+              if (window.matchMedia("(min-width: 768px) and (pointer: fine)").matches) {
+                document.getElementById("pos-search-input")?.focus({ preventScroll: true });
+              }
             }}
             onOpenScanner={() => {
               if (scanDialogOpen) {
@@ -398,7 +499,53 @@ export default function CounterClient({
           />
         </div>
 
-        {/* RIGHT PANE: Live Bill OR In-place Payment Panel */}
+        {checkoutOpen && (
+          <div className="order-last min-w-0 md:order-none md:col-span-7 md:h-full md:min-h-0">
+            <PaymentPanel
+              cart={pricing.lines}
+              products={products}
+              customers={customers}
+              pinnedCustomerId={pinnedCustomerId}
+              mode={mode}
+              panMode={panMode}
+              onPanModeChange={setPanMode}
+              isOpen={checkoutOpen}
+              onClose={() => setCheckoutOpen(false)}
+              pendingCheckout={pendingCheckout}
+              onPendingCheckoutChange={updatePendingCheckout}
+              onSaleSaved={() => {
+                // Clear the durable draft before dropping the retry token.
+                try {
+                  localStorage.removeItem(CART_STORAGE_KEY);
+                  localStorage.removeItem(PINNED_CUSTOMER_STORAGE_KEY);
+                } catch {}
+                setPinnedCustomerId(null);
+                clearCart();
+              }}
+              pricingReady={pricing.ready}
+              onPricingChanged={() => {
+                pricing.refresh();
+                setCheckoutOpen(false);
+              }}
+              onCustomerChange={setPinnedCustomerId}
+              onCustomerCreated={(customer) => setLocalCustomers((previous) => [customer, ...previous])}
+              onSaleComplete={() => {
+                setPanMode(false);
+                setPinnedCustomerId(null);
+                setMobileTab("shelf");
+                setCartDiscount({ type: "none", value: 0 });
+                setCheckoutOpen(false);
+                router.refresh();
+              }}
+              initialDiscount={cartDiscount}
+              paymentQrDataUrl={paymentQrDataUrl}
+              receiptWidthMm={receiptWidthMm}
+              receiptLogoUrl={receiptLogoUrl}
+            />
+          </div>
+        )}
+
+        {/* The bill remains visible alongside payment. */}
         <div
           className={cn(
             "relative md:col-span-5 xl:col-span-5 md:h-full md:min-h-0 md:overflow-hidden flex flex-col",
@@ -406,9 +553,9 @@ export default function CounterClient({
           )}
         >
           {/* Live Bill Register */}
-          <div className={cn("h-full md:min-h-0 md:overflow-hidden", checkoutOpen && "hidden")}>
+          <div className="h-full md:min-h-0 md:overflow-hidden">
             <CartPanel
-              cart={cart}
+              cart={pricing.lines}
               products={products}
               customers={customers}
               pinnedCustomerId={pinnedCustomerId}
@@ -417,9 +564,20 @@ export default function CounterClient({
               onOpenCustomerPicker={() => setCustomerPickerModalOpen(true)}
               onUpdateQuantity={updateQuantity}
               onUpdateRate={updateRate}
+              pricingReady={pricing.ready}
+              pricingError={pricing.error}
+              onRefreshPricing={pricing.refresh}
               onChangeUnit={changeUnit}
-              onRemoveLine={removeFromCart}
+              onRemoveLine={removeBillLine}
               onClearCart={() => {
+                if (pricing.lines.length && pricing.lines.every((line) => line.quote)) {
+                  void recordDiscardedPricing({
+                    items: pricing.lines.map(({ productId, quantity, unitName }) => ({ productId, quantity, unitName })),
+                    tokens: pricing.lines.map((line) => line.quote!.token),
+                    customerId: pinnedCustomerId, type: mode === "wholesale" ? "WHOLESALE" : "RETAIL", vat: panMode,
+                  }).catch(() => {});
+                }
+                billRevision.current += 1;
                 clearCart();
                 setCartDiscount({ type: "none", value: 0 });
               }}
@@ -427,37 +585,14 @@ export default function CounterClient({
               discount={cartDiscount}
               onUpdateDiscount={setCartDiscount}
               onHoldBill={handleHoldBill}
-              onOpenCheckout={() => setCheckoutOpen(true)}
+              onOpenCheckout={openCheckout}
               lastAddedKey={lastAddedKey}
+              selectedLineKey={activeLineKey}
+              onSelectLine={setSelectedLineKey}
+              readOnly={checkoutOpen}
               previewBillNo={previewBillNo}
             />
           </div>
-
-          {/* In-place Payment Panel (Smoothly takes over the right column) */}
-          {checkoutOpen && (
-            <PaymentPanel
-              cart={cart}
-              products={products}
-              customers={customers}
-              pinnedCustomerId={pinnedCustomerId}
-              mode={mode}
-              panMode={panMode}
-              isOpen={checkoutOpen}
-              onClose={() => setCheckoutOpen(false)}
-              onSaleComplete={() => {
-                clearCart();
-                setCartDiscount({ type: "none", value: 0 });
-                setCheckoutOpen(false);
-                router.refresh();
-                // Next customer, zero taps: cursor straight back into search
-                setTimeout(() => document.getElementById("pos-search-input")?.focus(), 80);
-              }}
-              initialDiscount={cartDiscount}
-              paymentQrDataUrl={paymentQrDataUrl}
-              receiptWidthMm={receiptWidthMm}
-              receiptLogoUrl={receiptLogoUrl}
-            />
-          )}
         </div>
       </div>
 
@@ -466,10 +601,7 @@ export default function CounterClient({
         <div className="md:hidden fixed bottom-16 inset-x-3 z-20">
           <Button
             size="lg"
-            onClick={() => {
-              setMobileTab("bill");
-              setCheckoutOpen(true);
-            }}
+            onClick={openCheckout}
             className="w-full justify-between shadow-lg"
           >
             <div className="flex items-center gap-2">
@@ -497,7 +629,7 @@ export default function CounterClient({
         onDetected={(code) => {
           const match = products.find((p) => p.barcode && p.barcode.trim() === code.trim());
           if (match) {
-            addToCart(match);
+            addProduct(match);
             playScanBeep();
           } else {
             setQuickAddBarcode(code);
@@ -517,7 +649,7 @@ export default function CounterClient({
         existingCategories={Array.from(new Set(products.map((p) => p.category).filter(Boolean)))}
         onCreated={(newProduct) => {
           setLocalProducts((prev) => [newProduct, ...prev]);
-          addToCart(newProduct);
+          addProduct(newProduct);
           setQuickAddBarcode(null);
           setQuickAddName(null);
           playSuccessChime();
@@ -536,14 +668,22 @@ export default function CounterClient({
 
       {/* Customer Picker Dialog for Pinning Regulars */}
       <Dialog open={customerPickerModalOpen} onOpenChange={setCustomerPickerModalOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent
+          className="sm:max-w-md"
+          finalFocus={() => window.matchMedia("(min-width: 768px) and (pointer: fine)").matches
+            ? document.getElementById("pos-search-input") ?? true
+            : true}
+        >
           <DialogHeader>
             <DialogTitle>
-              {lang === "ne" ? "नियमित ग्राहक छान्नुहोस्" : "Pin Regular Customer"}
+              {lang === "ne" ? "बिलको ग्राहक छान्नुहोस्" : "Choose customer for this bill"}
             </DialogTitle>
           </DialogHeader>
           <div className="my-2">
             <CustomerPicker
+              autoOpen
+              allowClear
+              onCustomerCreated={(customer) => setLocalCustomers((previous) => [customer, ...previous])}
               customers={customers}
               selectedId={pinnedCustomerId}
               onSelect={(id) => {
@@ -558,13 +698,19 @@ export default function CounterClient({
       {/* Quick Return & Exchange Dialog */}
       <CounterReturnDialog
         isOpen={returnDialogOpen}
-        onClose={() => setReturnDialogOpen(false)}
+        initialBillId={returnBillId}
+        onClose={() => { setReturnDialogOpen(false); setReturnBillId(null); }}
         onSuccess={() => router.refresh()}
       />
 
       {/* Recent Counter Bills Recall & Reprint Dialog */}
       <RecentBillsDialog
         open={recentBillsOpen}
+        onReturnBill={(id) => {
+          setRecentBillsOpen(false);
+          setReturnBillId(id);
+          setReturnDialogOpen(true);
+        }}
         onClose={() => setRecentBillsOpen(false)}
         paymentQrDataUrl={paymentQrDataUrl}
         receiptWidthMm={receiptWidthMm}

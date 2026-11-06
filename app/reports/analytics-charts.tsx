@@ -22,7 +22,7 @@ interface DayData {
   date: string;
   dayLabel: string;
   sales: number;
-  profit: number;
+  profit: number | null;
   bills: number;
 }
 
@@ -66,7 +66,7 @@ export function SalesTrendChart({ data }: { data: DayData[] }) {
             content={({ active, payload, label }) => {
               if (active && payload && payload.length) {
                 const sales = payload.find((p) => p.dataKey === "sales")?.value as number;
-                const profit = payload.find((p) => p.dataKey === "profit")?.value as number;
+                const profit = payload.find((p) => p.dataKey === "profit")?.value as number | undefined;
                 return (
                   <div className="rounded-xl border border-border bg-surface p-3 shadow-md text-xs">
                     <p className="font-bold text-ink mb-1">{label}</p>
@@ -76,7 +76,7 @@ export function SalesTrendChart({ data }: { data: DayData[] }) {
                     </p>
                     <p className="flex items-center gap-1.5 text-accent-foreground font-semibold mt-0.5">
                       <span className="h-2 w-2 rounded-full bg-accent" />
-                      {t("Profit", "नाफा")}: {formatNPR(profit || 0)}
+                      {t("Profit", "नाफा")}: {profit == null ? "—" : formatNPR(profit)}
                     </p>
                   </div>
                 );

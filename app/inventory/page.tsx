@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import { round2 } from "@/lib/format";
 import InventoryClient from "./inventory-client";
-import type { ProductCardData, StockMoveData } from "@/lib/types";
+import type { ProductCardData } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -25,20 +25,12 @@ export default async function InventoryPage({
   const receiveUnit = params.unit ?? "";
   const initialFilter = params.filter ?? "all";
   const initialSearch = params.search ?? "";
-  const returnTo = params.returnTo ?? "";
+  const returnTo = params.returnTo === "/reorder" ? "/reorder" : "";
 
-  const [products, moves, suppliers] = await Promise.all([
+  const [products, suppliers] = await Promise.all([
     prisma.product.findMany({
       orderBy: [{ category: "asc" }, { name: "asc" }],
       include: { units: { orderBy: { factor: "desc" } } },
-    }),
-    prisma.stockMove.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 30,
-      include: {
-        product: { select: { name: true, baseUnit: true } },
-        supplier: { select: { name: true } },
-      },
     }),
     prisma.supplier.findMany({ orderBy: { name: "asc" } }),
   ]);
@@ -61,24 +53,9 @@ export default async function InventoryPage({
     imageUrl: p.imageUrl,
   }));
 
-  const moveData: StockMoveData[] = moves.map((m) => ({
-    id: m.id,
-    productName: m.product.name,
-    baseUnit: m.product.baseUnit,
-    delta: m.delta,
-    reason: m.reason,
-    note: m.note,
-    unitName: m.unitName,
-    quantity: m.quantity,
-    supplierName: m.supplier?.name ?? null,
-    supplierBillNo: m.supplierBillNo,
-    createdAt: m.createdAt.toISOString(),
-  }));
-
   return (
     <InventoryClient
       products={productData}
-      moves={moveData}
       suppliers={suppliers.map((s) => ({
         id: s.id,
         name: s.name,

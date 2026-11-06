@@ -6,6 +6,8 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import {
   Boxes,
+  ClipboardCheck,
+  Copy,
   ExternalLink,
   MessageCircle,
   PackagePlus,
@@ -16,9 +18,12 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { toast } from "sonner";
+import { whatsappLink } from "@/lib/statement";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
+import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { InventorySubNav } from "@/components/sub-nav";
@@ -29,7 +34,11 @@ import type { ProductCardData } from "@/lib/types";
 import { useLanguage } from "@/components/language";
 import { getCategoryTheme } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
+import { useBooksAction } from "@/components/use-books-action";
 import { StockAdjustDialog } from "@/app/inventory/stock-adjust-dialog";
+import SupplierPicker from "@/app/supplier-picker";
+import { saveSupplierOrder } from "@/actions/supplier-order-actions";
+import { newOperationId } from "@/lib/operation-id";
 
 const LEAD_TIME_DAYS = 7;
 
@@ -39,13 +48,16 @@ type SupplierInfo = {
   id: string;
   name: string;
   phone: string | null;
+  balance: number;
 };
+
+type OrderLine = { p: ProductCardData; daily: number; suggest: number };
 
 type SupplierGroup = {
   supplierId: string;
   supplierName: string;
   supplierPhone: string | null;
-  items: Array<{ p: ProductCardData; daily: number; suggest: number }>;
+  items: OrderLine[];
 };
 
 export default function ReorderClient({
@@ -53,26 +65,30 @@ export default function ReorderClient({
   velocity,
   suppliers = [],
   productSupplierMap = {},
+  onOrder,
 }: {
   products: ProductCardData[];
   velocity: VelocityMap;
   suppliers?: SupplierInfo[];
   productSupplierMap?: Record<string, string>;
+  onOrder: Record<string, number>;
 }) {
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
+  const books = useBooksAction();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [reorderOnly, setReorderOnly] = useState(true);
   const [viewMode, setViewMode] = useState<"by-supplier" | "all">("by-supplier");
   const [severity, setSeverity] = useState<"all" | "out" | "low">("all");
   const [category, setCategory] = useState<string>("all");
-  const [printing, setPrinting] = useState(false);
+  const [printing, setPrinting] = useState<OrderLine[] | null>(null);
   const [printingGroup, setPrintingGroup] = useState<SupplierGroup | null>(null);
-  const [receiveTarget, setReceiveTarget] = useState<{
-    product: ProductCardData;
-    suggestedQty: number;
-    unit: string;
-  } | null>(null);
+  const [review, setReview] = useState<{ id: string; items: OrderLine[] } | null>(null);
+  const [supplierId, setSupplierId] = useState<string | null>(null);
+  const [addedSuppliers, setAddedSuppliers] = useState<SupplierInfo[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const [receiveTarget, setReceiveTarget] = useState<ProductCardData | null>(null);
   const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const categories = useMemo(() => {
@@ -108,14 +124,14 @@ export default function ReorderClient({
     const daily = (velocity.get(product.id) ?? 0) / 30;
     const byVelocity = Math.ceil(daily * LEAD_TIME_DAYS) - product.stockQuantity;
     const refillToAlert = Math.ceil(product.lowStockAt) - product.stockQuantity;
-    return Math.max(0, round2(Math.max(byVelocity, refillToAlert)));
+    return Math.max(0, round2(Math.max(byVelocity, refillToAlert) - (onOrder[product.id] ?? 0)));
   }
 
   useEffect(() => {
     if (!printing && !printingGroup) return;
     document.body.classList.add("print-sheet");
     function finish() {
-      setPrinting(false);
+      setPrinting(null);
       setPrintingGroup(null);
       if (cleanupTimer.current) {
         clearTimeout(cleanupTimer.current);
@@ -140,8 +156,8 @@ export default function ReorderClient({
         daily: (velocity.get(p.id) ?? 0) / 30,
         suggest: suggestedOrder(p),
       }))
-      .filter((item) => item.suggest > 0 || item.p.stockQuantity <= item.p.lowStockAt);
-  }, [filtered, velocity]);
+      .filter((item) => item.suggest > 0);
+  }, [filtered, velocity, onOrder]);
 
   const itemsToDisplay = useMemo(() => {
     if (reorderOnly) return reorderList;
@@ -150,9 +166,7 @@ export default function ReorderClient({
       daily: (velocity.get(p.id) ?? 0) / 30,
       suggest: suggestedOrder(p),
     }));
-  }, [filtered, velocity, reorderOnly, reorderList]);
-
-  const orderItems = useMemo(() => reorderList.filter((item) => item.suggest > 0), [reorderList]);
+  }, [filtered, velocity, onOrder, reorderOnly, reorderList]);
 
   // Group items by supplier
   const supplierGroups = useMemo<SupplierGroup[]>(() => {
@@ -187,82 +201,118 @@ export default function ReorderClient({
     });
   }, [itemsToDisplay, productSupplierMap, suppliers, lang]);
 
-  // Builds WhatsApp link for a specific supplier
-  function getSupplierWhatsappLink(group: SupplierGroup): string {
-    const lines = [
-      `*${APP_NAME} (${APP_LOCATION})*`,
-      `*खरिद अर्डर / Purchase Order*`,
-      `आपूर्तिकर्ता (Supplier): ${group.supplierName}`,
-      `मिति (Date): ${formatDate(new Date())}`,
-      `---------------------------------`,
-      ...group.items.map((item, idx) => {
-        return `${idx + 1}. *${item.p.name}*\n   - अर्डर परिमाण (Order Qty): *${formatQuantity(item.suggest)} ${item.p.baseUnit}*\n   - हालको मौज्दात (Current Stock): ${formatQuantity(item.p.stockQuantity)} ${item.p.baseUnit}`;
-      }),
-      `---------------------------------`,
-      `कुल सामान संख्या (Total Items): ${group.items.length}`,
-      `कृपया यथाशीघ्र पठाइदिनुहोला। धन्यवाद! (Please dispatch soon. Thank you!)`,
-    ];
-    const text = lines.join("\n");
-    const rawPhone = group.supplierPhone?.replace(/[^0-9]/g, "") || "";
-    let cleanPhone = rawPhone;
-    if (cleanPhone.length === 10 && cleanPhone.startsWith("9")) {
-      cleanPhone = "977" + cleanPhone;
-    }
-    return cleanPhone
-      ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`
-      : `https://wa.me/?text=${encodeURIComponent(text)}`;
+  const reviewedItems = (review?.items ?? []).map((line) => {
+    const raw = quantities[line.p.id] ?? String(line.suggest);
+    const amount = Number(raw);
+    return {
+      ...line,
+      raw,
+      valid: raw.trim() !== "" && Number.isFinite(amount) && amount >= 0 && Number.isFinite(round2(amount)),
+      suggest: round2(amount),
+    };
+  });
+  const orderItems = reviewedItems.filter((item) => item.valid && item.suggest > 0);
+  const orderReady = orderItems.length > 0 && reviewedItems.every((item) => item.valid);
+  const supplierOptions = [...suppliers, ...addedSuppliers.filter((added) => !suppliers.some((supplier) => supplier.id === added.id))];
+  const selectedSupplier = supplierOptions.find((supplier) => supplier.id === supplierId);
+  const orderText = [
+    `${APP_NAME} · ${t("Purchase order", "खरिद अर्डर")} · ${formatDate(new Date())}`,
+    ...(selectedSupplier ? [selectedSupplier.name] : []),
+    ...orderItems.map((item, index) => `${index + 1}. ${item.p.name} — ${formatQuantity(item.suggest)} ${item.p.baseUnit}`),
+  ].join("\n");
+  const shareUrl = whatsappLink(selectedSupplier?.phone, orderText) ?? `https://wa.me/?text=${encodeURIComponent(orderText)}`;
+
+  function openReview(items: OrderLine[], supplier?: SupplierGroup) {
+    setQuantities({});
+    setSupplierId(supplier?.supplierId === "unassigned" ? null : supplier?.supplierId ?? null);
+    setReview({ id: newOperationId(), items });
   }
 
-  // Global WhatsApp order text
-  const orderText = useMemo(() => {
-    const lines = [
-      `${APP_NAME} — ${lang === "ne" ? "अर्डर" : "Order"} (${formatDate(new Date())})`,
-      ...orderItems.map(
-        (item, i) =>
-          `${i + 1}. ${item.p.name} — ${formatQuantity(item.suggest)} ${item.p.baseUnit} (${lang === "ne" ? "सेल्फमा" : "on hand"} ${formatQuantity(item.p.stockQuantity)})`,
-      ),
-      "",
-      `${orderItems.length} ${lang === "ne" ? "सामान" : "items"} · ${APP_NAME}, ${APP_LOCATION}`,
-    ];
-    return lines.join("\n");
-  }, [orderItems, lang]);
+  async function recordOrder() {
+    if (saving || !review || !orderReady || !selectedSupplier) return;
+    setSaving(true);
+    try {
+      const result = await saveSupplierOrder({
+        id: review.id,
+        supplierId: selectedSupplier.id,
+        lines: orderItems.map(({ p, suggest }) => ({ productId: p.id, quantity: suggest })),
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setReview(null);
+      toast.success(t("Order saved. Receive stock when it arrives.", "अर्डर सुरक्षित भयो। सामान आएपछि स्टक थप्नुहोस्।"));
+      router.push("/reorder/orders");
+    } catch {
+      toast.error(t("Couldn’t confirm the save. Retry from this review.", "अर्डर सुरक्षित भएको पुष्टि भएन। यही समीक्षाबाट फेरि प्रयास गर्नुहोस्।"));
+    } finally {
+      setSaving(false);
+    }
+  }
 
-  const globalWhatsappOrderLink = `https://wa.me/?text=${encodeURIComponent(orderText)}`;
+  function printReviewedOrder() {
+    if (!orderReady) return;
+    if (selectedSupplier) setPrintingGroup({
+      supplierId: selectedSupplier.id, supplierName: selectedSupplier.name, supplierPhone: selectedSupplier.phone, items: orderItems,
+    });
+    else setPrinting(orderItems);
+  }
+
+  async function copyOrder() {
+    if (!orderReady) return;
+    try {
+      await navigator.clipboard.writeText(orderText);
+      toast.success(t("Order copied.", "अर्डर कपी भयो।"));
+    } catch {
+      toast.error(t("Couldn’t copy the order. You can still print it.", "अर्डर कपी गर्न सकिएन। छाप्न सक्नुहुन्छ।"));
+    }
+  }
+
+  function itemActions(product: ProductCardData) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {onOrder[product.id] > 0 ? (
+          <Link href="/reorder/orders" className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border px-3 text-xs font-semibold hover:bg-surface-muted">
+            <Truck size={14} /> {t("View supplier orders", "सप्लायर अर्डर हेर्नुहोस्")}
+          </Link>
+        ) : (
+          <Button size="sm" variant="outline" onClick={() => setReceiveTarget(product)}>
+            <PackagePlus size={14} /> {t("Receive stock", "स्टक थप्नुहोस्")}
+          </Button>
+        )}
+        <Link
+          href={`/inventory?search=${encodeURIComponent(product.name)}&returnTo=/reorder`}
+          prefetch={false}
+          aria-label={t(`View ${product.name} in stock`, `${product.name} को स्टक हेर्नुहोस्`)}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink"
+        >
+          <ExternalLink size={14} />
+        </Link>
+      </div>
+    );
+  }
+
+  const displayGroups = viewMode === "by-supplier"
+    ? supplierGroups
+    : [{ supplierId: "all", supplierName: "", supplierPhone: null, items: itemsToDisplay }];
 
   return (
     <div className="space-y-6">
       <InventorySubNav reorderCount={reorderList.length} />
 
       <PageHeader
-        title={lang === "ne" ? "पुनः अर्डर फारम" : "Reorder Sheet"}
+        title={t("Plan a reorder", "पुनः अर्डर योजना")}
         subtitle={
           lang === "ne"
             ? "कम स्टक भएका सामान र आपूर्तिकर्ता अनुसार WhatsApp अर्डर सूची।"
-            : "Low-stock replenishment grouped by supplier with 1-click WhatsApp purchase orders."
+            : "Review low stock, choose what to order, and track it until it arrives."
         }
         icon={<Boxes className="h-5 w-5 text-brand" />}
         actions={
-          <>
-            {orderItems.length > 0 && (
-              <Button
-                variant="outline"
-                nativeButton={false}
-                render={<a href={globalWhatsappOrderLink} target="_blank" rel="noopener noreferrer" />}
-                className="gap-2 rounded-full border-border bg-surface text-ink hover:bg-surface-muted"
-              >
-                <MessageCircle className="h-4 w-4 text-emerald-600" />
-                <span>{lang === "ne" ? "सबै WhatsApp अर्डर" : "All Items WhatsApp"}</span>
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              onClick={() => setPrinting(true)}
-              className="gap-2 rounded-full border-border bg-surface text-ink hover:bg-surface-muted"
-            >
-              <Printer className="h-4 w-4" />
-              <span>{lang === "ne" ? "फारम छाप्नुहोस्" : "Print Sheet"}</span>
-            </Button>
-          </>
+          <Button disabled={reorderList.length === 0} onClick={() => openReview(reorderList)}>
+            <ClipboardCheck size={16} /> {t("Review order", "अर्डर समीक्षा")} ({reorderList.length})
+          </Button>
         }
       />
 
@@ -274,6 +324,7 @@ export default function ReorderClient({
             <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
             <input
               type="text"
+              aria-label={t("Search products to reorder", "अर्डर गर्ने सामान खोज्नुहोस्")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={lang === "ne" ? "अर्डर गर्ने सामान खोज्नुहोस्..." : "Search products to reorder..."}
@@ -282,6 +333,7 @@ export default function ReorderClient({
             {query && (
               <button
                 type="button"
+                aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
                 onClick={() => setQuery("")}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink cursor-pointer"
               >
@@ -401,30 +453,20 @@ export default function ReorderClient({
         <EmptyState
           icon={<Boxes className="h-8 w-8 text-ink-muted" />}
           title={
-            reorderOnly
-              ? lang === "ne"
-                ? "सबै सामान पर्याप्त स्टकमा छ"
-                : "All products are well stocked"
-              : products.length === 0
-                ? lang === "ne"
-                  ? "स्टकमा कुनै सामान छैन"
-                  : "No products in inventory"
-                : lang === "ne"
-                  ? "खोजीमा कुनै सामान मिलेन"
-                  : "No products match the search"
+            products.length === 0
+              ? t("No low or out-of-stock products", "कम वा सकिएको स्टक छैन")
+              : filtered.length === 0
+                ? t("No products match these filters", "यी फिल्टरमा कुनै सामान मिलेन")
+                : t("No suggested orders", "अर्डरको सुझाव छैन")
           }
           description={
-            reorderOnly
-              ? lang === "ne"
-                ? "अहिले कुनै सामान चेतावनी मुनि छैन। एक-दुई व्यस्त दिनपछि हेर्नुहोस्।"
-                : "Nothing is below its low-stock threshold right now. Check back after a busy day or two."
-              : products.length === 0
-                ? lang === "ne"
-                  ? "स्टकमा सामान थप्नुहोस् — पुनः अर्डरका लागि आफै निगरानी हुन्छ।"
-                  : "Add products in Stock and they'll be watched for reordering automatically."
-                : lang === "ne"
-                  ? "अर्को नाम, वर्ग वा बारकोड खोज्नुहोस्।"
-                  : "Try a different product name, category or barcode."
+            products.length === 0
+              ? t("Products appear here when they reach their low-stock threshold.", "स्टक चेतावनी सीमामा पुगेका सामान यहाँ देखिन्छन्।")
+              : filtered.length === 0
+                ? t("Try another search or clear the filters.", "अर्को शब्द खोज्नुहोस् वा फिल्टर हटाउनुहोस्।")
+                : filtered.some((product) => onOrder[product.id] > 0)
+                  ? t("Open supplier orders already cover the suggested quantities. Switch to All Low/Out to see what’s due.", "खुला सप्लायर अर्डरले सुझाइएको मात्रा पुग्छ। आउन बाँकी हेर्न सबै कम/सकिएको छान्नुहोस्।")
+                  : t("Switch to All Low/Out to see the other products.", "अरू सामान हेर्न सबै कम/सकिएको छान्नुहोस्।")
           }
           className="mt-4"
         >
@@ -443,65 +485,66 @@ export default function ReorderClient({
             </Button>
           )}
         </EmptyState>
-      ) : viewMode === "by-supplier" ? (
-        /* ── BY SUPPLIER VIEW ── */
+      ) : (
         <div className="space-y-6">
-          {supplierGroups.map((group) => {
-            const waLink = getSupplierWhatsappLink(group);
+          {displayGroups.map((group) => {
+            const candidates = group.items.filter((item) => item.suggest > 0);
             return (
               <div
                 key={group.supplierId}
                 className="overflow-hidden rounded-[24px] border border-border bg-surface shadow-2xs transition-all hover:border-brand/30"
               >
-                {/* Supplier Header */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-muted/40 p-4 sm:px-6">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand/10 text-brand">
-                      <Truck className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-heading text-sm sm:text-base font-bold text-ink">
-                          {group.supplierName}
-                        </h3>
-                        <Badge variant="outline" className="rounded-full font-mono text-xs">
-                          {group.items.length} {lang === "ne" ? "सामान" : "items"}
-                        </Badge>
+                {viewMode === "by-supplier" && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-muted/40 p-4 sm:px-6">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand/10 text-brand">
+                        <Truck className="h-5 w-5" />
                       </div>
-                      {group.supplierPhone && (
-                        <p className="mt-0.5 flex items-center gap-1.5 font-mono text-xs text-ink-muted">
-                          <Phone className="h-3 w-3" />
-                          <span>{group.supplierPhone}</span>
-                        </p>
-                      )}
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-heading text-sm sm:text-base font-bold text-ink">
+                            {group.supplierName}
+                          </h3>
+                          <Badge variant="outline" className="rounded-full font-mono text-xs">
+                            {group.items.length} {lang === "ne" ? "सामान" : "items"}
+                          </Badge>
+                        </div>
+                        {group.supplierPhone && (
+                          <p className="mt-0.5 flex items-center gap-1.5 font-mono text-xs text-ink-muted">
+                            <Phone className="h-3 w-3" />
+                            <span>{group.supplierPhone}</span>
+                          </p>
+                )}
                     </div>
                   </div>
 
-                  {/* PO Action Buttons: Print PO & WhatsApp */}
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPrintingGroup(group)}
-                      className="flex items-center gap-1.5 rounded-full border border-border bg-surface hover:bg-surface-muted text-ink px-3 py-2 text-xs font-bold transition-all cursor-pointer shadow-2xs"
-                    >
-                      <Printer className="h-3.5 w-3.5" />
-                      <span>{lang === "ne" ? "PO छाप्नुहोस्" : "Print PO"}</span>
-                    </button>
-                    <a
-                      href={waLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white px-3.5 py-2 text-xs font-bold shadow-xs transition-all cursor-pointer"
-                    >
-                      <MessageCircle className="h-4 w-4" />
-                      <span>{lang === "ne" ? "WhatsApp मा PO" : "Share PO via WhatsApp"}</span>
-                      <ExternalLink className="h-3 w-3 opacity-80" />
-                    </a>
-                  </div>
+                  <Button
+                    variant="outline"
+                    disabled={candidates.length === 0}
+                    onClick={() => openReview(candidates, group)}
+                  >
+                    <ClipboardCheck size={16} />
+                    {t("Review supplier order", "सप्लायर अर्डर समीक्षा")}
+                  </Button>
                 </div>
 
+                )}
+
+                <ul className="divide-y divide-border md:hidden" aria-label={group.supplierName || t("Products to reorder", "पुनः अर्डरका सामान")}>
+                  {group.items.map(({ p, suggest }) => (
+                    <li key={p.id} className="space-y-2 p-3">
+                      <h3 className="font-semibold text-ink [overflow-wrap:anywhere]">{p.name}</h3>
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted">
+                        <span>{t("On hand", "मौज्दात")} {formatQuantity(p.stockQuantity)} {p.baseUnit}</span>
+                        {onOrder[p.id] > 0 && <span>{t("On order", "अर्डरमा")} {formatQuantity(onOrder[p.id])} {p.baseUnit}</span>}
+                        <span>{t("Suggested", "सुझाव")} {formatQuantity(suggest)} {p.baseUnit}</span>
+                      </div>
+                      {itemActions(p)}
+                    </li>
+                  ))}
+                </ul>
                 {/* Items Table */}
-                <div className="overflow-x-auto">
+                <div className="hidden overflow-x-auto md:block">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-border/80 bg-surface-muted/20 text-xs font-bold text-ink-muted uppercase tracking-wider">
@@ -545,6 +588,7 @@ export default function ReorderClient({
                                   <p className="text-xs text-ink-muted">
                                     {p.category} {p.barcode ? `· #${p.barcode}` : ""}
                                   </p>
+                                  {onOrder[p.id] > 0 && <p className="text-xs text-ink-muted">{t("On order", "अर्डरमा")} {formatQuantity(onOrder[p.id])} {p.baseUnit}</p>}
                                 </div>
                               </div>
                             </td>
@@ -576,38 +620,7 @@ export default function ReorderClient({
                               )}
                             </td>
                             <td className="px-4 py-3 text-right sm:px-6">
-                              <div className="flex items-center justify-end gap-1.5">
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  disabled={suggest <= 0}
-                                  onClick={() => {
-                                    setReceiveTarget({
-                                      product: p,
-                                      suggestedQty: suggest,
-                                      unit: p.baseUnit,
-                                    });
-                                  }}
-                                  className="h-8 gap-1.5 rounded-full text-xs font-semibold cursor-pointer"
-                                >
-                                  <PackagePlus className="h-3.5 w-3.5" />
-                                  <span>{lang === "ne" ? "स्टक थप्नुहोस्" : "Receive"}</span>
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  nativeButton={false}
-                                  render={
-                                    <Link
-                                      href={`/inventory?search=${encodeURIComponent(p.name)}&returnTo=/reorder`}
-                                      title={lang === "ne" ? "स्टक विवरण हेर्नुहोस्" : "View in inventory"}
-                                      className="h-8 w-8 p-0 flex items-center justify-center rounded-full text-ink-muted hover:text-ink cursor-pointer"
-                                    />
-                                  }
-                                >
-                                  <ExternalLink className="h-3.5 w-3.5" />
-                                </Button>
-                              </div>
+                              {itemActions(p)}
                             </td>
                           </tr>
                         );
@@ -619,131 +632,14 @@ export default function ReorderClient({
             );
           })}
         </div>
-      ) : (
-        /* ── ALL ITEMS TABLE VIEW ── */
-        <div className="overflow-hidden rounded-[24px] border border-border bg-surface shadow-2xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-border/80 bg-surface-muted/40 text-xs font-bold text-ink-muted uppercase tracking-wider">
-                  <th className="px-4 py-3 sm:px-6">{lang === "ne" ? "सामान" : "Product"}</th>
-                  <th className="px-3 py-3">{lang === "ne" ? "वर्ग" : "Category"}</th>
-                  <th className="px-3 py-3 text-right">{lang === "ne" ? "हालको स्टक" : "On Hand"}</th>
-                  <th className="px-3 py-3 text-right">{lang === "ne" ? "चेतावनी" : "Alert"}</th>
-                  <th className="px-3 py-3 text-right">{lang === "ne" ? "दैनिक औसत" : "Daily Avg"}</th>
-                  <th className="px-4 py-3 text-right font-bold sm:px-6">{lang === "ne" ? "सुझाव अर्डर" : "Suggested"}</th>
-                  <th className="px-4 py-3 text-right sm:px-6">{lang === "ne" ? "कार्य" : "Action"}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {itemsToDisplay.map(({ p, daily, suggest }) => {
-                  const out = p.stockQuantity <= 0;
-                  const low = !out && p.stockQuantity <= p.lowStockAt;
-                  const theme = getCategoryTheme(p.category);
 
-                  return (
-                    <tr key={p.id} className="hover:bg-surface-muted/30 transition-colors">
-                      <td className="px-4 py-3 sm:px-6">
-                        <div className="flex items-center gap-2.5">
-                          {p.imageUrl ? (
-                            <img
-                              src={p.imageUrl}
-                              alt={p.name}
-                              className="h-9 w-9 rounded-xl object-cover border border-border shadow-2xs shrink-0"
-                            />
-                          ) : (
-                            <div
-                              className={cn(
-                                "flex h-9 w-9 items-center justify-center rounded-xl border shrink-0 text-xs font-bold",
-                                theme.bg,
-                                theme.border
-                              )}
-                            >
-                              <span className={cn("h-2 w-2 rounded-full", theme.dot)} />
-                            </div>
-                          )}
-                          <div>
-                            <p className="font-heading font-bold text-ink">{p.name}</p>
-                            {p.barcode && <p className="font-mono text-xs text-ink-muted">#{p.barcode}</p>}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-3 text-ink-muted">{p.category}</td>
-                      <td className="px-3 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1.5 font-mono font-bold">
-                          <span>
-                            {formatQuantity(p.stockQuantity)} {p.baseUnit}
-                          </span>
-                          {out ? (
-                            <StatusPill status="OUT_OF_STOCK" withDot={false} />
-                          ) : low ? (
-                            <StatusPill status="LOW_STOCK" withDot={false} />
-                          ) : null}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono text-ink-muted">
-                        {formatQuantity(p.lowStockAt)} {p.baseUnit}
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono text-ink-muted">
-                        {daily > 0 ? `${formatQuantity(round2(daily))} /day` : "—"}
-                      </td>
-                      <td className="px-4 py-3 text-right sm:px-6">
-                        {suggest > 0 ? (
-                          <span className="inline-flex rounded-full bg-status-success-bg px-2.5 py-1 font-mono text-xs font-bold text-status-success-text shadow-2xs">
-                            {formatQuantity(suggest)} {p.baseUnit}
-                          </span>
-                        ) : (
-                          <span className="text-ink-muted">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right sm:px-6">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={suggest <= 0}
-                            onClick={() => {
-                              setReceiveTarget({
-                                product: p,
-                                suggestedQty: suggest,
-                                unit: p.baseUnit,
-                              });
-                            }}
-                            className="h-8 gap-1.5 rounded-full text-xs font-semibold cursor-pointer"
-                          >
-                            <PackagePlus className="h-3.5 w-3.5" />
-                            <span>{lang === "ne" ? "स्टक भर्नुहोस्" : "Receive"}</span>
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            nativeButton={false}
-                            render={
-                              <Link
-                                href={`/inventory?search=${encodeURIComponent(p.name)}&returnTo=/reorder`}
-                                title={lang === "ne" ? "स्टक विवरण हेर्नुहोस्" : "View in inventory"}
-                                className="h-8 w-8 p-0 flex items-center justify-center rounded-full text-ink-muted hover:text-ink cursor-pointer"
-                              />
-                            }
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
       )}
 
       {/* ── Portalled A4 print sheet ─────────────────────────────────── */}
       {printing &&
         typeof document !== "undefined" &&
         createPortal(
-          <div id="print-sheet" className="font-sans text-black">
+          <div id="print-sheet" className="hidden font-sans text-black print:block">
             <div className="flex items-start justify-between border-b pb-4">
               <div>
                 <h1 className="text-xl font-bold tracking-tight">{APP_NAME}</h1>
@@ -753,7 +649,7 @@ export default function ReorderClient({
               <div className="text-right text-xs text-gray-600">
                 <p>Printed: {formatDateTime(new Date().toISOString())}</p>
                 <p>Lead time: {LEAD_TIME_DAYS} days</p>
-                <p className="mt-1 font-semibold text-gray-900">{reorderList.length} items to order</p>
+                <p className="mt-1 font-semibold text-gray-900">{printing.length} items to order</p>
               </div>
             </div>
 
@@ -766,12 +662,12 @@ export default function ReorderClient({
                   <th className="py-2 pr-3 text-right">Current Stock</th>
                   <th className="py-2 pr-3 text-right">Low Alert</th>
                   <th className="py-2 pr-3 text-right">Daily Avg</th>
-                  <th className="py-2 pr-3 text-right font-bold">Suggested Qty</th>
+                  <th className="py-2 pr-3 text-right font-bold">Order quantity</th>
                   <th className="py-2 text-left pl-3">Order Placed / Vendor Note</th>
                 </tr>
               </thead>
               <tbody>
-                {reorderList.map((item, idx) => (
+                {printing.map((item, idx) => (
                   <tr key={item.p.id} className="border-b border-gray-200">
                     <td className="py-2 pr-2 font-mono text-xs">{idx + 1}</td>
                     <td className="py-2 pr-3 font-semibold">{item.p.name}</td>
@@ -813,7 +709,7 @@ export default function ReorderClient({
       {printingGroup &&
         typeof document !== "undefined" &&
         createPortal(
-          <div className="p-8 max-w-4xl mx-auto bg-white text-black font-sans">
+          <div id="print-sheet" className="mx-auto hidden max-w-4xl bg-white p-8 font-sans text-black print:block">
             <div className="flex items-start justify-between border-b-2 border-black pb-4">
               <div>
                 <h1 className="text-xl font-bold tracking-tight">{APP_NAME}</h1>
@@ -876,18 +772,78 @@ export default function ReorderClient({
           document.body,
         )}
 
+      <Dialog open={Boolean(review)} onOpenChange={(open) => { if (!open && !saving) setReview(null); }}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{t("Review purchase order", "खरिद अर्डर समीक्षा")}</DialogTitle>
+            <DialogDescription>
+              {t("Enter the quantity you want to order. Set an item to 0 to leave it out.", "अर्डर गर्ने मात्रा लेख्नुहोस्। सामान हटाउन ० राख्नुहोस्।")}
+            </DialogDescription>
+          </DialogHeader>
+          <fieldset disabled={saving} className="space-y-1.5">
+            <legend className="text-sm font-semibold">{t("Supplier", "सप्लायर")}</legend>
+            <SupplierPicker suppliers={supplierOptions} selectedId={supplierId} onSelect={setSupplierId}
+              onSupplierCreated={(supplier) => setAddedSuppliers((previous) => [...previous, supplier])}
+              label={t("Choose a supplier", "सप्लायर छान्नुहोस्")} />
+          </fieldset>
+          <ul className="max-h-72 divide-y divide-border overflow-y-auto rounded-xl border border-border">
+            {reviewedItems.map(({ p, raw, valid }, index) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                <div className="min-w-0 flex-1 basis-36">
+                  <label htmlFor={`reorder-quantity-${index}`} className="text-sm font-semibold [overflow-wrap:anywhere]">{p.name}</label>
+                  <p className="text-xs text-ink-muted">{t("On hand", "मौज्दात")} {formatQuantity(p.stockQuantity)} {p.baseUnit}</p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    id={`reorder-quantity-${index}`}
+                    type="number"
+                    min="0"
+                    step="any"
+                    inputMode="decimal"
+                    value={raw}
+                    disabled={saving}
+                    aria-invalid={!valid}
+                    onChange={(event) => setQuantities((previous) => ({ ...previous, [p.id]: event.target.value }))}
+                    className="w-24"
+                  />
+                  <span className="text-xs text-ink-muted">{p.baseUnit}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-ink-muted" aria-live="polite">
+            {reviewedItems.some((item) => !item.valid)
+              ? t("Enter zero or more for each quantity.", "हरेक मात्रामा शून्य वा बढी लेख्नुहोस्।")
+              : t(`${orderItems.length} items in this order`, `यो अर्डरमा ${orderItems.length} सामान`)}
+          </p>
+          <DialogFooter>
+            <Button variant="outline" disabled={saving || !orderReady} onClick={copyOrder}><Copy size={15} /> {t("Copy order", "अर्डर कपी गर्नुहोस्")}</Button>
+            <Button variant="outline" disabled={saving || !orderReady} onClick={printReviewedOrder}><Printer size={15} /> {t("Print order", "अर्डर छाप्नुहोस्")}</Button>
+            {orderReady && !saving && (
+              <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground">
+                <MessageCircle size={15} /> {t("Open in WhatsApp", "WhatsApp मा खोल्नुहोस्")}
+              </a>
+            )}
+            <Button disabled={saving || !orderReady || !selectedSupplier} onClick={recordOrder}>
+              {saving ? t("Saving…", "सुरक्षित गर्दै…") : t("Record placed order", "दिइएको अर्डर दर्ता गर्नुहोस्")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* ── In-place Receive Stock Dialog ── */}
-      <StockAdjustDialog
-        product={receiveTarget?.product ?? null}
-        suppliers={suppliers.map((s) => ({ ...s, balance: 0 }))}
-        initialQuantity={receiveTarget?.suggestedQty}
-        initialUnit={receiveTarget?.unit}
-        onClose={() => setReceiveTarget(null)}
-        onSaved={() => {
-          setReceiveTarget(null);
-          router.refresh();
-        }}
-      />
+      {receiveTarget && (
+        <StockAdjustDialog
+          product={receiveTarget}
+          workflow="receive"
+          suppliers={suppliers}
+          runBooksAction={books.run}
+          initialSupplierId={productSupplierMap[receiveTarget.id]}
+          onClose={() => setReceiveTarget(null)}
+          onSaved={() => router.refresh()}
+        />
+      )}
+      {books.prompt}
     </div>
   );
 }

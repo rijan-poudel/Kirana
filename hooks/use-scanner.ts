@@ -26,10 +26,12 @@ function getAudioContext(): AudioContext | null {
 
 export function useScanner({
   products,
+  enabled = true,
   onScanMatch,
   onScanUnknown,
 }: {
   products: ProductCardData[];
+  enabled?: boolean;
   onScanMatch: (product: ProductCardData) => void;
   onScanUnknown: (barcode: string) => void;
 }) {
@@ -108,28 +110,20 @@ export function useScanner({
   const lastKeyTime = useRef(0);
 
   useEffect(() => {
+    if (!enabled) {
+      scanBuffer.current = "";
+      return;
+    }
+
     function handleKeyDown(e: KeyboardEvent) {
-      // Don't intercept when actively focused in an input/textarea
       const target = e.target as HTMLElement | null;
       if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
+        e.defaultPrevented ||
+        e.isComposing ||
+        target?.closest("input, textarea, select, [role='dialog']") ||
+        target?.isContentEditable
       ) {
-        // Allow barcode scanners that focus into input to submit with Enter
-        if (e.key === "Enter" && target instanceof HTMLInputElement && target.value.trim()) {
-          const val = target.value.trim();
-          const match = products.find((p) => p.barcode && p.barcode.trim() === val);
-          if (match) {
-            e.preventDefault();
-            playScanBeep();
-            triggerScanFlash();
-            onScanMatch(match);
-            target.value = "";
-            return;
-          }
-        }
+        scanBuffer.current = "";
         return;
       }
 
@@ -141,7 +135,7 @@ export function useScanner({
         const barcode = scanBuffer.current.trim();
         scanBuffer.current = "";
 
-        if (barcode.length >= 3) {
+        if (barcode.length >= 3 && diff <= 80) {
           e.preventDefault();
           const match = products.find((p) => p.barcode && p.barcode.trim() === barcode);
           if (match) {
@@ -167,7 +161,7 @@ export function useScanner({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [products, onScanMatch, onScanUnknown, soundEnabled]);
+  }, [products, onScanMatch, onScanUnknown, soundEnabled, enabled]);
 
   return {
     soundEnabled,

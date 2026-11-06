@@ -88,13 +88,13 @@ export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
       <div className="flex flex-wrap gap-2">
         <Button onClick={onSave} disabled={saving}>
           {saving ? <Loader2 className="animate-spin" /> : <DatabaseBackup />}
-          {saving ? t("Saving…", "सुरक्षित हुँदै…") : t("Save backup to backups/ folder", "backups/ फोल्डरमा ब्याकअप")}
+          {saving ? t("Saving…", "सुरक्षित हुँदै…") : t("Save backup", "ब्याकअप सुरक्षित गर्नुहोस्")}
         </Button>
         <Button variant="outline" nativeButton={false} render={<a href="/api/backup" />}>
-          <Download /> {t("Download SQLite db", "डाटाबेस डाउनलोड")}
+          <Download /> {t("Download database", "डाटाबेस डाउनलोड")}
         </Button>
         <Button variant="outline" nativeButton={false} render={<a href="/api/backup?full=true" />}>
-          <Download /> {t("Export Complete 3-2-1 Archive", "पूर्ण ३-२-१ ब्याकअप (DB + Photos)")}
+          <Download /> {t("Download full backup", "पूर्ण ब्याकअप डाउनलोड")}
         </Button>
         {isDesktop && (
           <Button variant="secondary" onClick={onExportUsb}>
@@ -104,55 +104,45 @@ export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
       </div>
 
       {backups.length > 0 && (
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-border text-xs tracking-wide text-muted-foreground uppercase">
-                <th className="py-2 font-semibold">File</th>
-                <th className="py-2 font-semibold">Created</th>
-                <th className="py-2 text-right font-semibold">Size</th>
-                <th className="py-2 text-right font-semibold">
-                  <span className="sr-only">Restore</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {backups.map((b) => {
-                const confirming = restoreTarget?.filename === b.filename;
-                return (
-                  <tr key={b.filename} className="border-b border-border/40 last:border-0">
-                    <td className="py-2 font-mono text-xs whitespace-nowrap">{b.filename}</td>
-                    <td className="py-2 text-muted-foreground whitespace-nowrap">{formatDateTime(b.createdAt)}</td>
-                    <td className="py-2 text-right text-muted-foreground whitespace-nowrap">{formatBytes(b.sizeBytes)}</td>
-                    <td className="py-2 pl-3 text-right whitespace-nowrap">
-                      {confirming ? (
-                        <span className="inline-flex items-center gap-2">
-                          <span className="text-xs font-semibold text-amber-700">
-                            {t("Replace everything with this snapshot?", "सबै कुरा यो ब्याकअपले फेर्ने?")}
-                          </span>
-                          <Button variant="destructive" size="sm" onClick={onRestore} disabled={restoring}>
-                            {restoring ? <Loader2 className="animate-spin" /> : <TriangleAlert />}
-                            {restoring ? t("Restoring…", "फेर्दै…") : t("Restore", "फेर्नुहोस्")}
-                          </Button>
-                          <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(null)} disabled={restoring}>
-                            {t("Keep current", "अहिलेकै राख्नुहोस्")}
-                          </Button>
-                        </span>
-                      ) : (
-                        <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(b)}>
-                          <RotateCcw /> {t("Restore", "फेर्नुहोस्")}
+        <div className="mt-4 min-w-0">
+          <ul aria-label={t("Saved backups", "सुरक्षित ब्याकअपहरू")} className="divide-y divide-border rounded-xl border border-border">
+            {backups.map((backup) => {
+              const confirming = restoreTarget?.filename === backup.filename;
+              return (
+                <li key={backup.filename} className="flex min-w-0 flex-wrap items-center justify-between gap-2 p-3">
+                  <div className="min-w-0 flex-1 basis-44">
+                    <p className="font-mono text-xs [overflow-wrap:anywhere]">{backup.filename}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {formatDateTime(backup.createdAt)} · {formatBytes(backup.sizeBytes)}
+                    </p>
+                  </div>
+                  {confirming ? (
+                    <div className="w-full space-y-2 rounded-lg bg-status-warning-bg p-2 text-status-warning-text">
+                      <p className="text-xs font-semibold">{t("Replace the current records with this backup?", "अहिलेको रेकर्ड यो ब्याकअपले फेर्ने?")}</p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button variant="destructive" size="sm" onClick={onRestore} disabled={restoring}>
+                          {restoring ? <Loader2 className="animate-spin" /> : <TriangleAlert />}
+                          {restoring ? t("Restoring…", "फेर्दै…") : t("Restore backup", "ब्याकअप पुनर्स्थापना गर्नुहोस्")}
                         </Button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                        <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(null)} disabled={restoring}>
+                          {t("Cancel", "रद्द गर्नुहोस्")}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(backup)}>
+                      <RotateCcw /> {t("Restore", "फेर्नुहोस्")}
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
           <p className="mt-2 text-xs text-muted-foreground">
-            Restoring replaces the whole books with the snapshot (a safety copy of what is live now is kept as
-            pre-restore-…). Do it at closing time, then restart the app so it opens the restored file. To bring a copy
-            from a pen drive, drop the .db file into the backups/ folder first.
+            {t(
+              "Restoring replaces the shop’s records and saves a copy of the current records first. Restart the app after restoring.",
+              "पुनर्स्थापना गर्दा अहिलेको रेकर्डको प्रति राखेर पसलको रेकर्ड फेरिन्छ। त्यसपछि एप फेरि खोल्नुहोस्।"
+            )}
           </p>
         </div>
       )}

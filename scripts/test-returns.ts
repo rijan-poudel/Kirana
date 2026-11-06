@@ -29,7 +29,7 @@ execSync("npx prisma db push --skip-generate", {
 });
 
 const prisma = (await import("@/lib/prisma")).default;
-const { checkout, processReturn } = await import("@/actions/shop-actions");
+const { checkout, processReturn, getRecentSalesBills, searchReturnableBills } = await import("@/actions/shop-actions");
 
 try {
   console.log("returns — stock restoration & ledger adjustments");
@@ -77,6 +77,14 @@ try {
     reason: "Damaged bag",
   });
   check("cash return succeeds", returnRes1.ok);
+
+  if (!checkoutRes.ok) throw new Error(checkoutRes.error);
+  const byPhone = await getRecentSalesBills(20, "9845111111");
+  const byAmount = await getRecentSalesBills(20, "Rs. 500");
+  check("bill finder matches customer phone", byPhone.ok && byPhone.data.some((bill) => bill.id === checkoutRes.data.transactionId));
+  check("bill finder matches formatted amount", byAmount.ok && byAmount.data.some((bill) => bill.id === checkoutRes.data.transactionId));
+  const returnable = await searchReturnableBills(checkoutRes.data.transactionId);
+  eq("return picker shows only remaining stock", returnable.ok && returnable.data[0]?.items[0]?.quantity, 3);
 
   const productAfterReturn1 = await prisma.product.findUnique({ where: { id: sugar.id } });
   eq("stock restocked from 15 to 17", productAfterReturn1?.stockQuantity, 17);

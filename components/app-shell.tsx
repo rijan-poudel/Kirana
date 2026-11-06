@@ -11,10 +11,13 @@ import {
   Bell,
   BookUser,
   Calendar,
+  CalendarClock,
   Check,
   ChevronDown,
   ChevronRight,
   CircleHelp,
+  ClipboardList,
+  ReceiptText,
   Clock,
   Compass,
   Download,
@@ -42,6 +45,7 @@ import { ShiftDialog } from "@/components/shifts/shift-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -62,9 +66,6 @@ export interface NavItem {
   exact?: boolean;
 }
 
-// No Dashboard here on purpose: the counter is the shop's workday surface and
-// its analytics live in Reports (Overview tab), where the owner looks after
-// close. Kept out of the bar so billing stays one glance, not seven.
 export const MAIN_NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Counter", subLabel: "बिक्री", icon: ShoppingCart, shortcut: "1", exact: true },
   { href: "/khata", label: "Khata", subLabel: "उधारो", icon: BookUser, shortcut: "2" },
@@ -76,12 +77,70 @@ export const MAIN_NAV_ITEMS: NavItem[] = [
 
 export function isNavActive(item: NavItem, pathname: string) {
   if (item.href === "/inventory") {
-    return pathname === "/inventory" || pathname === "/count" || pathname === "/reorder";
+    return pathname === "/inventory" || pathname.startsWith("/inventory/") || pathname === "/count" || pathname === "/reorder" || pathname.startsWith("/reorder/");
   }
   if (item.href === "/suppliers") {
     return pathname === "/suppliers" || pathname === "/bills";
   }
   return item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+}
+
+const workflows = [
+  {
+    label: "Stock & purchasing", labelNe: "स्टक र खरिद",
+    links: [
+      { href: "/count", label: "Count stock", labelNe: "स्टक गन्नुहोस्", icon: ClipboardList },
+      { href: "/reorder", label: "Plan a reorder", labelNe: "पुनः अर्डर", icon: Package },
+      { href: "/suppliers", label: "Manage suppliers", labelNe: "सप्लायर", icon: Warehouse },
+      { href: "/bills", label: "Record purchase bills", labelNe: "खरिद बिल", icon: ReceiptText },
+    ],
+  },
+  {
+    label: "Deliver & review", labelNe: "डेलिभरी र हिसाब",
+    links: [
+      { href: "/delivery", label: "Dispatch & track deliveries", labelNe: "डेलिभरी पठाउनुहोस् र हेर्नुहोस्", icon: Truck },
+      { href: "/reports", label: "Review sales", labelNe: "बिक्री समीक्षा", icon: BarChart3 },
+      { href: "/closing", label: "Close the day", labelNe: "दिनको हिसाब बन्द गर्नुहोस्", icon: CalendarClock },
+    ],
+  },
+];
+
+function WorkflowMenu({ pathname, mobile = false }: { pathname: string; mobile?: boolean }) {
+  const { t } = useLanguage();
+  const active = !isNavActive(MAIN_NAV_ITEMS[2], pathname) &&
+    workflows.some((group) => group.links.some((item) => item.href === pathname));
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className={cn(
+        "flex items-center gap-1.5 rounded-full px-3 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-ring",
+        mobile ? "min-h-10 flex-col justify-center px-2 py-1" : "h-10 hover:bg-surface",
+        active ? "bg-brand text-brand-foreground" : "text-ink-muted hover:text-ink"
+      )}>
+        <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+        {t("Workflows", "कामहरू")}
+        {!mobile && <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" side={mobile ? "top" : "bottom"} className="w-64 p-2">
+        {workflows.map((group, index) => (
+          <DropdownMenuGroup key={group.label}>
+            {index > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuLabel>{t(group.label, group.labelNe)}</DropdownMenuLabel>
+            {group.links.map(({ href, label, labelNe, icon: Icon }) => (
+              <DropdownMenuItem
+                key={href}
+                render={<Link href={href} prefetch={false} aria-current={pathname === href ? "page" : undefined} />}
+                className="gap-2 px-2 py-2.5"
+              >
+                <Icon aria-hidden="true" />
+                {t(label, labelNe)}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -90,7 +149,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { lang, setLang, t } = useLanguage();
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [scanSoundOn, setScanSoundOnState] = useState(true);
@@ -119,17 +177,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setProfileOpen(false);
   }, [pathname]);
-
-  // Pre-warm routes in idle time for instant transitions
-  useEffect(() => {
-    const routes = MAIN_NAV_ITEMS.map((i) => i.href).concat(["/count", "/reorder", "/bills"]);
-    const timer = setTimeout(() => {
-      for (const r of routes) {
-        router.prefetch(r);
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [router]);
 
   // Numbered screen keyboard shortcuts (1–6).
   // Scanner barcode protection: single tap navigates, rapid stream is ignored.
@@ -231,8 +278,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
     >
       {/* ── TOP NAVIGATION BAR (Borderless, Fast, Apple-Grade Aesthetics) ── */}
-      <header className={cn("sticky top-0 z-30 w-full bg-canvas/95 border-b border-border/40 transition-colors border-0 outline-none shrink-0", isCounter ? "py-0" : "")}>
-        <div className={cn("mx-auto flex w-full max-w-[1520px] items-center justify-between px-3 sm:px-6 lg:px-8 min-w-0", isCounter ? "py-1.5 sm:py-2" : "py-2.5 sm:py-3")}>
+      <header className="sticky top-0 z-30 w-full shrink-0 border-0 bg-canvas/95 outline-none">
+        <div className="mx-auto flex w-full max-w-[1520px] min-w-0 items-center justify-between px-3 py-2 sm:px-6 lg:px-8">
           {/* Left: Store Logo & Meat & Grocery Branding */}
           <div className="flex items-center gap-2.5 shrink-0">
             <Link
@@ -257,19 +304,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Right: Items (Counter, Dashboard, etc.) + Profile Icon */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {/* Desktop Nav Items (Clean, Instant, Tactile) */}
-            <nav className="hidden lg:flex items-center gap-1.5 xl:gap-2 min-w-0">
-              {MAIN_NAV_ITEMS.map((item) => {
+            <nav aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="hidden lg:flex items-center gap-1.5 xl:gap-2 min-w-0">
+              {MAIN_NAV_ITEMS.slice(0, 3).map((item) => {
                 const active = isNavActive(item, pathname);
                 const Icon = item.icon;
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    prefetch={true}
+                    prefetch={item.href === "/" || item.href === "/khata" ? true : undefined}
+                    aria-current={pathname === item.href ? "page" : undefined}
                     className={cn(
-                      "group relative flex h-10 sm:h-10.5 items-center gap-2 rounded-full px-3.5 xl:px-4 text-[13px] xl:text-sm font-medium transition-all duration-100 ease-out shrink-0 outline-none select-none cursor-pointer",
+                      "group relative flex h-10 sm:h-10.5 items-center gap-2 rounded-full px-3.5 xl:px-4 text-[13px] xl:text-sm font-semibold transition-colors duration-100 ease-out shrink-0 outline-none select-none cursor-pointer",
                       active
-                        ? "bg-brand text-brand-foreground shadow-xs font-semibold"
+                        ? "bg-brand text-brand-foreground shadow-xs"
                         : "text-ink-muted hover:bg-surface/90 hover:text-ink active:scale-[0.96] active:bg-brand/15"
                     )}
                   >
@@ -298,6 +346,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Link>
                 );
               })}
+              <WorkflowMenu pathname={pathname} />
             </nav>
 
             {/* Profile Icon with Comprehensive Control Popup */}
@@ -633,9 +682,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </span>
                   </button>
 
-                  {/* Backup & Phone QR */}
+                  {/* Shop settings */}
                   <Link
-                    href="/reports#backup"
+                    href="/settings"
                     onClick={() => setProfileOpen(false)}
                     className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer outline-none"
                   >
@@ -645,10 +694,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       </div>
                       <div className="text-left">
                         <p className="font-semibold text-ink leading-tight">
-                          {lang === "ne" ? "ब्याकअप तथा फोन QR" : "Backup & Phone QR"}
+                          {lang === "ne" ? "पसलको सेटिङ" : "Shop settings"}
                         </p>
                         <p className="text-xs text-ink-muted">
-                          {lang === "ne" ? "फोन स्क्यानर र डाटाबेस सुरक्षित" : "Sync phone scanner & save SQLite DB"}
+                          {lang === "ne" ? "ब्याकअप, बिल, मालिकको पहुँच र फोन" : "Backups, receipts, owner access & phone setup"}
                         </p>
                       </div>
                     </div>
@@ -664,18 +713,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* ── MAIN CONTENT CANVAS ── */}
       <main
         className={cn(
-          "mx-auto w-full max-w-[1520px] flex-1 min-h-0",
+          "mx-auto min-h-0 w-full max-w-[1520px] flex-1 px-3 pt-2 sm:px-6 sm:pt-3",
           isCounter
-            ? "px-2.5 py-1 sm:px-5 sm:py-2 md:overflow-hidden pb-20 md:pb-2 flex flex-col"
-            : "px-3 py-3 sm:px-6 sm:py-5 pb-24 lg:pb-6"
+            ? "flex flex-col pb-20 md:overflow-hidden md:pb-16 lg:pb-2"
+            : "pb-24 lg:pb-6"
         )}
       >
         <div
           className={cn(
-            "surface-card",
+            "surface-card pt-3 sm:pt-4",
             isCounter
-              ? "p-2.5 sm:p-3.5 md:h-full md:flex md:flex-col md:min-h-0 md:overflow-hidden shadow-xs"
-              : "min-h-[calc(100vh-120px)] p-4 sm:p-7"
+              ? "px-2.5 pb-2.5 sm:px-3.5 sm:pb-3.5 md:flex md:h-full md:min-h-0 md:flex-col md:overflow-hidden shadow-xs"
+              : "min-h-[calc(100vh-120px)] px-4 pb-4 sm:px-7 sm:pb-7"
           )}
         >
           {children}
@@ -683,13 +732,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* ── MOBILE BOTTOM NAVIGATION BAR (Phones & Compact Viewports) ── */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-surface/95 px-2.5 py-1.5 backdrop-blur-lg">
+      <nav aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-surface/95 px-2.5 py-1.5 backdrop-blur-lg">
         <div className="flex items-center justify-around gap-1 max-w-md mx-auto">
           {/* 1. Counter */}
           <Link
             href="/"
+            prefetch
+            aria-current={pathname === "/" ? "page" : undefined}
             className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-semibold transition-all",
+              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-semibold transition-colors",
               pathname === "/"
                 ? "bg-brand text-brand-foreground"
                 : "text-ink-muted hover:text-ink active:bg-surface-muted"
@@ -704,6 +755,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* 2. DEDICATED PHONE SCANNER */}
           <Link
             href="/scan"
+            aria-current={pathname === "/scan" ? "page" : undefined}
             className={cn(
               "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-bold transition-all relative",
               pathname === "/scan"
@@ -720,8 +772,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* 3. Khata */}
           <Link
             href="/khata"
+            prefetch
+            aria-current={pathname === "/khata" ? "page" : undefined}
             className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-semibold transition-all",
+              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-semibold transition-colors",
               pathname.startsWith("/khata")
                 ? "bg-brand text-brand-foreground"
                 : "text-ink-muted hover:text-ink active:bg-surface-muted"
@@ -736,71 +790,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* 4. Stock */}
           <Link
             href="/inventory"
+            aria-current={pathname === "/inventory" ? "page" : undefined}
             className={cn(
               "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-semibold transition-all",
-              pathname.startsWith("/inventory")
+              isNavActive(MAIN_NAV_ITEMS[2], pathname)
                 ? "bg-brand text-brand-foreground"
                 : "text-ink-muted hover:text-ink active:bg-surface-muted"
             )}
           >
-            <Package className={cn("h-4 w-4", pathname.startsWith("/inventory") ? "text-accent" : "text-ink-muted")} />
+            <Package className={cn("h-4 w-4", isNavActive(MAIN_NAV_ITEMS[2], pathname) ? "text-accent" : "text-ink-muted")} />
             <span className="whitespace-nowrap">
               {lang === "ne" ? "स्टक" : "Stock"}
             </span>
           </Link>
 
-          {/* 5. "More" Sheet trigger for remaining items */}
-          <DropdownMenu open={moreMenuOpen} onOpenChange={setMoreMenuOpen}>
-            <DropdownMenuTrigger className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-semibold transition-all outline-none",
-              pathname === "/suppliers" || pathname === "/delivery" || pathname === "/reports" || pathname === "/bills" || pathname === "/count" || pathname === "/reorder"
-                ? "bg-brand text-brand-foreground"
-                : "text-ink-muted hover:text-ink active:bg-surface-muted"
-            )}>
-              <Compass className="h-4 w-4" />
-              <span>{lang === "ne" ? "थप" : "More"}</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top" className="w-56 mb-2 rounded-2xl border-border bg-surface p-2 shadow-xl">
-              <DropdownMenuItem
-                render={<Link href="/suppliers" className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold" />}
-              >
-                <Warehouse className="h-4 w-4 text-brand" />
-                <span>{lang === "ne" ? "सप्लायर्स (खरिद)" : "Suppliers"}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                render={<Link href="/delivery" className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold" />}
-              >
-                <Truck className="h-4 w-4 text-brand" />
-                <span>{lang === "ne" ? "डेलिभरी" : "Deliveries"}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                render={<Link href="/reports" className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold" />}
-              >
-                <BarChart3 className="h-4 w-4 text-brand" />
-                <span>{lang === "ne" ? "रिपोर्ट तथा हिसाब" : "Reports & Accounts"}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                render={<Link href="/bills" className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold" />}
-              >
-                <Warehouse className="h-4 w-4 text-brand" />
-                <span>{lang === "ne" ? "खरिद बिल तथा भ्याट" : "Vendor Bills & VAT"}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                render={<Link href="/reorder" className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold" />}
-              >
-                <Package className="h-4 w-4 text-brand" />
-                <span>{lang === "ne" ? "अर्डर पाना" : "Reorder Sheet"}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                render={<Link href="/count" className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold" />}
-              >
-                <BookUser className="h-4 w-4 text-brand" />
-                <span>{lang === "ne" ? "स्टक गणना" : "Stock Count"}</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <WorkflowMenu pathname={pathname} mobile />
         </div>
-      </div>
+      </nav>
 
       {/* Cashier Shift Modal */}
       <ShiftDialog

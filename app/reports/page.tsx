@@ -1,7 +1,5 @@
+import { saleCost } from "@/lib/sale-cost";
 import Link from "next/link";
-import { headers } from "next/headers";
-import os from "os";
-import QRCode from "qrcode";
 import type { ReactNode } from "react";
 import { Download } from "lucide-react";
 import { MONEY_IN_TYPE, MONEY_OUT_TYPE, isMoneyOut } from "@/lib/transaction-types";
@@ -21,23 +19,20 @@ import { getPinStatus } from "@/lib/pin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
-import { autoBackupIfNeeded, listBackups } from "@/lib/backup";
+import { autoBackupIfNeeded } from "@/lib/backup";
 import { getLang, tFor } from "@/lib/server-lang";
-import { getPaymentQrDataUrl, getPaymentQrUrl, getReceiptLogoUrl, getReceiptWidthMm } from "@/actions/payment-qr-actions";
-import PaymentQrCard from "./payment-qr-card";
-import { CategoryPieChart, SalesTrendChart } from "./analytics-charts";
+import { getPaymentQrDataUrl, getReceiptLogoUrl, getReceiptWidthMm } from "@/actions/payment-qr-actions";
+import { saleCashAmount } from "@/lib/sale-cash";
+import { parseCalendarDate } from "@/lib/calendar-date";
 import { formatNPR, formatPercentage, formatQuantity, round2 } from "@/lib/format";
 import { CountUpNpr } from "@/components/number-flow";
 import { Amount } from "@/components/ui/amount";
 import { cn, describeRange, startOfDay, startOfToday, toDateKey } from "@/lib/utils";
-import BackupPanel from "./backup-panel";
-import AuditTrailSection from "./audit-trail-section";
 import DateNav, { type ReportsView } from "./date-nav";
 import DaySummaryPrint, { type DaySummaryData } from "./day-summary-print";
 import PinLockScreen from "./pin-lock-screen";
 import RangeSummaryPrint, { type RangeSummaryData } from "./range-summary-print";
-import { ReportsTabs } from "./reports-tabs";
-import SecurityCard from "./security-card";
+import { CategoryPieChart, ReportsTabs, SalesTrendChart } from "./reports-tabs";
 import TransactionsTable from "./transactions-table";
 import type { ProductSalesRow, RangeDayRow, ReportRowData, ProductCardData, CustomerOption } from "@/lib/types";
 
@@ -54,45 +49,31 @@ const RANGE_ROW_CAP = 400;
 /** The day-by-day breakdown table shows at most this many days. */
 const BREAKDOWN_DAY_CAP = 100;
 
-/** The LAN address phones on the same WiFi should use — not localhost. */
-async function getLanUrl(): Promise<string> {
-  const h = await headers();
-  // A proxy may append to x-forwarded-host ("a:3000, b:3000"), and an IPv6
-  // literal is full of colons of its own — so let the URL parser find the port
-  // rather than slicing at the first colon, or the QR code points nowhere.
-  const host = (h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000").split(",")[0].trim();
-  const proto = (h.get("x-forwarded-proto") ?? "http").split(",")[0].trim();
-  let port = "3000";
-  try {
-    port = new URL(`${proto}://${host}`).port || "3000";
-  } catch {
-    port = "3000";
-  }
-
-  let lanIp: string | null = null;
-  for (const nets of Object.values(os.networkInterfaces())) {
-    for (const net of nets ?? []) {
-      if (net.family === "IPv4" && !net.internal && !lanIp) lanIp = net.address;
-    }
-  }
-  return `${proto}://${lanIp ?? host}${lanIp ? `:${port}` : ""}`;
-}
-
 export default async function ReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ date?: string; from?: string; to?: string; tab?: string }>;
 }) {
   const params = await searchParams;
   // Server-side language: the EN/ने toggle writes the milan-lang cookie and
   // refreshes, so these strings follow it just like the client ones.
   const lang = await getLang();
   const t = tFor(lang);
-  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
-  const view: ReportsView =
-    params.from && params.to && dateRe.test(params.from) && dateRe.test(params.to)
-      ? { mode: "range", fromKey: params.from <= params.to ? params.from : params.to, toKey: params.from <= params.to ? params.to : params.from }
-      : { mode: "day", dateKey: params.date && dateRe.test(params.date) ? params.date : toDateKey(startOfToday()) };
+  function validDate(value: unknown): string | undefined {
+    if (typeof value !== "string") return undefined;
+    try {
+      return parseCalendarDate(value) ? value.trim() : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  const initialTab = params.tab === "closing" ? "closing" : "overview";
+  const from = validDate(params.from);
+  const to = validDate(params.to);
+  const view: ReportsView = from && to
+    ? { mode: "range", fromKey: from <= to ? from : to, toKey: from <= to ? to : from }
+    : { mode: "day", dateKey: validDate(params.date) ?? toDateKey(startOfToday()) };
 
   // The PIN gate comes before any numbers are fetched or rendered — a locked
   // visitor gets the wall, not the day's cash.
@@ -109,9 +90,7 @@ export default async function ReportsPage({
     rangeEndExclusive.setTime(rangeStart.getTime() + DAY_MS);
   }
 
-  // Kick off the nightly snapshot without blocking the render — waiting for
-  // the whole VACUUM INTO used to hold the first Reports paint hostage. The
-  // backup age badge catches up on the next visit.
+  // Start the daily backup without blocking the report.
   void autoBackupIfNeeded();
 
   const [
@@ -122,9 +101,8 @@ export default async function ReportsPage({
     products,
     allCustomers,
     purchases,
-    auditLogs,
+    supplierPayments,
     paymentQrDataUrl,
-    paymentQrUrl,
     receiptWidthMm,
     receiptLogoUrl,
     returnsList,
@@ -178,10 +156,11 @@ export default async function ReportsPage({
       _count: { _all: true },
       where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive } },
     }),
-    // The books' change trail (ROADMAP #23) — global, not range-filtered.
-    prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 50 }).catch(() => []),
+    prisma.supplierPayment.aggregate({
+      _sum: { amount: true },
+      where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive } },
+    }),
     getPaymentQrDataUrl(),
-    getPaymentQrUrl(),
     getReceiptWidthMm(),
     getReceiptLogoUrl(),
     prisma.returnRecord.findMany({
@@ -199,6 +178,7 @@ export default async function ReportsPage({
       select: {
         createdAt: true,
         totalAmount: true,
+        unitemizedCost: true,
         items: {
           select: {
             subtotal: true,
@@ -210,18 +190,6 @@ export default async function ReportsPage({
       },
     }).catch(() => []),
   ]);
-
-  const backups = listBackups();
-
-  // How old is the newest backup? Drives the age badge in the backup section.
-  const newestBackup = backups[0] ?? null;
-  const backupAgeHours = newestBackup ? (Date.now() - new Date(newestBackup.createdAt).getTime()) / 3600000 : null;
-  function backupAgeLabel(): string {
-    if (backupAgeHours === null) return t("No backup yet", "अझै ब्याकअप छैन");
-    if (backupAgeHours < 1) return t("Last backup: just now", "पछिल्लो ब्याकअप: अहिले");
-    if (backupAgeHours < 26) return `${t("Last backup:", "पछिल्लो ब्याकअप:")} ${Math.round(backupAgeHours)}${t("h ago", " घण्टा अघि")}`;
-    return `${t("Last backup:", "पछिल्लो ब्याकअप:")} ${Math.round(backupAgeHours / 24)}${t("d ago", " दिन अघि")}`;
-  }
 
   const productData: ProductCardData[] = products.map((p) => ({
     id: p.id,
@@ -266,8 +234,6 @@ export default async function ReportsPage({
         const m = p.method as keyof typeof methodTotals;
         if (m in methodTotals) {
           methodTotals[m] = round2(methodTotals[m] + p.amount);
-        } else {
-          methodTotals.CASH = round2(methodTotals.CASH + p.amount);
         }
       }
     } else {
@@ -275,7 +241,7 @@ export default async function ReportsPage({
       if (s.paymentStatus === "UDHARO") {
         methodTotals.UDHARO = round2(methodTotals.UDHARO + s.totalAmount);
       } else {
-        const cash = round2(s.paidAmount - s.advanceApplied);
+        const cash = round2(saleCashAmount(s));
         const due = round2(Math.max(s.totalAmount - s.paidAmount, 0));
         methodTotals.CASH = round2(methodTotals.CASH + cash);
         if (due > 0) methodTotals.UDHARO = round2(methodTotals.UDHARO + due);
@@ -293,22 +259,16 @@ export default async function ReportsPage({
   const creditPayments = round2(payments.reduce((sum, p) => sum + p.totalAmount, 0));
   const advanceRefunded = round2(payouts.reduce((sum, p) => sum + p.totalAmount, 0));
 
-  // Expected cash for drawer uses CASH ONLY: Cash from sales + Khata cash in - Advance refunds out - Return cash out
-  const totalCash = round2(cashFromSales + creditPayments - advanceRefunded - cashRefundsFromReturns);
+  const supplierCashOut = round2(supplierPayments._sum.amount ?? 0);
+  const totalCash = round2(cashFromSales + creditPayments - advanceRefunded - cashRefundsFromReturns - supplierCashOut);
   const salesTotal = round2(sales.reduce((sum, t) => sum + t.totalAmount, 0));
   const discountsGiven = round2(sales.reduce((sum, t) => sum + t.discountAmount, 0));
-  const cogs = round2(
-    sales.reduce(
-      (sum, t) =>
-        sum + t.items.reduce((lineSum, i) => lineSum + i.quantity * (i.costAtSale ?? i.product.costPrice), 0),
-      0,
-    ),
-  );
-  const profit = round2(salesTotal - cogs);
-  const profitMargin = salesTotal > 0 ? formatPercentage(profit / salesTotal) : null;
-  const missingCostProducts = new Set(
-    sales.flatMap((t) => t.items.filter((i) => (i.costAtSale ?? i.product.costPrice) <= 0).map((i) => i.product.name)),
-  ).size;
+  const costs = sales.map(saleCost);
+  const cogs = costs.reduce<number>((sum, cost) => sum + (cost ?? 0), 0);
+  const missingCost = costs.some((cost) => cost === null);
+  const profit = missingCost ? null : round2(salesTotal - cogs);
+  const profitMargin = profit !== null && salesTotal > 0 ? formatPercentage(profit / salesTotal) : null;
+  const missingDeliveryCosts = sales.filter((sale) => sale.items.length === 0 && sale.unitemizedCost === null).length;
   const outstandingTotal = round2(outstanding._sum.currentBalance ?? 0);
   const lowStock = products.filter((p) => p.stockQuantity <= p.lowStockAt);
   const stockValue = round2(products.reduce((sum, p) => sum + p.stockQuantity * p.retailPrice, 0));
@@ -343,6 +303,7 @@ export default async function ReportsPage({
       discountAmount: t.discountAmount,
       discountNote: t.discountNote,
       paidAmount: t.paidAmount,
+      advanceApplied: t.advanceApplied,
       paymentStatus: t.paymentStatus,
       payments: t.payments.map((p) => ({
         method: p.method as any,
@@ -388,7 +349,7 @@ export default async function ReportsPage({
       acc.bills += 1;
       acc.sales += t.totalAmount;
       acc.disc += t.discountAmount;
-      acc.cash += t.paidAmount - t.advanceApplied;
+      acc.cash += saleCashAmount(t);
       acc.udharo += Math.max(t.totalAmount - t.paidAmount, 0);
       byDay.set(dayKey, acc);
     }
@@ -467,9 +428,12 @@ export default async function ReportsPage({
     discountsGiven,
     cashFromSales,
     creditPayments,
+    advanceRefunded,
+    cashRefundsFromReturns,
+    supplierCashOut,
     udharoAdded,
     totalCash,
-    profitToday: sales.length > 0 && missingCostProducts === 0 ? profit : null,
+    profitToday: sales.length > 0 ? profit : null,
     purchasesTotal: purchasesCount > 0 ? purchasesTotal : null,
     outstandingTotal,
     days: shownDays,
@@ -484,9 +448,12 @@ export default async function ReportsPage({
     discountsGiven,
     cashFromSales,
     creditPayments,
+    advanceRefunded,
+    cashRefundsFromReturns,
+    supplierCashOut,
     udharoAdded,
     totalCash,
-    profitToday: sales.length > 0 && missingCostProducts === 0 ? profit : null,
+    profitToday: sales.length > 0 ? profit : null,
     outstandingTotal,
   };
 
@@ -497,7 +464,7 @@ export default async function ReportsPage({
 
   const metrics: {
     label: string;
-    value: number;
+    value: number | null;
     sub: string;
     icon: ReactNode;
     iconClass: string;
@@ -515,11 +482,10 @@ export default async function ReportsPage({
       label: isRange ? t("Profit in Range", "अवधिको नाफा") : t("Profit Today", "आजको नाफा"),
       value: profit,
       sub:
-        missingCostProducts > 0
-          ? t(
-              `set cost prices — ${missingCostProducts} product${missingCostProducts === 1 ? "" : "s"} sold have none`,
-              `लागत दर राख्नुहोस् — ${missingCostProducts} सामानको लागत छैन`,
-            )
+        missingCost
+          ? missingDeliveryCosts > 0
+            ? t("Some sales are missing stock costs, including text-only deliveries.", "विवरणमा मात्र रहेका डेलिभरीसहित केही बिक्रीको स्टक लागत छैन।")
+            : t("Some products sold have no recorded cost.", "बेचिएका केही सामानको लागत दर्ता छैन।")
           : profitMargin
             ? `≈ ${profitMargin} ${t("margin, after COGS", "नाफा, लागत पछाडि")}`
             : t("no sales to report", "देखाउन कुनै बिक्री छैन"),
@@ -565,59 +531,32 @@ export default async function ReportsPage({
       valueClass: "text-danger",
     },
     {
-      label: t("Total Cash in Hand", "जम्मा हातमा नगद"),
+      label: t("Net cash movement", "खुद नगद कारोबार"),
       value: totalCash,
-      sub: isRange ? t("cash collected across the range", "अवधिभर उठाइएको नगद") : t("count this in the cash drawer", "नगद दराजमा गन्नुहोस्"),
+      sub: isRange ? t("cash received less cash paid out", "प्राप्त नगदबाट भुक्तानी घटाएर") : t("before opening drawer cash", "सुरुको दराज नगद बाहेक"),
       icon: <CircleDollarSign size={20} />,
       iconClass: "bg-accent text-accent-foreground",
       valueClass: "text-brand",
     },
   ];
 
-  const lanUrl = await getLanUrl();
-  const isHttps = lanUrl.startsWith("https://");
-  let phoneLanUrl = lanUrl;
-  if (!isHttps) {
-    try {
-      const u = new URL(lanUrl);
-      phoneLanUrl = `https://${u.hostname}:3443/scan`;
-    } catch {
-      phoneLanUrl = `https://localhost:3443/scan`;
-    }
-  } else {
-    try {
-      const u = new URL(lanUrl);
-      phoneLanUrl = `${u.origin}/scan`;
-    } catch {
-      phoneLanUrl = `${lanUrl}/scan`;
-    }
-  }
-  const [qrDataUrl, phoneQrDataUrl] = await Promise.all([
-    QRCode.toDataURL(lanUrl, { margin: 1, width: 180 }),
-    QRCode.toDataURL(phoneLanUrl, { margin: 1, width: 180 }),
-  ]);
-
   // ── Last 7 Days analytics (the charts the owner checks after close) ──
   const weekStart = startOfToday().getTime() - 6 * DAY_MS;
-  const trend: { date: string; dayLabel: string; sales: number; profit: number; bills: number }[] = [];
+  const trend: { date: string; dayLabel: string; sales: number; profit: number | null; bills: number }[] = [];
   for (let i = 0; i < 7; i++) {
     const dayStart = new Date(weekStart + i * DAY_MS);
     const dayEnd = new Date(dayStart.getTime() + DAY_MS);
     const dayTxns = lastSevenDaysTxns.filter((tx) => tx.createdAt >= dayStart && tx.createdAt < dayEnd);
-    const daySales = Math.round(dayTxns.reduce((acc, tx) => acc + tx.totalAmount, 0));
-    let cogs = 0;
-    for (const tx of dayTxns) {
-      for (const item of tx.items) {
-        cogs += item.quantity * (item.costAtSale ?? item.product?.costPrice ?? 0);
-      }
-    }
+    const daySales = dayTxns.reduce((acc, tx) => acc + tx.totalAmount, 0);
+    const dayCosts = dayTxns.map(saleCost);
+    const dayCogs = dayCosts.reduce<number>((sum, cost) => sum + (cost ?? 0), 0);
     trend.push({
       date: `${dayStart.getFullYear()}-${String(dayStart.getMonth() + 1).padStart(2, "0")}-${String(dayStart.getDate()).padStart(2, "0")}`,
       dayLabel: lang === "ne"
         ? WEEKDAYS_SHORT_NE[dayStart.getDay()]
         : WEEKDAYS[dayStart.getDay()].slice(0, 3),
-      sales: daySales,
-      profit: Math.max(0, Math.round(daySales - cogs)),
+      sales: Math.round(daySales),
+      profit: dayCosts.some((cost) => cost === null) ? null : Math.round(daySales - dayCogs),
       bills: dayTxns.length,
     });
   }
@@ -663,7 +602,7 @@ export default async function ReportsPage({
               </span>
             </div>
             <p className={`mt-2 text-2xl font-bold ${m.valueClass}`}>
-              <CountUpNpr value={m.value} />
+              {m.value === null ? "—" : <CountUpNpr value={m.value} />}
             </p>
             <p className="mt-1 text-xs text-ink-muted">{m.sub}</p>
           </div>
@@ -977,7 +916,7 @@ export default async function ReportsPage({
         <div>
           <h2 className="text-lg font-bold text-foreground">{t("Close the day", "दिनको बन्दी")}</h2>
           <p className="text-xs text-muted-foreground">
-            {t("Count the drawer, match it against these numbers, then file the printed closing sheet.", "दराज गन्नुहोस्, यी संख्यासँग मिलाउनुहोस्, अनि छापिएको बन्दी पाना फाइल गर्नुहोस्।")}
+            {t("Review the day’s cash movement and print the closing sheet. Use Close the day to reconcile the drawer.", "दराज गन्नुहोस्, यी संख्यासँग मिलाउनुहोस्, अनि छापिएको बन्दी पाना फाइल गर्नुहोस्।")}
           </p>
         </div>
       </div>
@@ -987,13 +926,13 @@ export default async function ReportsPage({
         <div className="rounded-2xl border-2 border-brand/30 bg-brand/5 p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-brand">
-              {t("Expected Drawer Cash (Count Currency)", "दराजमा हुनुपर्ने नगद (नगद मात्र)")}
+              {t("Net cash movement", "खुद नगद कारोबार")}
             </span>
             <div className="mt-0.5">
               <Amount value={totalCash} size="2xl" color="brand" weight="bold" />
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {t("Real physical cash from sales + Khata cash in − Advance refunds − Return refunds", "नगद बिक्री + खाता असुली − अग्रिम फिर्ता − सामान फिर्ता")}
+              {t("Cash sales and khata payments, less refunds and supplier payments. Opening drawer cash is separate.", "नगद बिक्री र खाता असुलीबाट फिर्ता र सप्लायर भुक्तानी घटाएर। सुरुको दराज नगद छुट्टै हो।")}
             </p>
           </div>
           <DaySummaryPrint summary={daySummary} rows={visibleRows} />
@@ -1027,56 +966,6 @@ export default async function ReportsPage({
     </section>
   );
 
-  const backup = (
-    <>
-      <section className="card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold text-foreground">{t("Database backup", "डाटाबेस ब्याकअप")}</h2>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t("A safety copy is taken automatically at least once a day when this page is opened — the age badge in the list below always shows how fresh the newest one is. Copies land in the", "यो पेज खोल्दा दिनमा कम्तीमा एकपटक सुरक्षा प्रति आफै बन्छ — सूचीको उमेर ब्याजले कति ताजा छ देखाउँछ। प्रतिहरू एप छेउको")}{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">backups/</code>{" "}
-          {t("folder next to the app — copy that folder to a pen drive weekly.", "फोल्डरमा बस्छन् — हप्तामा एकपटक पेनड्राइभमा कपी गर्नुहोस्।")}
-        </p>
-        <BackupPanel backups={backups} />
-      </section>
-
-      <PaymentQrCard currentUrl={paymentQrUrl} currentLogoUrl={receiptLogoUrl} widthMm={receiptWidthMm} />
-      <AuditTrailSection logs={auditLogs} />
-    </>
-  );
-
-  const device = (
-    <section className="card p-5">
-      <h2 className="text-lg font-bold text-foreground">{t("Open on phone", "फोनमा खोल्नुहोस्")}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {t("Scan this with the shop phone (same WiFi). For", "पसलको फोनले यो स्क्यान गर्नुहोस् (एउटै WiFi)।")} <strong>{t("camera barcode scanning", "क्यामेरा बारकोड स्क्यान")}</strong>
-        {t(", run", "का लागि")}{" "}
-        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">npm run phone</code>{" "}
-        {t("on the computer and open the", "कम्प्युटरमा चलाएर यसले देखाउने")} <strong>https://</strong>{" "}
-        {t("address it prints — browsers hide the camera on http:// addresses.", "ठेगाना खोल्नुहोस् — http:// मा ब्राउजरले क्यामेरा लुकाउँछ।")}
-      </p>
-      <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-brand/30 p-3 bg-surface text-center shadow-xs">
-          <span className="text-xs font-bold text-brand uppercase tracking-wider">{t("Camera Barcode Scanner (HTTPS)", "क्यामेरा बारकोड स्क्यानर (HTTPS)")}</span>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={phoneQrDataUrl} alt="Camera scanner QR code" loading="lazy" className="h-32 w-32 rounded-lg border border-border bg-white p-1" />
-          <code className="min-w-0 max-w-full break-all rounded bg-muted px-2 py-1 font-mono text-xs font-semibold text-brand">{phoneLanUrl}</code>
-          <span className="text-xs text-muted-foreground">{t("Run `npm run phone` on computer", "कम्प्युटरमा `npm run phone` चलाउनुहोस्")}</span>
-        </div>
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-border/70 p-3 bg-surface text-center">
-          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{t("Standard Billing (HTTP)", "साधारण बिलिङ (HTTP)")}</span>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={qrDataUrl} alt="Standard app address QR code" loading="lazy" className="h-32 w-32 rounded-lg border border-border bg-white p-1" />
-          <code className="min-w-0 max-w-full break-all rounded bg-muted px-2 py-1 font-mono text-xs">{lanUrl}</code>
-          <span className="text-xs text-muted-foreground">{t("Fast billing without camera scanner", "क्यामेरा बिना बिलिङ चल्छ")}</span>
-        </div>
-      </div>
-    </section>
-  );
-
-  const security = <SecurityCard pinSet={pinStatus.pinSet} />;
-
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
       <PageHeader
@@ -1087,24 +976,22 @@ export default async function ReportsPage({
             : t("Day-by-day record of everything the shop did — match the cash numbers against the drawer.", "पसलले गरेका सबै कामको दैनिक अभिलेख — नगद संख्या दराजसँग मिलाउनुहोस्।")
         }
         icon={<BarChart3 size={22} />}
-        actions={<DateNav view={view} />}
+        actions={<DateNav view={view} preserveClosing={initialTab === "closing"} />}
       />
+      <div id="backup" className="mb-3 flex flex-wrap justify-end gap-4">
+        <Link href="/closing" className="text-sm font-semibold text-brand underline-offset-4 hover:underline">
+          {t("Close the day", "दिनको हिसाब बन्द गर्नुहोस्")}
+        </Link>
+        <Link href="/settings" className="text-sm font-semibold text-brand underline-offset-4 hover:underline">
+          {t("Shop settings", "पसलको सेटिङ")}
+        </Link>
+      </div>
       <ReportsTabs
+        key={initialTab}
+        initialTab={initialTab}
         overview={overview}
         transactions={transactions}
         closing={closing}
-        backup={backup}
-        security={security}
-        device={device}
-        backupBadge={
-          <Badge
-            key="reports-backup-badge"
-            variant={backupAgeHours === null ? "destructive" : backupAgeHours < 26 ? "success" : "warning"}
-            className="ml-1 h-5 max-w-40 truncate px-1.5 text-xs font-bold normal-case"
-          >
-            {backupAgeLabel()}
-          </Badge>
-        }
       />
     </div>
   );

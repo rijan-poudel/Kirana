@@ -3,17 +3,13 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
   BookUser,
   Copy,
   Download,
-  History,
   MessageCircle,
-  Phone,
   Plus,
   Search,
   Star,
-  Trash2,
   Users,
   Wallet,
   X,
@@ -21,16 +17,15 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
-import { Input } from "@/components/ui/input";
 import type { CustomerOption } from "@/lib/types";
 import { formatNPR } from "@/lib/format";
 import { buildReminderText, whatsappLink } from "@/lib/statement";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
-import { StatusPill } from "@/components/status-pill";
+import { SummaryDisclosure } from "@/components/summary-disclosure";
 import { Amount } from "@/components/ui/amount";
 import { RowActionsMenu } from "@/components/row-actions-menu";
-import { DataTable } from "@/components/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useLanguage } from "@/components/language";
 import { deleteCustomer, setCustomerFavorite } from "@/actions/shop-actions";
 import { useBooksAction } from "@/components/use-books-action";
@@ -127,24 +122,15 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
     <div className="space-y-6">
       {/* ── PAGE HEADER ── */}
       <PageHeader
-        title={lang === "ne" ? "उधारो खाता" : "Udharo Khata (Credit Ledger)"}
+        title={lang === "ne" ? "उधारो खाता" : "Customer Khata"}
         subtitle={
           lang === "ne"
             ? "ग्राहकहरूको बाँकी हिसाब, भुक्तानी दाखिला तथा ह्वाट्सएप सम्झौता सन्देश।"
-            : "Customer credit ledgers, live balance tracking, payments & WhatsApp statements."
+            : "Find a customer to check their balance, record a payment, or share their statement."
         }
         icon={<BookUser className="h-6 w-6" />}
         actions={
           <div className="flex items-center gap-2">
-            <a
-              href="/api/export?kind=khata"
-              download="milan-kirana-khata-ledger.csv"
-              className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-4 text-xs font-semibold text-ink shadow-2xs hover:bg-surface-muted transition-colors cursor-pointer"
-              title={lang === "ne" ? "सबै ग्राहकहरूको उधारो खाता CSV डाउनलोड" : "Download Khata Ledger CSV"}
-            >
-              <Download className="h-4 w-4 text-ink-muted" />
-              <span>{lang === "ne" ? "खाता CSV" : "Export CSV"}</span>
-            </a>
             <Button onClick={() => setCustomerFormTarget({ mode: "new" })}>
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
                 <Plus className="h-3.5 w-3.5" />
@@ -155,37 +141,47 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         }
       />
 
-      {/* ── STAT CARDS ── */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label={lang === "ne" ? "कुल बाँकी उधारो" : "Total Outstanding"}
-          value={<Amount value={totalOutstanding} size="xl" color="danger" weight="bold" />}
-          subtitle={`${customersWithDues} ${lang === "ne" ? "जनाको बाँकी" : "customers with dues"}`}
-          icon={BookUser}
-          variant="danger"
-        />
-        <StatCard
-          label={lang === "ne" ? "जम्मा एडभान्स रकम" : "Advance Held On Account"}
-          value={<Amount value={totalAdvance} size="xl" color="success" weight="bold" />}
-          subtitle={`${customersWithAdvance} ${lang === "ne" ? "जनाको क्रेडिट" : "customers holding credit"}`}
-          icon={Wallet}
-          variant="success"
-        />
-        <StatCard
-          label={lang === "ne" ? "नियमित ग्राहकहरू" : "Regular Customers"}
-          value={`${regularsCount} ${lang === "ne" ? "जना" : "Regulars"}`}
-          subtitle={lang === "ne" ? "काउन्टरमा पहिलो प्राथमिकता" : "Pinned at counter for fast billing"}
-          icon={Star}
-          variant="brand"
-        />
-        <StatCard
-          label={lang === "ne" ? "कुल ग्राहक दर्ता" : "Registered Customers"}
-          value={`${customers.length} ${lang === "ne" ? "जना" : "Customers"}`}
-          subtitle={lang === "ne" ? "सक्रिय स्थानीय खाता" : "Active accounts in Gaindakot"}
-          icon={Users}
-          variant="default"
-        />
-      </div>
+      <SummaryDisclosure label={lang === "ne" ? "खाता सारांश र निर्यात" : "Account summary & export"}>
+        <a
+          href="/api/export?kind=khata"
+          download="milan-kirana-khata-ledger.csv"
+          className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-4 text-xs font-semibold text-ink shadow-2xs hover:bg-surface-muted transition-colors cursor-pointer"
+          title={lang === "ne" ? "सबै ग्राहकहरूको उधारो खाता CSV डाउनलोड" : "Download Khata Ledger CSV"}
+        >
+          <Download className="h-4 w-4 text-ink-muted" />
+          <span>{lang === "ne" ? "खाता CSV" : "Export CSV"}</span>
+        </a>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            label={lang === "ne" ? "कुल बाँकी उधारो" : "Total Outstanding"}
+            value={<Amount value={totalOutstanding} size="xl" color="danger" weight="bold" />}
+            subtitle={`${customersWithDues} ${lang === "ne" ? "जनाको बाँकी" : "customers with dues"}`}
+            icon={BookUser}
+            variant="danger"
+          />
+          <StatCard
+            label={lang === "ne" ? "जम्मा एडभान्स रकम" : "Advance Held On Account"}
+            value={<Amount value={totalAdvance} size="xl" color="success" weight="bold" />}
+            subtitle={`${customersWithAdvance} ${lang === "ne" ? "जनाको क्रेडिट" : "customers holding credit"}`}
+            icon={Wallet}
+            variant="success"
+          />
+          <StatCard
+            label={lang === "ne" ? "नियमित ग्राहकहरू" : "Regular Customers"}
+            value={`${regularsCount} ${lang === "ne" ? "जना" : "Regulars"}`}
+            subtitle={lang === "ne" ? "काउन्टरमा पहिलो प्राथमिकता" : "Pinned at counter for fast billing"}
+            icon={Star}
+            variant="brand"
+          />
+          <StatCard
+            label={lang === "ne" ? "कुल ग्राहक दर्ता" : "Registered Customers"}
+            value={`${customers.length} ${lang === "ne" ? "जना" : "Customers"}`}
+            subtitle={lang === "ne" ? "सक्रिय स्थानीय खाता" : "Active accounts in Gaindakot"}
+            icon={Users}
+            variant="default"
+          />
+        </div>
+      </SummaryDisclosure>
 
       {/* ── SEARCH & FILTER CONTROLS ── */}
       <div className="flex flex-col gap-3 rounded-[24px] border border-border bg-surface p-3 sm:p-4 shadow-2xs">
@@ -195,6 +191,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
             <input
               type="text"
+              aria-label={lang === "ne" ? "ग्राहक खोज्नुहोस्" : "Search customers"}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={
@@ -207,6 +204,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
             {query && (
               <button
                 type="button"
+                aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
                 onClick={() => setQuery("")}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink cursor-pointer"
               >
@@ -246,186 +244,114 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         </div>
       </div>
 
-      {/* ── CUSTOMERS DATA TABLE ── */}
-      <DataTable
-        data={filteredCustomers}
-        keyExtractor={(c) => c.id}
-        caption="Udharo Khata Customer Ledger"
-        columns={[
-          {
-            header: lang === "ne" ? "ग्राहकको विवरण" : "Customer",
-            cell: (c) => (
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => handleToggleFavorite(c)}
-                  className="rounded-full p-1 text-ink-muted hover:text-amber-500 transition-colors cursor-pointer"
-                  title={c.isFavorite ? "Unpin regular" : "Pin regular"}
-                >
-                  <Star
-                    className={cn(
-                      "h-4 w-4",
-                      c.isFavorite ? "fill-amber-400 text-amber-500" : "text-ink-muted"
-                    )}
-                  />
-                </button>
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <p className="font-heading text-sm font-bold text-ink">
-                      {c.name}
-                    </p>
-                    {c.isFavorite && (
-                      <span className="rounded-full bg-accent/20 px-2 py-0.5 text-xs font-semibold text-accent-foreground">
-                        Regular
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-ink-muted mt-0.5">
-                    {c.phone ? `${c.phone} • ` : ""}
-                    {c.address}
+      {filteredCustomers.length === 0 ? (
+        <EmptyState
+          icon={<BookUser size={26} />}
+          title={customers.length ? t("No matching customers", "मिल्ने ग्राहक छैन") : t("No customers yet", "अहिलेसम्म ग्राहक छैन")}
+          description={customers.length
+            ? t("Try a different search or clear the filters.", "अर्को शब्द खोज्नुहोस् वा फिल्टर हटाउनुहोस्।")
+            : t("Add a customer to track what they owe or the advance they’ve paid.", "बाँकी उधारो वा अग्रिम रकमको हिसाब राख्न ग्राहक थप्नुहोस्।")}
+        >
+          {customers.length > 0 && (
+            <Button variant="outline" onClick={() => { setQuery(""); setFilter("all"); }}>
+              {t("Clear filters", "फिल्टर हटाउनुहोस्")}
+            </Button>
+          )}
+        </EmptyState>
+      ) : (
+        <ul aria-label={t("Customer accounts", "ग्राहक खाताहरू")} className="space-y-2">
+          {filteredCustomers.map((c) => (
+            <li key={c.id} className="grid min-w-0 items-center gap-3 rounded-xl border border-border bg-surface p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:p-4">
+              <div className="min-w-0">
+                <h2 className="flex min-w-0 items-center gap-1.5 font-semibold text-ink [overflow-wrap:anywhere]">
+                  {c.name}
+                  {c.isFavorite && <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-500" aria-label={t("Regular customer", "नियमित ग्राहक")} />}
+                </h2>
+                {(c.phone || c.address) && (
+                  <p className="mt-0.5 text-xs text-ink-muted [overflow-wrap:anywhere]">{[c.phone, c.address].filter(Boolean).join(" · ")}</p>
+                )}
+              </div>
+              <div className="min-w-0 sm:text-right">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:justify-end">
+                  <span className="text-xs font-medium text-ink-muted">
+                    {c.currentBalance > 0 ? t("Owes", "तिर्न बाँकी") : c.currentBalance < 0 ? t("Advance", "अग्रिम") : t("Settled", "चुक्ता")}
+                  </span>
+                  <Amount value={Math.abs(c.currentBalance)} size="md" color={c.currentBalance > 0 ? "danger" : c.currentBalance < 0 ? "success" : "muted"} weight="bold" />
+                </div>
+                {c.creditLimit != null && c.creditLimit > 0 && (
+                  <p className={cn("mt-1 text-xs", c.currentBalance >= c.creditLimit ? "font-semibold text-status-danger-text" : "text-ink-muted")}>
+                    {c.currentBalance >= c.creditLimit ? t("Credit limit reached", "उधारो सीमा पुग्यो") : t("Credit limit", "उधारो सीमा")} · {formatNPR(c.creditLimit)}
                   </p>
-                </div>
-              </div>
-            ),
-          },
-          {
-            header: lang === "ne" ? "बाँकी हिसाब" : "Balance Due",
-            cell: (c) => (
-              <div>
-                <div className="flex items-center gap-2">
-                  <Amount
-                    value={c.currentBalance}
-                    size="md"
-                    color={c.currentBalance > 0 ? "danger" : c.currentBalance < 0 ? "success" : "muted"}
-                    weight="bold"
-                  />
-                  {c.currentBalance > 0 ? (
-                    <StatusPill status="UDHARO" withDot={false}>
-                      {lang === "ne" ? "उधारो" : "Dues"}
-                    </StatusPill>
-                  ) : c.currentBalance < 0 ? (
-                    <StatusPill status="PAID" withDot={false}>
-                      {lang === "ne" ? "एडभान्स" : "Credit"}
-                    </StatusPill>
-                  ) : (
-                    <span className="text-xs font-semibold text-ink-muted">
-                      {lang === "ne" ? "क्लियर" : "Clear"}
-                    </span>
-                  )}
-                </div>
-                {c.creditLimit && c.creditLimit > 0 && (
-                  <div className="mt-1 flex items-center gap-1.5 text-xs">
-                    <span className="text-ink-muted">
-                      {lang === "ne" ? "सीमा:" : "Limit:"} <Amount value={c.creditLimit} size="xs" color="muted" />
-                    </span>
-                    {c.currentBalance >= c.creditLimit ? (
-                      <span className="rounded-full bg-danger/15 px-2 py-0.5 text-xs font-bold text-danger">
-                        {lang === "ne" ? "सीमा नाघ्यो" : "Limit Exceeded"}
-                      </span>
-                    ) : c.currentBalance >= c.creditLimit * 0.8 ? (
-                      <span className="rounded-full bg-warning/20 px-2 py-0.5 text-xs font-bold text-warning-foreground">
-                        {lang === "ne" ? "८०% पुग्यो" : "80% Reached"}
-                      </span>
-                    ) : null}
-                  </div>
                 )}
               </div>
-            ),
-          },
-          {
-            header: lang === "ne" ? "कार्यहरू" : "Quick Actions",
-            cell: (c) => (
-              <div className="flex items-center gap-1.5">
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => setPaymentTarget(c)}
-                  className="rounded-full"
-                >
-                  <span>{lang === "ne" ? "दाखिला" : "Payment"}</span>
+              <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2 sm:justify-end sm:border-0 sm:pt-0">
+                <Button size="sm" variant="outline" onClick={() => c.currentBalance < 0 ? setPayoutTarget(c) : setPaymentTarget(c)}>
+                  {c.currentBalance > 0 ? t("Record payment", "भुक्तानी दाखिला") : c.currentBalance < 0 ? t("Refund advance", "अग्रिम फिर्ता") : t("Add advance", "अग्रिम दाखिला")}
                 </Button>
-                {c.currentBalance < 0 && (
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    onClick={() => setPayoutTarget(c)}
-                    className="rounded-full"
-                  >
-                    <span>{lang === "ne" ? "फिर्ता" : "Refund"}</span>
-                  </Button>
-                )}
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => setHistoryTarget(c)}
-                  className="rounded-full"
-                  title="View History"
-                >
-                  <History className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{lang === "ne" ? "इतिहास" : "History"}</span>
+                <Button size="sm" variant="ghost" onClick={() => setHistoryTarget(c)}>
+                  {t("Statement", "खाता विवरण")}
                 </Button>
+                <RowActionsMenu
+                  label={t(`More actions for ${c.name}`, `${c.name} का थप काम`)}
+                  actions={[
+                    {
+                      label: c.isFavorite ? t("Remove from regulars", "नियमितबाट हटाउनुहोस्") : t("Mark as regular", "नियमितमा राख्नुहोस्"),
+                      icon: Star,
+                      onClick: () => handleToggleFavorite(c),
+                    },
+                    ...(c.currentBalance < 0 ? [{
+                      label: t("Add advance", "अग्रिम दाखिला"),
+                      onClick: () => setPaymentTarget(c),
+                    }] : []),
+                    ...(c.currentBalance > 0 && c.phone
+                      ? [
+                          {
+                            label: lang === "ne" ? "WhatsApp ताकेता सन्देश" : "WhatsApp Balance Reminder",
+                            icon: MessageCircle,
+                            onClick: () => {
+                              const text = buildReminderText(c, lang);
+                              const link = whatsappLink(c.phone, text);
+                              if (link) {
+                                window.open(link, "_blank", "noopener,noreferrer");
+                              } else {
+                                toast.error(lang === "ne" ? "अमान्य फोन नम्बर" : "Invalid phone number");
+                              }
+                            },
+                          },
+                        ]
+                      : []),
+                    ...(c.currentBalance > 0
+                      ? [
+                          {
+                            label: lang === "ne" ? "ताकेता सन्देश कपी गर्नुहोस्" : "Copy Reminder Text",
+                            icon: Copy,
+                            onClick: async () => {
+                              try {
+                                await navigator.clipboard.writeText(buildReminderText(c, lang));
+                                toast.success(lang === "ne" ? "सन्देश कपी भयो" : "Reminder copied to clipboard");
+                              } catch {
+                                toast.error(lang === "ne" ? "कपी गर्न सकिएन" : "Failed to copy");
+                              }
+                            },
+                          },
+                        ]
+                      : []),
+                    {
+                      label: lang === "ne" ? "विवरण सम्पादन" : "Edit Customer",
+                      onClick: () => setCustomerFormTarget({ mode: "edit", customer: c }),
+                    },
+                    {
+                      label: lang === "ne" ? "खाता हटाउनुहोस्" : "Delete Customer",
+                      variant: "destructive",
+                      onClick: () => handleDeleteCustomer(c),
+                    },
+                  ]}
+                />
               </div>
-            ),
-          },
-          {
-            header: "",
-            headerClassName: "text-right",
-            className: "text-right",
-            cell: (c) => (
-              <RowActionsMenu
-                actions={[
-                  ...(c.currentBalance > 0 && c.phone
-                    ? [
-                        {
-                          label: lang === "ne" ? "WhatsApp ताकेता सन्देश" : "WhatsApp Balance Reminder",
-                          icon: MessageCircle,
-                          onClick: () => {
-                            const text = buildReminderText(c, lang);
-                            const link = whatsappLink(c.phone, text);
-                            if (link) {
-                              window.open(link, "_blank");
-                            } else {
-                              toast.error(lang === "ne" ? "अमान्य फोन नम्बर" : "Invalid phone number");
-                            }
-                          },
-                        },
-                      ]
-                    : []),
-                  ...(c.currentBalance > 0
-                    ? [
-                        {
-                          label: lang === "ne" ? "ताकेता सन्देश कपी गर्नुहोस्" : "Copy Reminder Text",
-                          icon: Copy,
-                          onClick: async () => {
-                            try {
-                              await navigator.clipboard.writeText(buildReminderText(c, lang));
-                              toast.success(lang === "ne" ? "सन्देश कपी भयो" : "Reminder copied to clipboard");
-                            } catch {
-                              toast.error(lang === "ne" ? "कपी गर्न सकिएन" : "Failed to copy");
-                            }
-                          },
-                        },
-                      ]
-                    : []),
-                  {
-                    label: lang === "ne" ? "विवरण सम्पादन" : "Edit Customer",
-                    onClick: () => setCustomerFormTarget({ mode: "edit", customer: c }),
-                  },
-                  {
-                    label: lang === "ne" ? "खाता इतिहास हेर्नुहोस्" : "View Statement",
-                    onClick: () => setHistoryTarget(c),
-                  },
-                  {
-                    label: lang === "ne" ? "खाता हटाउनुहोस्" : "Delete Customer",
-                    variant: "destructive",
-                    onClick: () => handleDeleteCustomer(c),
-                  },
-                ]}
-              />
-            ),
-          },
-        ]}
-      />
+            </li>
+          ))}
+        </ul>
+      )}
 
       {/* ── DIALOGS ── */}
       <KhataCustomerDialog

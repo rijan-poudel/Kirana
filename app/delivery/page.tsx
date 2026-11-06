@@ -17,7 +17,8 @@ export default async function DeliveryPage() {
     }),
   ]);
 
-  const logs: DeliveryLogData[] = deliveryResult.ok ? deliveryResult.data : [];
+  if (!deliveryResult.ok) throw new Error(deliveryResult.error);
+  const logs: DeliveryLogData[] = deliveryResult.data;
 
   const customers: CustomerOption[] = customersRaw.map((c) => ({
     id: c.id,

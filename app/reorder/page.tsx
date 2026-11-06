@@ -7,13 +7,12 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Reorder Sheet" };
 
 const LOOKBACK_DAYS = 30;
-const LEAD_TIME_DAYS = 7;
 
 export default async function ReorderPage() {
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - LOOKBACK_DAYS);
 
-  const [products, sales, suppliers, stockMoves] = await Promise.all([
+  const [products, sales, suppliers, stockMoves, outstanding] = await Promise.all([
     prisma.product.findMany({
       where: { stockQuantity: { lte: prisma.product.fields.lowStockAt } },
       orderBy: [{ category: "asc" }, { name: "asc" }],
@@ -31,13 +30,26 @@ export default async function ReorderPage() {
     }),
     prisma.supplier.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true, phone: true },
+      select: { id: true, name: true, phone: true, balance: true },
     }),
-    prisma.stockMove.findMany({
-      where: { supplierId: { not: null } },
-      orderBy: { createdAt: "desc" },
-      select: { productId: true, supplierId: true },
-    }),
+    prisma.$queryRaw<{ productId: string; supplierId: string | null }[]>`
+      SELECT p.id AS productId, (
+        SELECT m.supplierId
+        FROM "StockMove" m
+        WHERE m.productId = p.id AND m.supplierId IS NOT NULL
+        ORDER BY m.createdAt DESC, m.id DESC
+        LIMIT 1
+      ) AS supplierId
+      FROM "Product" p
+      WHERE p.stockQuantity <= p.lowStockAt
+    `,
+    prisma.$queryRaw<{ productId: string; quantity: number }[]>`
+      SELECT line.productId, SUM(line.quantity - line.receivedQuantity) AS quantity
+      FROM "SupplierOrder" orders
+      JOIN "SupplierOrderLine" line ON line.orderId = orders.id
+      WHERE orders.status = 'OPEN'
+      GROUP BY line.productId
+    `,
   ]);
 
   const productData: ProductCardData[] = products.map((p) => ({
@@ -76,6 +88,7 @@ export default async function ReorderPage() {
       velocity={velocity}
       suppliers={suppliers}
       productSupplierMap={productSupplierMap}
+      onOrder={Object.fromEntries(outstanding.map((line) => [line.productId, line.quantity]))}
     />
   );
 }

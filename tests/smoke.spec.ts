@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { CART_STORAGE_KEY } from "../lib/constants";
 
 /**
  * One full billing round-trip — the daily loop a helper does fifty times a
@@ -24,6 +25,13 @@ test("billing round-trip: sell, see the receipt, void from Reports", async ({ pa
   await expect(checkoutBtn).toBeVisible();
   await checkoutBtn.click();
 
+  const cartBeforePayment = await page.evaluate((key) => localStorage.getItem(key), CART_STORAGE_KEY);
+  expect(cartBeforePayment).toBeTruthy();
+  await expect(tiles.first().locator("xpath=ancestor::*[@inert]").first()).toBeAttached();
+  await page.keyboard.press("F8");
+  await expect(page.getByRole("heading", { name: /Tender & Checkout|भुक्तानी तथा बिलिङ/i })).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), CART_STORAGE_KEY)).toBe(cartBeforePayment);
+
   // ── 3. Complete Sale in Payment Panel ──
   const completeBtn = page.getByRole("button", { name: /Complete Sale|बिक्री पूरा गर्नुहोस्/i });
   await expect(completeBtn).toBeVisible();
@@ -32,6 +40,8 @@ test("billing round-trip: sell, see the receipt, void from Reports", async ({ pa
   // ── 4. In-panel Receipt Preview ──
   await expect(page.getByRole("heading", { name: /Sale Completed!|बिक्री सम्पन्न भयो!/i })).toBeVisible();
   await expect(page.getByText(/Receipt #|PAN Bill #/i).first()).toBeVisible();
+
+  await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), CART_STORAGE_KEY)).toBeNull();
 
   // Close the receipt — the counter must come back empty and ready
   const newSaleBtn = page.getByRole("button", { name: /New Sale|नयाँ बिल/i });
@@ -58,4 +68,423 @@ test("billing round-trip: sell, see the receipt, void from Reports", async ({ pa
       }
     }
   }
+});
+
+test("mobile checkout shortcut opens payment and preserves the bill on return", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const addItem = page.locator('button:not([disabled])[title^="Add 1 "]').first();
+  await addItem.click();
+  await expect(page.getByRole("button", { name: /View Bill & Checkout/i })).toBeVisible();
+
+  await page.keyboard.press("F2");
+  await expect(page.getByRole("heading", { name: "Tender & Checkout" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Products Shelf" })).toBeDisabled();
+  await page.getByRole("button", { name: "Back to bill items" }).click();
+
+  await expect(page.getByRole("button", { name: "Proceed to Payment" })).toBeVisible();
+});
+
+test("shop workflows keep everyday actions visible and secondary tools easy to find", async ({ page }) => {
+  await page.goto("/");
+  const navigation = page.getByRole("navigation", { name: "Shop navigation" });
+  await expect(navigation.getByRole("link", { name: "Counter", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "Stock", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sales tools" }).click();
+  await expect(page.getByRole("menuitem", { name: "Return an item" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await navigation.getByRole("button", { name: "Workflows" }).click();
+  await page.getByRole("menuitem", { name: "Dispatch & track deliveries" }).click();
+  await expect(page).toHaveURL(/\/delivery$/);
+  await expect(page.getByRole("button", { name: "Create delivery" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /In progress/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /Awaiting payment/ })).toBeVisible();
+  await page.getByRole("button", { name: /History/ }).click();
+  await expect(page.getByRole("button", { name: /History/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Active Dispatches")).toBeHidden();
+  await page.getByText("Delivery summary", { exact: true }).click();
+  await expect(page.getByText("Active Dispatches")).toBeVisible();
+  await page.getByRole("button", { name: "Create delivery" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/inventory");
+  await navigation.getByRole("button", { name: "Workflows" }).click();
+  await page.getByRole("menuitem", { name: "Record purchase bills" }).click();
+  await expect(page).toHaveURL(/\/bills$/);
+});
+
+test("daily reports and shop settings are separate workflows", async ({ page }) => {
+  await page.goto("/reports?date=2026-02-31");
+  await expect(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveCount(3);
+  await expect(page.getByRole("tab", { name: "Transactions" })).toBeVisible();
+  await page.getByRole("link", { name: "Shop settings" }).click();
+
+  await expect(page.getByRole("heading", { name: "Shop settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Back up the shop’s records" })).toBeVisible();
+  await page.getByRole("link", { name: "Phone setup" }).click();
+  await expect(page).toHaveURL(/section=phone/);
+  await expect(page.getByRole("img", { name: "Camera scanner QR code" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Phone setup" })).toHaveAttribute("aria-current", "page");
+});
+
+test("stock history and purchase bill entry have distinct screens", async ({ page }) => {
+  await page.goto("/inventory");
+  await page.getByRole("table").getByRole("link", { name: "Stock history" }).first().click();
+  await expect(page).toHaveURL(/\/inventory\/history\?product=/);
+  await expect(page.getByRole("heading", { name: "Stock history" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Movement type" }).selectOption("PURCHASE");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL(/reason=PURCHASE/);
+  await page.getByRole("link", { name: "Show all products" }).click();
+  await expect(page).toHaveURL(/\/inventory\/history$/);
+
+  await page.goto("/bills");
+  await expect(page.getByRole("heading", { name: "Purchase bills" })).toBeVisible();
+  await expect(page.getByText("Photos Storage", { exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "Enter bill manually" }).click();
+  await expect(page.getByRole("dialog", { name: "New bill" })).toBeVisible();
+});
+
+test("a phone user can add a customer, record an advance, and open the statement", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/khata");
+  await page.getByRole("button", { name: "Add Customer", exact: true }).click();
+  const customerDialog = page.getByRole("dialog", { name: "Add New Customer" });
+  const name = `Counter customer ${Date.now()}`;
+  await customerDialog.getByLabel("Customer name").fill(name);
+  await customerDialog.getByLabel("Credit limit (Rs.)").fill("725");
+  await customerDialog.getByRole("button", { name: "Save Customer", exact: true }).click();
+
+  await page.getByRole("textbox", { name: "Search customers" }).fill(name);
+  const account = page.getByRole("list", { name: "Customer accounts" }).getByRole("listitem").filter({ hasText: name });
+  await expect(account.getByText(/Credit limit.*725/)).toBeVisible();
+  await account.getByRole("button", { name: "Add advance", exact: true }).click();
+  const advance = page.getByRole("dialog", { name: "Add advance" });
+  await advance.getByLabel("Amount received (Rs.)").fill("150");
+  await advance.getByRole("button", { name: "Save payment" }).click();
+
+  await expect(account.getByRole("button", { name: "Refund advance" })).toBeVisible();
+  await account.getByRole("button", { name: "Statement" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog").getByText(name, { exact: false }).first()).toBeVisible();
+});
+
+test("the closing workflow saves the drawer count and opens the print summary", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/closing");
+  await page.getByRole("button", { name: "Start a shift" }).click();
+  let dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/Cashier Name/).fill("Closing test cashier");
+  await expect(dialog.getByRole("button", { name: "Start Shift", exact: true })).toBeDisabled();
+  await dialog.getByLabel(/Opening Drawer Float/).fill("125.50");
+  await dialog.getByRole("button", { name: "Start Shift", exact: true }).click();
+  await page.getByRole("button", { name: "Enter counted cash" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/Counted Cash in Drawer/).fill("125.50");
+  await dialog.getByRole("button", { name: "Close Shift", exact: true }).click();
+
+  await expect(page.getByRole("button", { name: "Start a shift" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Last closed shift" })).toBeVisible();
+  await expect(page.getByText("Expected cash", { exact: true }).locator("..")).toContainText("125.50");
+  await expect(page.getByText("Difference", { exact: true }).locator("..")).toContainText("0.00");
+  await page.getByRole("link", { name: "Open closing summary" }).click();
+  await expect(page.getByRole("tab", { name: /Closing & Summaries/ })).toHaveAttribute("aria-selected", "true");
+});
+
+test("staff can receive stock, then review a physical count before saving", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/inventory");
+  const row = page.getByRole("list", { name: "Product stock" }).getByRole("listitem").first();
+  const name = (await row.getByRole("heading").textContent())?.trim();
+  expect(name).toBeTruthy();
+  await row.getByRole("button", { name: "Receive stock", exact: true }).click();
+  const receipt = page.getByRole("dialog", { name: "Receive stock" });
+  await expect(receipt.getByText("What happened?")).toBeHidden();
+  await receipt.getByLabel("Quantity", { exact: true }).fill("2");
+  await expect(receipt.getByText(/Stock after saving/)).toBeVisible();
+  await receipt.getByText("Supplier & purchase cost (optional)", { exact: true }).click();
+  await receipt.getByRole("button", { name: "Choose a supplier" }).click();
+  const vendor = `Stock supplier ${Date.now()}`;
+  await receipt.getByRole("combobox", { name: /Search a supplier/ }).fill(vendor);
+  await receipt.getByRole("button", { name: /Add .* as a supplier/ }).click();
+  await expect(receipt.getByRole("button", { name: `Supplier: ${vendor}` })).toBeVisible();
+  await receipt.getByLabel("Total cost (Rs.)").fill("12.50");
+  await receipt.getByLabel("Supplier payment").selectOption("PAID");
+  await expect(receipt.getByText(/12.50 will be recorded as cash paid out/)).toBeVisible();
+  await receipt.getByRole("button", { name: "Save received stock" }).click();
+  await expect(receipt).toBeHidden();
+  await row.getByRole("button", { name: `More actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Adjust Stock" }).click();
+  const adjustment = page.getByRole("dialog", { name: "Adjust stock" });
+  await expect(adjustment.getByLabel("What happened?")).toBeVisible();
+  await expect(adjustment.getByText("Supplier & purchase cost (optional)")).toBeHidden();
+  await page.keyboard.press("Escape");
+
+  await page.goto("/count");
+  await page.getByRole("textbox", { name: "Find a product to count" }).fill(name!);
+  await page.getByRole("textbox", { name: `Counted quantity for ${name}`, exact: true }).fill("0");
+  await page.getByRole("button", { name: "Review count" }).click();
+  const review = page.getByRole("dialog", { name: "Review stock count" });
+  await expect(review.getByText(name!, { exact: true })).toBeVisible();
+  await expect(review.getByText(/1 to update/)).toBeVisible();
+  await review.getByRole("button", { name: "Keep counting" }).click();
+  await expect(page.getByRole("textbox", { name: `Counted quantity for ${name}`, exact: true })).toHaveValue("0");
+  await page.getByRole("button", { name: "Review count" }).click();
+  await review.getByRole("button", { name: "Save count" }).click();
+  await expect(page.getByText(/Count saved.*1 product adjusted/)).toBeVisible();
+});
+
+test("reorder tracks a partial supplier delivery and releases a closed remainder", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/count");
+  const firstQuantity = page.getByRole("textbox", { name: /Counted quantity for/ }).first();
+  const label = await firstQuantity.getAttribute("aria-label");
+  const name = label!.replace("Counted quantity for ", "");
+  await firstQuantity.fill("0");
+  await page.getByRole("button", { name: "Review count" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save count" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  await page.goto("/reorder");
+  await page.getByRole("textbox", { name: "Search products to reorder" }).fill(name);
+  await page.getByRole("button", { name: "Review supplier order" }).first().click();
+  const review = page.getByRole("dialog", { name: "Review purchase order" });
+  const quantity = review.getByRole("spinbutton", { name, exact: true });
+  await quantity.fill("0");
+  await expect(review.getByRole("button", { name: "Copy order" })).toBeDisabled();
+  await expect(review.getByRole("link", { name: "Open in WhatsApp" })).toHaveCount(0);
+  await quantity.fill("3.5");
+  const href = await review.getByRole("link", { name: "Open in WhatsApp" }).getAttribute("href");
+  expect(new URL(href!).searchParams.get("text")).toContain(`${name} — 3.5 `);
+  await page.evaluate(() => {
+    window.print = () => {
+      document.body.dataset.printedOrder = document.getElementById("print-sheet")?.textContent ?? "";
+    };
+  });
+  await review.getByRole("button", { name: "Print order" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-printed-order", /3\.5/);
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+
+  await review.getByRole("button", { name: "Close", exact: true }).click();
+  const item = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  await expect(item.getByText(/On hand 0/)).toBeVisible();
+  await item.getByRole("button", { name: "Receive stock" }).click();
+  const stock = page.getByRole("dialog", { name: "Receive stock" });
+  await expect(stock.getByLabel("Quantity", { exact: true })).toHaveValue("");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Review order", exact: false }).click();
+  const suggestion = Number(await quantity.inputValue());
+  expect(suggestion).toBeGreaterThan(0);
+  await quantity.fill(String(suggestion + 20));
+  await review.getByRole("button", { name: "Choose a supplier" }).click();
+  const supplier = `Test supplier ${Date.now()}`;
+  const supplierSearch = review.getByRole("combobox", { name: "Search a supplier, or type a new name" });
+  await supplierSearch.fill(supplier);
+  await supplierSearch.press("Enter");
+  await expect(review.getByRole("button", { name: `Supplier: ${supplier}` })).toBeVisible();
+  await review.getByRole("button", { name: "Record placed order" }).click();
+  await expect(page).toHaveURL(/\/reorder\/orders$/);
+
+  const order = page.getByRole("article").filter({ has: page.getByRole("heading", { name: supplier, exact: true }) });
+  await expect(order.getByText(`Still due ${suggestion + 20}`, { exact: false })).toBeVisible();
+  await order.getByRole("button", { name: "Receive stock" }).click();
+  await expect(stock.getByText(/On hand 0/)).toBeVisible();
+  await stock.getByLabel("Quantity", { exact: true }).fill(String(suggestion + 21));
+  await expect(stock.getByRole("button", { name: "Save received stock" })).toBeDisabled();
+  await stock.getByLabel("Quantity", { exact: true }).fill(String(suggestion / 2));
+  await stock.getByRole("button", { name: "Save received stock" }).click();
+  await expect(order.getByText(`Still due ${suggestion / 2 + 20}`, { exact: false })).toBeVisible();
+
+  await page.goto("/reorder");
+  await page.getByRole("textbox", { name: "Search products to reorder" }).fill(name);
+  await expect(page.getByText("No suggested orders", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Supplier orders", exact: true }).click();
+  await order.getByRole("button", { name: "Close remaining" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close remaining" }).click();
+  await expect(page.getByText("Recent closed orders", { exact: false })).toBeVisible();
+  await page.getByText("Recent closed orders", { exact: false }).click();
+  await expect(order.getByText("Closed with items due", { exact: true })).toBeVisible();
+  await page.goto("/reorder");
+  await page.getByRole("textbox", { name: "Search products to reorder" }).fill(name);
+  await expect(item.getByText(`Suggested ${suggestion / 2}`, { exact: false })).toBeVisible();
+});
+
+test("counter keyboard checkout keeps the bill visible at tablet width", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/");
+  const search = page.getByRole("textbox", { name: "Search products by name or barcode" });
+  await expect(search).toBeFocused();
+  await search.fill("9800000000017");
+  await search.press("Enter");
+  const qty = page.getByRole("spinbutton", { name: /Quantity for Salt/ });
+  await expect(qty).toHaveValue("1");
+  await page.keyboard.press("+");
+  await expect(qty).toHaveValue("2");
+  await page.keyboard.press("-");
+  await expect(qty).toHaveValue("1");
+  await page.keyboard.press("-");
+  await expect(qty).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(qty).toHaveValue("1");
+  await page.keyboard.press("F6");
+  await expect(page.getByRole("combobox", { name: "Search name, phone or area" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  const customerDialog = page.getByRole("dialog", { name: "Choose customer for this bill" });
+  if (await customerDialog.isVisible()) await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("F7");
+  await expect(page.locator("#pos-discount-toggle")).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("F2");
+
+  const bill = page.getByRole("region", { name: "Current bill" });
+  const tender = page.getByRole("heading", { name: "Tender & Checkout" });
+  await expect(bill.getByText(/Salt/)).toBeVisible();
+  await expect(tender).toBeVisible();
+  expect((await bill.boundingBox())!.x).toBeGreaterThan((await tender.boundingBox())!.x);
+  await page.getByRole("button", { name: "Exact", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Cash received" })).toHaveValue(/^[0-9.]+$/);
+  const complete = await page.getByRole("button", { name: /Complete Sale/ }).boundingBox();
+  const navigation = await page.getByRole("navigation", { name: "Shop navigation" }).boundingBox();
+  expect(complete!.y + complete!.height).toBeLessThanOrEqual(navigation!.y);
+});
+
+test("counter and khata keep the navigation frame steady across repeated switches", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Shop navigation" });
+  const header = page.getByRole("banner");
+  const frame = page.locator("main");
+  const baseline = (await Promise.all([header.boundingBox(), nav.boundingBox(), frame.boundingBox()]))!;
+  const assertFrame = async () => {
+    const actual = await Promise.all([header.boundingBox(), nav.boundingBox(), frame.boundingBox()]);
+    for (const index of [0, 1, 2]) {
+      for (const dimension of ["x", "y", "width"] as const) {
+        expect(Math.abs(actual[index]![dimension] - baseline[index]![dimension])).toBeLessThanOrEqual(1);
+      }
+    }
+    expect(actual[0]!.height).toBe(baseline[0]!.height);
+  };
+  for (let i = 0; i < 3; i++) {
+    await nav.getByRole("link", { name: "Khata", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Customer Khata" })).toBeVisible();
+    await assertFrame();
+    await nav.getByRole("link", { name: "Counter", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Search products by name or barcode" })).toBeFocused();
+    await assertFrame();
+  }
+});
+
+test("an interrupted checkout can recover the saved bill after reloading", async ({ page }) => {
+  await page.goto("/");
+  const search = page.getByRole("textbox", { name: "Search products by name or barcode" });
+  await expect(search).toBeFocused();
+  await search.fill("9800000000017");
+  await search.press("Enter");
+  await page.keyboard.press("F2");
+  await page.getByRole("textbox", { name: "Cash received" }).fill("100");
+  let interrupted = false;
+  await page.route("**/", async (route) => {
+    if (interrupted || route.request().method() !== "POST" || !route.request().headers()["next-action"]) {
+      await route.continue();
+      return;
+    }
+    interrupted = true;
+    const response = await route.fetch();
+    expect(response.ok()).toBeTruthy();
+    await route.abort("connectionreset");
+  });
+  await page.getByRole("button", { name: /Complete Sale/ }).click();
+  await expect(page.getByRole("button", { name: "Check or finish sale" })).toBeEnabled();
+  expect(interrupted).toBe(true);
+  await page.unroute("**/");
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Confirm this sale" })).toBeVisible();
+  await page.getByRole("button", { name: "Check or finish sale" }).click();
+  await expect(page.getByRole("heading", { name: "Sale Completed!" })).toBeVisible();
+  await expect(page.getByText("Change to return:", { exact: true }).locator("..")).toContainText("60");
+  await page.getByRole("button", { name: /New Sale/ }).click();
+  await expect(page.getByText("The bill is empty", { exact: true })).toBeVisible();
+});
+
+test("cashiers can find a sale by amount and review a return or void from the counter", async ({ page }) => {
+  await page.goto("/");
+  const search = page.getByRole("textbox", { name: "Search products by name or barcode" });
+  await expect(search).toBeFocused();
+  await search.fill("9800000000017");
+  await search.press("Enter");
+  await page.keyboard.press("F2");
+  await page.getByRole("button", { name: /Complete Sale/ }).click();
+  const receipt = page.getByText(/^Receipt #/).first();
+  await expect(receipt).toBeVisible();
+  const number = (await receipt.textContent())!.match(/#(\S+)/)![1];
+  await page.getByRole("button", { name: /New Sale/ }).click();
+
+  await page.keyboard.press("Alt+r");
+  const finder = page.getByRole("dialog", { name: "Recent Counter Bills" });
+  const lookup = finder.getByRole("textbox", { name: "Find a sale" });
+  await lookup.fill("Rs. 40");
+  await expect(finder.getByText(`#${number}`, { exact: true })).toBeVisible();
+  await lookup.fill(`#${number}`);
+  const target = finder.getByRole("article", { name: `Bill #${number}`, exact: true });
+  await target.getByRole("button", { name: "Return items" }).click();
+  const returns = page.getByRole("dialog", { name: "Return & Exchange" });
+  await expect(returns.getByRole("spinbutton", { name: /Return quantity for Salt/ })).toHaveValue("0");
+  await expect(returns.getByRole("button", { name: /Confirm Return/ })).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  await page.keyboard.press("Alt+r");
+  await finder.getByRole("textbox", { name: "Find a sale" }).fill(`#${number}`);
+  await target.getByRole("button", { name: "Void bill", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: `Void bill #${number}` });
+  await expect(confirm.getByText("Back to stock")).toBeVisible();
+  await expect(confirm.getByText("Cash removed from recorded sales")).toBeVisible();
+  await expect(confirm.getByText("Change to customer balance")).toBeVisible();
+  await confirm.getByRole("button", { name: "Confirm void" }).click();
+  await expect(finder.getByText(`#${number}`, { exact: true })).toHaveCount(0);
+});
+
+test("QR and split checkout require confirmation of the exact digital amount", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/");
+  const search = page.getByRole("textbox", { name: "Search products by name or barcode" });
+  await expect(search).toBeFocused();
+  await search.fill("9800000000017");
+  await search.press("Enter");
+  await page.keyboard.press("F2");
+
+  const complete = page.getByRole("button", { name: /Complete Sale/ });
+  await page.getByRole("radio", { name: "QR Pay", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Amount to pay by QR" })).toBeVisible();
+  await expect(complete).toBeDisabled();
+  await page.getByRole("checkbox", { name: /I verified Rs\. 40\.00/ }).check();
+  await expect(complete).toBeEnabled();
+
+  await page.getByRole("radio", { name: "Split", exact: true }).click();
+  const cash = page.getByRole("spinbutton", { name: "Payment amount 1" });
+  const qr = page.getByRole("spinbutton", { name: "Payment amount 2" });
+  await expect(cash).toHaveValue("");
+  await expect(qr).toHaveValue("");
+  await expect(page.getByRole("status").getByText("Still to allocate")).toBeVisible();
+  await cash.fill("10");
+  await page.getByRole("button", { name: "Fill remaining on payment 2" }).click();
+  await expect(qr).toHaveValue("30");
+  const verified = page.getByRole("checkbox", { name: /I verified Rs\. 30\.00/ });
+  await expect(verified).not.toBeChecked();
+  await verified.check();
+  await expect(complete).toBeEnabled();
+
+  await qr.fill("29.99");
+  await expect(page.getByRole("status").getByText("Rs. 0.01")).toBeVisible();
+  await expect(complete).toBeDisabled();
+  await page.getByRole("button", { name: "Fill remaining on payment 2" }).click();
+  await expect(verified).not.toBeChecked();
+  await verified.check();
+  await complete.click();
+  await expect(page.getByRole("heading", { name: "Sale Completed!" })).toBeVisible();
 });

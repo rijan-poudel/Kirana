@@ -3,24 +3,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
   CheckCircle2,
   ClipboardList,
   Eraser,
   Loader2,
   Save,
+  Ellipsis,
   Search,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
 import { InventorySubNav } from "@/components/sub-nav";
-import { StatCard } from "@/components/stat-card";
-import { Amount } from "@/components/ui/amount";
 import { countStock } from "@/actions/shop-actions";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { cn, errorMessage } from "@/lib/utils";
@@ -47,7 +47,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   const [filter, setFilter] = useState<"all" | "uncounted" | "diffs">("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [submitting, setSubmitting] = useState(false);
-  const [confirmClear, setConfirmClear] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const inputs = useRef<Map<string, HTMLInputElement>>(new Map());
 
   const categories = useMemo(() => {
@@ -122,52 +122,49 @@ export default function CountClient({ products }: { products: CountRow[] }) {
     setEntries((prev) => ({ ...prev, [id]: value }));
   }
 
-  // Barcode scanner integration for walking shelf count
+  const recordScan = useCallback((code: string) => {
+    const product = products.find((row) => row.barcode?.trim() === code);
+    if (!product) return false;
+
+    playScanBeep();
+    setEntries((previous) => {
+      const count = Number(previous[product.id] ?? 0);
+      return { ...previous, [product.id]: String(Number.isFinite(count) && count >= 0 ? count + 1 : 1) };
+    });
+    inputs.current.get(product.id)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    toast.success(t(`Counted one ${product.name}`, `${product.name} एक थपियो`));
+    return true;
+  }, [products, t]);
+
+  // Keep scanner input out of quantity fields. The search box also accepts a
+  // complete barcode followed by Enter, so repeated scans have a stable target.
   useEffect(() => {
+    if (reviewOpen) return;
     let buffer = "";
     let lastTime = 0;
 
-    function handleKeyDown(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null;
-      const isInput = !!target?.closest("input, textarea, select");
-
-      const now = performance.now();
-      if (now - lastTime > 120) {
+    function handleKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (event.defaultPrevented || event.isComposing || target?.closest("input, textarea, select, [role='menu']") || target?.isContentEditable) {
         buffer = "";
+        return;
       }
+      const now = performance.now();
+      if (now - lastTime > 120) buffer = "";
       lastTime = now;
 
-      if (e.key === "Enter") {
+      if (event.key === "Enter") {
         const code = buffer.trim();
         buffer = "";
-        if (code.length >= 3) {
-          const match = products.find((p) => p.barcode && p.barcode.trim() === code);
-          if (match) {
-            e.preventDefault();
-            playScanBeep();
-            setEntries((prev) => {
-              const current = prev[match.id] ? Number(prev[match.id]) : 0;
-              const nextVal = Number.isFinite(current) ? current + 1 : 1;
-              return { ...prev, [match.id]: String(nextVal) };
-            });
-            const el = inputs.current.get(match.id);
-            if (el) {
-              el.focus();
-              el.scrollIntoView({ behavior: "smooth", block: "center" });
-            }
-            toast.success(t(`Scanned: ${match.name}`, `स्क्यान भयो: ${match.name}`));
-          } else if (!isInput) {
-            toast.warning(t(`Unknown barcode: ${code}`, `अज्ञात बारकोड: ${code}`));
-          }
-        }
-      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        buffer += e.key;
+        if (code.length >= 3 && recordScan(code)) event.preventDefault();
+      } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        buffer += event.key;
       }
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [products, t]);
+  }, [recordScan, reviewOpen]);
 
   /** Fills the sheet with what the system believes, so only real variances
    *  need typing — the usual case on a shelf that has not moved. */
@@ -180,18 +177,12 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   }
 
   function clearAll() {
-    // One tap used to erase a whole shelf walk with no way back — demand a
-    // second confirming tap, like the two-step deletes elsewhere.
-    if (Object.keys(entries).length === 0) return;
-    if (!confirmClear) {
-      setConfirmClear(true);
-      return;
+    if (window.confirm(t("Clear all quantities entered on this count sheet?", "यो गणना पानामा लेखिएका सबै मात्रा हटाउने?"))) {
+      setEntries({});
     }
-    setEntries({});
-    setConfirmClear(false);
   }
 
-  async function save() {
+  function openReview() {
     if (counted.length === 0) {
       toast.error(t("Enter at least one counted quantity first.", "पहिले कम्तीमा एक गणित मात्रा लेख्नुहोस्."));
       return;
@@ -205,11 +196,20 @@ export default function CountClient({ products }: { products: CountRow[] }) {
       inputs.current.get(uncertain[0].id)?.focus();
       return;
     }
+    if (counted.length > 500) {
+      toast.error(t("Save up to 500 products per count. Start with a smaller section of the shop.", "एक पटकमा ५०० सम्म सामान सुरक्षित गर्नुहोस्। पसलको सानो भागबाट सुरु गर्नुहोस्।"));
+      return;
+    }
+    setReviewOpen(true);
+  }
+
+  async function save() {
+    if (submitting) return;
     setSubmitting(true);
     let response: Awaited<ReturnType<typeof countStock>>;
     try {
       response = await countStock(
-        counted.map((c) => ({ productId: c.row.id, counted: c.counted })),
+        counted.map((c) => ({ productId: c.row.id, counted: c.counted, expected: c.row.expected })),
         t(`Shop count — ${counted.length} product${counted.length === 1 ? "" : "s"}`, `पसल गणना — ${counted.length} सामान`),
       );
     } catch (error) {
@@ -228,18 +228,23 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             }.`, `गणना सुरक्षित — ${changed} सामान मिलाइयो${response.data.unchanged > 0 ? `, ${response.data.unchanged} पहिले नै ठीक` : ""}.`),
       );
       setEntries({});
+      setReviewOpen(false);
       router.refresh();
     } else {
       toast.error(response.error);
+      if (response.error.startsWith("Stock changed for ")) {
+        setReviewOpen(false);
+        router.refresh();
+      }
     }
   }
 
-  // Ctrl/Cmd+S saves, the way a spreadsheet does — this screen is a sheet.
+  // Ctrl/Cmd+S opens the same review as the visible button.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (!submitting) void save();
+        if (!submitting && !reviewOpen) openReview();
       }
     }
     window.addEventListener("keydown", onKey);
@@ -257,52 +262,29 @@ export default function CountClient({ products }: { products: CountRow[] }) {
         icon={<ClipboardList size={22} />}
         actions={
           <>
-            <Button variant="outline" onClick={acceptAllExpected} disabled={submitting}>
-              <CheckCircle2 /> {t("Accept system figures", "सिस्टमको मात्रा राख्नुहोस्")}
+            <Button onClick={openReview} disabled={submitting || counted.length === 0}>
+              <Save /> {t("Review count", "गणना समीक्षा")}
             </Button>
-            <Button variant="outline" onClick={clearAll} disabled={submitting || counted.length === 0}>
-              <Eraser /> {confirmClear ? t("Really clear?", "पक्का खाली?") : t("Clear", "खाली")}
-            </Button>
-            <Button onClick={save} disabled={submitting || counted.length === 0}>
-              {submitting ? <Loader2 className="animate-spin" /> : <Save />}
-              {t("Save count", "गणना सुरक्षित")}
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger className="flex h-10 items-center gap-1.5 rounded-full border border-border px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-ring">
+                <Ellipsis size={16} /> {t("Count tools", "गणना उपकरण")}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem onClick={acceptAllExpected} disabled={submitting}>
+                  <CheckCircle2 /> {t("Fill blanks with recorded stock", "खाली ठाउँमा दर्ता स्टक राख्नुहोस्")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={clearAll} disabled={submitting || Object.keys(entries).length === 0}>
+                  <Eraser /> {t("Clear entered quantities", "लेखिएका मात्रा हटाउनुहोस्")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>
         }
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard
-          label={t("Counted", "गनिएको")}
-          value={`${counted.length}/${products.length}`}
-          subtitle={t("items checked", "सामान चेक गरियो")}
-          variant="brand"
-          className={cn("cursor-pointer transition-all", filter === "all" && "ring-2 ring-brand")}
-          onClick={() => setFilter("all")}
-        />
-        <StatCard
-          label={t("Still to walk", "अझै बाँकी")}
-          value={String(uncounted)}
-          subtitle={uncounted > 0 ? t("remaining items", "बाँकी सामान") : t("all walked", "सबै गणना भयो")}
-          variant={uncounted > 0 ? "warning" : "success"}
-          className={cn("cursor-pointer transition-all", filter === "uncounted" && "ring-2 ring-status-warning-border")}
-          onClick={() => setFilter((prev) => (prev === "uncounted" ? "all" : "uncounted"))}
-        />
-        <StatCard
-          label={t("Differences", "फरक")}
-          value={String(mismatches.length)}
-          subtitle={mismatches.length > 0 ? t("variance found", "फरक भेटियो") : t("all matched", "सबै मिल्यो")}
-          variant={mismatches.length > 0 ? "danger" : "success"}
-          className={cn("cursor-pointer transition-all", filter === "diffs" && "ring-2 ring-status-danger-border")}
-          onClick={() => setFilter((prev) => (prev === "diffs" ? "all" : "diffs"))}
-        />
-        <StatCard
-          label={t("Shelf value change", "सेल्फ मूल्य फरक")}
-          value={<Amount value={valueAtRisk} size="xl" color={valueAtRisk === 0 ? "brand" : valueAtRisk < 0 ? "danger" : "success"} weight="bold" showSign />}
-          subtitle={valueAtRisk < 0 ? t("inventory loss", "स्टक नोक्सानी") : valueAtRisk > 0 ? t("inventory surplus", "स्टक बचत") : t("exact match", "बराबर हिसाब")}
-          variant={valueAtRisk < 0 ? "danger" : valueAtRisk > 0 ? "success" : "default"}
-        />
-      </div>
+      <p className="rounded-xl border border-border bg-surface px-3 py-2 text-sm font-medium text-ink">
+        {t(`${counted.length} of ${products.length} products counted`, `${products.length} मध्ये ${counted.length} सामान गनियो`)}
+      </p>
 
       <div className="mb-3 space-y-2.5">
         <div className="relative w-full">
@@ -311,8 +293,15 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
           />
           <Input
+            aria-label={t("Find a product to count", "गन्ने सामान खोज्नुहोस्")}
             value={term}
             onChange={(e) => setTerm(e.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing && recordScan(term.trim())) {
+                event.preventDefault();
+                setTerm("");
+              }
+            }}
             placeholder={t("Find a product, category or barcode…", "सामान, वर्ग वा बारकोड खोज्नुहोस्…")}
             className="pl-9"
           />
@@ -460,7 +449,8 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                   }}
                   inputMode="decimal"
                   placeholder={t("counted", "गनिएको")}
-                  aria-label={`Counted quantity for ${p.name}`}
+                  aria-label={t(`Counted quantity for ${p.name}`, `${p.name} को गनिएको मात्रा`)}
+                  aria-invalid={invalid}
                   className={cn(
                     "w-28 shrink-0 text-right font-mono",
                     invalid && "border-destructive focus-visible:ring-destructive",
@@ -470,6 +460,8 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                 <div className="w-28 shrink-0 text-right">
                   {!touched ? (
                     <span className="text-xs text-muted-foreground/60">—</span>
+                  ) : invalid ? (
+                    <Badge variant="destructive">{t("Invalid quantity", "अमान्य मात्रा")}</Badge>
                   ) : delta === 0 ? (
                     <Badge variant="default" className="text-xs">{t("matches", "मिल्छ")}</Badge>
                   ) : (
@@ -488,18 +480,39 @@ export default function CountClient({ products }: { products: CountRow[] }) {
         </ul>
       )}
 
-      {mismatches.length > 0 && (
-        <p className="mt-3 flex items-start gap-2 rounded-xl border border-status-warning-border bg-status-warning-bg px-3.5 py-2.5 text-xs text-status-warning-text font-medium">
-          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-          <span>
-            {t("products will change", "सामानको मात्रा बदलिन्छ")} ({mismatches.length})
-            {valueAtRisk !== 0
-              ? `, ${t("moving shelf value by", "सेल्फ मूल्य यति बदलिन्छ:")} ${formatNPR(valueAtRisk)}.`
-              : "."}{" "}
-            {t("Every difference is written to the stock ledger as a COUNT move so the change is traceable.", "हरेक फरक स्टक खातामा COUNT मुभको रूपमा लेखिन्छ — पछि हेर्न मिल्छ.")}
-          </span>
-        </p>
-      )}
+      <Dialog open={reviewOpen} onOpenChange={(open) => { if (!submitting) setReviewOpen(open); }}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("Review stock count", "स्टक गणना समीक्षा")}</DialogTitle>
+            <DialogDescription>
+              {t(`${counted.length} counted · ${mismatches.length} to update · ${uncounted} left untouched`,
+                `${counted.length} गनियो · ${mismatches.length} बदलिन्छ · ${uncounted} जस्ताको तस्तै`)}
+            </DialogDescription>
+          </DialogHeader>
+          {mismatches.length > 0 ? (
+            <>
+              <ul className="max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                {mismatches.map(({ row, counted: quantity }) => (
+                  <li key={row.id} className="flex flex-wrap justify-between gap-2 p-2.5 text-sm">
+                    <span className="font-semibold">{row.name}</span>
+                    <span className="text-ink-muted">{formatQuantity(row.expected)} → {formatQuantity(quantity)} {row.baseUnit}</span>
+                  </li>
+                ))}
+              </ul>
+              {valueAtRisk !== 0 && <p className="text-sm text-ink-muted">{t("Change at retail prices", "खुद्रा मूल्यमा फरक")} · {formatNPR(valueAtRisk)}</p>}
+            </>
+          ) : (
+            <p className="text-sm text-ink-muted">{t("All entered counts match recorded stock.", "लेखिएका सबै मात्रा दर्ता स्टकसँग मिल्छन्।")}</p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" disabled={submitting} onClick={() => setReviewOpen(false)}>{t("Keep counting", "गणना जारी राख्नुहोस्")}</Button>
+            <Button disabled={submitting} onClick={save}>
+              {submitting && <Loader2 className="animate-spin" />}
+              {t("Save count", "गणना सुरक्षित")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

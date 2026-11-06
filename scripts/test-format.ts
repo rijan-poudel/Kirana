@@ -3,6 +3,7 @@
  * Run with node (v23+ strips types natively):  node scripts/test-format.ts
  */
 import assert from "node:assert/strict";
+import { saleCashAmount } from "../lib/sale-cash.ts";
 import { formatNPR, formatQuantity, round2 } from "../lib/format.ts";
 
 // Grouping and decimals.
@@ -22,5 +23,12 @@ assert.equal(formatQuantity(2.5), "2.5");
 // round2 keeps ledger arithmetic stable.
 assert.equal(round2(99.95999999999998), 99.96);
 assert.equal(round2(100 / 3), 33.33);
+
+assert.equal(saleCashAmount({
+  paidAmount: 100,
+  advanceApplied: 20,
+  payments: [{ method: "CASH", amount: 30 }, { method: "FONEPAY", amount: 50 }],
+}), 30);
+assert.equal(saleCashAmount({ paidAmount: 100, advanceApplied: 20, payments: [] }), 80);
 
 console.log("format: all tests passed");

@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
+import { totalmem } from "node:os";
 import { spawn, ChildProcess } from "node:child_process";
 import { runPreFlightMigrations } from "../lib/migrate";
 import { create321BackupArchive } from "../lib/backup-321";
@@ -192,6 +193,7 @@ async function startDesktopApp(): Promise<void> {
     PORT: serverPort.toString(),
     HOSTNAME: "127.0.0.1",
     KIRANA_DATA_DIR: dataDir,
+    KIRANA_LOW_MEMORY: process.platform === "win32" && totalmem() <= 4 * 1024 ** 3 ? "1" : "0",
     DATABASE_URL: `file:${dbPath}?connection_limit=1`,
     NEXT_CACHE_DIR: path.join(dataDir, "cache"),
     NODE_ENV: "production",

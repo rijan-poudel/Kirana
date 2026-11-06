@@ -17,6 +17,7 @@ export default async function KhataPage() {
     phone: c.phone,
     address: c.address,
     currentBalance: c.currentBalance,
+    creditLimit: c.creditLimit,
     isFavorite: c.isFavorite,
   }));
 

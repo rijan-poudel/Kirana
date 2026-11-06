@@ -1,37 +1,39 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { CalendarClock, HardDrive, ReceiptText, ShieldCheck, Smartphone, TrendingUp } from "lucide-react";
+import dynamic from "next/dynamic";
+import { CalendarClock, ReceiptText, TrendingUp } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage } from "@/components/language";
 
-/**
- * Reports' information architecture: one screen per concern instead of one
- * enormous scroll — Overview (money + stock pulse), Transactions (the
- * ledger), Closing (the printable summaries), Backup, Security and the
- * phone QR. Every section is server-rendered and passed through; the tabs
- * only organize what's already on the page.
- */
+function ChartPlaceholder() {
+  return <div aria-hidden="true" className="h-64 w-full rounded-lg bg-surface-muted" />;
+}
+
+export const SalesTrendChart = dynamic(
+  () => import("./analytics-charts").then((module) => module.SalesTrendChart),
+  { ssr: false, loading: ChartPlaceholder },
+);
+
+export const CategoryPieChart = dynamic(
+  () => import("./analytics-charts").then((module) => module.CategoryPieChart),
+  { ssr: false, loading: ChartPlaceholder },
+);
+
 export function ReportsTabs({
+  initialTab,
   overview,
   transactions,
   closing,
-  backup,
-  security,
-  device,
-  backupBadge,
 }: {
+  initialTab: "overview" | "closing";
   overview: ReactNode;
   transactions: ReactNode;
   closing: ReactNode;
-  backup: ReactNode;
-  security: ReactNode;
-  device: ReactNode;
-  backupBadge?: ReactNode;
 }) {
   const { t } = useLanguage();
   return (
-    <Tabs defaultValue="overview">
+    <Tabs defaultValue={initialTab}>
       <div className="overflow-x-auto pb-1 scrollbar-none">
         <TabsList className="h-10 gap-1 bg-surface-muted p-1">
           <TabsTrigger value="overview" className="gap-1.5 px-4 text-xs font-semibold">
@@ -43,15 +45,6 @@ export function ReportsTabs({
           <TabsTrigger value="closing" className="gap-1.5 px-4 text-xs font-semibold">
             <CalendarClock size={14} /> {t("Closing & Summaries", "बन्दी र सार")}
           </TabsTrigger>
-          <TabsTrigger value="backup" className="gap-1.5 px-4 text-xs font-semibold">
-            <HardDrive size={14} /> {t("Backup", "ब्याकअप")} {backupBadge}
-          </TabsTrigger>
-          <TabsTrigger value="security" className="gap-1.5 px-4 text-xs font-semibold">
-            <ShieldCheck size={14} /> {t("Security", "सुरक्षा")}
-          </TabsTrigger>
-          <TabsTrigger value="device" className="gap-1.5 px-4 text-xs font-semibold">
-            <Smartphone size={14} /> {t("Open on Phone", "फोनमा खोल्नुहोस्")}
-          </TabsTrigger>
         </TabsList>
       </div>
       <TabsContent value="overview" className="mt-6">
@@ -62,15 +55,6 @@ export function ReportsTabs({
       </TabsContent>
       <TabsContent value="closing" className="mt-6">
         <div className="space-y-6">{closing}</div>
-      </TabsContent>
-      <TabsContent value="backup" className="mt-6">
-        <div className="space-y-6">{backup}</div>
-      </TabsContent>
-      <TabsContent value="security" className="mt-6">
-        <div className="space-y-6">{security}</div>
-      </TabsContent>
-      <TabsContent value="device" className="mt-6">
-        <div className="space-y-6">{device}</div>
       </TabsContent>
     </Tabs>
   );

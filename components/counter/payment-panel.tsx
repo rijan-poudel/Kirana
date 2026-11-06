@@ -37,9 +37,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import type { PendingCheckout } from "@/lib/pending-checkout";
 import { verifyOwnerPinAction } from "@/actions/security-actions";
 import type {
-  CheckoutInput,
   CheckoutResult,
   CustomerOption,
   PriceMode,
@@ -48,7 +48,7 @@ import type {
   SplitPaymentLine,
   SplitPaymentMethod,
 } from "@/lib/types";
-import type { CartLine } from "@/hooks/use-cart";
+import { cartLineTotal, quoteAllowsPayment, type CartLine } from "@/hooks/use-cart";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { checkout } from "@/actions/shop-actions";
 import { NprFlow } from "@/components/number-flow";
@@ -75,9 +75,17 @@ export function PaymentPanel({
   pinnedCustomerId,
   mode,
   panMode,
+  onPanModeChange,
   isOpen,
   onClose,
   onSaleComplete,
+  onSaleSaved,
+  pendingCheckout,
+  onPendingCheckoutChange,
+  onCustomerCreated,
+  pricingReady,
+  onPricingChanged,
+  onCustomerChange,
   paymentQrDataUrl,
   receiptWidthMm,
   receiptLogoUrl,
@@ -90,9 +98,17 @@ export function PaymentPanel({
   pinnedCustomerId: string | null;
   mode: PriceMode;
   panMode: boolean;
+  onPanModeChange: (enabled: boolean) => void;
   isOpen: boolean;
   onClose: () => void;
   onSaleComplete: () => void;
+  onSaleSaved: () => void;
+  pendingCheckout: PendingCheckout | null;
+  onPendingCheckoutChange: (attempt: PendingCheckout | null) => void;
+  onCustomerCreated?: (customer: CustomerOption) => void;
+  pricingReady: boolean;
+  onPricingChanged: () => void;
+  onCustomerChange: (customerId: string | null) => void;
   paymentQrDataUrl?: string | null;
   receiptWidthMm?: number;
   receiptLogoUrl?: string | null;
@@ -101,26 +117,27 @@ export function PaymentPanel({
 }) {
   const { lang, t } = useLanguage();
 
-  // State
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(pinnedCustomerId);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
-  const [tenderedStr, setTenderedStr] = useState<string>("");
-  const [discountType, setDiscountType] = useState<"none" | "flat" | "percent">(
-    initialDiscount?.type && initialDiscount.type !== "none" ? initialDiscount.type : "none"
+  const billDiscount = pendingCheckout?.input.discount ?? initialDiscount;
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(
+    pendingCheckout ? pendingCheckout.input.customerId : pinnedCustomerId
   );
-  const [discountValStr, setDiscountValStr] = useState<string>(
-    initialDiscount?.value && initialDiscount.value > 0 ? String(initialDiscount.value) : ""
-  );
-  const [discountNote, setDiscountNote] = useState<string>(initialDiscount?.note || "");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(pendingCheckout?.paymentMethod ?? "CASH");
+  const [tenderedStr, setTenderedStr] = useState(pendingCheckout?.cashTendered?.toString() ?? "");
+  const [discountType, setDiscountType] = useState<"none" | "flat" | "percent">(billDiscount?.type ?? "none");
+  const [discountValStr, setDiscountValStr] = useState(billDiscount?.value?.toString() ?? "");
+  const [discountNote, setDiscountNote] = useState(billDiscount?.note ?? "");
   const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
   const [completedResult, setCompletedResult] = useState<CheckoutResult | null>(null);
+  const [completedTendered, setCompletedTendered] = useState<number | null>(null);
 
   // Split payment state
-  const [splitLines, setSplitLines] = useState<SplitLineState[]>([
+  const [splitLines, setSplitLines] = useState<SplitLineState[]>(pendingCheckout?.paymentMethod === "SPLIT"
+    ? pendingCheckout.input.payments?.map((line) => ({ ...line, amount: String(line.amount), reference: line.reference ?? undefined })) ?? []
+    : [
     { method: "CASH", amount: "" },
     { method: "FONEPAY", amount: "" },
   ]);
-  const [overrideCreditLimit, setOverrideCreditLimit] = useState(false);
   const [creditOverridePin, setCreditOverridePin] = useState<string | null>(null);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinInput, setPinInput] = useState("");
@@ -129,12 +146,12 @@ export function PaymentPanel({
 
   // Sync pinned customer
   useEffect(() => {
-    if (pinnedCustomerId) setSelectedCustomerId(pinnedCustomerId);
+    if (!pendingCheckout) setSelectedCustomerId(pinnedCustomerId);
   }, [pinnedCustomerId]);
 
   // Gross items total
   const grossTotal = useMemo(
-    () => round2(cart.reduce((sum, l) => sum + l.quantity * l.rate, 0)),
+    () => round2(cart.reduce((sum, l) => sum + cartLineTotal(l), 0)),
     [cart]
   );
 
@@ -161,24 +178,13 @@ export function PaymentPanel({
     return { taxable, vat };
   }, [panMode, netTotal]);
 
-  // Auto-fill tendered when switching methods
+  // Leave the original tender in place when recovering an interrupted sale.
   useEffect(() => {
+    if (pendingCheckout) return;
     if (paymentMethod === "CASH" || paymentMethod === "QR") {
       setTenderedStr(netTotal > 0 ? String(netTotal) : "");
     } else if (paymentMethod === "UDHARO") {
       setTenderedStr("0");
-    } else if (paymentMethod === "SPLIT") {
-      // Split mode initializes the first line if empty
-      setSplitLines((prev) => {
-        if (prev[0] && !prev[0].amount && netTotal > 0) {
-          const half = round2(netTotal / 2);
-          return [
-            { method: "CASH", amount: String(half) },
-            { method: "FONEPAY", amount: String(round2(netTotal - half)) },
-          ];
-        }
-        return prev;
-      });
     }
   }, [paymentMethod, netTotal]);
 
@@ -186,25 +192,34 @@ export function PaymentPanel({
   const changeDue = round2(Math.max(0, tenderedAmount - netTotal));
   const udharoAdded = round2(Math.max(0, netTotal - tenderedAmount));
 
-  // Split lines calculations
-  const splitTotal = useMemo(() => {
-    return round2(splitLines.reduce((sum, l) => sum + (parseFloat(l.amount) || 0), 0));
-  }, [splitLines]);
+  const splitAmounts = splitLines.map((line) => ({ ...line, value: line.amount.trim() === "" ? 0 : round2(Number(line.amount)) }));
+  const invalidSplit = splitAmounts.some((line) => !Number.isFinite(line.value) || line.value < 0 || Number(line.amount) < 0);
+  const splitTotal = round2(splitAmounts.reduce((total, line) => total + (Number.isFinite(line.value) ? line.value : 0), 0));
   const splitRemaining = round2(netTotal - splitTotal);
+  const splitCredit = round2(splitAmounts.reduce((total, line) => line.method === "UDHARO" && line.value > 0 ? total + line.value : total, 0));
+  const digitalLines = paymentMethod === "QR"
+    ? [{ method: "FONEPAY", value: netTotal }]
+    : paymentMethod === "SPLIT"
+      ? splitAmounts.filter((line) => line.method !== "CASH" && line.method !== "UDHARO" && line.value > 0)
+      : [];
+  const digitalTotal = round2(digitalLines.reduce((total, line) => total + line.value, 0));
+  const qrAmount = round2(digitalLines.reduce((total, line) =>
+    ["FONEPAY", "ESEWA", "KHALTI"].includes(line.method) ? total + line.value : total, 0));
+  const paymentSignature = JSON.stringify([paymentMethod, netTotal, digitalLines]);
+  const [verifiedPayment, setVerifiedPayment] = useState<string | null>(null);
+  const paymentConfirmed = digitalTotal <= 0 || verifiedPayment === paymentSignature;
+  useEffect(() => { setVerifiedPayment(null); }, [paymentSignature]);
 
-  // Quick cash options
-  const quickCashOptions = useMemo(() => {
-    const list = [netTotal];
-    const n50 = Math.ceil(netTotal / 50) * 50;
-    const n100 = Math.ceil(netTotal / 100) * 100;
-    const n500 = Math.ceil(netTotal / 500) * 500;
-    const n1000 = Math.ceil(netTotal / 1000) * 1000;
+  const blockedLine = cart.find((line) => line.quote && (
+    (line.priceSelection?.kind === "standard" && !!line.quote.issue) ||
+    !quoteAllowsPayment(line.quote, cartLineTotal(line), grossTotal, netTotal)
+  ));
+  const pricingIssue = blockedLine
+    ? `Review the price or discount for ${products.find((product) => product.id === blockedLine.productId)?.name ?? "this item"} before taking payment.`
+    : null;
+  const pricingBlocked = !pricingReady || !!pricingIssue;
 
-    for (const v of [n50, n100, n500, n1000]) {
-      if (v > netTotal && !list.includes(v)) list.push(v);
-    }
-    return list.slice(0, 4);
-  }, [netTotal]);
+  const quickCashOptions = [100, 200, 500, 1000];
 
   // Selected customer object
   const activeCustomer = useMemo(
@@ -222,15 +237,13 @@ export function PaymentPanel({
       paymentMethod === "UDHARO"
         ? netTotal
         : paymentMethod === "SPLIT"
-        ? (splitLines.find((l) => l.method === "UDHARO")
-            ? parseFloat(splitLines.find((l) => l.method === "UDHARO")!.amount) || 0
-            : 0)
+        ? splitCredit
         : paymentMethod === "CASH"
         ? udharoAdded
         : 0;
 
     const projectedTotal = round2(activeCustomer.currentBalance + projectedUdharo);
-    const isExceeded = projectedTotal >= limit;
+    const isExceeded = projectedUdharo > 0 && projectedTotal >= limit;
     const isNearLimit = !isExceeded && projectedTotal >= limit * 0.8;
 
     return {
@@ -239,7 +252,7 @@ export function PaymentPanel({
       isExceeded,
       isNearLimit,
     };
-  }, [activeCustomer, paymentMethod, netTotal, splitLines, udharoAdded]);
+  }, [activeCustomer, paymentMethod, netTotal, splitCredit, udharoAdded]);
 
   // Keypad clicks
   function handleKeypadPress(val: string) {
@@ -270,11 +283,53 @@ export function PaymentPanel({
     );
   }
 
+  async function submitAttempt(attempt: PendingCheckout, pin?: string | null) {
+    try {
+      const result = await checkout({ ...attempt.input, creditOverridePin: pin });
+      if (!result.ok) {
+        playErrorBuzz();
+        if (result.code === "SALE_VOIDED") {
+          onSaleSaved();
+          onPendingCheckoutChange(null);
+          onSaleComplete();
+        } else if (result.code !== "SALE_UNCERTAIN") {
+          onPendingCheckoutChange(null);
+        }
+        if (result.code === "PRICING_CHANGED") onPricingChanged();
+        toast.error(result.error);
+        return;
+      }
+
+      setSelectedCustomerId(attempt.input.customerId);
+      setCompletedTendered(attempt.cashTendered);
+      setCompletedResult(result.data);
+      onSaleSaved();
+      onPendingCheckoutChange(null);
+      playSuccessChime();
+      toast.success(t(`Sale saved · Bill #${result.data.billNumber ?? ""}`, `बिक्री सुरक्षित · बिल #${result.data.billNumber ?? ""}`));
+    } catch {
+      playErrorBuzz();
+      toast.error(t("The sale response was interrupted. Check this sale before starting another bill.", "बिक्रीको जवाफ रोकियो। अर्को बिल अघि यो बिक्री जाँच्नुहोस्।"));
+    }
+  }
+
+  async function retryPendingCheckout() {
+    if (!pendingCheckout || submitting.current) return;
+    submitting.current = true;
+    setLoading(true);
+    try {
+      await submitAttempt(pendingCheckout);
+    } finally {
+      submitting.current = false;
+      setLoading(false);
+    }
+  }
+
   // Complete checkout action
   async function handleCompleteSale() {
-    if (cart.length === 0 || loading) return;
+    if (cart.length === 0 || pricingBlocked || submitting.current || completedResult || pendingCheckout) return;
 
-    if (paymentMethod === "UDHARO" && !selectedCustomerId) {
+    if ((paymentMethod === "UDHARO" || (paymentMethod === "CASH" && udharoAdded > 0)) && !selectedCustomerId) {
       playErrorBuzz();
       toast.error(
         lang === "ne"
@@ -285,7 +340,7 @@ export function PaymentPanel({
     }
 
     if (paymentMethod === "SPLIT") {
-      if (Math.abs(splitRemaining) > 0.05) {
+      if (invalidSplit || splitRemaining !== 0) {
         playErrorBuzz();
         toast.error(
           lang === "ne"
@@ -294,10 +349,7 @@ export function PaymentPanel({
         );
         return;
       }
-      const hasUdharo = splitLines.some(
-        (l) => l.method === "UDHARO" && (parseFloat(l.amount) || 0) > 0
-      );
-      if (hasUdharo && !selectedCustomerId) {
+      if (splitCredit > 0 && !selectedCustomerId) {
         playErrorBuzz();
         toast.error(
           lang === "ne"
@@ -306,6 +358,11 @@ export function PaymentPanel({
         );
         return;
       }
+    }
+
+    if (!paymentConfirmed) {
+      toast.error(t("Confirm the digital payment before saving the sale.", "बिक्री सुरक्षित गर्नुअघि डिजिटल भुक्तानी पुष्टि गर्नुहोस्।"));
+      return;
     }
 
     // Check Credit Limit Enforcement
@@ -319,20 +376,26 @@ export function PaymentPanel({
       return;
     }
 
+    submitting.current = true;
     setLoading(true);
 
     try {
       const itemsPayload = cart.map((line) => {
         const prod = products.find((p) => p.id === line.productId);
         const baseUnit = prod?.baseUnit ?? "pcs";
-        const factor = prod?.units.find((u) => u.name === line.unitName)?.factor ?? 1;
-        const unitPrice = round2(line.rate / factor);
+        const factor = line.quote?.factor ?? prod?.units.find((u) => u.name === line.unitName)?.factor ?? 1;
+        const unitPrice = line.rate / factor;
 
         return {
           productId: line.productId,
           quantity: line.quantity,
           unitName: line.unitName === baseUnit ? undefined : line.unitName,
           unitPrice,
+          pricing: line.quote && line.priceSelection ? {
+            token: line.quote.token,
+            choice: line.priceSelection.kind,
+            reason: line.priceSelection.kind === "manual" ? line.priceSelection.reason : undefined,
+          } : undefined,
         };
       });
 
@@ -349,19 +412,16 @@ export function PaymentPanel({
         actualPaid = 0;
         paymentsPayload = [{ method: "UDHARO", amount: netTotal }];
       } else if (paymentMethod === "SPLIT") {
-        actualPaid = round2(
-          splitLines
-            .filter((l) => l.method !== "UDHARO")
-            .reduce((sum, l) => sum + (parseFloat(l.amount) || 0), 0)
-        );
-        paymentsPayload = splitLines.map((l) => ({
-          method: l.method,
-          amount: round2(parseFloat(l.amount) || 0),
-          reference: l.reference?.trim() || null,
+        actualPaid = round2(splitTotal - splitCredit);
+        paymentsPayload = splitAmounts.filter((line) => line.value > 0).map((line) => ({
+          method: line.method,
+          amount: line.value,
+          reference: line.reference?.trim() || null,
         }));
       }
 
-      const input: CheckoutInput = {
+      const input: PendingCheckout["input"] = {
+        attemptId: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join(""),
         type: mode === "wholesale" ? "WHOLESALE" : "RETAIL",
         customerId: selectedCustomerId,
         newCustomer: null,
@@ -377,28 +437,14 @@ export function PaymentPanel({
               }
             : null,
         isPanBill: panMode,
-        creditOverridePin: creditOverridePin || null,
       };
-
-      const res = await checkout(input);
-
-      if (!res.ok) {
-        playErrorBuzz();
-        toast.error(res.error);
-        return;
-      }
-
-      playSuccessChime();
-      setCompletedResult(res.data);
-      toast.success(
-        lang === "ne"
-          ? `बिक्री सम्पन्न भयो! बिल नं. ${res.data.billNumber || ""}`
-          : `Sale completed! Bill #${res.data.billNumber || ""}`
-      );
-    } catch (err: any) {
-      playErrorBuzz();
-      toast.error(err.message || "Checkout failed");
+      const attempt: PendingCheckout = { input, paymentMethod, cashTendered: paymentMethod === "CASH" ? tenderedAmount : null };
+      onPendingCheckoutChange(attempt);
+      await submitAttempt(attempt, creditOverridePin);
+    } catch {
+      toast.error(t("Could not prepare the sale. Try again.", "बिक्री तयार गर्न सकिएन। फेरि प्रयास गर्नुहोस्।"));
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   }
@@ -408,12 +454,14 @@ export function PaymentPanel({
     if (!isOpen) return;
 
     function onKeyDown(e: KeyboardEvent) {
+      if (pendingCheckout || submitting.current || e.defaultPrevented || e.isComposing || e.repeat) return;
+      if ((e.target as HTMLElement | null)?.closest("[role=dialog]")) return;
       const target = e.target as HTMLElement | null;
       const isTyping = target?.tagName === "TEXTAREA" || target?.tagName === "INPUT" || target?.isContentEditable;
 
       // When completed: Enter, Space, Escape, or 'N' starts a New Sale
       if (completedResult) {
-        if (e.key === "Enter" || e.key === "Escape" || (e.key.toLowerCase() === "n" && !isTyping)) {
+        if ((e.key === "Enter" && !isTyping && !(target?.closest("button, a"))) || e.key === "Escape" || (e.key.toLowerCase() === "n" && !isTyping)) {
           e.preventDefault();
           handleResetNewSale();
         }
@@ -427,7 +475,7 @@ export function PaymentPanel({
         return;
       }
 
-      if (!isTyping) {
+      if (!isTyping && !target?.closest("button, a, select")) {
         if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
           handleCompleteSale();
@@ -448,7 +496,7 @@ export function PaymentPanel({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, completedResult, cart, paymentMethod, tenderedAmount, selectedCustomerId, splitLines, overrideCreditLimit]);
+  });
 
   // Construct receipt data for printing
   const receiptData: ReceiptData | null = useMemo(() => {
@@ -456,32 +504,29 @@ export function PaymentPanel({
     return {
       id: completedResult.transactionId,
       billNumber: completedResult.billNumber,
-      createdAt: new Date().toISOString(),
-      type: mode === "wholesale" ? "WHOLESALE" : "RETAIL",
+      createdAt: completedResult.createdAt ?? new Date().toISOString(),
+      type: completedResult.type,
       customerLabel: activeCustomer?.name ?? null,
       paymentStatus: completedResult.paymentStatus,
-      items: cart.map((line) => {
-        const prod = products.find((p) => p.id === line.productId);
-        const baseUnit = prod?.baseUnit ?? "pcs";
-        return {
-          name: prod?.name ?? "Item",
-          quantity: line.quantity,
-          unitName: line.unitName === baseUnit ? "" : line.unitName,
-          baseUnit,
-          unitPrice: line.rate,
-          subtotal: round2(line.quantity * line.rate),
-        };
-      }),
-      discountAmount,
+      payments: completedResult.payments,
+      items: completedResult.lines.map((line) => ({
+        name: line.name,
+        quantity: line.quantity,
+        unitName: line.unitName === line.baseUnit ? "" : line.unitName,
+        baseUnit: line.baseUnit,
+        unitPrice: line.quantity > 0 ? line.subtotal / line.quantity : line.unitPrice,
+        subtotal: line.subtotal,
+      })),
+      discountAmount: completedResult.discountAmount,
       totalAmount: completedResult.totalAmount,
       paidAmount: completedResult.paidAmount,
-      isPanBill: panMode,
+      isPanBill: completedResult.isPanBill,
       taxableAmount: completedResult.taxableAmount,
       vatAmount: completedResult.vatAmount,
       operatorName: completedResult.operatorName,
       logoUrl: receiptLogoUrl,
     };
-  }, [completedResult, activeCustomer, cart, products, discountAmount, mode, panMode, receiptLogoUrl]);
+  }, [completedResult, activeCustomer, receiptLogoUrl]);
 
   function handleResetNewSale() {
     setCompletedResult(null);
@@ -490,11 +535,28 @@ export function PaymentPanel({
     setDiscountValStr("");
     setDiscountNote("");
     setPaymentMethod("CASH");
-    setOverrideCreditLimit(false);
     onSaleComplete();
   }
 
   if (!isOpen) return null;
+  if (pendingCheckout) {
+    return (
+      <section className="flex h-full min-h-56 flex-col items-start justify-center gap-3 rounded-[22px] border border-border bg-surface p-5">
+        <h2 className="font-heading text-xl font-bold">{t("Confirm this sale", "यो बिक्री पुष्टि गर्नुहोस्")}</h2>
+        <p className="text-sm text-ink-muted">
+          {t("The last reply was interrupted. Check whether this bill was saved before starting another.", "बिक्रीको जवाफ रोकियो। अर्को बिल सुरु गर्नुअघि यो बिल सुरक्षित भयो कि जाँच्नुहोस्।")}
+        </p>
+        <Button className="min-h-12" onClick={retryPendingCheckout} disabled={loading}>
+          {loading && <Loader2 className="animate-spin" />}
+          {loading ? t("Checking sale…", "बिक्री जाँच हुँदैछ…") : t("Check or finish sale", "बिक्री जाँच वा पूरा गर्नुहोस्")}
+        </Button>
+      </section>
+    );
+  }
+
+  const completedChange = completedResult && completedTendered !== null
+    ? round2(Math.max(0, completedTendered - completedResult.totalAmount))
+    : 0;
 
   return (
     <div
@@ -514,7 +576,7 @@ export function PaymentPanel({
               {lang === "ne" ? "बिक्री सम्पन्न भयो!" : "Sale Completed!"}
             </h3>
             <p className="font-mono text-xs font-semibold text-ink-muted">
-              {panMode
+              {completedResult.isPanBill
                 ? `PAN Bill #${completedResult.billNumber}`
                 : `Receipt #${completedResult.billNumber}`}
             </p>
@@ -529,10 +591,10 @@ export function PaymentPanel({
               <span className="text-ink-muted">{lang === "ne" ? "प्राप्त रकम:" : "Paid:"}</span>
               <Amount value={completedResult.paidAmount} size="md" color="success" weight="bold" />
             </div>
-            {changeDue > 0 && paymentMethod === "CASH" && (
+            {completedChange > 0 && (
               <div className="flex justify-between items-center border-t border-border pt-2 text-sm font-bold">
                 <span className="text-status-success-text">{lang === "ne" ? "फिर्ता दिनुपर्ने रकम:" : "Change to return:"}</span>
-                <Amount value={changeDue} size="lg" color="success" weight="bold" />
+                <Amount value={completedChange} size="lg" color="success" weight="bold" />
               </div>
             )}
             {activeCustomer && (
@@ -552,8 +614,8 @@ export function PaymentPanel({
             <ReceiptPrintPortal widthMm={receiptWidthMm}>
               <Receipt
                 data={receiptData}
-                tenderedAmount={tenderedAmount}
-                changeAmount={changeDue}
+                tenderedAmount={completedTendered ?? undefined}
+                changeAmount={completedChange}
                 paymentQrDataUrl={paymentQrDataUrl}
               />
             </ReceiptPrintPortal>
@@ -571,7 +633,7 @@ export function PaymentPanel({
             <Button
               size="lg"
               onClick={handleResetNewSale}
-              className="w-full justify-center shadow-xs"
+              className="min-h-12 w-full justify-center shadow-xs"
             >
               <RotateCcw className="h-4 w-4" />
               <span>{lang === "ne" ? "नयाँ बिल (New Sale)" : "New Sale"}</span>
@@ -587,8 +649,9 @@ export function PaymentPanel({
               <button
                 type="button"
                 onClick={onClose}
+                disabled={loading}
                 className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-ink-muted hover:text-ink cursor-pointer"
-                title="Back to bill items"
+                aria-label={lang === "ne" ? "चालु बिलमा फर्कनुहोस्" : "Back to bill items"}
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
@@ -600,6 +663,8 @@ export function PaymentPanel({
             <button
               type="button"
               onClick={onClose}
+              disabled={loading}
+              aria-label={lang === "ne" ? "भुक्तानी बन्द गर्नुहोस्" : "Close checkout"}
               className="rounded-full p-1 text-ink-muted hover:text-ink cursor-pointer"
             >
               <X className="h-4 w-4" />
@@ -626,6 +691,17 @@ export function PaymentPanel({
               </div>
               <Amount value={netTotal} size="2xl" color="brand" weight="bold" animated />
             </div>
+
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 px-1 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={panMode}
+                disabled={loading}
+                onChange={(event) => onPanModeChange(event.target.checked)}
+                className="h-4 w-4 accent-brand"
+              />
+              {lang === "ne" ? "प्यान बिल जारी गर्नुहोस्" : "Issue a PAN invoice"}
+            </label>
 
             {/* Payment Method Switch: Cash / QR / Udharo / Split */}
             <div className="space-y-1.5">
@@ -675,8 +751,23 @@ export function PaymentPanel({
               <CustomerPicker
                 customers={customers}
                 selectedId={selectedCustomerId}
-                onSelect={(id) => setSelectedCustomerId(id)}
+                onCustomerCreated={onCustomerCreated}
+                allowClear
+                onSelect={(id) => {
+                  setSelectedCustomerId(id);
+                  onCustomerChange(id);
+                  setCreditOverridePin(null);
+                }}
               />
+
+              {activeCustomer && (
+                <p className="rounded-lg bg-surface-muted px-2.5 py-2 text-sm">
+                  {activeCustomer.currentBalance < 0
+                    ? (lang === "ne" ? "ग्राहकको अग्रिम" : "Customer advance")
+                    : (lang === "ne" ? "हालको बाँकी उधारो" : "Current outstanding")}{" "}
+                  <strong>{formatNPR(Math.abs(activeCustomer.currentBalance))}</strong>
+                </p>
+              )}
 
               {/* Credit Limit Alert Banner */}
               {creditLimitStatus && (
@@ -712,7 +803,6 @@ export function PaymentPanel({
                             type="button"
                             onClick={() => {
                               setCreditOverridePin(null);
-                              setOverrideCreditLimit(false);
                             }}
                             className="text-xs text-ink-muted hover:text-danger underline cursor-pointer"
                           >
@@ -753,21 +843,24 @@ export function PaymentPanel({
                     {lang === "ne" ? "प्राप्त नगद रकम" : "Cash Received"}
                   </label>
                   {changeDue > 0 && (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-status-success-text">
+                    <span className="inline-flex flex-wrap items-center gap-1.5 text-sm font-bold text-status-success-text">
                       <span>{lang === "ne" ? "फिर्ता:" : "Change:"}</span>
-                      <Amount value={changeDue} size="sm" color="success" weight="bold" />
+                      <Amount value={changeDue} size="2xl" color="success" weight="bold" />
                     </span>
                   )}
                 </div>
 
                 {/* Quick Cash Chips */}
-                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button type="button" size="sm" variant="outline" onClick={() => setTenderedStr(String(netTotal))} className="min-h-12">
+                    {lang === "ne" ? "ठ्याक्कै" : "Exact"}
+                  </Button>
                   {quickCashOptions.map((amt) => (
                     <button
                       key={amt}
                       type="button"
                       onClick={() => setTenderedStr(String(amt))}
-                      className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink hover:border-brand/40 hover:bg-surface-muted transition-colors cursor-pointer shrink-0"
+                      className="min-h-12 rounded-full border border-border bg-surface px-3 text-sm font-semibold text-ink hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <Amount value={amt} size="xs" color="default" weight="semibold" />
                     </button>
@@ -778,7 +871,22 @@ export function PaymentPanel({
                 <div className="rounded-xl border border-border bg-surface-muted/40 p-2 space-y-1.5">
                   <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-1 font-mono text-base font-bold text-ink">
                     <span>Rs.</span>
-                    <span>{tenderedStr || "0"}</span>
+                    <Input
+                      aria-label={lang === "ne" ? "प्राप्त नगद रकम" : "Cash received"}
+                      inputMode="decimal"
+                      value={tenderedStr}
+                      onFocus={(event) => event.target.select()}
+                      onChange={(event) => {
+                        if (/^\d*(?:\.\d{0,2})?$/.test(event.target.value)) setTenderedStr(event.target.value);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && !event.repeat) {
+                          event.preventDefault();
+                          void handleCompleteSale();
+                        }
+                      }}
+                      className="max-w-44 text-right"
+                    />
                   </div>
 
                   <div className="grid grid-cols-4 gap-1 text-xs font-bold">
@@ -830,62 +938,31 @@ export function PaymentPanel({
               </div>
             )}
 
-            {/* QR PAY: Fast Fonepay / eSewa Online Modal */}
-            {paymentMethod === "QR" && (
-              <div className="rounded-2xl border border-border bg-surface p-4 text-center space-y-3">
-                <div className="flex items-center justify-center gap-2 text-brand font-bold text-sm">
-                  <Smartphone size={18} />
-                  <span>{lang === "ne" ? "Fonepay / eSewa / बैंक QR" : "Fonepay / Online QR"}</span>
-                </div>
+            {qrAmount > 0 && !pricingBlocked && (
+              <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-center">
+                <h4 className="font-semibold text-ink">{t("Amount to pay by QR", "QR बाट तिर्ने रकम")}</h4>
+                <Amount value={qrAmount} size="2xl" color="brand" weight="bold" />
                 {paymentQrDataUrl ? (
-                  <img
-                    src={paymentQrDataUrl}
-                    alt="Payment QR"
-                    className="mx-auto h-36 w-36 rounded-xl border border-border shadow-xs"
-                  />
+                  <img src={paymentQrDataUrl} alt={t("Shop payment QR", "पसलको भुक्तानी QR")} className="mx-auto h-32 w-32 rounded-xl border border-border" />
                 ) : (
-                  <div className="flex h-32 w-32 mx-auto items-center justify-center rounded-xl border border-dashed border-border bg-surface-muted text-ink-muted text-xs">
-                    <QrCode size={36} className="text-ink-muted/50" />
-                  </div>
+                  <p className="text-sm text-ink-muted">{t("Use the shop’s printed QR code.", "पसलको छापिएको QR प्रयोग गर्नुहोस्।")}</p>
                 )}
-                <p className="text-xs text-ink-muted">
-                  {lang === "ne"
-                    ? `ग्राहकले रु. ${formatNPR(netTotal)} स्क्यान गरेपछि "Complete Sale" थिच्नुहोस्।`
-                    : `Ask customer to scan Rs. ${formatNPR(netTotal)}, then press Complete Sale.`}
-                </p>
-              </div>
+              </section>
             )}
 
             {/* SPLIT PAY: Multi-tender List */}
             {paymentMethod === "SPLIT" && (
               <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <label className="font-bold text-ink-muted uppercase">
-                    {lang === "ne" ? "भुक्तानीका अंशहरू" : "Split Tender Lines"}
-                  </label>
-                  <span
-                    className={cn(
-                      "font-bold",
-                      Math.abs(splitRemaining) <= 0.05
-                        ? "text-success"
-                        : "text-danger"
-                    )}
-                  >
-                    {Math.abs(splitRemaining) <= 0.05
-                      ? lang === "ne"
-                        ? "बराबर मिल्यो ✓"
-                        : "Fully Settled ✓"
-                      : `${lang === "ne" ? "बाँकी:" : "Remaining:"} ${formatNPR(splitRemaining)}`}
-                  </span>
-                </div>
+                <h4 className="text-sm font-semibold text-ink">{t("Split payment", "भुक्तानी बाँड्नुहोस्")}</h4>
 
                 <div className="space-y-2">
                   {splitLines.map((line, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center gap-2 rounded-xl border border-border bg-surface p-2"
+                      className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-2"
                     >
                       <select
+                        aria-label={t(`Payment method ${idx + 1}`, `भुक्तानी विधि ${idx + 1}`)}
                         value={line.method}
                         onChange={(e) =>
                           updateSplitLine(idx, { method: e.target.value as SplitPaymentMethod })
@@ -905,17 +982,28 @@ export function PaymentPanel({
                         type="number"
                         inputMode="decimal"
                         min="0"
-                        step="any"
+                        step="0.01"
+                        aria-label={t(`Payment amount ${idx + 1}`, `भुक्तानी रकम ${idx + 1}`)}
                         value={line.amount}
                         onChange={(e) => updateSplitLine(idx, { amount: e.target.value })}
                         placeholder="Amount"
-                        className="h-8 flex-1 rounded-lg border border-border bg-surface px-2 text-right font-mono text-xs font-bold text-ink"
+                        className="h-9 min-w-16 flex-1 rounded-lg border border-border bg-surface px-2 text-right font-mono text-xs font-bold text-ink"
                       />
 
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        aria-label={t(`Fill remaining on payment ${idx + 1}`, `बाँकी रकम भुक्तानी ${idx + 1} मा राख्नुहोस्`)}
+                        onClick={() => updateSplitLine(idx, { amount: String(Math.max(0, round2(splitRemaining + (splitAmounts[idx]?.value || 0)))) })}
+                      >
+                        {t("Fill balance", "बाँकी राख्नुहोस्")}
+                      </Button>
                       {splitLines.length > 1 && (
                         <button
                           type="button"
                           onClick={() => removeSplitLine(idx)}
+                          aria-label={t(`Remove payment ${idx + 1}`, `भुक्तानी ${idx + 1} हटाउनुहोस्`)}
                           className="text-danger hover:opacity-80 p-1"
                         >
                           <Trash2 size={15} />
@@ -941,12 +1029,50 @@ export function PaymentPanel({
 
           {/* Footer Complete CTA */}
           <div className="shrink-0 border-t border-border/70 pt-3 space-y-2">
+            {paymentMethod === "SPLIT" && (
+              <div role="status" className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-surface-muted px-2.5 py-1.5 text-sm">
+                <span className="font-semibold">
+                  {invalidSplit ? t("Enter valid amounts", "मान्य रकम लेख्नुहोस्")
+                    : splitRemaining > 0 ? t("Still to allocate", "बाँड्न बाँकी")
+                    : splitRemaining < 0 ? t("Over the bill total", "बिलभन्दा बढी")
+                    : t("Split matches the bill", "बाँडिएको रकम बिलसँग मिल्यो")}
+                </span>
+                {!invalidSplit && splitRemaining !== 0 && <strong>{formatNPR(Math.abs(splitRemaining))}</strong>}
+                {!invalidSplit && splitTotal > 0 && (
+                  <p className="w-full text-xs text-ink-muted">
+                    {t("Collected now", "अहिले प्राप्त")} {formatNPR(splitTotal - splitCredit)}
+                    {splitCredit > 0 && ` · ${t("Udharo / advance", "उधारो / अग्रिम")} ${formatNPR(splitCredit)}`}
+                  </p>
+                )}
+                {splitCredit > 0 && !selectedCustomerId && (
+                  <span className="w-full text-xs font-semibold text-status-warning-text">{t("Choose a customer for the udharo portion.", "उधारोका लागि ग्राहक छान्नुहोस्।")}</span>
+                )}
+              </div>
+            )}
+            {pricingBlocked && <p role="status" className="text-xs font-semibold text-status-warning-text">{pricingIssue ?? "Checking current prices…"}</p>}
+            {digitalTotal > 0 && !pricingBlocked && (
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-sm font-semibold">
+                <input
+                  type="checkbox"
+                  checked={paymentConfirmed}
+                  onChange={(event) => setVerifiedPayment(event.target.checked ? paymentSignature : null)}
+                  className="h-4 w-4 shrink-0 accent-brand"
+                />
+                {t(`I verified ${formatNPR(digitalTotal)} was received digitally`, `${formatNPR(digitalTotal)} डिजिटल रूपमा प्राप्त भएको जाँचेँ`)}
+              </label>
+            )}
+            {paymentMethod === "CASH" && udharoAdded > 0 && !selectedCustomerId && (
+              <p className="text-xs font-semibold text-status-warning-text">
+                {lang === "ne" ? "पूरा नगद लेख्नुहोस् वा बाँकी उधारोका लागि ग्राहक छान्नुहोस्।" : "Enter the full cash amount or choose a customer for the balance."}
+              </p>
+            )}
             <Button
               size="lg"
               disabled={
-                loading ||
-                (paymentMethod === "UDHARO" && !selectedCustomerId) ||
-                (paymentMethod === "SPLIT" && Math.abs(splitRemaining) > 0.05) ||
+                loading || pricingBlocked ||
+                ((paymentMethod === "UDHARO" || (paymentMethod === "CASH" && udharoAdded > 0)) && !selectedCustomerId) ||
+                (paymentMethod === "SPLIT" && (invalidSplit || splitRemaining !== 0 || (splitCredit > 0 && !selectedCustomerId))) ||
+                !paymentConfirmed ||
                 (creditLimitStatus?.isExceeded && !creditOverridePin)
               }
               onClick={handleCompleteSale}
@@ -968,6 +1094,7 @@ export function PaymentPanel({
             <button
               type="button"
               onClick={onClose}
+              disabled={loading}
               className="w-full text-center text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer py-1"
             >
               {lang === "ne" ? "रद्द गर्नुहोस् / फिर्ता" : "Cancel / Return to cart"}
@@ -1000,7 +1127,6 @@ export function PaymentPanel({
                 const res = await verifyOwnerPinAction(pinInput.trim());
                 if (res.ok) {
                   setCreditOverridePin(pinInput.trim());
-                  setOverrideCreditLimit(true);
                   setPinModalOpen(false);
                   setPinInput("");
                   toast.success(

@@ -63,12 +63,8 @@ export function verifyDatabaseIntegrity(dbPath: string): { ok: boolean; message:
 
 /**
  * Executes safe pre-flight database migrations:
- * 1. Blocks writers & flushes WAL.
- * 2. Creates a timestamped pre-migration snapshot.
- * 3. Validates snapshot integrity via PRAGMA integrity_check.
- * 4. Checks for downgrade attempts (refuses to run against newer DBs).
- * 5. Applies versioned migrations transactionally.
- * 6. If migration fails, rolls back to snapshot and clears stale sidecars.
+ * Checks migration history, verifies a snapshot when an upgrade is needed,
+ * and commits all pending schema changes and migration records together.
  */
 export function runPreFlightMigrations(
   dbPath: string,
@@ -97,23 +93,6 @@ export function runPreFlightMigrations(
       PRAGMA synchronous = NORMAL;
     `);
 
-    // 1. If existing database, checkpoint WAL and take pre-migration snapshot
-    if (!isBrandNewDb) {
-      db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
-
-      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-      snapshotPath = path.join(backupsDir, `pre-migration-${stamp}.db`);
-
-      const escapedSnapshotPath = snapshotPath.split(path.sep).join("/").replace(/'/g, "''");
-      db.exec(`VACUUM INTO '${escapedSnapshotPath}';`);
-
-      // Validate snapshot integrity
-      const validation = verifyDatabaseIntegrity(snapshotPath);
-      if (!validation.ok) {
-        throw new Error(`Pre-migration snapshot failed integrity check: ${validation.message}`);
-      }
-    }
-
     // 2. Discover available versioned migrations on disk
     if (!fs.existsSync(migrationsDir)) {
       db.close();
@@ -128,7 +107,6 @@ export function runPreFlightMigrations(
       })
       .sort();
 
-    ensurePrismaMigrationsTable(db);
     const applied = getAppliedMigrations(db);
 
     // 3. Downgrade Check: are there migrations in DB that are unknown to this app?
@@ -144,42 +122,45 @@ export function runPreFlightMigrations(
     // 4. Baseline Check: for an existing DB without _prisma_migrations records
     // Check if tables like 'Product' already exist
     const hasProductTable = (db.prepare(`SELECT count(*) as cnt FROM sqlite_master WHERE type='table' AND name='Product';`).get() as { cnt: number }).cnt > 0;
-    if (hasProductTable && applied.length === 0 && availableMigrations.includes("20261031120000_init")) {
-      // Mark baseline migration as applied
-      const initMigration = "20261031120000_init";
-      db.prepare(`
-        INSERT INTO "_prisma_migrations" (
-          "id", "checksum", "finished_at", "migration_name", "logs", "rolled_back_at", "started_at", "applied_steps_count"
-        ) VALUES (
-          hex(randomblob(16)), 'baseline', datetime('now'), ?, 'Baselined existing database', NULL, datetime('now'), 1
-        );
-      `).run(initMigration);
-      applied.push(initMigration);
+    const initMigration = "20261031120000_init";
+    const baseline = hasProductTable && applied.length === 0 && availableMigrations.includes(initMigration);
+    const pending = availableMigrations.filter(
+      (name) => !applied.includes(name) && !(baseline && name === initMigration)
+    );
+    const needsMigration = baseline || pending.length > 0;
+
+    if (needsMigration && !isBrandNewDb) {
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const candidate = path.join(backupsDir, `pre-migration-${stamp}.db`);
+      const escapedPath = candidate.split(path.sep).join("/").replace(/'/g, "''");
+      db.exec(`VACUUM INTO '${escapedPath}';`);
+
+      const validation = verifyDatabaseIntegrity(candidate);
+      if (!validation.ok) {
+        throw new Error(`Pre-migration snapshot failed integrity check: ${validation.message}`);
+      }
+      snapshotPath = candidate;
     }
 
-    // 5. Apply pending migrations
-    const pending = availableMigrations.filter((m) => !applied.includes(m));
-    let appliedCount = 0;
-
-    for (const migrationName of pending) {
-      const sqlFile = path.join(migrationsDir, migrationName, "migration.sql");
-      const sql = fs.readFileSync(sqlFile, "utf-8");
-
+    if (needsMigration) {
       db.exec("BEGIN IMMEDIATE;");
       try {
-        db.exec(sql);
-        db.prepare(`
+        ensurePrismaMigrationsTable(db);
+        const recordMigration = db.prepare(`
           INSERT INTO "_prisma_migrations" (
             "id", "checksum", "finished_at", "migration_name", "logs", "rolled_back_at", "started_at", "applied_steps_count"
-          ) VALUES (
-            hex(randomblob(16)), 'applied', datetime('now'), ?, 'Applied offline', NULL, datetime('now'), 1
-          );
-        `).run(migrationName);
+          ) VALUES (hex(randomblob(16)), ?, datetime('now'), ?, ?, NULL, datetime('now'), 1);
+        `);
+        if (baseline) recordMigration.run("baseline", initMigration, "Baselined existing database");
+
+        for (const name of pending) {
+          db.exec(fs.readFileSync(path.join(migrationsDir, name, "migration.sql"), "utf-8"));
+          recordMigration.run("applied", name, "Applied offline");
+        }
         db.exec("COMMIT;");
-        appliedCount += 1;
-      } catch (migrationErr) {
+      } catch (migrationError) {
         db.exec("ROLLBACK;");
-        throw migrationErr;
+        throw migrationError;
       }
     }
 
@@ -220,26 +201,15 @@ export function runPreFlightMigrations(
         db.exec("COMMIT;");
       }
     } catch (seedErr) {
+      if (db.isTransaction) db.exec("ROLLBACK;");
       // Non-fatal if seed fails
       console.warn("Could not seed starter catalog on clean database:", seedErr);
     }
 
     db.close();
-    return { ok: true, appliedCount, snapshotPath };
+    return { ok: true, appliedCount: pending.length, snapshotPath };
   } catch (error: any) {
     db.close();
-
-    // If migration failed on an existing DB, restore from the verified snapshot
-    if (snapshotPath && fs.existsSync(snapshotPath)) {
-      try {
-        // Clean up WAL and SHM sidecars
-        if (fs.existsSync(`${dbPath}-wal`)) fs.unlinkSync(`${dbPath}-wal`);
-        if (fs.existsSync(`${dbPath}-shm`)) fs.unlinkSync(`${dbPath}-shm`);
-        fs.copyFileSync(snapshotPath, dbPath);
-      } catch (restoreErr) {
-        console.error("Critical: Failed to restore snapshot after migration error:", restoreErr);
-      }
-    }
 
     return {
       ok: false,

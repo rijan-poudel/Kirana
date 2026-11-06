@@ -8,7 +8,8 @@
     "buildResources": "build-resources"
   },
   "files": [
-    "dist-electron/**/*"
+    "dist-electron/**/*",
+    "!node_modules/**/*"
   ],
   "extraResources": [
     {

@@ -8,6 +8,7 @@ import {
   Flame,
   Mic,
   MicOff,
+  Ellipsis,
   Plus,
   ReceiptText,
   RotateCcw,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
 import { Badge } from "@/components/ui/badge";
@@ -29,12 +31,11 @@ import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
 export function ProductShelf({
+  disabled,
   products,
   quickIds,
   mode,
   onModeChange,
-  panMode,
-  onPanModeChange,
   onAddToCart,
   onOpenScanner,
   scannerOpen,
@@ -44,12 +45,11 @@ export function ProductShelf({
   scanFlash,
   className,
 }: {
+  disabled?: boolean;
   products: ProductCardData[];
   quickIds: string[];
   mode: PriceMode;
   onModeChange: (m: PriceMode) => void;
-  panMode: boolean;
-  onPanModeChange: (v: boolean) => void;
   onAddToCart: (p: ProductCardData) => void;
   onOpenScanner: () => void;
   scannerOpen?: boolean;
@@ -141,13 +141,13 @@ export function ProductShelf({
     return Array.from(set).sort();
   }, [products]);
 
-  // Quick sellers (top 8 fastest movers)
   const quickProducts = useMemo(() => {
-    if (!quickIds || quickIds.length === 0) return [];
-    return quickIds
-      .map((id) => products.find((p) => p.id === id))
-      .filter((p): p is ProductCardData => Boolean(p));
-  }, [products, quickIds]);
+    const eligible = products.filter((product) => product.stockQuantity > 0 &&
+      (product.sellAs === "BOTH" || product.sellAs === (mode === "retail" ? "RETAIL" : "WHOLESALE")));
+    const byId = new Map(eligible.map((product) => [product.id, product]));
+    const ranked = quickIds.map((id) => byId.get(id)).filter((product): product is ProductCardData => Boolean(product));
+    return (ranked.length > 0 ? ranked : eligible).slice(0, 8);
+  }, [products, quickIds, mode]);
 
   // Filtered products list
   const filteredProducts = useMemo(() => {
@@ -185,14 +185,15 @@ export function ProductShelf({
   );
 
   function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) {
       e.preventDefault();
       const trimmed = query.trim();
       if (!trimmed) return;
 
       // 1. Check exact barcode match first
       const barcodeMatch = products.find(
-        (p) => p.barcode && p.barcode.trim().toLowerCase() === trimmed.toLowerCase()
+        (p) => p.barcode?.trim().toLowerCase() === trimmed.toLowerCase() &&
+          (p.sellAs === "BOTH" || p.sellAs === (mode === "retail" ? "RETAIL" : "WHOLESALE"))
       );
       if (barcodeMatch) {
         if (barcodeMatch.stockQuantity <= 0) {
@@ -248,7 +249,7 @@ export function ProductShelf({
   }
 
   return (
-    <div className={cn("flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-2.5", className)}>
+    <div inert={disabled} className={cn("flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-2.5", className)}>
       {/* ── SEARCH & CONTROL HEADER (Pinned) ── */}
       <div className="shrink-0 flex flex-col gap-2 rounded-2xl border border-border bg-surface p-2.5 sm:p-3 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -257,6 +258,7 @@ export function ProductShelf({
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
             <input
               id="pos-search-input"
+              aria-label={lang === "ne" ? "सामान खोज्नुहोस्" : "Search products by name or barcode"}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -325,6 +327,8 @@ export function ProductShelf({
                   ? "border-brand bg-brand/10 text-brand font-bold"
                   : "border-border bg-surface text-ink hover:border-brand/40 hover:bg-surface-muted"
               )}
+              aria-label={lang === "ne" ? "बारकोड स्क्यान गर्नुहोस्" : "Scan barcode"}
+              aria-pressed={scannerOpen ?? false}
               title={
                 scannerOpen
                   ? (lang === "ne" ? "क्यामेरा बन्द गर्नुहोस् (Esc)" : "Close Camera Scanner (Esc)")
@@ -335,44 +339,29 @@ export function ProductShelf({
               <span className="hidden sm:inline">{lang === "ne" ? "क्यामेरा" : "Camera"}</span>
             </button>
 
-            {/* Quick Return & Exchange Button */}
-            {onOpenReturn && (
-              <button
-                type="button"
-                onClick={onOpenReturn}
-                className="flex h-9.5 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-brand/40 hover:bg-surface-muted active:scale-95 cursor-pointer"
-                title="Return or Exchange Items"
-              >
-                <RotateCcw className="h-3.5 w-3.5 text-brand" />
-                <span className="hidden sm:inline">{lang === "ne" ? "फिर्ता" : "Return"}</span>
-              </button>
-            )}
-
-            {/* Quick Add Product Button */}
-            {onOpenQuickAdd && (
-              <button
-                type="button"
-                onClick={() => onOpenQuickAdd(query)}
-                className="flex h-9.5 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-brand/40 hover:bg-surface-muted active:scale-95 cursor-pointer"
-                title={lang === "ne" ? "नयाँ सामान थप्नुहोस्" : "Quick Add Product"}
-              >
-                <Plus className="h-4 w-4 text-brand" />
-                <span className="hidden sm:inline">{lang === "ne" ? "नयाँ सामान" : "New Item"}</span>
-              </button>
-            )}
-
-            {/* Recent Sales Bills Recall & Reprint */}
-            {onOpenRecentBills && (
-              <button
-                type="button"
-                onClick={onOpenRecentBills}
-                className="flex h-9.5 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-brand/40 hover:bg-surface-muted active:scale-95 cursor-pointer"
-                title={lang === "ne" ? "हालैका बिलहरू हेर्नुहोस् (Alt+R)" : "Recent Bills & Reprint (Alt+R)"}
-              >
-                <ReceiptText className="h-4 w-4 text-brand" />
-                <span className="hidden sm:inline">{lang === "ne" ? "हालैका बिल" : "Recent"}</span>
-              </button>
-            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger className="flex h-9.5 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring">
+                <Ellipsis className="h-4 w-4" aria-hidden="true" />
+                {lang === "ne" ? "बिक्रीका काम" : "Sales tools"}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                {onOpenRecentBills && (
+                  <DropdownMenuItem onClick={onOpenRecentBills} className="px-2 py-2">
+                    <ReceiptText /> {lang === "ne" ? "हालैका बिल र पुनः प्रिन्ट" : "Find or reprint a bill"}
+                  </DropdownMenuItem>
+                )}
+                {onOpenReturn && (
+                  <DropdownMenuItem onClick={onOpenReturn} className="px-2 py-2">
+                    <RotateCcw /> {lang === "ne" ? "सामान फिर्ता" : "Return an item"}
+                  </DropdownMenuItem>
+                )}
+                {onOpenQuickAdd && (
+                  <DropdownMenuItem onClick={() => onOpenQuickAdd(query)} className="px-2 py-2">
+                    <Plus /> {lang === "ne" ? "नयाँ सामान थप्नुहोस्" : "Add a new product"}
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
 
             {/* Mode Switch: Retail ⇄ Wholesale */}
             <Segmented aria-label="Pricing Mode">
@@ -424,42 +413,42 @@ export function ProductShelf({
         </div>
       </div>
 
-      {/* ── TOP-SELLERS / QUICK-ITEMS ROW (Pinned when active) ── */}
-      {quickProducts.length > 0 && !query && selectedCategory === "all" && (
-        <div className="shrink-0 rounded-2xl border border-border/80 bg-surface-muted/30 p-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-ink-muted px-1 mb-1.5">
-            <Flame className="h-3.5 w-3.5 text-amber-500" />
-            <span>{lang === "ne" ? "छिटो बिक्री हुने सामान:" : "Quick Sellers:"}</span>
-          </div>
-          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5">
-            {quickProducts.map((p) => {
-              const theme = getCategoryTheme(p.category);
-              const price = mode === "wholesale" ? p.wholesalePrice : p.retailPrice;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => onAddToCart(p)}
-                  className={cn(
-                    "group flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-left text-xs transition-all hover:scale-102 hover:shadow-xs active:scale-98 cursor-pointer",
-                    theme.bg,
-                    theme.border
-                  )}
-                >
-                  <span className="font-semibold text-ink line-clamp-1">{p.name}</span>
-                  <Amount value={price} size="sm" color="brand" weight="bold" />
-                  <span className="flex h-4 w-4 items-center justify-center rounded-full bg-brand/10 text-brand group-hover:bg-brand group-hover:text-brand-foreground transition-colors">
-                    <Plus className="h-3 w-3" />
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
       {/* ── INDEPENDENT SCROLLABLE ITEM GRID CONTAINER ── */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 space-y-3 scrollbar-thin [scrollbar-gutter:stable]">
+        {/* ── TOP-SELLERS / QUICK-ITEMS ROW (Pinned when active) ── */}
+        {quickProducts.length > 0 && !query && selectedCategory === "all" && (
+          <div className="shrink-0 rounded-2xl border border-border/80 bg-surface-muted/30 p-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-ink-muted px-1 mb-1.5">
+              <Flame className="h-3.5 w-3.5 text-amber-500" />
+              <span>{lang === "ne" ? "हालै र धेरै बिक्री भएका सामान" : "Recent & frequent"}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+              {quickProducts.map((p) => {
+                const theme = getCategoryTheme(p.category);
+                const price = mode === "wholesale" ? p.wholesalePrice : p.retailPrice;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => onAddToCart(p)}
+                    className={cn(
+                      "group flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-2 rounded-xl border px-2.5 py-1.5 text-left text-xs hover:shadow-xs focus-visible:ring-2 focus-visible:ring-ring",
+                      theme.bg,
+                      theme.border
+                    )}
+                  >
+                    <span className="font-semibold text-ink [overflow-wrap:anywhere]">{p.name}</span>
+                    <Amount value={price} size="sm" color="brand" weight="bold" />
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-brand/10 text-brand group-hover:bg-brand group-hover:text-brand-foreground transition-colors">
+                      <Plus className="h-3 w-3" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* ── PRODUCT TILES GRID ── */}
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
           {visibleProducts.map((product) => {
@@ -512,6 +501,8 @@ export function ProductShelf({
                 <div className="my-2 flex items-start gap-2.5 min-h-[44px]">
                   {product.imageUrl ? (
                     <img
+                      loading="lazy"
+                      decoding="async"
                       src={product.imageUrl}
                       alt={product.name}
                       className="h-10 w-10 shrink-0 rounded-xl object-cover border border-border/80 bg-surface shadow-2xs"

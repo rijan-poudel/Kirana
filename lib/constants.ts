@@ -42,3 +42,4 @@ export const UNIT_PRESETS: Record<string, { name: string; factor: number }[]> = 
 
 /** localStorage key that keeps the active bill alive across page refreshes. */
 export const CART_STORAGE_KEY = "milan-grocery-cart-v2";
+export const PINNED_CUSTOMER_STORAGE_KEY = "milan_pinned_customer";

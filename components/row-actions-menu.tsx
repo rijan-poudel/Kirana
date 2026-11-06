@@ -24,11 +24,13 @@ export function RowActionsMenu({
   actions,
   children,
   align = "end",
+  label = "Row actions",
   className,
 }: {
   actions?: RowActionItem[];
   children?: ReactNode;
   align?: "start" | "end" | "center";
+  label?: string;
   className?: string;
 }) {
   return (
@@ -38,7 +40,7 @@ export function RowActionsMenu({
           "flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-ink-muted transition-all hover:border-brand/40 hover:bg-surface-muted hover:text-ink active:scale-95 outline-none focus-visible:ring-2 focus-visible:ring-brand",
           className
         )}
-        aria-label="Row actions"
+        aria-label={label}
       >
         <MoreVertical className="h-4 w-4" />
       </DropdownMenuTrigger>

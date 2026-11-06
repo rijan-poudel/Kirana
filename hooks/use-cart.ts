@@ -2,13 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PriceMode, ProductCardData } from "@/lib/types";
+import type { PricingQuote } from "@/lib/pricing-types";
 export interface CartLine {
   productId: string;
   quantity: number;
   unitName: string;
   rate: number;
+  priceSelection?: { kind: "manual"; reason?: string } | { kind: "suggested"; token: string } | { kind: "standard" };
+  quote?: PricingQuote;
+  suggestionExpired?: boolean;
 }
-import { CART_STORAGE_KEY } from "@/lib/constants";
+import { CART_STORAGE_KEY, PINNED_CUSTOMER_STORAGE_KEY } from "@/lib/constants";
 import { round2 } from "@/lib/format";
 
 export function unitOptions(product: ProductCardData) {
@@ -29,6 +33,21 @@ export function defaultRate(
 ): number {
   const price = mode === "wholesale" ? product.wholesalePrice : product.retailPrice;
   return round2(price * unitFactor(product, unitName));
+}
+
+export function cartLineTotal(line: CartLine) {
+  return round2(line.quote
+    ? line.rate / line.quote.factor * line.quote.baseQuantity
+    : line.quantity * line.rate);
+}
+
+export function quoteAllowsPayment(quote: PricingQuote | undefined, subtotal: number, gross: number, net: number) {
+  if (quote?.minimumSubtotal == null || quote.minimumContribution == null || gross <= 0) return false;
+  const share = subtotal / gross;
+  if (share * net + 1e-9 < quote.minimumSubtotal) return false;
+  if (!quote.vat) return true;
+  const retained = round2(net / 1.13) - net * quote.saleFeePercent / 100;
+  return share * retained + 1e-9 >= quote.minimumContribution;
 }
 
 export interface CellDraft {
@@ -54,7 +73,7 @@ export function useCart(products: ProductCardData[], mode: PriceMode) {
           setCart(parsed);
         }
       }
-      const savedPinned = localStorage.getItem("milan_pinned_customer");
+      const savedPinned = localStorage.getItem(PINNED_CUSTOMER_STORAGE_KEY);
       if (savedPinned) {
         setPinnedCustomerId(savedPinned);
       }
@@ -83,9 +102,9 @@ export function useCart(products: ProductCardData[], mode: PriceMode) {
   useEffect(() => {
     try {
       if (!pinnedCustomerId) {
-        localStorage.removeItem("milan_pinned_customer");
+        localStorage.removeItem(PINNED_CUSTOMER_STORAGE_KEY);
       } else {
-        localStorage.setItem("milan_pinned_customer", pinnedCustomerId);
+        localStorage.setItem(PINNED_CUSTOMER_STORAGE_KEY, pinnedCustomerId);
       }
     } catch {}
   }, [pinnedCustomerId]);
@@ -111,7 +130,7 @@ export function useCart(products: ProductCardData[], mode: PriceMode) {
         };
         return next;
       }
-      return [...prev, { productId: product.id, unitName, quantity: 1, rate }];
+      return [...prev, { productId: product.id, unitName, quantity: 1, rate, priceSelection: overrideRate === undefined ? { kind: "standard" } : { kind: "manual", reason: "Barcode price" } }];
     });
 
     setLastAddedKey(lineKey);
@@ -142,11 +161,11 @@ export function useCart(products: ProductCardData[], mode: PriceMode) {
     );
   }
 
-  function updateRate(productId: string, unitName: string, rate: number) {
+  function updateRate(productId: string, unitName: string, rate: number, selection: CartLine["priceSelection"] = { kind: "manual" }) {
     setCart((prev) =>
       prev.map((l) => {
         if (l.productId === productId && l.unitName === unitName) {
-          return { ...l, rate: round2(Math.max(0, rate)) };
+          return { ...l, rate: round2(Math.max(0, rate)), priceSelection: selection };
         }
         return l;
       })
@@ -180,7 +199,7 @@ export function useCart(products: ProductCardData[], mode: PriceMode) {
 
       return prev.map((l) =>
         l.productId === productId && l.unitName === oldUnit
-          ? { ...l, unitName: newUnit, rate: newDefaultRate }
+          ? { ...l, unitName: newUnit, rate: newDefaultRate, priceSelection: { kind: "standard" } }
           : l
       );
     });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   RotateCcw,
   Search,
@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatNPR } from "@/lib/format";
+import { formatNPR, round2 } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
 import { useLanguage } from "@/components/language";
 import { searchReturnableBills, processReturn } from "@/actions/shop-actions";
@@ -51,6 +51,7 @@ interface ReturnSelection {
   productId: string;
   quantity: number;
   maxQuantity: number;
+  quantityText?: string;
   unitPrice: number;
   productName: string;
   restock: boolean;
@@ -58,10 +59,12 @@ interface ReturnSelection {
 
 export function CounterReturnDialog({
   isOpen,
+  initialBillId,
   onClose,
   onSuccess,
 }: {
   isOpen: boolean;
+  initialBillId?: string | null;
   onClose: () => void;
   onSuccess: () => void;
 }) {
@@ -101,7 +104,7 @@ export function CounterReturnDialog({
     for (const item of bill.items) {
       initial[item.productId] = {
         productId: item.productId,
-        quantity: 1,
+        quantity: 0,
         maxQuantity: item.quantity,
         unitPrice: item.unitPrice,
         productName: item.productName,
@@ -117,8 +120,32 @@ export function CounterReturnDialog({
     }
   }
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedBill(null);
+    setSearchQuery("");
+    setBills([]);
+    setReturnItems({});
+    setReason("");
+    setSearching(Boolean(initialBillId));
+    if (!initialBillId) return;
+
+    let active = true;
+    void searchReturnableBills(initialBillId).then((result) => {
+      if (!active) return;
+      const bill = result.ok ? result.data.find((candidate) => candidate.id === initialBillId) : null;
+      if (bill) handleSelectBill(bill);
+      else toast.error(t("Couldn’t open that bill.", "बिल खोल्न सकिएन।"));
+    }).catch(() => {
+      if (active) toast.error(t("Couldn’t open that bill.", "बिल खोल्न सकिएन।"));
+    }).finally(() => {
+      if (active) setSearching(false);
+    });
+    return () => { active = false; };
+  }, [isOpen, initialBillId]);
+
   const selectedList = Object.values(returnItems).filter((item) => item.quantity > 0);
-  const totalRefund = selectedList.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+  const totalRefund = round2(selectedList.reduce((sum, item) => sum + round2(item.quantity * item.unitPrice), 0));
 
   async function handleSubmitReturn() {
     if (selectedList.length === 0) {
@@ -145,7 +172,7 @@ export function CounterReturnDialog({
         toast.success(
           lang === "ne"
             ? `रु. ${formatNPR(res.data.totalRefund)} को फिर्ता सम्पन्न भयो!`
-            : `Return of Rs. ${formatNPR(res.data.totalRefund)} processed!`
+            : `Return of ${formatNPR(res.data.totalRefund)} processed!`
         );
         onSuccess();
         onClose();
@@ -172,7 +199,7 @@ export function CounterReturnDialog({
           <DialogDescription>
             {lang === "ne"
               ? "पहिले जारी गरिएको बिल खोज्नुहोस् र सामान फिर्ता वा सट्टापट्टा गर्नुहोस्।"
-              : "Search a previous bill by number or customer name to process returns and restock items."}
+              : "Find the original bill, then enter only the quantities the customer brought back."}
           </DialogDescription>
         </DialogHeader>
 
@@ -190,7 +217,7 @@ export function CounterReturnDialog({
                     placeholder={
                       lang === "ne"
                         ? "बिल नं. (#1001) वा ग्राहकको नाम..."
-                        : "Search by bill number (e.g. 1001) or customer..."
+                        : "Bill number, customer, phone, or amount…"
                     }
                     className="pl-9"
                     autoFocus
@@ -206,10 +233,11 @@ export function CounterReturnDialog({
               {bills.length > 0 && (
                 <div className="rounded-2xl border border-border bg-surface-muted/30 p-2 space-y-2 max-h-60 overflow-y-auto">
                   {bills.map((b) => (
-                    <div
+                    <button
                       key={b.id}
+                      type="button"
                       onClick={() => handleSelectBill(b)}
-                      className="flex items-center justify-between rounded-xl border border-border bg-surface p-3 hover:border-brand/40 hover:bg-surface-muted/50 cursor-pointer transition-all"
+                      className="flex w-full items-center justify-between rounded-xl text-left border border-border bg-surface p-3 hover:border-brand/40 hover:bg-surface-muted/50 cursor-pointer transition-all"
                     >
                       <div>
                         <div className="flex items-center gap-2">
@@ -228,7 +256,7 @@ export function CounterReturnDialog({
                       <div className="text-right">
                         <Amount value={b.totalAmount} size="sm" color="brand" weight="bold" />
                       </div>
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}
@@ -262,6 +290,9 @@ export function CounterReturnDialog({
               </div>
 
               {/* Items List with Stepper & Restock Toggle */}
+              {selectedBill.items.length === 0 && (
+                <p className="text-sm text-ink-muted">{t("There are no items left to return on this bill.", "यो बिलमा फिर्ता गर्न बाँकी सामान छैन।")}</p>
+              )}
               <div className="space-y-2">
                 <label className="text-xs font-bold text-ink-muted uppercase">
                   {lang === "ne" ? "फिर्ता हुने सामानहरू" : "Items to Return"}
@@ -278,7 +309,7 @@ export function CounterReturnDialog({
                     };
 
                     return (
-                      <div key={item.id} className="flex items-center justify-between p-3 text-xs bg-surface">
+                      <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 bg-surface p-3 text-xs">
                         <div className="flex-1">
                           <p className="font-semibold text-ink text-sm">{item.productName}</p>
                           <p className="text-ink-muted text-xs mt-0.5">
@@ -312,7 +343,8 @@ export function CounterReturnDialog({
                                   ...prev,
                                   [item.productId]: {
                                     ...sel,
-                                    quantity: Math.max(0, sel.quantity - 1),
+                                    quantity: Math.max(0, round2(sel.quantity - 1)),
+                                    quantityText: undefined,
                                   },
                                 }))
                               }
@@ -320,9 +352,26 @@ export function CounterReturnDialog({
                             >
                               -
                             </button>
-                            <span className="w-8 text-center font-mono font-bold text-ink">
-                              {sel.quantity}
-                            </span>
+                            <Input
+                              type="number"
+                              min="0"
+                              max={sel.maxQuantity}
+                              step="any"
+                              inputMode="decimal"
+                              aria-label={t(`Return quantity for ${item.productName}`, `${item.productName} फिर्ता मात्रा`)}
+                              value={sel.quantityText ?? sel.quantity}
+                              onFocus={(event) => event.target.select()}
+                              onChange={(event) => {
+                                const raw = event.target.value;
+                                const value = Number(raw);
+                                if (!Number.isFinite(value) || value < 0 || value > sel.maxQuantity) return;
+                                setReturnItems((previous) => ({
+                                  ...previous,
+                                  [item.productId]: { ...sel, quantity: round2(value), quantityText: raw },
+                                }));
+                              }}
+                              className="h-9 w-16 text-center"
+                            />
                             <button
                               type="button"
                               onClick={() =>
@@ -330,7 +379,8 @@ export function CounterReturnDialog({
                                   ...prev,
                                   [item.productId]: {
                                     ...sel,
-                                    quantity: Math.min(sel.maxQuantity, sel.quantity + 1),
+                                    quantity: Math.min(sel.maxQuantity, round2(sel.quantity + 1)),
+                                    quantityText: undefined,
                                   },
                                 }))
                               }

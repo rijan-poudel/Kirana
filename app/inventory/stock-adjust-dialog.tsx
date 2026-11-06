@@ -1,246 +1,216 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Segmented, SegmentedItem } from "@/components/ui/chip";
-import { parseInputNumber } from "@/components/form-field";
+import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/form-field";
 import type { ProductCardData, SupplierOption } from "@/lib/types";
-import { formatNPR, formatQuantity } from "@/lib/format";
+import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { useLanguage } from "@/components/language";
-import { adjustStock, receiveStock } from "@/actions/shop-actions";
+import { adjustStock } from "@/actions/shop-actions";
+import type { BooksAction } from "@/components/use-books-action";
 import SupplierPicker from "@/app/supplier-picker";
-
-type Reason = "PURCHASE" | "DAMAGE" | "RETURN" | "ADJUST";
+import { newOperationId } from "@/lib/operation-id";
 
 export function StockAdjustDialog({
-  product,
-  suppliers,
-  initialQuantity,
-  initialUnit,
-  onClose,
-  onSaved,
+  product, workflow, suppliers, initialQuantity, initialUnit, initialSupplierId, orderLine, onClose, onSaved, runBooksAction,
 }: {
-  product: ProductCardData | null;
+  product: Pick<ProductCardData, "id" | "name" | "stockQuantity" | "baseUnit" | "units">;
+  workflow: "receive" | "adjust";
   suppliers: SupplierOption[];
   initialQuantity?: number;
   initialUnit?: string;
+  initialSupplierId?: string;
+  orderLine?: { id: string; remaining: number };
   onClose: () => void;
   onSaved: () => void;
+  runBooksAction: BooksAction;
 }) {
-  const { lang } = useLanguage();
-  const [reason, setReason] = useState<Reason>("PURCHASE");
+  const { t } = useLanguage();
+  const id = useId();
+  const receiving = workflow === "receive";
+  const unitOptions = [{ name: product.baseUnit, factor: 1 }, ...product.units];
+  const [adjustment, setAdjustment] = useState<"DAMAGE" | "RETURN" | "INCREASE" | "DECREASE">("DAMAGE");
   const [quantity, setQuantity] = useState(initialQuantity ? String(initialQuantity) : "");
-  const [unitName, setUnitName] = useState(initialUnit || "");
-  const [supplierId, setSupplierId] = useState("");
+  const [unitName, setUnitName] = useState(unitOptions.some((unit) => unit.name === initialUnit) ? initialUnit! : product.baseUnit);
+  const [supplierId, setSupplierId] = useState(() => suppliers.some((supplier) => supplier.id === initialSupplierId) ? initialSupplierId! : "");
+  const [newSuppliers, setNewSuppliers] = useState<SupplierOption[]>([]);
   const [supplierBillNo, setSupplierBillNo] = useState("");
   const [costTotal, setCostTotal] = useState("");
+  const [landedCost, setLandedCost] = useState("");
+  const [purchasePayment, setPurchasePayment] = useState<"CREDIT" | "PAID">("CREDIT");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const attempt = useRef<{ key: string; id: string } | null>(null);
 
-  useEffect(() => {
-    if (!product) return;
-    setQuantity(initialQuantity ? String(initialQuantity) : "");
-    setUnitName(initialUnit || product.baseUnit);
-    setSupplierId("");
-    setSupplierBillNo("");
-    setCostTotal("");
-    setNote("");
-  }, [product, initialQuantity, initialUnit]);
+  const parsedQty = parseInputNumber(quantity);
+  const parsedCost = parseOptionalNumber(costTotal);
+  const parsedLandedCost = parseOptionalNumber(landedCost);
+  const cost = "value" in parsedCost ? round2(parsedCost.value ?? 0) : 0;
+  const factor = unitOptions.find((unit) => unit.name === unitName)?.factor ?? 1;
+  const direction = receiving || adjustment === "INCREASE" ? 1 : -1;
+  const delta = "value" in parsedQty && parsedQty.value > 0 ? round2(parsedQty.value * factor * direction) : 0;
+  const projected = round2(product.stockQuantity + delta);
+  const tooMuch = Boolean(orderLine && delta > orderLine.remaining);
+  const selectedSuppliers = [...suppliers, ...newSuppliers.filter((added) => !suppliers.some((supplier) => supplier.id === added.id))];
 
-  if (!product) return null;
-
-  const unitOptions = [
-    { name: product.baseUnit, factor: 1 },
-    ...product.units.map((u) => ({ name: u.name, factor: u.factor })),
-  ];
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (submitting || !product) return;
-
-    const parsedQty = parseInputNumber(quantity);
-    if ("error" in parsedQty || parsedQty.value <= 0) {
-      toast.error(lang === "ne" ? "परिमाण ० भन्दा बढी हुनुपर्छ।" : "Quantity must be greater than zero.");
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (submitting || tooMuch) return;
+    if ("error" in parsedQty || parsedQty.value <= 0 || delta === 0) {
+      toast.error(t("Enter a quantity that changes stock.", "स्टक परिवर्तन हुने मात्रा लेख्नुहोस्।"));
+      return;
+    }
+    if (receiving && ("error" in parsedCost || "error" in parsedLandedCost)) {
+      toast.error(t("Enter valid amounts for the purchase and any additional landed costs.", "मान्य लागत लेख्नुहोस् वा खाली राख्नुहोस्।"));
+      return;
+    }
+    if (!receiving && projected < 0) {
+      toast.error(t("Stock can’t go below zero.", "स्टक शून्यभन्दा कम हुन सक्दैन।"));
       return;
     }
 
+    const mode = receiving ? "PURCHASE" : adjustment === "DAMAGE" || adjustment === "RETURN" ? adjustment : "ADJUST";
     setSubmitting(true);
     try {
-      const totalCost = costTotal.trim() ? parseInputNumber(costTotal) : null;
-      const res = await adjustStock({
+      const input: Parameters<typeof adjustStock>[0] = {
         productId: product.id,
-        mode: reason,
-        quantity: parsedQty.value,
-        unitName: unitName === product.baseUnit ? undefined : unitName,
+        mode,
+        quantity: mode === "ADJUST" ? parsedQty.value * direction : parsedQty.value,
+        unitName,
         note: note.trim() || undefined,
-        costTotal: totalCost && !("error" in totalCost) ? totalCost.value : undefined,
-        supplierId: reason === "PURCHASE" && supplierId ? supplierId : undefined,
-        supplierBillNo: reason === "PURCHASE" && supplierBillNo.trim() ? supplierBillNo.trim() : undefined,
-      });
-
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+        costTotal: receiving ? cost : undefined,
+        landedCost: receiving && "value" in parsedLandedCost ? parsedLandedCost.value ?? 0 : undefined,
+        supplierId: receiving ? supplierId || undefined : undefined,
+        supplierBillNo: receiving && supplierId ? supplierBillNo.trim() : undefined,
+        purchasePayment: receiving && supplierId && cost > 0 ? purchasePayment : undefined,
+      };
+      if (orderLine) {
+        const key = JSON.stringify(input);
+        if (attempt.current?.key !== key) attempt.current = { key, id: newOperationId() };
+        input.orderReceipt = { lineId: orderLine.id, id: attempt.current.id };
       }
-
-      toast.success(
-        lang === "ne"
-          ? `स्टक परिवर्तन सुरक्षित भयो (${reason})`
-          : `Stock adjusted for ${product.name} (${reason})`
-      );
-
-      onSaved();
-      onClose();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to adjust stock");
+      const result = await runBooksAction(() => adjustStock(input), {
+        what: t("Recording a cash purchase", "नगद खरिद दर्ता"),
+        onDone: ({ newStock }) => {
+          toast.success(t(`${product.name} now has ${formatQuantity(newStock)} ${product.baseUnit} in stock.`,
+            `अब ${product.name} को स्टक ${formatQuantity(newStock)} ${product.baseUnit} छ।`));
+          onSaved();
+          onClose();
+        },
+      });
+      if (!result.ok) {
+        if (result.code === "LOCKED") onClose();
+        else toast.error(result.error);
+      }
+    } catch {
+      toast.error(t("Couldn’t save. Check stock history before trying again.", "सुरक्षित गर्न सकिएन। फेरि प्रयास गर्नुअघि स्टक इतिहास जाँच्नुहोस्।"));
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <Dialog open={Boolean(product)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open onOpenChange={(open) => { if (!open && !submitting) onClose(); }}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <form onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>
-              {lang === "ne" ? "स्टक थप / मिलान" : "Adjust Product Stock"}
-            </DialogTitle>
+            <DialogTitle>{receiving ? t("Receive stock", "स्टक थप्नुहोस्") : t("Adjust stock", "स्टक मिलाउनुहोस्")}</DialogTitle>
             <DialogDescription>
-              {product.name} • {lang === "ne" ? "हालको स्टक:" : "Current Stock:"}{" "}
-              <span className="font-bold text-ink">
-                {formatQuantity(product.stockQuantity)} {product.baseUnit}
-              </span>
+              {product.name} · {t("On hand", "मौज्दात")} {formatQuantity(product.stockQuantity)} {product.baseUnit}
+              {orderLine && ` · ${t("Still due", "आउन बाँकी")} ${formatQuantity(orderLine.remaining)} ${product.baseUnit}`}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3 text-xs">
-            {/* Reason Pill Selector */}
-            <div className="space-y-1">
-              <label className="font-semibold text-ink-muted uppercase">
-                {lang === "ne" ? "परिवर्तनको कारण *" : "Movement Reason *"}
-              </label>
-              <Segmented aria-label="Reason" className="w-full">
-                <SegmentedItem checked={reason === "PURCHASE"} onClick={() => setReason("PURCHASE")}>
-                  {lang === "ne" ? "खरिद (Purchase)" : "Purchase"}
-                </SegmentedItem>
-                <SegmentedItem checked={reason === "DAMAGE"} onClick={() => setReason("DAMAGE")}>
-                  {lang === "ne" ? "नोक्सानी (Damage)" : "Damage"}
-                </SegmentedItem>
-                <SegmentedItem checked={reason === "RETURN"} onClick={() => setReason("RETURN")}>
-                  {lang === "ne" ? "फिर्ता (Return)" : "Return"}
-                </SegmentedItem>
-                <SegmentedItem checked={reason === "ADJUST"} onClick={() => setReason("ADJUST")}>
-                  {lang === "ne" ? "मिलान (Adjust)" : "Adjust"}
-                </SegmentedItem>
-              </Segmented>
-            </div>
+          {!receiving && (
+            <FormField label={t("What happened?", "के भयो?")} htmlFor={`${id}-reason`}>
+              <select id={`${id}-reason`} value={adjustment} onChange={(event) => setAdjustment(event.target.value as typeof adjustment)} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm">
+                <option value="DAMAGE">{t("Damaged or expired", "बिग्रिएको वा म्याद सकिएको")}</option>
+                <option value="RETURN">{t("Returned to supplier", "सप्लायरलाई फिर्ता")}</option>
+                <option value="INCREASE">{t("Correction: add stock", "मिलान: स्टक थप्नुहोस्")}</option>
+                <option value="DECREASE">{t("Correction: remove stock", "मिलान: स्टक घटाउनुहोस्")}</option>
+              </select>
+            </FormField>
+          )}
 
-            {/* Quantity & Unit */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="space-y-1">
-                <label className="font-semibold text-ink-muted uppercase">
-                  {lang === "ne" ? "परिमाण *" : "Quantity *"}
-                </label>
-                <Input
-                  required
-                  autoFocus
-                  type="number"
-                  step="any"
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
-                  placeholder="0"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-semibold text-ink-muted uppercase">
-                  {lang === "ne" ? "एकाइ (Unit) *" : "Unit *"}
-                </label>
-                <select
-                  value={unitName}
-                  onChange={(e) => setUnitName(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-border bg-surface px-3 font-semibold text-ink outline-none"
-                >
-                  {unitOptions.map((u) => (
-                    <option key={u.name} value={u.name}>
-                      {u.name} {u.factor !== 1 ? `(×${u.factor} ${product.baseUnit})` : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Purchase specific fields: Supplier, Bill No, Cost Total */}
-            {reason === "PURCHASE" && (
-              <div className="space-y-2.5 rounded-2xl border border-border bg-surface-muted/40 p-3">
-                <div className="space-y-1">
-                  <label className="font-semibold text-ink-muted uppercase">
-                    {lang === "ne" ? "सप्लायर (विक्रेता)" : "Supplier (Vendor)"}
-                  </label>
-                  <SupplierPicker
-                    suppliers={suppliers}
-                    selectedId={supplierId}
-                    onSelect={(id) => setSupplierId(id ?? "")}
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <label className="font-semibold text-ink-muted uppercase">
-                      {lang === "ne" ? "सप्लायर बिल नं." : "Vendor Bill #"}
-                    </label>
-                    <Input
-                      value={supplierBillNo}
-                      onChange={(e) => setSupplierBillNo(e.target.value)}
-                      placeholder="e.g. INV-1049"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="font-semibold text-ink-muted uppercase">
-                      {lang === "ne" ? "जम्मा खरिद लागत (रु.)" : "Total Cost (Rs.)"}
-                    </label>
-                    <Input
-                      type="number"
-                      step="any"
-                      value={costTotal}
-                      onChange={(e) => setCostTotal(e.target.value)}
-                      placeholder="0.00"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Note */}
-            <div className="space-y-1">
-              <label className="font-semibold text-ink-muted uppercase">
-                {lang === "ne" ? "कैफियत / विवरण" : "Note / Reason Details"}
-              </label>
-              <Input
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="e.g. Restocked batch, torn pack, customer exchange"
-              />
-            </div>
+          <div className="grid grid-cols-2 gap-3">
+            <FormField label={t("Quantity", "मात्रा")} htmlFor={`${id}-qty`}>
+              <Input id={`${id}-qty`} required autoFocus type="number" inputMode="decimal" step="any" min="0" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+            </FormField>
+            <FormField label={t("Unit", "एकाइ")} htmlFor={`${id}-unit`}>
+              <select id={`${id}-unit`} value={unitName} onChange={(event) => setUnitName(event.target.value)} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm">
+                {unitOptions.map((unit) => <option key={unit.name} value={unit.name}>{unit.name}{unit.factor !== 1 && ` (×${unit.factor} ${product.baseUnit})`}</option>)}
+              </select>
+            </FormField>
           </div>
 
+          {tooMuch ? (
+            <p role="alert" className="text-sm text-destructive">
+              {t("Enter a quantity within the amount still due.", "आउन बाँकी मात्राभित्रको परिमाण लेख्नुहोस्।")}
+            </p>
+          ) : delta !== 0 && (
+            <p aria-live="polite" className="rounded-lg bg-surface-muted p-2.5 text-sm text-ink">
+              {t("Stock after saving", "सुरक्षित गरेपछि स्टक")} <strong>{formatQuantity(projected)} {product.baseUnit}</strong>
+            </p>
+          )}
+
+          {receiving && (
+            <details open={initialSupplierId ? true : undefined} className="rounded-xl border border-border bg-surface">
+              <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-ink">{t("Purchase cost & supplier", "खरिद लागत र सप्लायर")}</summary>
+              <div className="space-y-3 border-t border-border p-3">
+                {orderLine
+                  ? <p className="text-sm font-semibold">{suppliers.find((supplier) => supplier.id === supplierId)?.name}</p>
+                  : <SupplierPicker suppliers={selectedSuppliers} selectedId={supplierId} onSelect={(value) => setSupplierId(value ?? "")} onSupplierCreated={(supplier) => setNewSuppliers((previous) => [...previous, supplier])} label={t("Choose a supplier", "सप्लायर छान्नुहोस्")} />}
+                {supplierId && (
+                  <FormField label={t("Supplier bill number", "सप्लायर बिल नम्बर")} htmlFor={`${id}-bill`}>
+                    <Input id={`${id}-bill`} value={supplierBillNo} onChange={(event) => setSupplierBillNo(event.target.value)} />
+                  </FormField>
+                )}
+                <FormField
+                  label={t("Supplier purchase cost (Rs.)", "जम्मा लागत (रु.)")}
+                  htmlFor={`${id}-cost`}
+                  hint={cost <= 0
+                    ? t("Receiving without cost pauses sales of this item until its stock cost is entered.", "लागत नलेखी स्टक थप्दा लागत लेखेसम्म यो सामान बेच्न मिल्दैन।")
+                    : !supplierId ? t("Choose a supplier to record payment or credit.", "भुक्तानी वा उधारो दर्ता गर्न सप्लायर छान्नुहोस्।") : undefined}
+                >
+                  <Input id={`${id}-cost`} type="number" inputMode="decimal" step="any" min="0" value={costTotal} onChange={(event) => setCostTotal(event.target.value)} />
+                </FormField>
+                <FormField
+                  label={t("Additional landed costs (Rs.)", "थप ढुवानी तथा अन्य लागत (रु.)")}
+                  htmlFor={`${id}-landed`}
+                  hint={t("Enter transport and other costs allocated to this lot.", "यो खेपको ढुवानी र अन्य छुट्याइएका लागत लेख्नुहोस्।")}
+                >
+                  <Input id={`${id}-landed`} type="number" inputMode="decimal" step="0.01" min="0" value={landedCost} onChange={(event) => setLandedCost(event.target.value)} />
+                </FormField>
+                {supplierId && cost > 0 && (
+                  <FormField
+                    label={t("Supplier payment", "सप्लायर भुक्तानी")}
+                    htmlFor={`${id}-payment`}
+                    hint={purchasePayment === "PAID"
+                      ? t(`${formatNPR(cost)} will be recorded as cash paid out.`, `${formatNPR(cost)} नगद भुक्तानी दर्ता हुन्छ।`)
+                      : t(`${formatNPR(cost)} will be added to what you owe the supplier.`, `${formatNPR(cost)} सप्लायरलाई तिर्न बाँकीमा थपिन्छ।`)}
+                  >
+                    <select id={`${id}-payment`} value={purchasePayment} onChange={(event) => setPurchasePayment(event.target.value as typeof purchasePayment)} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm">
+                      <option value="CREDIT">{t("Pay later", "पछि तिर्ने")}</option>
+                      <option value="PAID">{t("Paid in cash now", "अहिले नगद तिरेको")}</option>
+                    </select>
+                  </FormField>
+                )}
+              </div>
+            </details>
+          )}
+
+          <FormField label={t("Note (optional)", "कैफियत (वैकल्पिक)")} htmlFor={`${id}-note`}>
+            <Input id={`${id}-note`} value={note} onChange={(event) => setNote(event.target.value)} />
+          </FormField>
+
           <DialogFooter showCloseButton>
-            <Button type="submit" disabled={submitting}>
-              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              <span>{lang === "ne" ? "स्टक सुरक्षित गर्नुहोस्" : "Save Stock Movement"}</span>
+            <Button type="submit" disabled={submitting || tooMuch || delta === 0 || (!receiving && projected < 0)}>
+              {submitting && <Loader2 className="animate-spin" />}
+              {receiving ? t("Save received stock", "थपिएको स्टक सुरक्षित गर्नुहोस्") : t("Save adjustment", "मिलान सुरक्षित गर्नुहोस्")}
             </Button>
           </DialogFooter>
         </form>

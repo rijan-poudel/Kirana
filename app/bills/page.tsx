@@ -8,11 +8,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Bills" };
 
 export default async function BillsPage() {
-  const [bills, vendors, photoStats] = await Promise.all([
-    prisma.purchaseBill.findMany({ orderBy: { createdAt: "desc" } }),
-    prisma.purchaseBill.findMany({ distinct: ["vendorName"], select: { vendorName: true }, orderBy: { vendorName: "asc" } }),
-    Promise.resolve(billPhotoStats()),
-  ]);
+  const bills = await prisma.purchaseBill.findMany({ orderBy: { createdAt: "desc" } });
+  const vendors = [...new Set(bills.map((bill) => bill.vendorName))].sort();
 
   const data: BillData[] = bills.map((bill) => ({
     id: bill.id,
@@ -37,8 +34,8 @@ export default async function BillsPage() {
   return (
     <BillsClient
       bills={data}
-      vendors={vendors.map((v) => v.vendorName)}
-      photoStats={photoStats}
+      vendors={vendors}
+      photoStats={billPhotoStats()}
     />
   );
 }

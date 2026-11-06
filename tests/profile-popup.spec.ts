@@ -30,7 +30,7 @@ test.describe("Profile Popup & Navbar Execution Verification", () => {
 
     // 6. Verify popup content is visible with all the buttons
     // Shop title in popup
-    await expect(page.getByText(/Milan Grocery|Milan Kirana|मिलन किराना/i).first()).toBeVisible();
+    await expect(page.getByText(/Milan Meat & Grocery|मिलन मासु तथा किराना/i).first()).toBeVisible();
 
     // Quick action buttons: Search, Language, Theme
     await expect(page.getByRole("button", { name: /Search ⌘K|Quick Search|खोज्नुहोस्/i })).toBeVisible();
@@ -38,10 +38,10 @@ test.describe("Profile Popup & Navbar Execution Verification", () => {
     const themeBtn = page.getByRole("button", { name: /Toggle theme/i });
     await expect(themeBtn).toBeVisible();
 
-    // Utility actions: Shift, Keyboard Shortcuts, Backup & Phone QR
+    // Utility actions: Shift, Keyboard Shortcuts, Shop settings
     await expect(page.getByText(/Cashier Shift|सिफ्ट व्यवस्थापन/i).first()).toBeVisible();
     await expect(page.getByText(/Keyboard Shortcuts|किबोर्ड सर्टकटहरू/i).first()).toBeVisible();
-    await expect(page.getByText(/Backup & Phone QR|ब्याकअप तथा फोन QR/i).first()).toBeVisible();
+    await expect(page.getByText(/Shop settings|पसलको सेटिङ/i).first()).toBeVisible();
 
     // 7. Click theme toggle inside popup and verify theme toggle works
     await themeBtn.click();
@@ -73,7 +73,7 @@ test.describe("Profile Popup & Navbar Execution Verification", () => {
 
     // Open popup
     await profileBtn.click();
-    await expect(page.getByText(/Milan Grocery|Milan Kirana|मिलन किराना/i).first()).toBeVisible();
+    await expect(page.getByText(/Milan Meat & Grocery|मिलन मासु तथा किराना/i).first()).toBeVisible();
 
     await page.screenshot({
       path: "redesign-screenshots/verify/navbar-profile-popup-phone.png",

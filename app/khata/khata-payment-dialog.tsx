@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,9 @@ export function KhataPaymentDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
+  const amountId = useId();
+  const noteId = useId();
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -112,11 +114,11 @@ export function KhataPaymentDialog({
           <DialogHeader>
             <DialogTitle>
               {type === "payment"
-                ? lang === "ne" ? "उधारो दाखिला (Payment In)" : "Record Payment"
+                ? customer.currentBalance > 0 ? t("Record payment", "भुक्तानी दाखिला") : t("Add advance", "अग्रिम दाखिला")
                 : lang === "ne" ? "एडभान्स रकम फिर्ता (Payout)" : "Refund Advance"}
             </DialogTitle>
             <DialogDescription>
-              {customer.name} • {customer.address}
+              {customer.name}{customer.address && ` · ${customer.address}`}
               <span className="block mt-1 font-semibold text-ink">
                 {lang === "ne" ? "हालको बाँकी हिसाब:" : "Current live balance:"}{" "}
                 <span className={customer.currentBalance > 0 ? "text-status-danger-text" : "text-emerald-600"}>
@@ -128,10 +130,12 @@ export function KhataPaymentDialog({
 
           <div className="space-y-3">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-ink-muted uppercase">
-                {lang === "ne" ? "दाखिला रकम (रु.) *" : "Amount Received (Rs.) *"}
+              <label htmlFor={amountId} className="text-xs font-semibold text-ink-muted">
+                {type === "payment" ? t("Amount received (Rs.)", "पाएको रकम (रु.)") : t("Amount to refund (Rs.)", "फिर्ता रकम (रु.)")}
               </label>
               <Input
+                id={amountId}
+                inputMode="decimal"
                 autoFocus
                 required
                 type="number"
@@ -143,13 +147,14 @@ export function KhataPaymentDialog({
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-ink-muted uppercase">
-                {lang === "ne" ? "कैफियत / विवरण" : "Note / Receipt Memo"}
+              <label htmlFor={noteId} className="text-xs font-semibold text-ink-muted">
+                {t("Note (optional)", "कैफियत (वैकल्पिक)")}
               </label>
               <Input
+                id={noteId}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="e.g. Paid in cash at counter, Fonepay, etc."
+                placeholder={t("Add a reference or note", "सन्दर्भ वा कैफियत लेख्नुहोस्")}
               />
             </div>
           </div>
@@ -157,7 +162,7 @@ export function KhataPaymentDialog({
           <DialogFooter showCloseButton>
             <Button type="submit" disabled={submitting}>
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              <span>{type === "payment" ? "Save Payment" : "Confirm Refund"}</span>
+              <span>{type === "payment" ? t("Save payment", "भुक्तानी सुरक्षित गर्नुहोस्") : t("Confirm refund", "फिर्ता पुष्टि गर्नुहोस्")}</span>
             </Button>
           </DialogFooter>
         </form>

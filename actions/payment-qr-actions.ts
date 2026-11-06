@@ -46,6 +46,7 @@ export async function savePaymentQrUrl(url: string): Promise<ActionResult<null>>
       create: { key: KEY, value: trimmed },
     });
     revalidatePath("/reports");
+    revalidatePath("/settings");
     return { ok: true, data: null };
   } catch (error) {
     return { ok: false, error: errorMessage(error) };
@@ -78,6 +79,7 @@ export async function saveReceiptWidthMm(mm: number): Promise<ActionResult<null>
       create: { key: WIDTH_KEY, value: String(mm) },
     });
     revalidatePath("/reports");
+    revalidatePath("/settings");
     return { ok: true, data: null };
   } catch (error) {
     return { ok: false, error: errorMessage(error) };
@@ -109,6 +111,7 @@ export async function saveReceiptLogoUrl(url: string | null): Promise<ActionResu
       });
     }
     revalidatePath("/reports");
+    revalidatePath("/settings");
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (error) {

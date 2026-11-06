@@ -31,6 +31,7 @@ export default function CustomerPicker({
   onSelect,
   onCustomerCreated,
   allowClear = false,
+  autoOpen = false,
   label = "Pick a customer",
   popoverWidth,
 }: {
@@ -39,11 +40,12 @@ export default function CustomerPicker({
   onSelect: (id: string | null) => void;
   onCustomerCreated?: (customer: CustomerOption) => void;
   allowClear?: boolean;
+  autoOpen?: boolean;
   label?: string;
   popoverWidth?: string;
 }) {
   const { t } = useLanguage();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(autoOpen);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const [localCustomers, setLocalCustomers] = useState<CustomerOption[]>(customers);

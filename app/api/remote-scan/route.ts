@@ -9,13 +9,14 @@ export interface RemoteScanItem {
 declare global {
   // eslint-disable-next-line no-var
   var __remoteScans: RemoteScanItem[] | undefined;
+  var __remoteScanWatermark: number | undefined;
 }
 
 const scans: RemoteScanItem[] = (global.__remoteScans ??= []);
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const since = Number(searchParams.get("since") || "0");
+  const since = Number(searchParams.get("since") ?? 0);
 
   // Prune items older than 2 minutes
   const now = Date.now();
@@ -24,11 +25,13 @@ export async function GET(request: Request) {
   }
 
   // Filter scans newer than the client's last seen timestamp
-  const newScans = scans.filter((s) => s.timestamp > since);
+  const serverTime = Math.max(now, global.__remoteScanWatermark ?? 0);
+  global.__remoteScanWatermark = serverTime;
+  const newScans = searchParams.has("start") ? [] : scans.filter((scan) => scan.timestamp > since);
 
   return NextResponse.json({
     ok: true,
-    serverTime: now,
+    serverTime,
     scans: newScans,
   });
 }
@@ -42,10 +45,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "Empty barcode" }, { status: 400 });
     }
 
+    const timestamp = Math.max(Date.now(), (global.__remoteScanWatermark ?? 0) + 1);
+    global.__remoteScanWatermark = timestamp;
     const item: RemoteScanItem = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       barcode,
-      timestamp: Date.now(),
+      timestamp,
     };
 
     scans.push(item);

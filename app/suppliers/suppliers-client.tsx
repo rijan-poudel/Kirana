@@ -34,6 +34,7 @@ import { FormField, parseOptionalNumber } from "@/components/form-field";
 import { PageHeader } from "@/components/page-header";
 import { SuppliersSubNav } from "@/components/sub-nav";
 import { StatCard } from "@/components/stat-card";
+import { SummaryDisclosure } from "@/components/summary-disclosure";
 import { StatusPill } from "@/components/status-pill";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { DataTable } from "@/components/data-table";
@@ -646,29 +647,31 @@ export default function SuppliersClient({
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard
-          label={t("Total Payables", "कुल तिर्न बाँकी")}
-          value={<Amount value={totalOwed} size="xl" color="warning" weight="bold" />}
-          subtitle={`${owedCount} ${t("vendors with dues", "सप्लायरलाई तिर्न बाँकी")}`}
-          icon={Wallet}
-          variant="warning"
-        />
-        <StatCard
-          label={t("Active Suppliers", "सक्रिय सप्लायरहरू")}
-          value={`${suppliers.length} Vendors`}
-          subtitle={t("Registered purchase partners", "दर्ता भएका बिक्रेता")}
-          icon={Truck}
-          variant="brand"
-        />
-        <StatCard
-          label={t("Settled Accounts", "चुक्ता हिसाब")}
-          value={`${suppliers.length - owedCount} Vendors`}
-          subtitle={t("Zero balance accounts", "कुनै रकम बाँकी नभएको")}
-          icon={Banknote}
-          variant="success"
-        />
-      </div>
+      <SummaryDisclosure label={t("Supplier balance summary", "सप्लायर हिसाब सारांश")}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatCard
+            label={t("Total Payables", "कुल तिर्न बाँकी")}
+            value={<Amount value={totalOwed} size="xl" color="warning" weight="bold" />}
+            subtitle={`${owedCount} ${t("vendors with dues", "सप्लायरलाई तिर्न बाँकी")}`}
+            icon={Wallet}
+            variant="warning"
+          />
+          <StatCard
+            label={t("Active Suppliers", "सक्रिय सप्लायरहरू")}
+            value={`${suppliers.length} Vendors`}
+            subtitle={t("Registered purchase partners", "दर्ता भएका बिक्रेता")}
+            icon={Truck}
+            variant="brand"
+          />
+          <StatCard
+            label={t("Settled Accounts", "चुक्ता हिसाब")}
+            value={`${suppliers.length - owedCount} Vendors`}
+            subtitle={t("Zero balance accounts", "कुनै रकम बाँकी नभएको")}
+            icon={Banknote}
+            variant="success"
+          />
+        </div>
+      </SummaryDisclosure>
 
       {suppliers.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-2">

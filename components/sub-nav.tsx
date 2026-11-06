@@ -20,7 +20,7 @@ export function SubNav({ items }: { items: SubNavItem[] }) {
 
   return (
     <nav aria-label="Secondary navigation" className="mb-6 flex flex-wrap items-center gap-1.5">
-      <div className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-muted/60 p-1">
+      <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-border bg-surface-muted/60 p-1">
         {items.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
@@ -28,6 +28,7 @@ export function SubNav({ items }: { items: SubNavItem[] }) {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
                 "group relative inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-150",
                 active
@@ -74,9 +75,11 @@ export function InventorySubNav({
   return (
     <SubNav
       items={[
-        { href: "/inventory", labelEn: "Stock & Inventory", labelNe: "सामान तथा मौज्दात" },
-        { href: "/count", labelEn: "Count Sheet", labelNe: "भौतिक गणना", badge: countActive ? "•" : undefined },
-        { href: "/reorder", labelEn: "Reorder Sheet", labelNe: "पुनः अर्डर पाना", badge: reorderCount },
+        { href: "/inventory", labelEn: "View stock", labelNe: "सामान तथा मौज्दात" },
+        { href: "/inventory/history", labelEn: "Stock history", labelNe: "स्टक इतिहास" },
+        { href: "/count", labelEn: "Count stock", labelNe: "भौतिक गणना", badge: countActive ? "•" : undefined },
+        { href: "/reorder", labelEn: "Plan a reorder", labelNe: "पुनः अर्डर पाना", badge: reorderCount },
+        { href: "/reorder/orders", labelEn: "Supplier orders", labelNe: "सप्लायर अर्डर" },
       ]}
     />
   );
@@ -86,8 +89,8 @@ export function SuppliersSubNav({ vatBillCount }: { vatBillCount?: number }) {
   return (
     <SubNav
       items={[
-        { href: "/suppliers", labelEn: "Suppliers & Khata", labelNe: "सप्लायर तथा खरिद" },
-        { href: "/bills", labelEn: "Vendor Bills & VAT", labelNe: "खरिद बिल तथा भ्याट", badge: vatBillCount },
+        { href: "/suppliers", labelEn: "Manage suppliers", labelNe: "सप्लायर तथा खरिद" },
+        { href: "/bills", labelEn: "Purchase bills", labelNe: "खरिद बिल तथा भ्याट", badge: vatBillCount },
       ]}
     />
   );
