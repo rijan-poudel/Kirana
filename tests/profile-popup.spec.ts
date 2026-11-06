@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Profile Popup & Navbar Execution Verification", () => {
-  test("Navbar has no outline, icon on left, items on right, profile popup opens with all controls", async ({ page }) => {
+  test("Navbar has no border and the profile popup opens with all controls", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
     await page.waitForLoadState("networkidle");
@@ -30,12 +30,13 @@ test.describe("Profile Popup & Navbar Execution Verification", () => {
 
     // 6. Verify popup content is visible with all the buttons
     // Shop title in popup
-    await expect(page.getByText(/Milan Meat & Grocery|मिलन मासु तथा किराना/i).first()).toBeVisible();
+    const profile = page.getByRole("dialog");
+    await expect(profile.getByRole("heading", { name: /Milan Meat & Grocery|मिलन मासु तथा किराना/i })).toBeVisible();
 
-    // Quick action buttons: Search, Language, Theme
-    await expect(page.getByRole("button", { name: /Search ⌘K|Quick Search|खोज्नुहोस्/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Language|भाषा/i })).toBeVisible();
-    const themeBtn = page.getByRole("button", { name: /Toggle theme/i });
+    // Quick action buttons: Language, Theme, Scan Sound
+    await expect(profile.getByRole("button", { name: /Toggle scan sound/i })).toBeVisible();
+    await expect(profile.getByRole("button", { name: /Language|भाषा/i })).toBeVisible();
+    const themeBtn = profile.getByRole("button", { name: /Toggle theme/i });
     await expect(themeBtn).toBeVisible();
 
     // Utility actions: Shift, Keyboard Shortcuts, Shop settings
@@ -45,20 +46,21 @@ test.describe("Profile Popup & Navbar Execution Verification", () => {
 
     // 7. Click theme toggle inside popup and verify theme toggle works
     await themeBtn.click();
-    await page.waitForTimeout(300);
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
 
     // 8. Click Language toggle inside popup and verify language switches
     const langBtn = page.getByRole("button", { name: /Language|भाषा/i });
     await langBtn.click();
-    await page.waitForTimeout(300);
+    await expect(page.locator("html")).toHaveAttribute("lang", "ne");
 
     // 9. Take screenshot of open popup
     await page.screenshot({
-      path: "redesign-screenshots/verify/navbar-profile-popup-desktop.png",
+      path: testInfo.outputPath("navbar-profile-popup-desktop.png"),
+      animations: "disabled",
     });
   });
 
-  test("Mobile phone: Icon on left, Profile icon on right with full popup", async ({ page }) => {
+  test("Mobile phone: Icon on left, Profile icon on right with full popup", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     await page.waitForLoadState("networkidle");
@@ -73,10 +75,11 @@ test.describe("Profile Popup & Navbar Execution Verification", () => {
 
     // Open popup
     await profileBtn.click();
-    await expect(page.getByText(/Milan Meat & Grocery|मिलन मासु तथा किराना/i).first()).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("heading", { name: /Milan Meat & Grocery|मिलन मासु तथा किराना/i })).toBeVisible();
 
     await page.screenshot({
-      path: "redesign-screenshots/verify/navbar-profile-popup-phone.png",
+      path: testInfo.outputPath("navbar-profile-popup-phone.png"),
+      animations: "disabled",
     });
   });
 });

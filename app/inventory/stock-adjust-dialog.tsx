@@ -182,9 +182,9 @@ export function StockAdjustDialog({
                 <FormField
                   label={t("Total paid to supplier for this receipt (Rs.)", "यो प्राप्तिको जम्मा खरिद लागत (रु.)")}
                   htmlFor={`${id}-cost`}
-                  hint={cost <= 0
-                    ? t("Receiving without cost pauses sales of this item until its stock cost is entered.", "लागत नलेखी स्टक थप्दा लागत लेखेसम्म यो सामान बेच्न मिल्दैन।")
-                    : !supplierId ? t("Choose a supplier to record payment or credit.", "भुक्तानी वा उधारो दर्ता गर्न सप्लायर छान्नुहोस्।") : undefined}
+                  hint={cost > 0 && !supplierId
+                    ? t("Choose a supplier to record payment or credit.", "भुक्तानी वा उधारो दर्ता गर्न सप्लायर छान्नुहोस्।")
+                    : undefined}
                 >
                   <Input id={`${id}-cost`} type="number" inputMode="decimal" step="any" min="0" value={costTotal} onChange={(event) => setCostTotal(event.target.value)} />
                 </FormField>
@@ -222,6 +222,15 @@ export function StockAdjustDialog({
           <FormField label={t("Note (optional)", "कैफियत (वैकल्पिक)")} htmlFor={`${id}-note`}>
             <Input id={`${id}-note`} value={note} onChange={(event) => setNote(event.target.value)} />
           </FormField>
+
+          {receiving && delta > 0 && cost <= 0 && (
+            <p className="rounded-lg border border-status-warning-border bg-status-warning-bg p-2.5 text-sm text-status-warning-text">
+              {t(
+                "Saving without a purchase cost pauses sales of this item until its stock cost is entered.",
+                "खरिद लागत नराखी सुरक्षित गर्दा स्टकको लागत राखेसम्म यो सामान बेच्न मिल्दैन।",
+              )}
+            </p>
+          )}
 
           <DialogFooter showCloseButton>
             <Button type="submit" disabled={submitting || tooMuch || delta === 0 || (!receiving && projected < 0)}>

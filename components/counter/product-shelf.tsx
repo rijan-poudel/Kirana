@@ -228,7 +228,7 @@ export function ProductShelf({
                     : "Listening... speak now"
                   : lang === "ne"
                     ? "सामानको नाम वा बारकोड स्क्यान गर्नुहोस्..."
-                    : "Scan barcode or search product ( / )..."
+                    : "Search or scan barcode"
               }
               className={cn(
                 "h-9.5 w-full rounded-full border bg-surface-muted/50 pl-10 pr-16 text-xs font-semibold text-ink placeholder:text-ink-muted/60 transition-all outline-none focus:border-brand focus:bg-surface focus:ring-3 focus:ring-brand/20",
@@ -391,16 +391,16 @@ export function ProductShelf({
                     type="button"
                     onClick={() => onAddToCart(p)}
                     className={cn(
-                      "group flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-2 rounded-xl border px-2.5 py-1.5 text-left text-xs hover:shadow-xs focus-visible:ring-2 focus-visible:ring-ring",
+                      "group grid min-h-12 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl border px-2.5 py-1.5 text-left text-xs hover:shadow-xs focus-visible:ring-2 focus-visible:ring-ring",
                       theme.bg,
                       theme.border
                     )}
                   >
                     <span className="font-semibold text-ink [overflow-wrap:anywhere]">{p.name}{unit !== p.baseUnit ? ` · ${unit}` : ""}</span>
-                    <Amount value={price} size="sm" color="brand" weight="bold" />
-                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-brand/10 text-brand group-hover:bg-brand group-hover:text-brand-foreground transition-colors">
+                    <span aria-hidden="true" className="row-span-2 flex h-4 w-4 items-center justify-center rounded-full bg-brand/10 text-brand group-hover:bg-brand group-hover:text-brand-foreground transition-colors">
                       <Plus className="h-3 w-3" />
                     </span>
+                    <Amount value={price} size="sm" color="brand" weight="bold" />
                   </button>
                 );
               })}

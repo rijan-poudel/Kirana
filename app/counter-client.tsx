@@ -440,7 +440,7 @@ export default function CounterClient({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [cart, mode, pinnedCustomerId, cartDiscount, checkoutOpen, counterDialogOpen, activeLineKey, updateQuantity]);
+  }, [cart, mode, pinnedCustomerId, cartDiscount, checkoutOpen, counterDialogOpen, activeLineKey, updateQuantity, pricing.ready, pricing.error, availableStock, productsById, t]);
 
   return (
     <div className="flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-2">
@@ -653,10 +653,11 @@ export default function CounterClient({
 
       {/* Floating Checkout Bar for Mobile when Shelf tab is visible */}
       {mobileTab === "shelf" && cart.length > 0 && !checkoutOpen && (
-        <div className="md:hidden fixed bottom-16 inset-x-3 z-20">
+        <div className="md:hidden fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-[calc(0.75rem+env(safe-area-inset-left))] right-[calc(0.75rem+env(safe-area-inset-right))] z-20">
           <Button
             size="lg"
-            onClick={openCheckout}
+            disabled={!pricing.ready && !pricing.error}
+            onClick={() => pricing.error ? setMobileTab("bill") : openCheckout()}
             className="w-full justify-between shadow-lg"
           >
             <div className="flex items-center gap-2">

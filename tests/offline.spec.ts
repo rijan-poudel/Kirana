@@ -1,6 +1,22 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Offline & Zero-External-Asset Verification", () => {
+  test("shows a recovery page when the shop PC is unreachable and retries when it reconnects", async ({ page, context }) => {
+    await page.goto("/");
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+
+    await context.setOffline(true);
+    await page.goto("/inventory");
+    const offlineHeading = page.getByRole("heading", { name: /Can't Reach Shop PC/ });
+    await expect(offlineHeading).toBeVisible();
+
+    await context.setOffline(false);
+    await page.getByRole("link", { name: /Try Again/ }).click();
+    await expect(page).toHaveURL("/");
+    await expect(offlineHeading).toHaveCount(0);
+  });
+
   test("loads all screens completely offline without any external network access", async ({ page }) => {
     const externalRequests: string[] = [];
 

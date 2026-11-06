@@ -125,8 +125,8 @@ export function KhataCustomerDialog({
             </DialogTitle>
             <DialogDescription>
               {lang === "ne"
-                ? "नियमित उधारो खाता तथा सम्पर्क विवरण।"
-                : "Start with a name. Add contact details or a credit limit when you need them."}
+                ? "नाम र फोन नम्बर चाहिन्छ। ठेगाना र उधारो सीमा वैकल्पिक हुन्।"
+                : "Enter a name and phone number. The address and credit limit are optional."}
             </DialogDescription>
           </DialogHeader>
 

@@ -271,21 +271,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div
       className={cn(
-        "flex flex-col bg-canvas text-ink antialiased w-full max-w-full overflow-x-clip",
+        "flex flex-col bg-canvas text-ink antialiased w-full max-w-full overflow-x-clip pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]",
         isCounter
           ? "min-h-screen md:h-[100dvh] md:max-h-[100dvh] md:overflow-hidden"
           : "min-h-screen"
       )}
     >
-      {/* ── TOP NAVIGATION BAR (Borderless, Fast, Apple-Grade Aesthetics) ── */}
-      <header className="sticky top-0 z-30 w-full shrink-0 border-0 bg-canvas/95 outline-none">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-[calc(0.75rem+env(safe-area-inset-top))] focus:left-[calc(0.75rem+env(safe-area-inset-left))] focus:z-50 focus:rounded-lg focus:bg-brand focus:px-4 focus:py-2 focus:text-brand-foreground"
+      >
+        {t("Skip to main content", "मुख्य सामग्रीमा जानुहोस्")}
+      </a>
+      <header className="sticky top-0 z-30 w-full shrink-0 border-0 bg-canvas/95 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex w-full max-w-[1520px] min-w-0 items-center justify-between px-3 py-2 sm:px-6 lg:px-8">
           {/* Left: Store Logo & Meat & Grocery Branding */}
           <div className="flex items-center gap-2.5 shrink-0">
             <Link
               href="/"
               prefetch={true}
-              className="group relative flex h-10 w-10 sm:h-10.5 sm:w-10.5 shrink-0 items-center justify-center rounded-2xl bg-brand text-accent shadow-xs transition-transform duration-100 hover:scale-[1.02] active:scale-95 outline-none"
+              className="group relative flex h-10 w-10 sm:h-10.5 sm:w-10.5 shrink-0 items-center justify-center rounded-2xl bg-brand text-accent shadow-xs transition-transform duration-100 hover:scale-[1.02] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               title={lang === "ne" ? "मिलन मासु तथा किराना" : "Milan Meat & Grocery"}
               aria-label="Milan Meat & Grocery Home"
             >
@@ -315,7 +320,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     prefetch={item.href === "/" || item.href === "/khata" ? true : undefined}
                     aria-current={pathname === item.href ? "page" : undefined}
                     className={cn(
-                      "group relative flex h-10 sm:h-10.5 items-center gap-2 rounded-full px-3.5 xl:px-4 text-[13px] xl:text-sm font-semibold transition-colors duration-100 ease-out shrink-0 outline-none select-none cursor-pointer",
+                      "group relative flex h-10 sm:h-10.5 items-center gap-2 rounded-full px-3.5 xl:px-4 text-[13px] xl:text-sm font-semibold transition-colors duration-100 ease-out shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring select-none cursor-pointer",
                       active
                         ? "bg-brand text-brand-foreground shadow-xs"
                         : "text-ink-muted hover:bg-surface/90 hover:text-ink active:scale-[0.96] active:bg-brand/15"
@@ -353,7 +358,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Popover open={profileOpen} onOpenChange={setProfileOpen}>
               <PopoverTrigger
                 className={cn(
-                  "relative flex h-10.5 w-10.5 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full bg-surface hover:bg-surface-elevated text-ink transition-all duration-150 hover:scale-[1.02] active:scale-95 outline-none cursor-pointer",
+                  "relative flex h-10.5 w-10.5 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full bg-surface hover:bg-surface-elevated text-ink transition-all duration-150 hover:scale-[1.02] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer",
                   profileOpen && "bg-surface-elevated shadow-xs ring-2 ring-brand/30"
                 )}
                 title={lang === "ne" ? "प्रोफाइल तथा सेटिङ" : "Profile & Quick Settings"}
@@ -405,7 +410,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <button
                     type="button"
                     onClick={() => setLang(lang === "en" ? "ne" : "en")}
-                    className="group flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-muted/70 hover:bg-surface-muted p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer outline-none"
+                    className="group flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-muted/70 hover:bg-surface-muted p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     title="Switch Language / भाषा फेर्नुहोस्"
                   >
                     <div className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink-muted group-hover:text-brand shadow-2xs">
@@ -424,7 +429,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     type="button"
                     onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
                     aria-label="Toggle theme"
-                    className="group flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-muted/70 hover:bg-surface-muted p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer outline-none"
+                    className="group flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-muted/70 hover:bg-surface-muted p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     title="Toggle Theme"
                   >
                     <div className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink-muted group-hover:text-amber-500 shadow-2xs">
@@ -449,7 +454,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     aria-label="Toggle scan sound"
                     aria-pressed={scanSoundOn}
                     className={cn(
-                      "group flex flex-col items-center justify-center gap-1.5 rounded-2xl p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer outline-none",
+                      "group flex flex-col items-center justify-center gap-1.5 rounded-2xl p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                       scanSoundOn
                         ? "bg-brand/10 hover:bg-brand/15"
                         : "bg-surface-muted/70 hover:bg-surface-muted"
@@ -637,7 +642,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       setProfileOpen(false);
                       setShiftDialogOpen(true);
                     }}
-                    className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer outline-none"
+                    className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     <div className="flex items-center gap-2.5">
                       <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand/10 text-brand group-hover:bg-brand/20 transition-colors">
@@ -662,7 +667,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       setProfileOpen(false);
                       openShortcutHelp();
                     }}
-                    className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer outline-none"
+                    className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     <div className="flex items-center gap-2.5">
                       <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-surface-muted text-ink-muted group-hover:bg-surface transition-colors">
@@ -686,7 +691,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Link
                     href="/settings"
                     onClick={() => setProfileOpen(false)}
-                    className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer outline-none"
+                    className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     <div className="flex items-center gap-2.5">
                       <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 group-hover:bg-emerald-500/20 transition-colors">
@@ -712,11 +717,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* ── MAIN CONTENT CANVAS ── */}
       <main
+        id="main-content"
+        tabIndex={-1}
         className={cn(
           "mx-auto min-h-0 w-full max-w-[1520px] flex-1 px-3 pt-2 sm:px-6 sm:pt-3",
           isCounter
-            ? "flex flex-col pb-20 md:overflow-hidden md:pb-16 lg:pb-2"
-            : "pb-24 lg:pb-6"
+            ? "flex flex-col pb-[calc(5rem+env(safe-area-inset-bottom))] md:overflow-hidden md:pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-2"
+            : "pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-6"
         )}
       >
         <div
@@ -732,7 +739,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* ── MOBILE BOTTOM NAVIGATION BAR (Phones & Compact Viewports) ── */}
-      <nav aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-surface/95 px-2.5 py-1.5 backdrop-blur-lg">
+      <nav aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-surface/95 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] pl-[calc(0.625rem+env(safe-area-inset-left))] pr-[calc(0.625rem+env(safe-area-inset-right))] backdrop-blur-lg">
         <div className="flex items-center justify-around gap-1 max-w-md mx-auto">
           {/* 1. Counter */}
           <Link

@@ -214,9 +214,13 @@ export function PaymentPanel({
     (line.priceSelection?.kind === "standard" && !!line.quote.issue) ||
     !quoteAllowsPayment(line.quote, cartLineTotal(line), grossTotal, netTotal)
   ));
-  const pricingIssue = blockedLine
-    ? `Review the price or discount for ${products.find((product) => product.id === blockedLine.productId)?.name ?? "this item"} before taking payment.`
-    : null;
+  let pricingIssue: string | null = null;
+  if (blockedLine) {
+    const name = products.find((product) => product.id === blockedLine.productId)?.name ?? t("this item", "यो सामान");
+    pricingIssue = blockedLine.quote?.floorRate === null
+      ? t(`Enter the cost price for ${name} in Stock before taking payment.`, `भुक्तानी लिनुअघि स्टकमा ${name} को लागत मूल्य राख्नुहोस्।`)
+      : t(`Review the price or discount for ${name} before taking payment.`, `भुक्तानी लिनुअघि ${name} को मूल्य वा छुट जाँच गर्नुहोस्।`);
+  }
   const pricingBlocked = !pricingReady || !!pricingIssue;
 
   const quickCashOptions = [100, 200, 500, 1000];

@@ -75,7 +75,7 @@ test("mobile checkout shortcut opens payment and preserves the bill on return", 
   await page.goto("/");
   const addItem = page.locator('button:not([disabled])[title^="Add 1 "]').first();
   await addItem.click();
-  await expect(page.getByRole("button", { name: /View Bill & Checkout/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /View Bill & Checkout/i })).toBeEnabled();
 
   await page.keyboard.press("F2");
   await expect(page.getByRole("heading", { name: "Tender & Checkout" })).toBeVisible();
@@ -156,6 +156,7 @@ test("a phone user can add a customer, record an advance, and open the statement
   const customerDialog = page.getByRole("dialog", { name: "Add New Customer" });
   const name = `Counter customer ${Date.now()}`;
   await customerDialog.getByLabel("Customer name").fill(name);
+  await customerDialog.getByLabel("Phone number").fill("9800000042");
   await customerDialog.getByLabel("Credit limit (Rs.)").fill("725");
   await customerDialog.getByRole("button", { name: "Save Customer", exact: true }).click();
 
@@ -206,13 +207,16 @@ test("staff can receive stock, then review a physical count before saving", asyn
   await expect(receipt.getByText("What happened?")).toBeHidden();
   await receipt.getByLabel("Quantity", { exact: true }).fill("2");
   await expect(receipt.getByText(/Stock after saving/)).toBeVisible();
-  await receipt.getByText("Supplier & purchase cost (optional)", { exact: true }).click();
+  const missingCost = receipt.getByText(/Saving without a purchase cost pauses sales/);
+  await expect(missingCost).toBeVisible();
+  await receipt.getByText("Purchase cost & supplier", { exact: true }).click();
   await receipt.getByRole("button", { name: "Choose a supplier" }).click();
   const vendor = `Stock supplier ${Date.now()}`;
   await receipt.getByRole("combobox", { name: /Search a supplier/ }).fill(vendor);
   await receipt.getByRole("button", { name: /Add .* as a supplier/ }).click();
   await expect(receipt.getByRole("button", { name: `Supplier: ${vendor}` })).toBeVisible();
-  await receipt.getByLabel("Total cost (Rs.)").fill("12.50");
+  await receipt.getByLabel("Total paid to supplier for this receipt (Rs.)").fill("12.50");
+  await expect(missingCost).toBeHidden();
   await receipt.getByLabel("Supplier payment").selectOption("PAID");
   await expect(receipt.getByText(/12.50 will be recorded as cash paid out/)).toBeVisible();
   await receipt.getByRole("button", { name: "Save received stock" }).click();
@@ -221,7 +225,7 @@ test("staff can receive stock, then review a physical count before saving", asyn
   await page.getByRole("menuitem", { name: "Adjust Stock" }).click();
   const adjustment = page.getByRole("dialog", { name: "Adjust stock" });
   await expect(adjustment.getByLabel("What happened?")).toBeVisible();
-  await expect(adjustment.getByText("Supplier & purchase cost (optional)")).toBeHidden();
+  await expect(adjustment.getByText("Purchase cost & supplier")).toBeHidden();
   await page.keyboard.press("Escape");
 
   await page.goto("/count");
@@ -339,6 +343,7 @@ test("counter keyboard checkout keeps the bill visible at tablet width", async (
   await expect(search).toBeFocused();
   await page.keyboard.press("F7");
   await expect(page.locator("#pos-discount-toggle")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: "Proceed to Payment" })).toBeEnabled();
   await page.keyboard.press("F2");
 
   const bill = page.getByRole("region", { name: "Current bill" });
@@ -385,6 +390,7 @@ test("an interrupted checkout can recover the saved bill after reloading", async
   await expect(search).toBeFocused();
   await search.fill("9800000000017");
   await search.press("Enter");
+  await expect(page.getByRole("button", { name: "Proceed to Payment" })).toBeEnabled();
   await page.keyboard.press("F2");
   await page.getByRole("textbox", { name: "Cash received" }).fill("100");
   let interrupted = false;
@@ -418,6 +424,7 @@ test("cashiers can find a sale by amount and review a return or void from the co
   await expect(search).toBeFocused();
   await search.fill("9800000000017");
   await search.press("Enter");
+  await expect(page.getByRole("button", { name: "Proceed to Payment" })).toBeEnabled();
   await page.keyboard.press("F2");
   await page.getByRole("button", { name: /Complete Sale/ }).click();
   const receipt = page.getByText(/^Receipt #/).first();
@@ -456,6 +463,7 @@ test("QR and split checkout require confirmation of the exact digital amount", a
   await expect(search).toBeFocused();
   await search.fill("9800000000017");
   await search.press("Enter");
+  await expect(page.getByRole("button", { name: "Proceed to Payment" })).toBeEnabled();
   await page.keyboard.press("F2");
 
   const complete = page.getByRole("button", { name: /Complete Sale/ });

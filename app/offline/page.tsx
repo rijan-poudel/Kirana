@@ -1,6 +1,5 @@
 import { WifiOff, RefreshCw } from "lucide-react";
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 
 export const metadata = { title: "Offline — Milan Kirana POS" };
 
@@ -27,10 +26,10 @@ export default function OfflinePage() {
           The counter computer isn't answering. Any completed bills are safely saved.
         </p>
         <div className="mt-6 flex justify-center">
-          <Button render={<Link href="/" />}>
+          <a href="/" className={buttonVariants()}>
             <RefreshCw size={15} />
             पुनः प्रयास गर्नुहोस् / Try Again
-          </Button>
+          </a>
         </div>
         <p className="mt-5 text-xs text-ink-muted/80">
           पसलको मुख्य कम्प्युटरमा एप चलिरहेको छ कि छैन जाँच्नुहोस्।

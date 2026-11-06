@@ -6,7 +6,8 @@
  *    when the shop PC is unreachable — never serving a stale billing screen;
  *  - /api/* and everything else: untouched, so books data is never cached.
  */
-const CACHE = "milan-grocery-v1";
+const CACHE_PREFIX = "milan-grocery-";
+const CACHE = CACHE_PREFIX + "v2";
 const OFFLINE_URL = "/offline";
 
 self.addEventListener("install", (event) => {
@@ -20,7 +21,9 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) =>
+        Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE).map((key) => caches.delete(key))),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -34,22 +37,24 @@ self.addEventListener("fetch", (event) => {
 
   if (url.pathname.startsWith("/_next/static/") || url.pathname === "/icon.svg") {
     event.respondWith(
-      caches.match(request).then(
-        (hit) =>
-          hit ??
-          fetch(request)
-            .then((response) => {
-              const copy = response.clone();
-              caches.open(CACHE).then((cache) => cache.put(request, copy));
-              return response;
-            })
-            .catch(() => hit),
-      ),
+      (async () => {
+        const cache = await caches.open(CACHE).catch(() => null);
+        const hit = await cache?.match(request).catch(() => undefined);
+        if (hit) return hit;
+
+        const response = await fetch(request);
+        if (cache && response.ok && !response.redirected) {
+          await cache.put(request, response.clone()).catch(() => {});
+        }
+        return response;
+      })(),
     );
     return;
   }
 
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).catch(() => caches.match(OFFLINE_URL)));
+    event.respondWith(
+      fetch(request).catch(async () => (await caches.match(OFFLINE_URL, { cacheName: CACHE })) ?? Response.error()),
+    );
   }
 });
