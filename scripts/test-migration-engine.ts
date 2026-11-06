@@ -1,8 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert";
+import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { runPreFlightMigrations, verifyDatabaseIntegrity } from "../lib/migrate.ts";
+import { createUpdateSnapshot, runPreFlightMigrations, verifyDatabaseIntegrity } from "../lib/migrate.ts";
+
+import { findWindowsUpdate, prepareWindowsUpdateFile } from "../electron/desktop-update.ts";
 
 const TEST_DIR = "/tmp/kirana-migration-tests";
 fs.rmSync(TEST_DIR, { recursive: true, force: true });
@@ -131,6 +134,38 @@ const row5 = checkDb5.prepare(`SELECT * FROM "Product" WHERE id='p1';`).get() as
 assert.strictEqual(row5.name, "Basmati Rice", "Existing data must remain untouched after rollback");
 checkDb5.close();
 console.log("   ✓ Broken migration rolled back safely to pre-migration snapshot");
+
+console.log("-> Update preparation and automatic database backup");
+const releaseDirectory = path.join(TEST_DIR, "release");
+fs.mkdirSync(releaseDirectory);
+const setupName = "Kirana-POS-v1.0.2-Windows-Setup.exe";
+const setupFile = path.join(releaseDirectory, setupName);
+const bytes = Buffer.from("fake installer used only for checksum validation");
+const digest = createHash("sha256").update(bytes).digest("hex");
+fs.writeFileSync(setupFile, bytes);
+fs.writeFileSync(path.join(releaseDirectory, "SHA256SUMS.txt"), `${digest}  ${setupName}\n`);
+const staged = path.join(TEST_DIR, "staged");
+assert.equal(findWindowsUpdate({ tag_name: "v1.0.2", prerelease: true }, "1.0.1"), null);
+assert.equal(findWindowsUpdate({ tag_name: "v1.0.1" }, "1.0.2"), null);
+assert.throws(() => findWindowsUpdate({
+  tag_name: "v1.0.2",
+  assets: [{ name: setupName, browser_download_url: "https://example.com/setup.exe", size: bytes.length }],
+}, "1.0.1"), /verifiable/);
+await assert.rejects(prepareWindowsUpdateFile(setupFile, "1.0.2", staged), /newer version/);
+const prepared = await prepareWindowsUpdateFile(setupFile, "1.0.1", staged);
+assert.equal(prepared.version, "1.0.2");
+assert.deepEqual(fs.readFileSync(prepared.installer), bytes);
+fs.writeFileSync(setupFile, "changed");
+await assert.rejects(prepareWindowsUpdateFile(setupFile, "1.0.1", staged), /integrity check/);
+assert.equal(fs.existsSync(path.join(staged, "download.partial")), false);
+
+const updateSnapshot = createUpdateSnapshot(testDb2, path.join(TEST_DIR, "backups"));
+assert(verifyDatabaseIntegrity(updateSnapshot).ok);
+const preserved = new DatabaseSync(updateSnapshot, { readOnly: true });
+assert.equal(preserved.prepare('SELECT "name" FROM "Product" WHERE id = ?').get("p1")?.name, "Basmati Rice");
+preserved.close();
+assert.throws(() => createUpdateSnapshot(path.join(TEST_DIR, "missing.db"), path.join(TEST_DIR, "backups")));
+console.log("   ✓ Update version, checksum, and backup safeguards verified");
 
 // Clean up test directory
 fs.rmSync(TEST_DIR, { recursive: true, force: true });

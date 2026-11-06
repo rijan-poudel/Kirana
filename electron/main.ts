@@ -1,16 +1,21 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
 import path from "node:path";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { totalmem } from "node:os";
 import { spawn, ChildProcess } from "node:child_process";
-import { runPreFlightMigrations } from "../lib/migrate";
+import { createUpdateSnapshot, runPreFlightMigrations } from "../lib/migrate";
 import { create321BackupArchive } from "../lib/backup-321";
+import { checkWindowsUpdate, downloadWindowsUpdate, prepareWindowsUpdateFile } from "./desktop-update";
+import type { LocalUpdateAction, UpdateAction, UpdateStatus } from "./update-types";
 
 let mainWindow: BrowserWindow | null = null;
 let serverProcess: ChildProcess | null = null;
 let serverPort = 3210;
+let preparingUpdate = false;
+let installingUpdate = false;
+let preparedUpdate: { version: string; installer: string } | null = null;
 
 // 1. Single Instance Lock
 const gotTheLock = app.requestSingleInstanceLock();
@@ -172,6 +177,17 @@ async function startDesktopApp(): Promise<void> {
   }
 
   console.log(`[Kirana Desktop] Database ready. Applied ${migrationResult.appliedCount} migration(s).`);
+  const updateDirectory = path.join(dataDir, "updates");
+  try {
+    for (const file of fs.readdirSync(updateDirectory)) {
+      if (file === "download.partial" || /^Kirana-POS-v?[0-9.]+-Windows-Setup\.exe$/.test(file)) {
+        // Windows can still hold the installer open while launching Kirana.
+        try { fs.unlinkSync(path.join(updateDirectory, file)); } catch {}
+      }
+    }
+  } catch {
+    // A missing or unavailable update cache must not prevent the shop opening.
+  }
 
   // 3. Find an available port on loopback
   serverPort = await findAvailablePort(3210);
@@ -209,7 +225,7 @@ async function startDesktopApp(): Promise<void> {
 
   serverProcess.on("exit", (code) => {
     console.log(`[Kirana Desktop] Next.js server exited with code ${code}`);
-    if (code !== 0 && code !== null) {
+    if (code !== 0 && code !== null && !installingUpdate) {
       dialog.showErrorBox("Server Terminated", `The local Kirana server stopped unexpectedly (code ${code}).`);
     }
   });
@@ -309,6 +325,149 @@ ipcMain.handle("export-backup-usb", async () => {
       ok: false,
       error: err?.message || String(err),
     };
+  }
+});
+
+function isUpdateSettings(event: IpcMainInvokeEvent) {
+  const frame = event.senderFrame;
+  if (!mainWindow || event.sender !== mainWindow.webContents || !frame ||
+      frame.processId !== event.sender.mainFrame.processId || frame.routingId !== event.sender.mainFrame.routingId) return false;
+  try {
+    const url = new URL(frame.url);
+    return url.origin === `http://127.0.0.1:${serverPort}` && url.pathname === "/settings" &&
+      url.searchParams.get("section") === "updates";
+  } catch {
+    return false;
+  }
+}
+
+function stopServerForUpdate() {
+  const child = serverProcess;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    const stopped = () => {
+      clearTimeout(timeout);
+      serverProcess = null;
+      resolve();
+    };
+    const timeout = setTimeout(() => {
+      child.off("exit", stopped);
+      reject(new Error("Kirana could not stop its local server safely. Close and reopen the app, then retry."));
+    }, 10_000);
+    child.once("exit", stopped);
+    child.kill("SIGTERM");
+  });
+}
+
+function updateError(error: unknown) {
+  if (error instanceof TypeError || (error instanceof Error && error.name === "TimeoutError")) {
+    return "Could not reach Kirana’s update service. Check the internet connection and try again.";
+  }
+  return error instanceof Error ? error.message : "Could not complete the update.";
+}
+
+ipcMain.handle("check-update", async (event): Promise<UpdateStatus> => {
+  if (!isUpdateSettings(event)) return { ok: false, error: "Open Shop settings → Updates." };
+  const installed = app.getVersion();
+  const supported = process.platform === "win32" && app.isPackaged;
+  if (!supported) return { ok: true, installed, available: null, supported };
+  try {
+    const update = await checkWindowsUpdate(installed);
+    return { ok: true, installed, available: update?.version ?? null, supported };
+  } catch (error) {
+    return { ok: false, error: updateError(error) };
+  }
+});
+
+ipcMain.handle("prepare-update", async (event, version: string): Promise<UpdateAction> => {
+  if (!isUpdateSettings(event) || process.platform !== "win32" || !app.isPackaged) {
+    return { ok: false, error: "Updates are available from Settings in the Windows desktop app." };
+  }
+  if (preparingUpdate || installingUpdate) return { ok: false, error: "An update is already in progress." };
+  preparingUpdate = true;
+  try {
+    const update = await checkWindowsUpdate(app.getVersion());
+    if (!update || update.version !== version) throw new Error("The available version changed. Check for updates again.");
+    if (preparedUpdate?.version === version && fs.existsSync(preparedUpdate.installer)) return { ok: true };
+    if (preparedUpdate) await fs.promises.rm(preparedUpdate.installer, { force: true }).catch(() => {});
+    preparedUpdate = null;
+    const installer = await downloadWindowsUpdate(update, path.join(getCanonicalDataDir(), "updates"));
+    preparedUpdate = { version, installer };
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: updateError(error) };
+  } finally {
+    preparingUpdate = false;
+  }
+});
+
+ipcMain.handle("prepare-update-file", async (event): Promise<LocalUpdateAction> => {
+  if (!mainWindow || !isUpdateSettings(event) || process.platform !== "win32" || !app.isPackaged) {
+    return { ok: false, error: "Updates are available from Settings in the Windows desktop app." };
+  }
+  if (preparingUpdate || installingUpdate) return { ok: false, error: "An update is already in progress." };
+  preparingUpdate = true;
+  try {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: "Select the Kirana Windows installer",
+      properties: ["openFile"],
+      filters: [{ name: "Windows installer", extensions: ["exe"] }],
+    });
+    if (result.canceled || !result.filePaths[0]) return { ok: true, version: null };
+    if (preparedUpdate) await fs.promises.rm(preparedUpdate.installer, { force: true }).catch(() => {});
+    preparedUpdate = null;
+    const update = await prepareWindowsUpdateFile(result.filePaths[0], app.getVersion(), path.join(getCanonicalDataDir(), "updates"));
+    preparedUpdate = update;
+    return { ok: true, version: update.version };
+  } catch (error) {
+    return { ok: false, error: updateError(error) };
+  } finally {
+    preparingUpdate = false;
+  }
+});
+
+ipcMain.handle("install-update", async (event, version: string): Promise<UpdateAction> => {
+  if (!isUpdateSettings(event) || process.platform !== "win32" || !app.isPackaged) {
+    return { ok: false, error: "Updates are available from Settings in the Windows desktop app." };
+  }
+  const update = preparedUpdate;
+  if (!update || update.version !== version || preparingUpdate || installingUpdate) {
+    return { ok: false, error: "Download the available update first." };
+  }
+
+  installingUpdate = true;
+  mainWindow?.setEnabled(false);
+  let serverStopped = false;
+  try {
+    await stopServerForUpdate();
+    serverStopped = true;
+    const dataDir = getCanonicalDataDir();
+    try {
+      createUpdateSnapshot(path.join(dataDir, "shop.db"), path.join(dataDir, "backups"));
+    } catch (error) {
+      console.error("[Kirana Desktop] Pre-update backup failed:", error);
+      throw new Error("The automatic backup failed. The update was stopped before installation.");
+    }
+    const installer = spawn(update.installer, ["/S", "--updated", "--force-run"], {
+      detached: true, stdio: "ignore", windowsHide: true,
+    });
+    await new Promise<void>((resolve, reject) => {
+      installer.once("spawn", resolve);
+      installer.once("error", reject);
+    });
+    installer.unref();
+    setImmediate(() => app.quit());
+    return { ok: true };
+  } catch (error) {
+    installingUpdate = false;
+    mainWindow?.setEnabled(true);
+    const message = updateError(error);
+    if (serverStopped) {
+      dialog.showErrorBox("Kirana update stopped", `${message} Kirana will reopen so you can keep using it.`);
+      app.relaunch();
+      setImmediate(() => app.quit());
+    }
+    return { ok: false, error: message };
   }
 });
 

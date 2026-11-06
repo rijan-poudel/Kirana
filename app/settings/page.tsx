@@ -11,6 +11,7 @@ import BackupPanel from "../reports/backup-panel";
 import PaymentQrCard from "../reports/payment-qr-card";
 import PinLockScreen from "../reports/pin-lock-screen";
 import SecurityCard from "../reports/security-card";
+import { DesktopUpdates } from "./desktop-updates";
 import { PhoneSetup } from "./phone-setup";
 import PricingSettings from "./pricing-settings";
 
@@ -19,6 +20,7 @@ export const metadata = { title: "Shop settings" };
 
 const sections = [
   { id: "backups", en: "Backups", ne: "ब्याकअप" },
+  { id: "updates", en: "Updates", ne: "अपडेट" },
   { id: "receipts", en: "Receipts & payment QR", ne: "बिल र भुक्तानी QR" },
   { id: "pricing", en: "Pricing", ne: "मूल्य निर्धारण" },
   { id: "access", en: "Owner access", ne: "मालिकको पहुँच" },
@@ -37,6 +39,9 @@ export default async function SettingsPage({ searchParams }: {
 
   let content;
   switch (section.id) {
+    case "updates":
+      content = <DesktopUpdates />;
+      break;
     case "backups":
       void autoBackupIfNeeded();
       content = (

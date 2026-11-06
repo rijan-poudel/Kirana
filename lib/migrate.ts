@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { getBackupsDir } from "./paths";
 import { STARTER_PRODUCTS } from "./starter-catalog";
@@ -58,6 +59,32 @@ export function verifyDatabaseIntegrity(dbPath: string): { ok: boolean; message:
     }
   } catch (err: any) {
     return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+function createVerifiedSnapshot(db: DatabaseSync, directory: string, prefix: string): string {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const candidate = path.join(directory, `${prefix}-${stamp}-${randomUUID().slice(0, 8)}.db`);
+  const escapedPath = candidate.split(path.sep).join("/").replace(/'/g, "''");
+  try {
+    db.exec(`VACUUM INTO '${escapedPath}';`);
+    const validation = verifyDatabaseIntegrity(candidate);
+    if (!validation.ok) throw new Error(validation.message);
+    return candidate;
+  } catch (error) {
+    try { fs.rmSync(candidate, { force: true }); } catch {}
+    throw error;
+  }
+}
+
+export function createUpdateSnapshot(dbPath: string, directory: string): string {
+  fs.mkdirSync(directory, { recursive: true });
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    db.exec("PRAGMA busy_timeout = 5000;");
+    return createVerifiedSnapshot(db, directory, "pre-update");
+  } finally {
+    db.close();
   }
 }
 
@@ -130,16 +157,7 @@ export function runPreFlightMigrations(
     const needsMigration = baseline || pending.length > 0;
 
     if (needsMigration && !isBrandNewDb) {
-      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-      const candidate = path.join(backupsDir, `pre-migration-${stamp}.db`);
-      const escapedPath = candidate.split(path.sep).join("/").replace(/'/g, "''");
-      db.exec(`VACUUM INTO '${escapedPath}';`);
-
-      const validation = verifyDatabaseIntegrity(candidate);
-      if (!validation.ok) {
-        throw new Error(`Pre-migration snapshot failed integrity check: ${validation.message}`);
-      }
-      snapshotPath = candidate;
+      snapshotPath = createVerifiedSnapshot(db, backupsDir, "pre-migration");
     }
 
     if (needsMigration) {

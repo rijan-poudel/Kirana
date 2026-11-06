@@ -94,11 +94,8 @@ The recovery tool:
 
 ## 5. Software Updates
 
-1. Save a fresh backup from **Shop settings → Backups** and keep a copy off the shop computer.
-2. Close Kirana and run the installer for your computer.
-3. On first boot of the new version:
-   * Kirana **blocks all writers** and takes an automatic safety snapshot (`pre-migration-<timestamp>.db`).
-   * Applies any new database columns cleanly via versioned migrations.
-   * If any migration error occurs, it rolls back to the pre-migration snapshot automatically.
-   * Your customer khata, cash drawer history, and active inventory remain 100% intact.
-4. Before opening the till, check the last receipt, one customer balance, and one stock count. Verify barcode scanning and receipt printing with the shop's actual hardware.
+On Windows, open **Shop settings → Updates** and click **Install update** when a release is available. For a private or offline release, keep the new Windows installer and its `SHA256SUMS.txt` together. Click **Install update file** and select the installer.
+
+Kirana verifies the installer, closes the local sales server, and saves a verified database backup in the shop’s backups folder before starting the installer. After the update, Kirana reopens and applies any database changes. A failed backup stops the install. A failed database migration rolls back its changes and keeps the backup.
+
+For the first upgrade from a version without the Updates screen, open the supplied installer once. Kirana automatically snapshots the existing database before applying its first-launch migrations.

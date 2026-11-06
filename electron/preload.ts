@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { LocalUpdateAction, UpdateAction, UpdateStatus } from "./update-types";
 
 /**
  * Secure Preload Script for Kirana Desktop.
@@ -9,6 +10,10 @@ import { contextBridge, ipcRenderer } from "electron";
 export interface KiranaDesktopAPI {
   isDesktop: boolean;
   getAppVersion: () => Promise<string>;
+  checkForUpdate: () => Promise<UpdateStatus>;
+  prepareUpdate: (version: string) => Promise<UpdateAction>;
+  prepareUpdateFile: () => Promise<LocalUpdateAction>;
+  installUpdate: (version: string) => Promise<UpdateAction>;
   getDataDir: () => Promise<string>;
   openBackupsFolder: () => Promise<void>;
   printReceipt: () => Promise<{ ok: boolean; error?: string }>;
@@ -18,6 +23,10 @@ export interface KiranaDesktopAPI {
 const desktopAPI: KiranaDesktopAPI = {
   isDesktop: true,
   getAppVersion: () => ipcRenderer.invoke("get-app-version"),
+  checkForUpdate: () => ipcRenderer.invoke("check-update"),
+  prepareUpdate: (version) => ipcRenderer.invoke("prepare-update", version),
+  prepareUpdateFile: () => ipcRenderer.invoke("prepare-update-file"),
+  installUpdate: (version) => ipcRenderer.invoke("install-update", version),
   getDataDir: () => ipcRenderer.invoke("get-data-dir"),
   openBackupsFolder: () => ipcRenderer.invoke("open-backups-folder"),
   printReceipt: () => ipcRenderer.invoke("print-receipt"),
