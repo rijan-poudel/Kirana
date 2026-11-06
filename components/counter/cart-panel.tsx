@@ -36,10 +36,11 @@ import {
 } from "@/components/ui/dialog";
 import type { CartDiscountState, CustomerOption, PriceMode, ProductCardData } from "@/lib/types";
 import type { CartLine } from "@/hooks/use-cart";
+import { packUse, sellingUnits } from "@/lib/selling-units";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { NprFlow } from "@/components/number-flow";
 import { Amount } from "@/components/ui/amount";
-import { cartLineTotal, quoteAllowsPayment, unitOptions } from "@/hooks/use-cart";
+import { cartLineTotal, quoteAllowsPayment } from "@/hooks/use-cart";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/components/language";
@@ -423,7 +424,9 @@ export function CartPanel({
 
           const lineKey = `${line.productId}:${line.unitName}`;
           const isHighlighted = lineKey === (selectedLineKey ?? lastAddedKey);
-          const options = unitOptions(product);
+          const options = sellingUnits(product, mode);
+          const selectedUnit = options.find((unit) => unit.name === line.unitName);
+          const wholePack = !!selectedUnit && packUse(selectedUnit) !== null;
           const lineTotal = cartLineTotal(line);
           const quote = line.quote;
           const candidate = quote?.suggestedRate ?? null;
@@ -515,8 +518,8 @@ export function CartPanel({
                   </button>
                   <input
                     type="number"
-                    min="0.01"
-                    step="any"
+                    min={wholePack ? 1 : 0.01}
+                    step={wholePack ? 1 : "any"}
                     value={line.quantity}
                     aria-label={lang === "ne" ? `${product.name} को मात्रा` : `Quantity for ${product.name}`}
                     onFocus={(e) => e.target.select()}

@@ -1,0 +1,93 @@
+import { PACK_USES, packUse } from "@/lib/selling-units";
+import { round2 } from "@/lib/format";
+import type { CustomerInput, ProductInput } from "@/lib/types";
+
+export type BulkEntryKind = "customers" | "products";
+export const BULK_ENTRY_LIMIT = 100;
+export const bulkColumns = {
+  customers: ["Name", "Phone", "Address"],
+  products: ["Product", "Category", "Barcode", "Base unit", "Cost / unit", "Retail / unit", "Opening units", "Pack name", "Units / pack", "Wholesale / pack", "Wholesale / unit", "Extra packs"],
+} as const;
+
+export function parseBulkRows(kind: BulkEntryKind, input: string) {
+  if (input.length > 100_000) throw new Error("Paste a smaller batch.");
+  const columns = bulkColumns[kind];
+  const rows = input.split(/\r?\n/).flatMap((line, index) => {
+    if (!line.trim()) return [];
+    const cells = line.split("\t").map((cell) => cell.trim());
+    return [{ number: index + 1, cells }];
+  });
+  const heading = rows[0]?.cells;
+  if (heading && heading.length >= 2 && heading.every(
+    (cell, index) => cell.toLowerCase() === columns[index]?.toLowerCase(),
+  )) rows.shift();
+  if (!rows.length) throw new Error("Paste at least one row.");
+  if (rows.length > BULK_ENTRY_LIMIT) throw new Error(`Paste up to ${BULK_ENTRY_LIMIT} rows at a time.`);
+  for (const row of rows) {
+    if (row.cells.length > columns.length) throw new Error(`Row ${row.number} has too many columns.`);
+    if (row.cells.length < 2) throw new Error(`Row ${row.number} needs tab-separated columns. Copy cells from your spreadsheet.`);
+  }
+  return rows;
+}
+
+export function bulkCustomer(cells: string[]): CustomerInput {
+  const [name, phone, address = ""] = cells;
+  return { name, phone, address };
+}
+
+export function bulkProduct(cells: string[]): ProductInput {
+  const [name, category, barcode, baseUnit, cost, retail, opening, pack, count, wholesale, wholesaleUnit, extraPacks] = cells;
+  function amount(value: string | undefined, label: string, required = true) {
+    if (!value && required) throw new Error(`Enter ${label}.`);
+    const number = Number(value || 0);
+    if (!Number.isFinite(number) || number < 0) throw new Error(`Enter a valid ${label}.`);
+    return number;
+  }
+  const costPrice = amount(cost, "cost per unit");
+  const retailPrice = retail ? round2(amount(retail, "retail price per unit")) : 0;
+  const looseWholesale = wholesaleUnit ? round2(amount(wholesaleUnit, "wholesale price per unit")) : null;
+  if (costPrice <= 0) throw new Error("Cost per unit must be greater than zero.");
+  if (retail && retailPrice < costPrice) throw new Error("Retail price is below cost.");
+  const hasPack = Boolean(pack || count || wholesale);
+  const factor = hasPack ? amount(count, "units per pack") : 0;
+  const packPrice = hasPack ? round2(amount(wholesale, "wholesale price per pack")) : 0;
+  if (hasPack && (!pack || !Number.isSafeInteger(factor) || factor < 2)) {
+    throw new Error("Enter a pack name and a whole pack size of at least 2.");
+  }
+  if (hasPack && packPrice / factor < costPrice) throw new Error("Wholesale pack price is below cost.");
+  if (looseWholesale !== null && looseWholesale < costPrice) throw new Error("Wholesale price per unit is below cost.");
+  const units: ProductInput["units"] = hasPack
+    ? [{ name: pack, factor, usage: "WHOLESALE", wholesalePrice: packPrice }] : [];
+  for (const specification of (extraPacks ?? "").split(";").filter((entry) => entry.trim())) {
+    const [name, size, role, firstPrice, secondPrice, ...extra] = specification.split("|").map((field) => field.trim());
+    const usage = PACK_USES.find((entry) => entry === role?.toUpperCase());
+    const factor = amount(size, `pieces in ${name || "pack"}`);
+    if (!name || !usage || extra.length || !Number.isSafeInteger(factor) || factor < 2 ||
+        (usage === "PURCHASE" && (firstPrice || secondPrice)) || (usage !== "BOTH" && secondPrice)) {
+      throw new Error(`Invalid extra pack "${name || specification}". Use name|pieces|use|price.`);
+    }
+    const price = (value: string | undefined, mode: string) => {
+      const rate = round2(amount(value, `${mode} price for ${name}`));
+      if (rate / factor < costPrice) throw new Error(`${mode} price for ${name} is below cost.`);
+      return rate;
+    };
+    units.push({
+      name, factor, usage,
+      retailPrice: usage === "RETAIL" || usage === "BOTH" ? price(firstPrice, "Retail") : null,
+      wholesalePrice: usage === "WHOLESALE" || usage === "BOTH"
+        ? price(usage === "BOTH" ? secondPrice : firstPrice, "Wholesale") : null,
+    });
+  }
+  const sellsRetail = !!retail || units.some((unit) => packUse(unit) === "RETAIL" || packUse(unit) === "BOTH");
+  const sellsWholesalePack = units.some((unit) => packUse(unit) === "WHOLESALE" || packUse(unit) === "BOTH");
+  const sellsWholesale = looseWholesale !== null || sellsWholesalePack;
+  if (!sellsRetail && !sellsWholesale) throw new Error("Enter a retail or wholesale price.");
+  return {
+    name, category, barcode, baseUnit, costPrice, retailPrice,
+    wholesalePrice: looseWholesale ?? (sellsWholesalePack ? retailPrice : 0),
+    sellAs: sellsRetail && sellsWholesale ? "BOTH" : sellsRetail ? "RETAIL" : "WHOLESALE",
+    openingStock: amount(opening, "opening units", false),
+    lowStockAt: 10,
+    units,
+  };
+}

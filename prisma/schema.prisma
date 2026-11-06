@@ -40,6 +40,10 @@ model ProductUnit {
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   name      String // Carton, Pack, Dozen, Bora, gram…
   factor    Float // base units contained in 1 of this unit
+  wholesaleOnly Boolean @default(false)
+  wholesalePrice Float? // price for the whole pack
+  usage          String? // PURCHASE | RETAIL | WHOLESALE | BOTH; null preserves older unit conversions
+  retailPrice    Float? // price for the whole pack
 
   @@unique([productId, name])
 }

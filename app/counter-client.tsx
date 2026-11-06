@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import type { CustomerOption, PriceMode, ProductCardData } from "@/lib/types";
 import { previewSalesBillNumber, recordDiscardedPricing } from "@/actions/shop-actions";
 import { useLanguage } from "@/components/language";
+import { canAddSellingUnit, packUse, preferredSellingUnit, sellingUnits } from "@/lib/selling-units";
 import { useCart } from "@/hooks/use-cart";
 import { useCartPricing } from "@/hooks/use-cart-pricing";
 import { useHeldBills } from "@/hooks/use-held-bills";
@@ -151,10 +152,48 @@ export default function CounterClient({
   const pricing = useCartPricing(cart, products, pinnedCustomerId, mode, panMode);
   const subtotal = pricing.subtotal;
 
-  function addProduct(product: ProductCardData) {
-    addToCart(product);
+  const hasWholesalePacks = cart.some((line) =>
+    products.find((product) => product.id === line.productId)?.units.some((unit) =>
+      unit.name === line.unitName && packUse(unit) === "WHOLESALE"
+    )
+  );
+
+  useEffect(() => {
+    if (cartHydrated && hasWholesalePacks) setMode("wholesale");
+  }, [cartHydrated, hasWholesalePacks]);
+
+  const productsById = useMemo(() => new Map(products.map((product) => [product.id, product])), [products]);
+  const availableStock = useMemo(() => {
+    const remaining = new Map<string, number>();
+    for (const line of cart) {
+      const product = productsById.get(line.productId);
+      if (!product) continue;
+      const factor = product.units.find((unit) => unit.name === line.unitName)?.factor ?? 1;
+      const before = remaining.get(line.productId) ?? product.stockQuantity;
+      remaining.set(line.productId, round2(before - round2(line.quantity * factor)));
+    }
+    return remaining;
+  }, [cart, productsById]);
+
+  function addProduct(product: ProductCardData, requestedUnit?: string) {
+    if (product.sellAs !== "BOTH" && product.sellAs !== (mode === "wholesale" ? "WHOLESALE" : "RETAIL")) {
+      toast.error(t("This product is unavailable in the current selling mode.", "यो सामान हालको बिक्री मोडमा उपलब्ध छैन।"));
+      return false;
+    }
+    const requested = requestedUnit ?? preferredSellingUnit(product, mode);
+    const unit = sellingUnits(product, mode).find((entry) => entry.name === requested);
+    if (!unit) {
+      toast.error(t("This pack is unavailable in the current selling mode.", "यो प्याक हालको बिक्री मोडमा उपलब्ध छैन।"));
+      return false;
+    }
+    if (!canAddSellingUnit(availableStock.get(product.id) ?? product.stockQuantity, unit)) {
+      toast.error(t(`There is not enough stock left for one ${unit.name}.`, `एक ${unit.name} का लागि पर्याप्त स्टक बाँकी छैन।`));
+      return false;
+    }
+    addToCart(product, unit.name);
     setSelectedLineKey(null);
     setRecentIds((previous) => [product.id, ...previous.filter((id) => id !== product.id)].slice(0, 8));
+    return true;
   }
 
   const billRevision = useRef(0);
@@ -162,6 +201,12 @@ export default function CounterClient({
     if (cart.length === 0) return;
     if (!pricing.ready) {
       toast.error(pricing.error ?? "Checking prices. Try again in a moment.");
+      return;
+    }
+    const shortage = cart.find((line) => (availableStock.get(line.productId) ?? 0) < 0);
+    if (shortage) {
+      const name = productsById.get(shortage.productId)?.name ?? "this product";
+      toast.error(t(`Reduce the quantity for ${name} before taking payment.`, `भुक्तानी लिनुअघि ${name} को मात्रा घटाउनुहोस्।`));
       return;
     }
     billRevision.current += 1;
@@ -208,7 +253,7 @@ export default function CounterClient({
     products,
     enabled: !checkoutOpen,
     onScanMatch: (product) => {
-      addProduct(product);
+      if (!addProduct(product)) return;
       toast.success(
         lang === "ne"
           ? `${product.name} बिलमा थपियो`
@@ -226,7 +271,7 @@ export default function CounterClient({
       const match = products.find((product) => product.barcode?.trim() === barcode);
       playScanBeep();
       if (match) {
-        addProduct(match);
+        if (!addProduct(match)) return;
         toast.success(lang === "ne" ? `फोनबाट थपियो: ${match.name}` : `Added from phone: ${match.name}`);
       } else {
         setQuickAddBarcode(barcode);
@@ -271,6 +316,14 @@ export default function CounterClient({
   // Switch pricing mode with sound feedback
   function handleModeChange(newMode: PriceMode) {
     if (newMode === mode) return;
+    const hasIncompatiblePack = cart.some((line) => {
+      const product = products.find((entry) => entry.id === line.productId);
+      return product && !sellingUnits(product, newMode).some((unit) => unit.name === line.unitName);
+    });
+    if (hasIncompatiblePack) {
+      toast.error(t("Hold the bill or remove packs unavailable in the other selling mode.", "बिल थाँती राख्नुहोस् वा अर्को बिक्री मोडमा उपलब्ध नभएका प्याक हटाउनुहोस्।"));
+      return;
+    }
     playModeSwitchSound(newMode);
     setMode(newMode);
   }
@@ -472,12 +525,14 @@ export default function CounterClient({
             quickIds={[...new Set([...recentIds, ...quickIds])]}
             mode={mode}
             onModeChange={handleModeChange}
-            onAddToCart={(product) => {
-              addProduct(product);
+            availableStock={availableStock}
+            onAddToCart={(product, unit) => {
+              if (!addProduct(product, unit)) return false;
               playScanBeep();
               if (window.matchMedia("(min-width: 768px) and (pointer: fine)").matches) {
                 document.getElementById("pos-search-input")?.focus({ preventScroll: true });
               }
+              return true;
             }}
             onOpenScanner={() => {
               if (scanDialogOpen) {

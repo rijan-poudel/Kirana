@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import { catalogSellingRate, packUse, sellingUnits } from "@/lib/selling-units";
 import { round2 } from "@/lib/format";
 import { minimumLineContribution, minimumLineRevenue } from "@/lib/pricing-policy";
 import {
@@ -17,7 +18,7 @@ type Product = {
   wholesalePrice: number;
   stockQuantity: number;
   baseUnit: string;
-  units: { name: string; factor: number }[];
+  units: import("@/lib/types").ProductUnitData[];
 };
 
 const priority: PricingRuleKind[] = ["agreement", "customer", "category", "quantity", "retail"];
@@ -30,12 +31,14 @@ export async function readPricingSettings(tx: Prisma.TransactionClient): Promise
   return row ? JSON.parse(row.value) as PricingSettings : DEFAULT_PRICING_SETTINGS;
 }
 
-export function priceLine(product: Product, item: QuoteLineInput) {
+export function priceLine(product: Product, item: QuoteLineInput, type: "RETAIL" | "WHOLESALE") {
   const requested = item.unitName?.trim().toLowerCase();
-  const unit = !requested || requested === product.baseUnit.toLowerCase()
-    ? { name: product.baseUnit, factor: 1 }
-    : product.units.find((entry) => entry.name.toLowerCase() === requested);
-  if (!unit) throw new Error(`${product.name} is no longer sold in that unit.`);
+  const unit = sellingUnits(product, type === "WHOLESALE" ? "wholesale" : "retail")
+    .find((entry) => entry.name.toLowerCase() === (requested || product.baseUnit.toLowerCase()));
+  if (!unit) throw new Error(`${product.name} is not sold in that unit in this mode.`);
+  if (packUse(unit) !== null && !Number.isSafeInteger(item.quantity)) {
+    throw new Error(`Enter a whole number of ${unit.name} packs for ${product.name}.`);
+  }
   const baseQuantity = round2(item.quantity * unit.factor);
   if (!Number.isFinite(baseQuantity) || baseQuantity <= 0) {
     throw new Error(`Enter a valid quantity for ${product.name}.`);
@@ -111,8 +114,9 @@ export async function quotePrices(
       b.minimumQuantity - a.minimumQuantity || (b.startsOn ?? "").localeCompare(a.startsOn ?? "") ||
       a.id.localeCompare(b.id))[0];
 
-    const normalBase = rule?.price ?? (type === "WHOLESALE" ? product.wholesalePrice : product.retailPrice);
-    const normalRate = round2(normalBase * factor);
+    const normalRate = rule
+      ? round2(rule.price * factor)
+      : catalogSellingRate(product, unitName, type === "WHOLESALE" ? "wholesale" : "retail");
     const source = rule ? RULE_LABELS[rule.kind] : type === "WHOLESALE" ? "Catalog wholesale" : "Catalog retail";
     const variableCost = settings.saleCosts[product.id] ?? 0;
     const required = product.costPrice > 0

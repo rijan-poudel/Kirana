@@ -599,9 +599,9 @@ export default function DeliveryClient({
                                   <tr key={item.id} className="bg-surface hover:bg-surface-muted/30">
                                     <td className="px-3 py-2 font-medium text-ink">{item.productName}</td>
                                     <td className="px-3 py-2 text-right text-ink-muted">
-                                      {item.quantity} {item.unitName || item.productBaseUnit}
+                                      {item.quantity} {item.productBaseUnit}
                                     </td>
-                                    <td className="px-3 py-2 text-right text-ink-muted">{formatNPR(item.unitPrice)}</td>
+                                    <td className="px-3 py-2 text-right text-ink-muted">{formatNPR(item.unitPrice)} / {item.unitName || item.productBaseUnit}</td>
                                     <td className="px-3 py-2 text-right font-bold text-ink">{formatNPR(item.subtotal)}</td>
                                   </tr>
                                 ))}

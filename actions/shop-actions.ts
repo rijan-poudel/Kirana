@@ -12,6 +12,8 @@ import { MONEY_IN_TYPE, MONEY_OUT_TYPE, SALE_TYPES, isMoneyMovement, isMoneyOut 
 import { assertBooksUnlocked } from "@/lib/pin";
 import { pinMatches } from "@/lib/pin-crypto";
 import { describeItems, writeAudit, writeAuditTx } from "@/lib/audit";
+import { catalogSellingRate, PACK_USES, packUse } from "@/lib/selling-units";
+import { bulkCustomer, bulkProduct, parseBulkRows, type BulkEntryKind } from "@/lib/bulk-entry";
 import { assertSaleMeetsCostFloor } from "@/lib/pricing-policy";
 import { priceLine, quotePrices, readPricingSettings, PREDICTOR_VERSION, PricingChangedError } from "@/lib/pricing";
 import type { PricingQuote, QuoteLineInput } from "@/lib/pricing-types";
@@ -164,7 +166,7 @@ function parseProductInput(input: ProductInput) {
   if (!Number.isFinite(lowStockAt) || lowStockAt < 0) throw new Error("Low-stock alert must be zero or more.");
 
   const rawUnits = Array.isArray(input.units) ? input.units : [];
-  const units: { name: string; factor: number }[] = [];
+  const units: ProductInput["units"] = [];
   for (const u of rawUnits) {
     const unitName = (u?.name ?? "").trim();
     const factor = Number(u?.factor);
@@ -178,7 +180,30 @@ function parseProductInput(input: ProductInput) {
     if (!Number.isFinite(factor) || factor <= 0 || factor === 1) {
       throw new Error(`Unit "${unitName}" needs a conversion factor greater than 0 (and not 1).`);
     }
-    units.push({ name: unitName, factor });
+    const usage = PACK_USES.find((value) => value === u.usage) ?? null;
+    if (u.usage != null && !usage) throw new Error(`Choose how "${unitName}" is used.`);
+    const effectiveUse = usage ?? (u.wholesaleOnly ? "WHOLESALE" : null);
+    const retailPackPrice = u.retailPrice == null ? null : round2(Number(u.retailPrice));
+    const wholesalePackPrice = u.wholesalePrice == null ? null : round2(Number(u.wholesalePrice));
+    if ([retailPackPrice, wholesalePackPrice].some((price) => price !== null && (!Number.isFinite(price) || price <= 0))) {
+      throw new Error(`Enter a valid price for "${unitName}".`);
+    }
+    if (effectiveUse && (!Number.isSafeInteger(factor) || factor < 2)) {
+      throw new Error(`Pack "${unitName}" needs a whole pack size of at least 2.`);
+    }
+    const allowsRetail = effectiveUse === "RETAIL" || effectiveUse === "BOTH";
+    const allowsWholesale = effectiveUse === "WHOLESALE" || effectiveUse === "BOTH";
+    if ((allowsRetail && retailPackPrice === null && retailPrice <= 0) ||
+        (allowsWholesale && wholesalePackPrice === null && wholesalePrice <= 0)) {
+      throw new Error(`Enter a price for each selling mode used by "${unitName}".`);
+    }
+    if ((allowsWholesale || (effectiveUse === null && wholesalePackPrice !== null)) && sellAs === "RETAIL") sellAs = "BOTH";
+    if ((allowsRetail || (effectiveUse === null && retailPackPrice !== null)) && sellAs === "WHOLESALE") sellAs = "BOTH";
+    units.push({
+      name: unitName, factor, usage, wholesaleOnly: effectiveUse === "WHOLESALE",
+      retailPrice: effectiveUse === "PURCHASE" || effectiveUse === "WHOLESALE" ? null : retailPackPrice,
+      wholesalePrice: effectiveUse === "PURCHASE" || effectiveUse === "RETAIL" ? null : wholesalePackPrice,
+    });
   }
 
   const imageUrl = typeof input.imageUrl === "string" ? input.imageUrl.trim() || null : null;
@@ -201,39 +226,43 @@ function parseProductInput(input: ProductInput) {
   };
 }
 
+function writeProduct(tx: Prisma.TransactionClient, data: ReturnType<typeof parseProductInput>) {
+  return tx.product.create({
+    data: {
+      name: data.name,
+      category: data.category,
+      barcode: data.barcode,
+      baseUnit: data.baseUnit,
+      retailPrice: data.retailPrice,
+      wholesalePrice: data.wholesalePrice,
+      costPrice: data.costPrice,
+      sellAs: data.sellAs,
+      lowStockAt: data.lowStockAt,
+      manufacturingDate: data.manufacturingDate,
+      expiryDate: data.expiryDate,
+      imageUrl: data.imageUrl,
+      stockQuantity: data.openingStock,
+      units: { create: data.units },
+      stockMoves:
+        data.openingStock > 0
+          ? {
+              create: {
+                delta: data.openingStock,
+                reason: "OPENING",
+                quantity: data.openingStock,
+                unitName: data.baseUnit,
+                note: "Opening stock",
+              },
+            }
+          : undefined,
+    },
+  });
+}
+
 export async function createProduct(input: ProductInput): Promise<ActionResult<{ id: string }>> {
   try {
     const data = parseProductInput(input);
-    const product = await prisma.product.create({
-      data: {
-        name: data.name,
-        category: data.category,
-        barcode: data.barcode,
-        baseUnit: data.baseUnit,
-        retailPrice: data.retailPrice,
-        wholesalePrice: data.wholesalePrice,
-        costPrice: data.costPrice,
-        sellAs: data.sellAs,
-        lowStockAt: data.lowStockAt,
-        manufacturingDate: data.manufacturingDate,
-        expiryDate: data.expiryDate,
-        imageUrl: data.imageUrl,
-        stockQuantity: data.openingStock,
-        units: { create: data.units },
-        stockMoves:
-          data.openingStock > 0
-            ? {
-                create: {
-                  delta: data.openingStock,
-                  reason: "OPENING",
-                  quantity: data.openingStock,
-                  unitName: data.baseUnit,
-                  note: "Opening stock",
-                },
-              }
-            : undefined,
-      },
-    });
+    const product = await writeProduct(prisma, data);
     refreshShopPaths(["/", "/inventory", "/reports", "/reorder"]);
     return { ok: true, data: { id: product.id } };
   } catch (error) {
@@ -511,6 +540,10 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
       const { unitName, factor } = resolveUnit(product, input.unitName);
       const quantity = Number(input.quantity);
       if (!Number.isFinite(quantity)) throw new Error("Enter a valid quantity.");
+      const purchasePack = product.units.find((unit) => unit.name === unitName);
+      if (mode === "PURCHASE" && purchasePack && packUse(purchasePack) !== null && !Number.isSafeInteger(quantity)) {
+        throw new Error(`Enter a whole number of ${unitName} packs for ${product.name}.`);
+      }
 
       let delta: number;
       let moveQuantity: number;
@@ -753,6 +786,10 @@ export async function receiveStock(
           if (!product) throw new Error(`“${displayName}” is no longer in the catalog.`);
 
           const { unitName, factor } = resolveUnit(product, raw.unitName);
+          const pack = product.units.find((entry) => entry.name === unitName);
+          if (pack && packUse(pack) !== null && !Number.isSafeInteger(quantity)) {
+            throw new Error(`Enter a whole number of ${unitName} packs for ${product.name}.`);
+          }
           const delta = round2(quantity * factor);
           if (delta <= 0) throw new Error(`Quantity for “${displayName}” must be greater than zero.`);
 
@@ -1360,7 +1397,7 @@ export async function editTransaction(
         const { unitName, factor } = resolveUnit(product, item.unitName);
         const baseQuantity = round2(quantity * factor);
         if (baseQuantity <= 0) throw new Error(`Quantity for ${product.name} must be greater than zero.`);
-        const defaultUnitPrice = type === "WHOLESALE" ? product.wholesalePrice : product.retailPrice;
+        const defaultUnitPrice = catalogSellingRate(product, unitName, type === "WHOLESALE" ? "wholesale" : "retail") / factor;
         let unitPrice = defaultUnitPrice;
         if (item.unitPrice != null && Number.isFinite(Number(item.unitPrice))) {
           // Full precision, exactly like checkout — a pack billed at Rs.
@@ -1575,13 +1612,19 @@ export async function editTransaction(
 function parseCustomerInput(input: CustomerInput) {
   const name = (input.name ?? "").trim();
   if (!name) throw new Error("Customer name is required.");
+  const phone = (input.phone ?? "").trim();
+  if (!phone) throw new Error("Customer phone number is required.");
+  const digits = phone.replace(/[०-९]/g, (digit) => String("०१२३४५६७८९".indexOf(digit)));
+  if (!/^\+?[0-9 ()-]+$/.test(digits) || !/^\d{7,15}$/.test(digits.replace(/\D/g, ""))) {
+    throw new Error("Enter a valid customer phone number with 7 to 15 digits.");
+  }
   const creditLimit =
     input.creditLimit != null && Number.isFinite(Number(input.creditLimit)) && Number(input.creditLimit) > 0
       ? round2(Number(input.creditLimit))
       : null;
   return {
     name,
-    phone: (input.phone ?? "").trim() || null,
+    phone,
     address: (input.address ?? "").trim(),
     creditLimit,
   };
@@ -1593,6 +1636,53 @@ export async function createCustomer(input: CustomerInput): Promise<ActionResult
     const customer = await prisma.customer.create({ data });
     refreshShopPaths(["/", "/khata"]);
     return { ok: true, data: { id: customer.id } };
+  } catch (error) {
+    return { ok: false, error: toActionError(error) };
+  }
+}
+
+export async function importBulkEntries(kind: BulkEntryKind, input: string): Promise<ActionResult<{ count: number }>> {
+  try {
+    if (kind !== "customers" && kind !== "products") throw new Error("Choose customers or products.");
+    const rows = parseBulkRows(kind, input);
+    const checkRow = <T,>(row: (typeof rows)[number], parse: (cells: string[]) => T) => {
+      try {
+        return { ...row, data: parse(row.cells) };
+      } catch (error) {
+        throw new Error(`Row ${row.number}: ${toActionError(error)}`);
+      }
+    };
+    const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+    const digits = (value: string) => value.replace(/[०-९]/g, (digit) => String("०१२३४५६७८९".indexOf(digit))).replace(/\D/g, "");
+    await prisma.$transaction(async (tx) => {
+      if (kind === "customers") {
+        const customers = rows.map((row) => checkRow(row, (cells) => parseCustomerInput(bulkCustomer(cells))));
+        const existing = await tx.customer.findMany({ where: { phone: { not: null } }, select: { name: true, phone: true } });
+        const key = (name: string, phone: string) => JSON.stringify([normalize(name), digits(phone)]);
+        const seen = new Set(existing.map((customer) => key(customer.name, customer.phone ?? "")));
+        for (const { number, data } of customers) {
+          const identity = key(data.name, data.phone);
+          if (seen.has(identity)) throw new Error(`Row ${number}: a customer already has this name and phone.`);
+          seen.add(identity);
+        }
+        await tx.customer.createMany({ data: customers.map((row) => row.data) });
+      } else {
+        const products = rows.map((row) => checkRow(row, (cells) => parseProductInput(bulkProduct(cells))));
+        const existing = await tx.product.findMany({ select: { name: true, category: true, baseUnit: true, barcode: true } });
+        const key = (product: (typeof existing)[number]) => product.barcode
+          ? JSON.stringify(["barcode", product.barcode])
+          : JSON.stringify(["product", normalize(product.name), normalize(product.category), normalize(product.baseUnit)]);
+        const seen = new Set(existing.map(key));
+        for (const { number, data } of products) {
+          const identity = key(data);
+          if (seen.has(identity)) throw new Error(`Row ${number}: a matching product already exists.`);
+          seen.add(identity);
+          await writeProduct(tx, data);
+        }
+      }
+    }, { timeout: 20_000 });
+    refreshShopPaths(["/", "/khata", "/inventory", "/reports", "/reorder"]);
+    return { ok: true, data: { count: rows.length } };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
   }
@@ -1713,7 +1803,7 @@ export async function getCartPrices(input: {
       const lines = input.items.map((item) => {
         const product = productMap.get(item.productId);
         if (!product) throw new Error("A product was removed from the catalog.");
-        return priceLine(product, item);
+        return priceLine(product, item, input.type);
       });
       return quotePrices(tx, await readPricingSettings(tx), lines, input.customerId, input.type, input.vat);
     });
@@ -1789,15 +1879,7 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
       // Resolve the customer: pick an existing one or create on the spot.
       let customerId: string | null = input.customerId || null;
       if (!customerId && input.newCustomer) {
-        const name = (input.newCustomer.name ?? "").trim();
-        if (!name) throw new Error("Enter a name for the new customer.");
-        const created = await tx.customer.create({
-          data: {
-            name,
-            phone: (input.newCustomer.phone ?? "").trim() || null,
-            address: (input.newCustomer.address ?? "").trim(),
-          },
-        });
+        const created = await tx.customer.create({ data: parseCustomerInput(input.newCustomer) });
         customerId = created.id;
       }
 
@@ -1811,7 +1893,7 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
       const pricedLines = cartItems.map((item) => {
         const product = productMap.get(item.productId);
         if (!product) throw new Error("A product in the cart was removed from stock. Please start a new bill.");
-        return priceLine(product, item);
+        return priceLine(product, item, type);
       });
       const quotes = await quotePrices(tx, settings, pricedLines, customerId, type, input.isPanBill === true);
       let grossTotal = 0;
@@ -2411,6 +2493,13 @@ export async function createDeliveryLog(
         const product = deliveryProductMap.get(item.productId);
         if (!product) throw new Error(`Line ${index + 1} references a product that isn't in the catalogue.`);
         const unit = resolveUnit(product, item.unitName);
+        const selectedPack = product.units.find((entry) => entry.name === unit.unitName);
+        if (selectedPack && (packUse(selectedPack) === "PURCHASE" || packUse(selectedPack) === "RETAIL")) {
+          throw new Error(`${product.name} is unavailable in that wholesale unit.`);
+        }
+        if (selectedPack && packUse(selectedPack) !== null && !Number.isSafeInteger(quantity)) {
+          throw new Error(`Enter a whole number of ${unit.unitName} packs for ${product.name}.`);
+        }
         return {
           productId: item.productId,
           quantity: round2(quantity * unit.factor),

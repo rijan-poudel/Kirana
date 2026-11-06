@@ -61,6 +61,10 @@ export function KhataCustomerDialog({
       return;
     }
 
+    if (!phone.trim()) {
+      toast.error(t("Enter the customer’s phone number.", "ग्राहकको फोन नम्बर लेख्नुहोस्।"));
+      return;
+    }
     const limit = parseOptionalNumber(creditLimitStr);
     if ("error" in limit) {
       toast.error(t("Enter a valid credit limit, or leave it blank.", "मान्य उधारो सीमा लेख्नुहोस् वा खाली राख्नुहोस्।"));
@@ -144,11 +148,12 @@ export function KhataCustomerDialog({
 
             <div className="space-y-1">
               <label htmlFor={`${fieldId}-phone`} className="text-xs font-semibold text-ink-muted">
-                {t("Phone number (optional)", "फोन नम्बर (वैकल्पिक)")}
+                {t("Phone number", "फोन नम्बर")}
               </label>
               <Input
                 id={`${fieldId}-phone`}
                 type="tel"
+                required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="98XXXXXXXX"

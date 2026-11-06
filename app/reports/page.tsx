@@ -145,7 +145,7 @@ export default async function ReportsPage({
         sellAs: true,
         manufacturingDate: true,
         expiryDate: true,
-        units: { select: { id: true, name: true, factor: true }, orderBy: { factor: "desc" } },
+        units: { select: { id: true, name: true, factor: true, wholesaleOnly: true, wholesalePrice: true, usage: true, retailPrice: true }, orderBy: { factor: "desc" } },
       },
       orderBy: { stockQuantity: "asc" },
     }),
@@ -205,7 +205,7 @@ export default async function ReportsPage({
     lowStockAt: p.lowStockAt,
     manufacturingDate: p.manufacturingDate?.toISOString() ?? null,
     expiryDate: p.expiryDate?.toISOString() ?? null,
-    units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor })),
+    units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor, wholesaleOnly: u.wholesaleOnly, wholesalePrice: u.wholesalePrice, usage: u.usage, retailPrice: u.retailPrice })),
   }));
 
   const customerData: CustomerOption[] = allCustomers.map((c) => ({

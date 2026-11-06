@@ -20,6 +20,7 @@ import { Chip } from "@/components/ui/chip";
 import type { CustomerOption } from "@/lib/types";
 import { formatNPR } from "@/lib/format";
 import { buildReminderText, whatsappLink } from "@/lib/statement";
+import { BulkEntryDialog } from "@/components/bulk-entry-dialog";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { SummaryDisclosure } from "@/components/summary-disclosure";
@@ -130,7 +131,8 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         }
         icon={<BookUser className="h-6 w-6" />}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <BulkEntryDialog kind="customers" />
             <Button onClick={() => setCustomerFormTarget({ mode: "new" })}>
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
                 <Plus className="h-3.5 w-3.5" />

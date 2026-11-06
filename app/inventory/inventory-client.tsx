@@ -25,6 +25,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { BulkEntryDialog } from "@/components/bulk-entry-dialog";
 import { PageHeader } from "@/components/page-header";
 import { InventorySubNav } from "@/components/sub-nav";
 import { StatCard } from "@/components/stat-card";
@@ -255,7 +256,8 @@ export default function InventoryClient({
         }
         icon={<Package className="h-6 w-6" />}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <BulkEntryDialog kind="products" />
             <Button onClick={() => setProductFormTarget("new")}>
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
                 <Plus className="h-3.5 w-3.5" />

@@ -43,7 +43,7 @@ export default async function DeliveryPage() {
     lowStockAt: p.lowStockAt,
     manufacturingDate: p.manufacturingDate?.toISOString() ?? null,
     expiryDate: p.expiryDate?.toISOString() ?? null,
-    units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor })),
+    units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor, wholesaleOnly: u.wholesaleOnly, wholesalePrice: u.wholesalePrice, usage: u.usage, retailPrice: u.retailPrice })),
   }));
 
   return <DeliveryClient logs={logs} customers={customers} products={products} />;

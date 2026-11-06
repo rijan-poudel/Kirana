@@ -13,6 +13,7 @@ import { useLanguage } from "@/components/language";
 import { adjustStock } from "@/actions/shop-actions";
 import type { BooksAction } from "@/components/use-books-action";
 import SupplierPicker from "@/app/supplier-picker";
+import { packUse } from "@/lib/selling-units";
 import { newOperationId } from "@/lib/operation-id";
 
 export function StockAdjustDialog({
@@ -35,7 +36,10 @@ export function StockAdjustDialog({
   const unitOptions = [{ name: product.baseUnit, factor: 1 }, ...product.units];
   const [adjustment, setAdjustment] = useState<"DAMAGE" | "RETURN" | "INCREASE" | "DECREASE">("DAMAGE");
   const [quantity, setQuantity] = useState(initialQuantity ? String(initialQuantity) : "");
-  const [unitName, setUnitName] = useState(unitOptions.some((unit) => unit.name === initialUnit) ? initialUnit! : product.baseUnit);
+  const [unitName, setUnitName] = useState(() => {
+    if (initialUnit && unitOptions.some((unit) => unit.name === initialUnit)) return initialUnit;
+    return (receiving ? product.units.find((unit) => packUse(unit) === "PURCHASE")?.name : undefined) ?? product.baseUnit;
+  });
   const [supplierId, setSupplierId] = useState(() => suppliers.some((supplier) => supplier.id === initialSupplierId) ? initialSupplierId! : "");
   const [newSuppliers, setNewSuppliers] = useState<SupplierOption[]>([]);
   const [supplierBillNo, setSupplierBillNo] = useState("");
@@ -50,7 +54,9 @@ export function StockAdjustDialog({
   const parsedCost = parseOptionalNumber(costTotal);
   const parsedLandedCost = parseOptionalNumber(landedCost);
   const cost = "value" in parsedCost ? round2(parsedCost.value ?? 0) : 0;
-  const factor = unitOptions.find((unit) => unit.name === unitName)?.factor ?? 1;
+  const selectedUnit = unitOptions.find((unit) => unit.name === unitName);
+  const factor = selectedUnit?.factor ?? 1;
+  const wholePack = receiving && !!selectedUnit && packUse(selectedUnit) !== null;
   const direction = receiving || adjustment === "INCREASE" ? 1 : -1;
   const delta = "value" in parsedQty && parsedQty.value > 0 ? round2(parsedQty.value * factor * direction) : 0;
   const projected = round2(product.stockQuantity + delta);
@@ -62,6 +68,10 @@ export function StockAdjustDialog({
     if (submitting || tooMuch) return;
     if ("error" in parsedQty || parsedQty.value <= 0 || delta === 0) {
       toast.error(t("Enter a quantity that changes stock.", "स्टक परिवर्तन हुने मात्रा लेख्नुहोस्।"));
+      return;
+    }
+    if (wholePack && !Number.isSafeInteger(parsedQty.value)) {
+      toast.error(t("Enter a whole number of packs.", "प्याकको पूरा सङ्ख्या लेख्नुहोस्।"));
       return;
     }
     if (receiving && ("error" in parsedCost || "error" in parsedLandedCost)) {
@@ -138,7 +148,7 @@ export function StockAdjustDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <FormField label={t("Quantity", "मात्रा")} htmlFor={`${id}-qty`}>
-              <Input id={`${id}-qty`} required autoFocus type="number" inputMode="decimal" step="any" min="0" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+              <Input id={`${id}-qty`} required autoFocus type="number" inputMode={wholePack ? "numeric" : "decimal"} step={wholePack ? 1 : "any"} min="0" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
             </FormField>
             <FormField label={t("Unit", "एकाइ")} htmlFor={`${id}-unit`}>
               <select id={`${id}-unit`} value={unitName} onChange={(event) => setUnitName(event.target.value)} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm">
@@ -170,7 +180,7 @@ export function StockAdjustDialog({
                   </FormField>
                 )}
                 <FormField
-                  label={t("Supplier purchase cost (Rs.)", "जम्मा लागत (रु.)")}
+                  label={t("Total paid to supplier for this receipt (Rs.)", "यो प्राप्तिको जम्मा खरिद लागत (रु.)")}
                   htmlFor={`${id}-cost`}
                   hint={cost <= 0
                     ? t("Receiving without cost pauses sales of this item until its stock cost is entered.", "लागत नलेखी स्टक थप्दा लागत लेखेसम्म यो सामान बेच्न मिल्दैन।")
@@ -185,6 +195,12 @@ export function StockAdjustDialog({
                 >
                   <Input id={`${id}-landed`} type="number" inputMode="decimal" step="0.01" min="0" value={landedCost} onChange={(event) => setLandedCost(event.target.value)} />
                 </FormField>
+                {delta > 0 && cost > 0 && "value" in parsedLandedCost && (
+                  <p className="text-xs text-ink-muted">
+                    {t("Cost of this receipt per", "यो प्राप्तिको प्रति एकाइ लागत")} {product.baseUnit}{" "}
+                    <strong>{formatNPR((cost + (parsedLandedCost.value ?? 0)) / delta)}</strong>
+                  </p>
+                )}
                 {supplierId && cost > 0 && (
                   <FormField
                     label={t("Supplier payment", "सप्लायर भुक्तानी")}

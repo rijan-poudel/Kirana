@@ -13,26 +13,15 @@ export interface CartLine {
   suggestionExpired?: boolean;
 }
 import { CART_STORAGE_KEY, PINNED_CUSTOMER_STORAGE_KEY } from "@/lib/constants";
+import { catalogSellingRate, preferredSellingUnit } from "@/lib/selling-units";
 import { round2 } from "@/lib/format";
-
-export function unitOptions(product: ProductCardData) {
-  return [
-    { name: product.baseUnit, factor: 1 },
-    ...product.units.map((u) => ({ name: u.name, factor: u.factor })),
-  ];
-}
-
-export function unitFactor(product: ProductCardData, unitName: string) {
-  return unitOptions(product).find((u) => u.name === unitName)?.factor ?? 1;
-}
 
 export function defaultRate(
   product: ProductCardData,
   unitName: string,
   mode: PriceMode
 ): number {
-  const price = mode === "wholesale" ? product.wholesalePrice : product.retailPrice;
-  return round2(price * unitFactor(product, unitName));
+  return catalogSellingRate(product, unitName, mode);
 }
 
 export function cartLineTotal(line: CartLine) {
@@ -114,7 +103,7 @@ export function useCart(products: ProductCardData[], mode: PriceMode) {
     chosenUnit?: string,
     overrideRate?: number
   ) {
-    const unitName = chosenUnit ?? product.baseUnit;
+    const unitName = chosenUnit ?? preferredSellingUnit(product, mode);
     const rate = overrideRate ?? defaultRate(product, unitName, mode);
     const lineKey = `${product.id}:${unitName}`;
 

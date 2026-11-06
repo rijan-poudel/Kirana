@@ -34,7 +34,7 @@ process.env.DATABASE_URL = `file:${scratch}`;
 execSync("npx prisma db push --skip-generate", { cwd: path.resolve(import.meta.dirname, ".."), stdio: "pipe", env: process.env });
 
 const prisma = (await import("@/lib/prisma")).default;
-const { checkout, getCartPrices, voidTransaction, editTransaction, recordPayment, settleDelivery, recordSupplierPayment, adjustStock, countStock } = await import("@/actions/shop-actions");
+const { checkout, createCustomer, createDeliveryLog, getCartPrices, importBulkEntries, voidTransaction, editTransaction, recordPayment, settleDelivery, recordSupplierPayment, adjustStock, countStock } = await import("@/actions/shop-actions");
 const { saleCost } = await import("@/lib/sale-cost");
 const { savePricingSetting } = await import("@/actions/pricing-actions");
 const { openShift, closeShift } = await import("@/actions/shift-actions");
@@ -332,6 +332,79 @@ try {
     ...sale, items: [{ productId: vatProduct.id, quantity: 0.01 }], isPanBill: true, paidAmount: 0.05,
   });
   check("booked VAT rounding cannot take a sale below cost", !vatRounded.ok && vatRounded.error.includes("After VAT"));
+
+  console.log("bulk entry — required phone and shared pack stock");
+  const noPhone = await createCustomer({ name: "Missing phone", phone: "", address: "" });
+  check("single customer entry requires a phone", !noPhone.ok && noPhone.error.includes("phone"));
+  const noCheckoutPhone = await checkout({
+    ...sale, newCustomer: { name: "Missing checkout phone", phone: "", address: "" },
+    items: [{ productId: vatProduct.id, quantity: 1 }], paidAmount: 5,
+  });
+  check("checkout customer entry requires a phone", !noCheckoutPhone.ok && noCheckoutPhone.error.includes("phone"));
+  const invalidBatch = await importBulkEntries("customers", "Bulk Valid\t9800000123\nBulk Invalid\t");
+  check("an invalid customer row is identified", !invalidBatch.ok && invalidBatch.error.includes("Row 2"));
+  eq("an invalid batch saves no customers", await prisma.customer.count({ where: { name: "Bulk Valid" } }), 0);
+  const validBatch = await importBulkEntries("customers", "Name\tPhone\tAddress\nBulk Valid\t9800000123\tMain Road\nBulk Other\t9800000456");
+  eq("two customers save together", validBatch.ok && validBatch.data.count, 2);
+  eq("repeating a saved customer is blocked", (await importBulkEntries("customers", "bulk valid\t9800-000123")).ok, false);
+
+  const kitkatRow = "Bulk KitKat\tSnacks\t1000001\tpacket\t35\t50\t120\tBox\t12\t500";
+  const anotherRow = "Bulk Biscuit\tSnacks\t1000002\tpacket\t20\t30\t60";
+  const productBatch = await importBulkEntries("products", `${kitkatRow}\n${anotherRow}`);
+  eq("two products save together", productBatch.ok && productBatch.data.count, 2);
+  const kitkat = await prisma.product.findUniqueOrThrow({ where: { barcode: "1000001" } });
+  eq("bulk product writes opening stock to the ledger", (await prisma.stockMove.findFirst({ where: { productId: kitkat.id, reason: "OPENING" } }))?.delta, 120);
+  const duplicateProduct = await importBulkEntries("products", `Extra\tSnacks\t1000003\tpacket\t20\t30\n${kitkatRow}`);
+  check("a repeated barcode identifies its row", !duplicateProduct.ok && duplicateProduct.error.includes("Row 2"));
+  eq("duplicate barcode rolls back earlier new products", await prisma.product.count({ where: { barcode: "1000003" } }), 0);
+  const retailPack = await checkout({ ...sale, items: [{ productId: kitkat.id, quantity: 1, unitName: "Box" }], paidAmount: 500 });
+  eq("retail checkout rejects a wholesale-only box", retailPack.ok, false);
+  const fractionalPack = await checkout({
+    ...sale, type: "WHOLESALE", items: [{ productId: kitkat.id, quantity: 0.5, unitName: "Box" }], paidAmount: 250,
+  });
+  eq("wholesale checkout rejects a fractional box", fractionalPack.ok, false);
+  const boxSale = await checkout({
+    ...sale, type: "WHOLESALE", items: [{ productId: kitkat.id, quantity: 1, unitName: "Box" }], paidAmount: 500,
+  });
+  eq("wholesale box charges the exact configured price", boxSale.ok && boxSale.data.totalAmount, 500);
+  const packetSale = await checkout({ ...sale, items: [{ productId: kitkat.id, quantity: 1 }], paidAmount: 50 });
+  eq("retail packet charges the retail unit price", packetSale.ok && packetSale.data.totalAmount, 50);
+  eq("one box and one packet deduct 13 from the same stock", (await prisma.product.findUniqueOrThrow({ where: { id: kitkat.id } })).stockQuantity, 107);
+  eq("loose packets keep their retail price unless a loose wholesale price is set", kitkat.wholesalePrice, 50);
+  const packDelivery = await createDeliveryLog({
+    driverName: "Test driver", destinationClient: "Test shop", itemsSummary: "One KitKat box", totalValue: 500,
+    items: [{ productId: kitkat.id, quantity: 1, unitName: "Box", unitPrice: 500 }],
+  });
+  eq("delivery can reserve one wholesale box", packDelivery.ok, true);
+  const deliveredBox = await prisma.deliveryItem.findFirst({ where: { productId: kitkat.id } });
+  eq("delivery reserves 12 packets for one box", deliveredBox?.quantity, 12);
+  eq("delivery keeps the exact box price", deliveredBox?.subtotal, 500);
+
+
+  const crackerRow = [
+    "Potato cracker", "Snacks", "1000004", "pcs", "8", "15", "0", "", "", "", "",
+    "ct|120|purchase; box|12|wholesale|132; poka|24|wholesale|264; mala|6|retail|80",
+  ].join("\t");
+  eq("one bulk product can define four independent pack sizes", (await importBulkEntries("products", crackerRow)).ok, true);
+  const cracker = await prisma.product.findUniqueOrThrow({ where: { barcode: "1000004" } });
+  const receiptInput = { productId: cracker.id, mode: "PURCHASE" as const };
+  eq("one carton adds 120 pieces", (await adjustStock({ ...receiptInput, quantity: 1, unitName: "ct", costTotal: 960 })).ok, true);
+  eq("two cheaper boxes can be received separately", (await adjustStock({ ...receiptInput, quantity: 2, unitName: "box", costTotal: 120 })).ok, true);
+  const receivedCracker = await prisma.product.findUniqueOrThrow({ where: { id: cracker.id } });
+  eq("carton and box receipts share stock", receivedCracker.stockQuantity, 144);
+  eq("the actual supplier bill drives weighted cost", receivedCracker.costPrice, 7.5);
+  const crackerItems = [{ productId: cracker.id, quantity: 1, unitName: "ct" }];
+  const receiveOnlyQuote = await getCartPrices({ items: crackerItems, customerId: null, type: "WHOLESALE", vat: false });
+  eq("receiving-only carton is unavailable at wholesale checkout", receiveOnlyQuote.ok, false);
+  const retailMala = await checkout({
+    ...sale, items: [{ productId: cracker.id, quantity: 1, unitName: "mala" }, { productId: cracker.id, quantity: 1 }], paidAmount: 95,
+  });
+  eq("retail checkout can sell a mala and a loose piece", retailMala.ok && retailMala.data.totalAmount, 95);
+  const wholesalePoka = await checkout({
+    ...sale, type: "WHOLESALE", items: [{ productId: cracker.id, quantity: 1, unitName: "poka" }], paidAmount: 264,
+  });
+  eq("wholesale checkout can sell a poka", wholesalePoka.ok && wholesalePoka.data.totalAmount, 264);
+  eq("all pack sales draw down the same piece stock", (await prisma.product.findUniqueOrThrow({ where: { id: cracker.id } })).stockQuantity, 113);
 
   console.log("pricing — owner policy, quote precedence, and personalised offers");
   const rice = await prisma.product.create({

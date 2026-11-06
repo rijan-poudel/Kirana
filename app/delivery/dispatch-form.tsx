@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogSellingRate, preferredSellingUnit } from "@/lib/selling-units";
 import { useState, useMemo, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { formatNPR } from "@/lib/format";
@@ -48,7 +49,7 @@ export function DispatchForm({
   const [itemsSummary, setItemsSummary] = useState("");
   const [totalValue, setTotalValue] = useState("");
   const [selectedItems, setSelectedItems] = useState<
-    { productId: string; productName: string; quantity: string; unit: string; price: number }[]
+    { productId: string; productName: string; quantity: string; unit: string; price: number; wholePack: boolean }[]
   >([]);
   const [productSearch, setProductSearch] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -61,20 +62,22 @@ export function DispatchForm({
     const q = productSearch.toLowerCase();
     return products
       .filter((p) => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q))
-      .filter((p) => p.wholesalePrice > 0)
+      .filter((p) => p.sellAs !== "RETAIL" && catalogSellingRate(p, preferredSellingUnit(p, "wholesale"), "wholesale") > 0)
       .filter((p) => !selectedItems.some((s) => s.productId === p.id))
       .slice(0, 5);
   }, [products, productSearch, selectedItems]);
 
   function addItem(product: ProductCardData) {
+    const unit = preferredSellingUnit(product, "wholesale");
     setSelectedItems((prev) => [
       ...prev,
       {
         productId: product.id,
         productName: product.name,
         quantity: "1",
-        unit: product.baseUnit,
-        price: product.wholesalePrice,
+        unit,
+        price: catalogSellingRate(product, unit, "wholesale"),
+        wholePack: unit !== product.baseUnit,
       },
     ]);
     setProductSearch("");
@@ -120,6 +123,10 @@ export function DispatchForm({
         const q = parseInputNumber(item.quantity);
         if ("error" in q) {
           errs.items = t("Every item needs a valid quantity.", "सबै सामानको परिमाण ठीक हुनुपर्छ।");
+          break;
+        }
+        if (item.wholePack && !Number.isSafeInteger(q.value)) {
+          errs.items = t("Enter a whole number of boxes or packs.", "बक्स वा प्याकको पूरा सङ्ख्या लेख्नुहोस्।");
           break;
         }
         if (q.value <= 0) {
@@ -371,7 +378,7 @@ export function DispatchForm({
               >
                 <span className="font-semibold text-ink">{p.name}</span>
                 <span className="text-ink-muted">
-                  {formatNPR(p.wholesalePrice)} / {p.baseUnit} · Stock: {p.stockQuantity}
+                  {formatNPR(catalogSellingRate(p, preferredSellingUnit(p, "wholesale"), "wholesale"))} / {preferredSellingUnit(p, "wholesale")} · Stock: {p.stockQuantity} {p.baseUnit}
                 </span>
               </button>
             ))}
@@ -399,15 +406,15 @@ export function DispatchForm({
                     <Input
                       type="number"
                       inputMode="decimal"
-                      min="0.01"
-                      step="any"
+                      min={item.wholePack ? 1 : 0.01}
+                      step={item.wholePack ? 1 : "any"}
                       value={item.quantity}
                       onChange={(e) => updateItemQty(idx, e.target.value)}
                       aria-label={`Quantity of ${item.productName}`}
                       className="h-7 w-18 rounded-lg border border-border text-right text-xs"
                     />
                   </td>
-                  <td className="px-3 py-2 text-right text-ink-muted">{formatNPR(item.price)}</td>
+                  <td className="px-3 py-2 text-right text-ink-muted">{formatNPR(item.price)} / {item.unit}</td>
                   <td className="px-2 py-2 text-center">
                     <button
                       type="button"

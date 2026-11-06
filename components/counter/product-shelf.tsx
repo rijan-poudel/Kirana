@@ -1,5 +1,6 @@
 "use client";
 
+import { canAddSellingUnit, catalogSellingRate, preferredSellingUnit, sellingUnits } from "@/lib/selling-units";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Boxes,
@@ -19,6 +20,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +39,7 @@ export function ProductShelf({
   mode,
   onModeChange,
   onAddToCart,
+  availableStock,
   onOpenScanner,
   scannerOpen,
   onOpenReturn,
@@ -50,7 +53,8 @@ export function ProductShelf({
   quickIds: string[];
   mode: PriceMode;
   onModeChange: (m: PriceMode) => void;
-  onAddToCart: (p: ProductCardData) => void;
+  onAddToCart: (product: ProductCardData, unit?: string) => boolean;
+  availableStock: ReadonlyMap<string, number>;
   onOpenScanner: () => void;
   scannerOpen?: boolean;
   onOpenReturn?: () => void;
@@ -59,7 +63,9 @@ export function ProductShelf({
   scanFlash: boolean;
   className?: string;
 }) {
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
+  const [packProductId, setPackProductId] = useState<string | null>(null);
+  const packProduct = products.find((product) => product.id === packProductId);
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [displayLimit, setDisplayLimit] = useState(80);
@@ -190,61 +196,13 @@ export function ProductShelf({
       const trimmed = query.trim();
       if (!trimmed) return;
 
-      // 1. Check exact barcode match first
-      const barcodeMatch = products.find(
-        (p) => p.barcode?.trim().toLowerCase() === trimmed.toLowerCase() &&
-          (p.sellAs === "BOTH" || p.sellAs === (mode === "retail" ? "RETAIL" : "WHOLESALE"))
-      );
-      if (barcodeMatch) {
-        if (barcodeMatch.stockQuantity <= 0) {
-          toast.warning(
-            lang === "ne"
-              ? `${barcodeMatch.name} स्टकमा छैन (० ${barcodeMatch.baseUnit})। पहिले स्टक थप्नुहोस्।`
-              : `${barcodeMatch.name} is out of stock (0 ${barcodeMatch.baseUnit}). Please receive stock in Inventory.`
-          );
-          return;
-        }
-        playScanBeep();
-        onAddToCart(barcodeMatch);
-        setQuery("");
-        return;
-      }
-
-      // 2. Check exact name match
-      const exactNameMatch = filteredProducts.find(
-        (p) => p.name.trim().toLowerCase() === trimmed.toLowerCase()
-      );
-      if (exactNameMatch) {
-        if (exactNameMatch.stockQuantity <= 0) {
-          toast.warning(
-            lang === "ne"
-              ? `${exactNameMatch.name} स्टकमा छैन (० ${exactNameMatch.baseUnit})। पहिले स्टक थप्नुहोस्।`
-              : `${exactNameMatch.name} is out of stock (0 ${exactNameMatch.baseUnit}). Please receive stock in Inventory.`
-          );
-          return;
-        }
-        playScanBeep();
-        onAddToCart(exactNameMatch);
-        setQuery("");
-        return;
-      }
-
-      // 3. If there is exactly 1 visible product matching the search
-      if (filteredProducts.length === 1) {
-        const singleMatch = filteredProducts[0];
-        if (singleMatch.stockQuantity <= 0) {
-          toast.warning(
-            lang === "ne"
-              ? `${singleMatch.name} स्टकमा छैन (० ${singleMatch.baseUnit})।`
-              : `${singleMatch.name} is out of stock (0 ${singleMatch.baseUnit}).`
-          );
-          return;
-        }
-        playScanBeep();
-        onAddToCart(singleMatch);
-        setQuery("");
-        return;
-      }
+      const term = trimmed.toLowerCase();
+      const match = products.find((product) =>
+        product.barcode?.trim().toLowerCase() === term &&
+        (product.sellAs === "BOTH" || product.sellAs === (mode === "retail" ? "RETAIL" : "WHOLESALE"))
+      ) ?? filteredProducts.find((product) => product.name.trim().toLowerCase() === term)
+        ?? (filteredProducts.length === 1 ? filteredProducts[0] : undefined);
+      if (match && onAddToCart(match)) setQuery("");
     }
   }
 
@@ -425,7 +383,8 @@ export function ProductShelf({
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
               {quickProducts.map((p) => {
                 const theme = getCategoryTheme(p.category);
-                const price = mode === "wholesale" ? p.wholesalePrice : p.retailPrice;
+                const unit = preferredSellingUnit(p, mode);
+                const price = catalogSellingRate(p, unit, mode);
                 return (
                   <button
                     key={p.id}
@@ -437,7 +396,7 @@ export function ProductShelf({
                       theme.border
                     )}
                   >
-                    <span className="font-semibold text-ink [overflow-wrap:anywhere]">{p.name}</span>
+                    <span className="font-semibold text-ink [overflow-wrap:anywhere]">{p.name}{unit !== p.baseUnit ? ` · ${unit}` : ""}</span>
                     <Amount value={price} size="sm" color="brand" weight="bold" />
                     <span className="flex h-4 w-4 items-center justify-center rounded-full bg-brand/10 text-brand group-hover:bg-brand group-hover:text-brand-foreground transition-colors">
                       <Plus className="h-3 w-3" />
@@ -453,24 +412,18 @@ export function ProductShelf({
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
           {visibleProducts.map((product) => {
             const theme = getCategoryTheme(product.category);
-            const price = mode === "wholesale" ? product.wholesalePrice : product.retailPrice;
+            const unit = preferredSellingUnit(product, mode);
+            const price = catalogSellingRate(product, unit, mode);
             const isLowStock = product.stockQuantity <= product.lowStockAt;
-            const isOut = product.stockQuantity <= 0;
+            const options = sellingUnits(product, mode);
+            const defaultUnit = options.find((entry) => entry.name === unit);
+            const available = availableStock.get(product.id) ?? product.stockQuantity;
+            const isOut = !defaultUnit || !canAddSellingUnit(available, defaultUnit);
 
             return (
               <div
                 key={product.id}
-                onClick={() => {
-                  if (isOut) {
-                    toast.warning(
-                      lang === "ne"
-                        ? `${product.name} स्टकमा छैन (० ${product.baseUnit})। पहिले स्टक थप्नुहोस्।`
-                        : `${product.name} is out of stock (0 ${product.baseUnit}). Please receive stock in Inventory before selling.`
-                    );
-                    return;
-                  }
-                  onAddToCart(product);
-                }}
+                onClick={() => onAddToCart(product)}
                 className={cn(
                   "group relative flex flex-col justify-between rounded-2xl border p-2.5 sm:p-3 transition-all duration-150 select-none cursor-pointer",
                   theme.bg,
@@ -512,10 +465,19 @@ export function ProductShelf({
                     <h4 className="font-heading text-sm font-bold text-ink line-clamp-2 leading-snug">
                       {product.name}
                     </h4>
-                    {product.units.length > 0 && (
-                      <p className="mt-0.5 text-xs text-ink-muted line-clamp-1">
-                        {product.units.map((u) => `${u.name}×${u.factor}`).join(", ")}
-                      </p>
+                    {options.length > 1 && (
+                      <button
+                        type="button"
+                        className="mt-1 inline-flex min-h-7 items-center gap-1 rounded border border-border px-1.5 text-xs font-medium text-ink hover:bg-surface-muted"
+                        aria-label={t(`Choose a selling unit for ${product.name}`, `${product.name} को बिक्री एकाइ छान्नुहोस्`)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setPackProductId(product.id);
+                        }}
+                      >
+                        <Boxes size={13} />
+                        {t("Choose unit", "एकाइ छान्नुहोस्")}
+                      </button>
                     )}
                   </div>
                 </div>
@@ -523,7 +485,7 @@ export function ProductShelf({
                 {/* Bottom: Price & Quick Add Button */}
                 <div className="flex items-end justify-between border-t border-border/40 pt-2">
                   <div>
-                    <Amount value={price} size="lg" color="brand" weight="bold" />
+                    <Amount value={price} size="lg" color="brand" weight="bold" />{unit !== product.baseUnit && <span className="text-xs text-ink-muted"> / {unit}</span>}
                     <div className="mt-0.5 text-xs font-medium text-ink-muted">
                       {formatQuantity(product.stockQuantity)} {product.baseUnit}
                     </div>
@@ -531,16 +493,9 @@ export function ProductShelf({
 
                   <button
                     type="button"
+                    disabled={isOut}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (isOut) {
-                        toast.warning(
-                          lang === "ne"
-                            ? `${product.name} स्टकमा छैन (० ${product.baseUnit})।`
-                            : `${product.name} is out of stock (0 ${product.baseUnit}).`
-                        );
-                        return;
-                      }
                       onAddToCart(product);
                     }}
                     className={cn(
@@ -549,7 +504,8 @@ export function ProductShelf({
                         ? "bg-surface-muted text-ink-muted opacity-60"
                         : "bg-brand text-brand-foreground group-hover:scale-110 active:scale-95"
                     )}
-                    title={isOut ? "Out of stock" : `Add 1 ${product.baseUnit} to bill`}
+                    aria-label={t(`Add one ${unit} of ${product.name}`, `${product.name} को एक ${unit} थप्नुहोस्`)}
+                    title={isOut ? "Out of stock" : `Add 1 ${unit} to bill`}
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
@@ -558,6 +514,42 @@ export function ProductShelf({
             );
           })}
         </div>
+
+        {packProduct && (
+          <Dialog open onOpenChange={(open) => { if (!open) setPackProductId(null); }}>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>{packProduct.name}</DialogTitle>
+                <DialogDescription>
+                  {t("Choose one unit to add to this bill.", "बिलमा थप्ने एकाइ छान्नुहोस्।")}
+                </DialogDescription>
+              </DialogHeader>
+              <p className="text-xs text-ink-muted">
+                {t("Available after this cart", "यो बिलपछि उपलब्ध")}{" "}
+                <strong>{formatQuantity(Math.max(0, availableStock.get(packProduct.id) ?? packProduct.stockQuantity))} {packProduct.baseUnit}</strong>
+              </p>
+              <div className="grid max-h-[50vh] gap-2 overflow-y-auto">
+                {sellingUnits(packProduct, mode).map((unit) => {
+                  const canAdd = canAddSellingUnit(availableStock.get(packProduct.id) ?? packProduct.stockQuantity, unit);
+                  return (
+                    <Button
+                      key={unit.name}
+                      variant="outline"
+                      disabled={!canAdd}
+                      className="min-h-11 justify-between gap-3"
+                      onClick={() => { if (onAddToCart(packProduct, unit.name)) setPackProductId(null); }}
+                    >
+                      <span>{unit.name}{unit.factor !== 1 && ` × ${formatQuantity(unit.factor)} ${packProduct.baseUnit}`}</span>
+                      <span>{canAdd
+                        ? formatNPR(catalogSellingRate(packProduct, unit.name, mode))
+                        : t("Insufficient stock", "स्टक अपर्याप्त")}</span>
+                    </Button>
+                  );
+                })}
+              </div>
+            </DialogContent>
+          </Dialog>
+        )}
 
         {/* Show more button if list is paginated */}
         {filteredProducts.length > displayLimit && (

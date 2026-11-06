@@ -40,7 +40,7 @@ export default async function CounterPage() {
     lowStockAt: p.lowStockAt,
     manufacturingDate: p.manufacturingDate?.toISOString() ?? null,
     expiryDate: p.expiryDate?.toISOString() ?? null,
-    units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor })),
+    units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor, wholesaleOnly: u.wholesaleOnly, wholesalePrice: u.wholesalePrice, usage: u.usage, retailPrice: u.retailPrice })),
     imageUrl: p.imageUrl,
   }));
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogSellingRate, sellingUnits } from "@/lib/selling-units";
 import { useEffect, useMemo, useState } from "react";
 import { BadgePercent, IndianRupee, Loader2, Minus, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -296,7 +297,7 @@ export default function EditBillDialog({
                   const n = lineNumbers(line);
                   const ceiling = product ? product.stockQuantity + line.soldBase : Infinity;
                   const overCeiling = n.baseQty > ceiling;
-                  const shelfRate = product ? (isWholesale ? product.wholesalePrice : product.retailPrice) * line.factor : line.rate;
+                  const shelfRate = product ? catalogSellingRate(product, line.unitName, isWholesale ? "wholesale" : "retail") : line.rate;
                   const lineKey = `${line.productId}-${line.unitName}`;
                   const qtyValue = cellDraft?.key === lineKey && cellDraft.field === "qty" ? cellDraft.value : String(line.quantity);
                   const rateValue = cellDraft?.key === lineKey && cellDraft.field === "rate" ? cellDraft.value : String(line.rate);
@@ -367,8 +368,11 @@ export default function EditBillDialog({
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
+                              {product && !isWholesale && !sellingUnits(product, "retail").some((unit) => unit.name === line.unitName) && (
+                                <SelectItem value={line.unitName}>{line.unitName}</SelectItem>
+                              )}
                               {product &&
-                                unitOptions(product).map((u) => (
+                                sellingUnits(product, isWholesale ? "wholesale" : "retail").map((u) => (
                                    <SelectItem key={u.name} value={u.name}>
                                     {u.name}
                                   </SelectItem>

@@ -1,5 +1,6 @@
 "use client";
 
+import { packUse } from "@/lib/selling-units";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Camera, Image as ImageIcon, Loader2, Plus, Trash2, X as CloseIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -42,7 +43,7 @@ export function ProductDialog({
   const [stockQuantity, setStockQuantity] = useState("");
   const [lowStockAt, setLowStockAt] = useState(String(DEFAULT_LOW_STOCK_AT));
   const [sellAs, setSellAs] = useState<SellAs>("BOTH");
-  const [units, setUnits] = useState<{ name: string; factor: string }[]>([]);
+  const [units, setUnits] = useState<{ name: string; factor: string; usage: string; wholesalePrice: string; retailPrice: string }[]>([]);
   const [expiryDate, setExpiryDate] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -78,7 +79,7 @@ export function ProductDialog({
       setStockQuantity(String(target.stockQuantity));
       setLowStockAt(String(target.lowStockAt));
       setSellAs(target.sellAs as SellAs);
-      setUnits(target.units.map((u) => ({ name: u.name, factor: String(u.factor) })));
+      setUnits(target.units.map((u) => ({ name: u.name, factor: String(u.factor), usage: packUse(u) ?? "", wholesalePrice: u.wholesalePrice == null ? "" : String(u.wholesalePrice), retailPrice: u.retailPrice == null ? "" : String(u.retailPrice) })));
       setExpiryDate(target.expiryDate ? target.expiryDate.split("T")[0] : "");
       setImageUrl(target.imageUrl || "");
     }
@@ -87,7 +88,7 @@ export function ProductDialog({
   if (!target) return null;
 
   function addUnitRow() {
-    setUnits((prev) => [...prev, { name: "", factor: "" }]);
+    setUnits((prev) => [...prev, { name: "", factor: "", usage: "", wholesalePrice: "", retailPrice: "" }]);
   }
 
   function removeUnitRow(idx: number) {
@@ -171,13 +172,15 @@ export function ProductDialog({
       return;
     }
 
-    const rPrice = parseInputNumber(retailPrice);
+    const rPrice = retailPrice.trim() ? parseInputNumber(retailPrice) : { value: 0 };
     if ("error" in rPrice) {
       toast.error(rPrice.error);
       return;
     }
 
-    const wPrice = wholesalePrice.trim() ? parseInputNumber(wholesalePrice) : rPrice;
+    const wPrice = wholesalePrice.trim()
+      ? parseInputNumber(wholesalePrice)
+      : sellAs === "RETAIL" || units.some((unit) => unit.usage === "WHOLESALE" || unit.usage === "BOTH") ? { value: 0 } : rPrice;
     if ("error" in wPrice) {
       toast.error(wPrice.error);
       return;
@@ -201,7 +204,11 @@ export function ProductDialog({
     // Validated pack units
     const validUnits = units
       .filter((u) => u.name.trim() && parseFloat(u.factor) > 0)
-      .map((u) => ({ name: u.name.trim(), factor: parseFloat(u.factor) }));
+      .map((u) => ({
+        name: u.name.trim(), factor: parseFloat(u.factor), usage: u.usage || null,
+        retailPrice: u.retailPrice.trim() ? Number(u.retailPrice) : null,
+        wholesalePrice: u.wholesalePrice.trim() ? Number(u.wholesalePrice) : null,
+      }));
 
     const input: ProductInput = {
       name: name.trim(),
@@ -255,13 +262,15 @@ export function ProductDialog({
       return;
     }
 
-    const rPrice = parseInputNumber(retailPrice);
+    const rPrice = retailPrice.trim() ? parseInputNumber(retailPrice) : { value: 0 };
     if ("error" in rPrice) {
       toast.error(rPrice.error);
       return;
     }
 
-    const wPrice = wholesalePrice.trim() ? parseInputNumber(wholesalePrice) : rPrice;
+    const wPrice = wholesalePrice.trim()
+      ? parseInputNumber(wholesalePrice)
+      : sellAs === "RETAIL" || units.some((unit) => unit.usage === "WHOLESALE" || unit.usage === "BOTH") ? { value: 0 } : rPrice;
     if ("error" in wPrice) {
       toast.error(wPrice.error);
       return;
@@ -284,7 +293,11 @@ export function ProductDialog({
 
     const validUnits = units
       .filter((u) => u.name.trim() && parseFloat(u.factor) > 0)
-      .map((u) => ({ name: u.name.trim(), factor: parseFloat(u.factor) }));
+      .map((u) => ({
+        name: u.name.trim(), factor: parseFloat(u.factor), usage: u.usage || null,
+        retailPrice: u.retailPrice.trim() ? Number(u.retailPrice) : null,
+        wholesalePrice: u.wholesalePrice.trim() ? Number(u.wholesalePrice) : null,
+      }));
 
     const input: ProductInput = {
       name: name.trim(),
@@ -509,10 +522,12 @@ export function ProductDialog({
               <div className="grid grid-cols-3 gap-2">
                 <div className="space-y-1">
                   <label className="font-semibold text-ink-muted uppercase">
-                    {lang === "ne" ? "खुद्रा दर *" : "Retail (Rs.) *"}
+                    {lang === "ne" ? "प्रति एकाइ खुद्रा दर" : "Retail / base unit (Rs.)"}
                   </label>
                   <Input
-                    required
+                    required={sellAs !== "WHOLESALE" && !units.some((unit) =>
+                      (unit.usage === "RETAIL" || unit.usage === "BOTH") && Number(unit.retailPrice) > 0
+                    )}
                     type="number"
                     step="any"
                     value={retailPrice}
@@ -523,7 +538,7 @@ export function ProductDialog({
 
                 <div className="space-y-1">
                   <label className="font-semibold text-ink-muted uppercase">
-                    {lang === "ne" ? "थोक दर" : "Wholesale (Rs.)"}
+                    {lang === "ne" ? "थोक दर" : "Wholesale / base unit (Rs.)"}
                   </label>
                   <Input
                     type="number"
@@ -606,7 +621,7 @@ export function ProductDialog({
                 </div>
 
                 {units.map((u, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
+                  <div key={idx} className="flex flex-wrap items-center gap-2">
                     <Input
                       value={u.name}
                       onChange={(e) => {
@@ -614,7 +629,7 @@ export function ProductDialog({
                         next[idx].name = e.target.value;
                         setUnits(next);
                       }}
-                      placeholder="Pack name (e.g. Carton, Bora)"
+                      placeholder="Pack name (ct, box, poka, mala)"
                       className="flex-1"
                     />
                     <div className="flex items-center gap-1 w-32">
@@ -631,6 +646,48 @@ export function ProductDialog({
                         placeholder={`in ${baseUnit}`}
                       />
                     </div>
+                    <select
+                      aria-label={`Use for ${u.name || "pack"}`}
+                      className="h-9 rounded-md border border-border bg-surface px-2 text-sm"
+                      value={u.usage}
+                      onChange={(event) => setUnits(units.map((row, index) =>
+                        index === idx ? { ...row, usage: event.target.value } : row
+                      ))}
+                    >
+                      <option value="">Standard conversion</option>
+                      <option value="PURCHASE">Receiving only</option>
+                      <option value="WHOLESALE">Wholesale pack</option>
+                      <option value="RETAIL">Retail pack</option>
+                      <option value="BOTH">Retail and wholesale pack</option>
+                    </select>
+                    {(u.usage === "RETAIL" || u.usage === "BOTH") && (
+                      <Input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        aria-label="Retail price per pack"
+                        placeholder="Retail / pack"
+                        className="w-36"
+                        value={u.retailPrice}
+                        onChange={(event) => setUnits(units.map((row, index) =>
+                          index === idx ? { ...row, retailPrice: event.target.value } : row
+                        ))}
+                      />
+                    )}
+                    {(u.usage === "" || u.usage === "WHOLESALE" || u.usage === "BOTH") && (
+                      <Input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        aria-label="Wholesale price per pack"
+                        placeholder="Wholesale / pack"
+                        className="w-36"
+                        value={u.wholesalePrice}
+                        onChange={(event) => setUnits(units.map((row, index) =>
+                          index === idx ? { ...row, wholesalePrice: event.target.value } : row
+                        ))}
+                      />
+                    )}
                     <button
                       type="button"
                       onClick={() => removeUnitRow(idx)}

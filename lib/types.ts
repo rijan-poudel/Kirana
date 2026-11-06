@@ -20,7 +20,7 @@ export type PriceMode = "retail" | "wholesale";
 export type SellAs = "RETAIL" | "WHOLESALE" | "BOTH";
 
 /** A sellable pack size defined on a product ("Carton" ×30 pcs, "gram" ×0.001 kg…). */
-export type ProductUnitData = { id: string; name: string; factor: number };
+export type ProductUnitData = { id: string; name: string; factor: number; wholesaleOnly?: boolean; wholesalePrice?: number | null; usage?: string | null; retailPrice?: number | null };
 
 /** Product fields the billing / inventory screens work with. */
 export type ProductCardData = {
@@ -52,7 +52,7 @@ export type CustomerOption = {
   isFavorite: boolean;
 };
 
-export type ProductUnitInput = { name: string; factor: number };
+export type ProductUnitInput = Omit<ProductUnitData, "id">;
 
 export type ProductInput = {
   name: string;
@@ -303,9 +303,9 @@ export type DeliveryInput = {
 
 export type DeliveryItemInput = {
   productId: string;
-  quantity: number; // in base units
+  quantity: number; // in the selected unit
   unitName: string;
-  unitPrice: number;
+  unitPrice: number; // price per selected unit
 };
 
 export type BackupInfo = {

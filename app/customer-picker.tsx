@@ -103,11 +103,15 @@ export default function CustomerPicker({
       return;
     }
 
+    if (!newPhone.trim()) {
+      toast.error(t("Customer phone number is required", "ग्राहकको फोन नम्बर अनिवार्य छ"));
+      return;
+    }
     setSavingCust(true);
     try {
       const res = await createCustomer({
         name,
-        phone: newPhone.trim() || "",
+        phone: newPhone.trim(),
         address: newAddress.trim() || "Local",
         creditLimit: newCreditLimit ? Number(newCreditLimit) : undefined,
       });
@@ -120,7 +124,7 @@ export default function CustomerPicker({
       const created: CustomerOption = {
         id: res.data.id,
         name,
-        phone: newPhone.trim() || null,
+        phone: newPhone.trim(),
         address: newAddress.trim() || "Local",
         currentBalance: 0,
         creditLimit: newCreditLimit ? Number(newCreditLimit) : null,
@@ -373,6 +377,7 @@ export default function CustomerPicker({
                   onChange={(e) => setNewPhone(e.target.value)}
                   placeholder="98XXXXXXXX"
                   type="tel"
+                  required
                   className="h-10 text-sm"
                 />
               </div>
@@ -417,7 +422,7 @@ export default function CustomerPicker({
               <Button
                 type="submit"
                 size="sm"
-                disabled={savingCust || !newName.trim()}
+                disabled={savingCust || !newName.trim() || !newPhone.trim()}
               >
                 {savingCust ? (
                   <>
