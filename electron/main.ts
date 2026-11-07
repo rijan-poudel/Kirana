@@ -4,6 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { totalmem } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
 import { spawn, ChildProcess } from "node:child_process";
 import { createUpdateSnapshot, runPreFlightMigrations } from "../lib/migrate";
 import { create321BackupArchive } from "../lib/backup-321";
@@ -83,7 +84,7 @@ async function waitForServer(url: string, timeoutMs = 30_000): Promise<void> {
     } catch {
       // The deadline may expire just before the request starts.
     }
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await delay(200);
   }
   throw new Error(`Server readiness timeout after ${timeoutMs}ms at ${url}`);
 }
@@ -443,14 +444,27 @@ async function resumeDesktopUpdates() {
       preparedUpdate = update;
       setUpdateStatus("ready", { version: update.version });
     } else if (typeof cached.version === "string" && /^[0-9]+\.[0-9]+\.[0-9]+$/.test(cached.version)) {
-      await fs.promises.rm(path.join(directory, updateAssetName(cached.version, platform)), { force: true });
       await fs.promises.rm(path.join(directory, "ready.json"), { force: true });
     }
   } catch {
     // A missing or damaged cache never prevents opening the shop.
   }
   preparingUpdate = false;
+  // NSIS can still have the installer open while the new app starts.
+  void removeUsedInstaller(path.join(directory, updateAssetName(app.getVersion(), platform)));
   await refreshDesktopUpdate();
+}
+
+async function removeUsedInstaller(file: string) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    try {
+      await fs.promises.rm(file, { force: true });
+      return;
+    } catch (error) {
+      if (!["EBUSY", "EPERM", "EACCES"].includes((error as NodeJS.ErrnoException).code ?? "")) return;
+      await delay(1_000, undefined, { ref: false });
+    }
+  }
 }
 
 function refreshDesktopUpdate(force = false) {

@@ -1,6 +1,6 @@
 {
   "name": "milan-grocery",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "private": true,
   "description": "100% offline billing, khata, inventory and delivery management for Milan Grocery, Gaindakot.",
   "main": "dist-electron/electron/main.js",

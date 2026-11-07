@@ -73,24 +73,32 @@ try {
     return status.phase === "ready" && Boolean(status.message);
   }, undefined, { timeout: 60_000 });
   await restart.waitFor({ timeout: 60_000 });
+  console.log(`Installed Kirana ${previousVersion} is ready to restart from ${origin}.`);
   const closed = app.waitForEvent("close", { timeout: 120_000 });
   await restart.click();
   await closed;
+  console.log("Previous app closed. Waiting for the installed update.");
 
   // The original process closed. The replacement must serve the shop and consume
   // the staged installer, which the older process leaves in place.
   const deadline = Date.now() + 180_000;
   let restarted = false;
   while (Date.now() < deadline) {
-    if (!existsSync(readyFile)) {
+    if (!existsSync(readyFile) && !existsSync(installer)) {
       restarted = await fetch(`${origin}/api/alerts`, { signal: AbortSignal.timeout(2_000) })
         .then(async (response) => response.ok && (await response.json()).ok === true, () => false);
       if (restarted) break;
     }
     await delay(1_000);
   }
-  assert.ok(restarted, "Updated app did not reopen and serve the shop.");
-  assert.ok(!existsSync(installer), "Updated app did not clear the consumed installer.");
+  if (!restarted && !mac) {
+    const versionInfo = execFileSync("powershell.exe", ["-NoProfile", "-Command",
+      "(Get-Item -LiteralPath $env:KIRANA_SMOKE_EXECUTABLE).VersionInfo.ProductVersion; Get-Process -Name 'Kirana POS' -ErrorAction SilentlyContinue | Select-Object Id, Path"],
+    { encoding: "utf8", env: { ...process.env, KIRANA_SMOKE_EXECUTABLE: executable }, timeout: 20_000 });
+    console.error(`Windows installation diagnostics:
+${versionInfo}`);
+  }
+  assert.ok(restarted, `Updated app did not reopen and clear its cache (ready file: ${existsSync(readyFile)}, installer: ${existsSync(installer)}).`);
 
   const backups = await readdir(path.join(data, "backups"));
   const backup = backups.find((file) => file.startsWith("pre-update-") && file.endsWith(".db"));
