@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { cp, mkdir, readdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -49,7 +49,12 @@ for await (const chunk of createReadStream(installer)) hash.update(chunk);
 const readyFile = path.join(updateDirectory, "ready.json");
 await writeFile(readyFile, JSON.stringify({ name, version, digest: hash.digest("hex") }));
 
-const app = await electron.launch({ executablePath: executable, timeout: 90_000 });
+const log = path.join(root, "kirana-upgrade.log");
+const app = await electron.launch({
+  executablePath: executable,
+  timeout: 90_000,
+  env: { ...process.env, KIRANA_DESKTOP_LOG: log },
+});
 try {
   const window = await app.firstWindow({ timeout: 60_000 });
   await window.waitForFunction(() => location.origin.startsWith("http://127.0.0.1:"));
@@ -114,5 +119,7 @@ ${versionInfo}`);
   }
   console.log(`Kirana ${previousVersion} → ${version} restarted with the database and backup intact.`);
 } finally {
+  const diagnostics = await readFile(log, "utf8").catch(() => "");
+  if (diagnostics) console.log(diagnostics);
   await app.close().catch(() => {});
 }

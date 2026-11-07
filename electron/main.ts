@@ -25,6 +25,16 @@ let updateTimer: ReturnType<typeof setInterval> | undefined;
 let updateConnectionBlocked = false;
 let lastUpdateCheck = 0;
 
+function traceDesktop(message: string) {
+  const file = process.env.KIRANA_DESKTOP_LOG;
+  if (!file || !path.isAbsolute(file)) return;
+  try {
+    fs.appendFileSync(file, `${new Date().toISOString()} [${process.pid}] ${message}\n`);
+  } catch {
+    // Diagnostics must never block startup.
+  }
+}
+
 function updatePlatform(): UpdatePlatform | null {
   if (!app.isPackaged) return null;
   if (process.platform === "win32" && process.arch === "x64") return "win32";
@@ -40,6 +50,7 @@ function setUpdateStatus(phase: UpdateStatus["phase"], extra: Pick<UpdateStatus,
 
 // 1. Single Instance Lock
 const gotTheLock = app.requestSingleInstanceLock();
+traceDesktop(`Kirana ${app.getVersion()} (${process.platform}/${process.arch}), single instance: ${gotTheLock}`);
 if (!gotTheLock) {
   app.quit();
   process.exit(0);
@@ -168,6 +179,7 @@ function resolveMigrationsPath(): string {
 async function startDesktopApp(): Promise<void> {
   const dataDir = getCanonicalDataDir();
   process.env.KIRANA_DATA_DIR = dataDir;
+  traceDesktop(`Data directory: ${dataDir}`);
 
   // 1. Detect and adopt legacy database if canonical is empty
   adoptExistingDatabaseIfPresent(dataDir);
@@ -180,6 +192,7 @@ async function startDesktopApp(): Promise<void> {
   const migrationResult = runPreFlightMigrations(dbPath, migrationsDir);
 
   if (!migrationResult.ok) {
+    traceDesktop(`Database initialization failed: ${migrationResult.error}`);
     dialog.showErrorBox(
       "Kirana Database Error",
       `Failed to safely initialize or migrate the database:\n\n${migrationResult.error}\n\nThe application cannot continue to prevent data corruption.`
@@ -200,6 +213,7 @@ async function startDesktopApp(): Promise<void> {
     return;
   }
   const serverPath = resolveServerPath();
+  traceDesktop(`Starting local server on port ${serverPort}`);
 
   if (!fs.existsSync(serverPath)) {
     dialog.showErrorBox(
@@ -228,12 +242,18 @@ async function startDesktopApp(): Promise<void> {
     stdio: ["ignore", "pipe", "pipe"],
   });
 
+  serverProcess.on("error", (error) => traceDesktop(`Local server process failed: ${error.message}`));
   serverProcess.stdout?.on("data", (data) => console.log(`[Server] ${data.toString().trim()}`));
-  serverProcess.stderr?.on("data", (data) => console.error(`[Server ERR] ${data.toString().trim()}`));
+  serverProcess.stderr?.on("data", (data) => {
+    const message = data.toString().trim();
+    console.error(`[Server ERR] ${message}`);
+    traceDesktop(message);
+  });
 
   serverProcess.on("exit", (code) => {
     serverReady = false;
     console.log(`[Kirana Desktop] Next.js server exited with code ${code}`);
+    traceDesktop(`Local server exited: ${code}`);
     if (code !== 0 && code !== null && !installingUpdate) {
       dialog.showErrorBox("Server Terminated", `The local Kirana server stopped unexpectedly (code ${code}).`);
     }
@@ -244,12 +264,14 @@ async function startDesktopApp(): Promise<void> {
   try {
     await waitForServer(`${serverUrl}/api/alerts`, 30000);
   } catch (err) {
+    traceDesktop(String(err));
     dialog.showErrorBox("Startup Error", `Failed to connect to internal POS server within 30 seconds at ${serverUrl}`);
     app.quit();
     return;
   }
 
   serverReady = true;
+  traceDesktop(`Local server ready on port ${serverPort}`);
   await fs.promises.writeFile(portFile, String(serverPort)).catch(console.error);
   openShopWindow();
 }
@@ -425,6 +447,7 @@ async function rememberPreparedUpdate(update: StagedUpdate) {
 async function resumeDesktopUpdates() {
   const platform = updatePlatform();
   if (!platform) return;
+  traceDesktop("Resuming update state.");
   preparingUpdate = true;
   setUpdateStatus("checking");
   const directory = updateDirectory();
@@ -446,8 +469,8 @@ async function resumeDesktopUpdates() {
     } else if (typeof cached.version === "string" && /^[0-9]+\.[0-9]+\.[0-9]+$/.test(cached.version)) {
       await fs.promises.rm(path.join(directory, "ready.json"), { force: true });
     }
-  } catch {
-    // A missing or damaged cache never prevents opening the shop.
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") traceDesktop(`Could not read update state: ${String(error)}`);
   }
   preparingUpdate = false;
   // NSIS can still have the installer open while the new app starts.
@@ -624,7 +647,11 @@ ipcMain.handle("install-update", async (event, version: string): Promise<UpdateA
 });
 
 // 8. Lifecycle & Clean Shutdown
-app.whenReady().then(startDesktopApp);
+app.whenReady().then(startDesktopApp).catch((error) => {
+  traceDesktop(`Desktop startup failed: ${String(error)}`);
+  dialog.showErrorBox("Kirana startup failed", updateError(error));
+  app.quit();
+});
 
 app.on("activate", () => {
   if (!mainWindow && serverReady && !installingUpdate) openShopWindow();
