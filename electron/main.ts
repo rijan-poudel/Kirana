@@ -14,6 +14,7 @@ import type { LocalUpdateAction, UpdateAction, UpdateStatus } from "./update-typ
 let mainWindow: BrowserWindow | null = null;
 let serverProcess: ChildProcess | null = null;
 let serverPort = 3210;
+let serverReady = false;
 let preparingUpdate = false;
 let installingUpdate = false;
 let preparedUpdate: StagedUpdate | null = null;
@@ -50,50 +51,41 @@ app.on("second-instance", () => {
   }
 });
 
-/**
- * Resolves an available TCP port on loopback.
- */
-function findAvailablePort(startPort: number): Promise<number> {
-  return new Promise((resolve) => {
-    const server = net.createServer();
-    server.listen(startPort, "127.0.0.1", () => {
-      server.once("close", () => resolve(startPort));
-      server.close();
+async function findAvailablePort(preferred: number): Promise<number> {
+  const firstPort = 3210;
+  const ports = [preferred, ...Array.from({ length: 40 }, (_, offset) => firstPort + offset)];
+  for (const port of new Set(ports)) {
+    const available = await new Promise<boolean>((resolve, reject) => {
+      const probe = net.createServer();
+      probe.once("error", (error: NodeJS.ErrnoException) => {
+        if (error.code === "EADDRINUSE") resolve(false);
+        else reject(error);
+      });
+      probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
     });
-    server.on("error", () => {
-      resolve(findAvailablePort(startPort + 1));
-    });
-  });
+    if (available) return port;
+  }
+  throw new Error("Kirana couldn’t find an available local port.");
 }
 
-/**
- * Polls the local server until it responds with HTTP 200.
- */
-function waitForServer(url: string, timeoutMs = 30000): Promise<void> {
-  const start = Date.now();
-  return new Promise((resolve, reject) => {
-    const check = () => {
-      const req = http.get(url, (res) => {
-        if (res.statusCode === 200 || res.statusCode === 307 || res.statusCode === 308) {
-          resolve();
-        } else {
-          retry();
-        }
+async function waitForServer(url: string, timeoutMs = 30_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const ready = await new Promise<boolean>((resolve) => {
+        const request = http.get(url, { signal: AbortSignal.timeout(Math.max(1, Math.min(2_000, deadline - Date.now()))) }, (response) => {
+          response.resume();
+          resolve([200, 307, 308].includes(response.statusCode ?? 0));
+        });
+        request.once("error", () => resolve(false));
       });
-      req.on("error", () => retry());
-      req.end();
-    };
-
-    const retry = () => {
-      if (Date.now() - start > timeoutMs) {
-        reject(new Error(`Server readiness timeout after ${timeoutMs}ms at ${url}`));
-      } else {
-        setTimeout(check, 200);
-      }
-    };
-
-    check();
-  });
+      if (ready) return;
+    } catch {
+      // The deadline may expire just before the request starts.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error(`Server readiness timeout after ${timeoutMs}ms at ${url}`);
 }
 
 /**
@@ -196,8 +188,16 @@ async function startDesktopApp(): Promise<void> {
   }
 
   console.log(`[Kirana Desktop] Database ready. Applied ${migrationResult.appliedCount} migration(s).`);
-  // 3. Find an available port on loopback
-  serverPort = await findAvailablePort(3210);
+  // Reuse the last origin so local drafts and preferences survive restarts.
+  const portFile = path.join(dataDir, "desktop-port");
+  const savedPort = Number(await fs.promises.readFile(portFile, "utf8").catch(() => ""));
+  try {
+    serverPort = await findAvailablePort(Number.isInteger(savedPort) && savedPort >= 3210 && savedPort < 3250 ? savedPort : 3210);
+  } catch (error) {
+    dialog.showErrorBox("Startup Error", updateError(error));
+    app.quit();
+    return;
+  }
   const serverPath = resolveServerPath();
 
   if (!fs.existsSync(serverPath)) {
@@ -231,6 +231,7 @@ async function startDesktopApp(): Promise<void> {
   serverProcess.stderr?.on("data", (data) => console.error(`[Server ERR] ${data.toString().trim()}`));
 
   serverProcess.on("exit", (code) => {
+    serverReady = false;
     console.log(`[Kirana Desktop] Next.js server exited with code ${code}`);
     if (code !== 0 && code !== null && !installingUpdate) {
       dialog.showErrorBox("Server Terminated", `The local Kirana server stopped unexpectedly (code ${code}).`);
@@ -247,7 +248,13 @@ async function startDesktopApp(): Promise<void> {
     return;
   }
 
-  // 6. Create Main Application Window
+  serverReady = true;
+  await fs.promises.writeFile(portFile, String(serverPort)).catch(console.error);
+  openShopWindow();
+}
+
+function openShopWindow() {
+  const serverUrl = `http://127.0.0.1:${serverPort}`;
   mainWindow = new BrowserWindow({
     width: 1366,
     height: 860,
@@ -267,18 +274,22 @@ async function startDesktopApp(): Promise<void> {
     },
   });
 
-  // Security: restrict navigation to local loopback only
-  mainWindow.webContents.on("will-navigate", (event, navUrl) => {
-    if (!navUrl.startsWith(`http://127.0.0.1:${serverPort}`)) {
+  function openExternalLink(url: string) {
+    const protocol = URL.parse(url)?.protocol;
+    if (protocol === "https:" || protocol === "http:") void shell.openExternal(url).catch(console.error);
+  }
+
+  mainWindow.webContents.on("will-navigate", (event) => {
+    if (URL.parse(event.url)?.origin !== serverUrl) {
       event.preventDefault();
-      shell.openExternal(navUrl);
+      openExternalLink(event.url);
     }
   });
-
+  mainWindow.webContents.on("will-redirect", (event) => {
+    if (URL.parse(event.url)?.origin !== serverUrl) event.preventDefault();
+  });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (!url.startsWith(`http://127.0.0.1:${serverPort}`)) {
-      shell.openExternal(url);
-    }
+    if (URL.parse(url)?.origin !== serverUrl) openExternalLink(url);
     return { action: "deny" };
   });
 
@@ -295,17 +306,18 @@ async function startDesktopApp(): Promise<void> {
 }
 
 // 7. IPC Handlers
-ipcMain.handle("get-app-version", () => app.getVersion());
-ipcMain.handle("get-data-dir", () => process.env.KIRANA_DATA_DIR || getCanonicalDataDir());
+ipcMain.handle("get-app-version", (event) => isShopWindow(event) ? app.getVersion() : "");
+ipcMain.handle("get-data-dir", (event) => isShopWindow(event) ? getCanonicalDataDir() : "");
 
-ipcMain.handle("open-backups-folder", async () => {
+ipcMain.handle("open-backups-folder", async (event) => {
+  if (!isShopWindow(event)) return;
   const dataDir = process.env.KIRANA_DATA_DIR || getCanonicalDataDir();
   const backupsDir = path.join(dataDir, "backups");
   await shell.openPath(backupsDir);
 });
 
-ipcMain.handle("print-receipt", async () => {
-  if (!mainWindow) return { ok: false, error: "No window" };
+ipcMain.handle("print-receipt", async (event) => {
+  if (!isShopWindow(event)) return { ok: false, error: "No window" };
   return new Promise((resolve) => {
     mainWindow!.webContents.print({ silent: false, printBackground: true }, (success, failureReason) => {
       if (success) resolve({ ok: true });
@@ -314,8 +326,8 @@ ipcMain.handle("print-receipt", async () => {
   });
 });
 
-ipcMain.handle("export-backup-usb", async () => {
-  if (!mainWindow) return { ok: false, error: "No window" };
+ipcMain.handle("export-backup-usb", async (event) => {
+  if (!mainWindow || !isShopWindow(event)) return { ok: false, error: "No window" };
 
   const selectResult = await dialog.showOpenDialog(mainWindow, {
     title: "Select External Drive or Backup Folder (3-2-1 Backup)",
@@ -344,7 +356,7 @@ ipcMain.handle("export-backup-usb", async () => {
   }
 });
 
-function isUpdateWindow(event: IpcMainInvokeEvent, settingsOnly = false) {
+function isShopWindow(event: IpcMainInvokeEvent, settingsOnly = false) {
   const frame = event.senderFrame;
   if (!mainWindow || event.sender !== mainWindow.webContents || !frame ||
       frame.processId !== event.sender.mainFrame.processId || frame.routingId !== event.sender.mainFrame.routingId) return false;
@@ -473,18 +485,18 @@ function refreshDesktopUpdate(force = false) {
   return updateCheck;
 }
 
-ipcMain.handle("get-update-status", (event) => isUpdateWindow(event) ? updateStatus : { installed: "", phase: "unsupported" });
+ipcMain.handle("get-update-status", (event) => isShopWindow(event) ? updateStatus : { installed: "", phase: "unsupported" });
 ipcMain.handle("check-update", (event) => {
-  if (isUpdateWindow(event)) void refreshDesktopUpdate(true);
+  if (isShopWindow(event)) void refreshDesktopUpdate(true);
   return updateStatus;
 });
 ipcMain.handle("update-online", (event) => {
-  if (isUpdateWindow(event) && !updateConnectionBlocked) void refreshDesktopUpdate(true);
+  if (isShopWindow(event) && !updateConnectionBlocked) void refreshDesktopUpdate(true);
 });
 
 ipcMain.handle("connect-updates", async (event, value: unknown): Promise<UpdateAction> => {
   const platform = updatePlatform();
-  if (!isUpdateWindow(event, true) || !platform) return { ok: false, error: "Open Shop settings → Updates." };
+  if (!isShopWindow(event, true) || !platform) return { ok: false, error: "Open Shop settings → Updates." };
   if (preparingUpdate || installingUpdate) return { ok: false, error: "An update is already in progress." };
   const token = typeof value === "string" ? value.trim() : "";
   if (!/^github_pat_[A-Za-z0-9_]{20,250}$/.test(token)) {
@@ -514,7 +526,7 @@ ipcMain.handle("connect-updates", async (event, value: unknown): Promise<UpdateA
 });
 
 ipcMain.handle("prepare-update-file", async (event): Promise<LocalUpdateAction> => {
-  if (!mainWindow || !isUpdateWindow(event, true) || process.platform !== "win32" || !app.isPackaged) {
+  if (!mainWindow || !isShopWindow(event, true) || process.platform !== "win32" || !app.isPackaged) {
     return { ok: false, error: "Updates are available from Settings in the Windows desktop app." };
   }
   if (preparingUpdate || installingUpdate) return { ok: false, error: "An update is already in progress." };
@@ -538,7 +550,7 @@ ipcMain.handle("prepare-update-file", async (event): Promise<LocalUpdateAction> 
 
 ipcMain.handle("install-update", async (event, version: string): Promise<UpdateAction> => {
   const platform = updatePlatform();
-  if (!isUpdateWindow(event) || !platform) return { ok: false, error: "Open the Kirana desktop app to install updates." };
+  if (!isShopWindow(event) || !platform) return { ok: false, error: "Open the Kirana desktop app to install updates." };
   const update = preparedUpdate;
   if (!update || update.version !== version || preparingUpdate || installingUpdate) {
     return { ok: false, error: "Download the available update first." };
@@ -599,6 +611,10 @@ ipcMain.handle("install-update", async (event, version: string): Promise<UpdateA
 
 // 8. Lifecycle & Clean Shutdown
 app.whenReady().then(startDesktopApp);
+
+app.on("activate", () => {
+  if (!mainWindow && serverReady && !installingUpdate) openShopWindow();
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {

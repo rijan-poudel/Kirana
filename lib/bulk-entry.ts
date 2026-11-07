@@ -6,7 +6,7 @@ export type BulkEntryKind = "customers" | "products";
 export const BULK_ENTRY_LIMIT = 100;
 export const bulkColumns = {
   customers: ["Name", "Phone", "Address"],
-  products: ["Product", "Category", "Barcode", "Base unit", "Cost / unit", "Retail / unit", "Opening units", "Pack name", "Units / pack", "Wholesale / pack", "Wholesale / unit", "Extra packs"],
+  products: ["Product", "Category", "Barcode", "Base unit", "Cost / unit", "Retail / unit", "Opening units", "Pack name", "Units / pack", "Wholesale / pack", "Wholesale / unit", "Extra packs", "Stock counted in"],
 } as const;
 
 export function parseBulkRows(kind: BulkEntryKind, input: string) {
@@ -36,7 +36,7 @@ export function bulkCustomer(cells: string[]): CustomerInput {
 }
 
 export function bulkProduct(cells: string[]): ProductInput {
-  const [name, category, barcode, baseUnit, cost, retail, opening, pack, count, wholesale, wholesaleUnit, extraPacks] = cells;
+  const [name, category, barcode, baseUnit, cost, retail, opening, pack, count, wholesale, wholesaleUnit, extraPacks, stockUnit] = cells;
   if (!name?.trim()) throw new Error("Enter a product name.");
   function amount(value: string | undefined, label: string, required = true) {
     if (!value && required) throw new Error(`Enter ${label}.`);
@@ -83,11 +83,16 @@ export function bulkProduct(cells: string[]): ProductInput {
   const sellsWholesalePack = units.some((unit) => packUse(unit) === "WHOLESALE" || packUse(unit) === "BOTH");
   const sellsWholesale = looseWholesale !== null || sellsWholesalePack;
   if (!sellsRetail && !sellsWholesale) throw new Error("Enter a retail or wholesale price.");
+  const openingAmount = amount(opening, "opening quantity", false);
+  if (stockUnit && stockUnit !== "pack") throw new Error('Use "pack" to count stock in packs or leave the stock unit blank.');
+  if (stockUnit === "pack" && (!hasPack || !Number.isSafeInteger(openingAmount * factor))) {
+    throw new Error("Enter a pack size and a stock quantity that converts to whole units.");
+  }
   return {
     name, category, barcode, baseUnit: baseUnit || "pcs", costPrice, retailPrice,
     wholesalePrice: looseWholesale ?? (sellsWholesalePack ? retailPrice : 0),
     sellAs: sellsRetail && sellsWholesale ? "BOTH" : sellsRetail ? "RETAIL" : "WHOLESALE",
-    openingStock: amount(opening, "opening units", false),
+    openingStock: stockUnit === "pack" ? openingAmount * factor : openingAmount,
     lowStockAt: 10,
     units,
   };

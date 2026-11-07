@@ -49,6 +49,18 @@ jobs:
           test -n "$app"
           codesign --verify --deep "$app"
 
+      - name: Test the in-app upgrade from the previous release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh release view --json tagName --jq .tagName)
+          mkdir "$RUNNER_TEMP/previous-release"
+          gh release download "$previous" --pattern '*-macOS-AppleSilicon.dmg' --dir "$RUNNER_TEMP/previous-release"
+          baseline=$(find "$RUNNER_TEMP/previous-release" -maxdepth 1 -name '*.dmg' -print -quit)
+          candidate=$(find dist-packages -maxdepth 1 -name '*.dmg' -print -quit)
+          GH_TOKEN= node scripts/test-packaged-update.mjs "$baseline" "$candidate" "${previous#v}" "${GITHUB_REF_NAME#v}"
+
       - name: Upload macOS Artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -88,6 +100,18 @@ jobs:
 
       - name: Package Windows Installer (.exe NSIS)
         run: npx electron-builder --win --x64 --publish never
+
+      - name: Test the in-app upgrade from the previous release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh release view --json tagName --jq .tagName)
+          mkdir "$RUNNER_TEMP/previous-release"
+          gh release download "$previous" --pattern '*-Windows-Setup.exe' --dir "$RUNNER_TEMP/previous-release"
+          baseline=$(find "$RUNNER_TEMP/previous-release" -maxdepth 1 -name '*.exe' -print -quit)
+          candidate=$(find dist-packages -maxdepth 1 -name '*.exe' -print -quit)
+          GH_TOKEN= node scripts/test-packaged-update.mjs "$baseline" "$candidate" "${previous#v}" "${GITHUB_REF_NAME#v}"
 
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
@@ -151,10 +175,12 @@ jobs:
 
             ### Updates from Kirana
 
-            Install this version once. Open **Shop settings → Updates → GitHub connection**
-            and enter a fine-grained token with **Contents: Read-only** for this repository.
-            Kirana stores it encrypted on that device. Future releases download in the background
-            and the profile menu offers **Restart to update**.
+            If you already connected updates in Kirana, wait for **Restart to update**
+            in the profile menu. You can also check from **Shop settings → Updates**.
+
+            If you're on v1.0.4 or older, install this release once. Open **Shop settings → Updates**
+            and connect a fine-grained token with read-only Contents access to this repository.
+            Kirana stores the token encrypted on that device and downloads future releases in the background.
 
             ### ⚡ macOS First-Time Setup (If Gatekeeper says "cannot verify"):
             Apple blocks independent apps on first run. Open **Terminal** (`Cmd + Space` → Terminal), paste and press Enter:

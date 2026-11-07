@@ -93,14 +93,21 @@ test("bulk products keep carton quantities in the entry table after reload", asy
   await cell("Product").fill("KitKat");
   await cell("Buy each (Rs.)").fill("35");
   await cell("Sell each (Rs.)").fill("50");
-  await cell("Pieces in stock").fill("120");
   await cell("Pieces per pack").fill("24");
+  await cell("Opening stock").fill("5");
+  const stockUnit = table.getByRole("combobox", { name: "Row 1, Stock unit", exact: true });
+  await stockUnit.click();
+  await page.getByRole("option", { name: "Carton", exact: true }).click();
   await expect(cell("Sell / pack (Rs.)")).toHaveAttribute("placeholder", "1200");
 
   await page.reload();
   await openBulk();
   await page.getByRole("button", { name: "Continue draft", exact: true }).click();
   await expect(cell("Pieces per pack")).toHaveValue("24");
+  await expect(cell("Opening stock")).toHaveValue("5");
+  await expect(stockUnit).toContainText("Carton");
   await page.getByRole("button", { name: "Add row", exact: true }).click();
   await expect(cell("Product", 2)).toBeFocused();
+  await page.getByRole("button", { name: "Save products", exact: true }).click();
+  await expect(page.getByRole("row").filter({ hasText: "KitKat" }).getByText("120 pcs", { exact: true })).toBeVisible();
 });

@@ -14,6 +14,7 @@ import { FormField } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { InfoTip } from "@/components/ui/info-tip";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { BULK_ENTRY_LIMIT, bulkColumns, bulkProduct, parseBulkRows, type BulkEntryKind } from "@/lib/bulk-entry";
 
@@ -22,10 +23,10 @@ const productColumns = [
   { index: 0, label: "Product", example: "KitKat", width: "min-w-44" },
   { index: 4, label: "Buy each (Rs.)", example: "35", width: "min-w-20" },
   { index: 5, label: "Sell each (Rs.)", example: "50", width: "min-w-20" },
-  { index: 6, label: "Pieces in stock", example: "120", width: "min-w-20" },
   { index: 7, label: "Pack type", example: "Carton", width: "min-w-28" },
   { index: 8, label: "Pieces per pack", example: "24", width: "min-w-20" },
   { index: 9, label: "Sell / pack (Rs.)", example: "", width: "min-w-20" },
+  { index: 6, label: "Opening stock", example: "120", width: "min-w-36" },
 ];
 
 export function BulkEntryDialog({ kind, controlled, categories = [], units = [], packs = [] }: {
@@ -153,7 +154,7 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
                 <p className="flex items-center gap-1 text-sm text-ink-muted">
                   For example, KitKat with 24 pieces per carton.
                   <InfoTip label="How pack prices work">
-                    Enter stock in pieces. Pick a carton, box, pack, or type your own name. Enter how many pieces it contains. Leave the pack price blank to use the piece price × pieces per pack. Use pieces by default, or the unit you choose under More details.
+                    Choose a pack type and enter how many units it contains. You can count opening stock in pieces or packs. Leave the pack price blank to use the piece price × pieces per pack.
                   </InfoTip>
                 </p>
                 <p className="text-xs text-ink-muted sm:hidden">Swipe across to see all columns.</p>
@@ -171,6 +172,9 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
                     <tbody>
                       {rows.map((row, rowIndex) => {
                         const calculated = Number(row[5]) * Number(row[8]);
+                        const packLabel = row[7]?.trim() || "Carton";
+                        const stockInPacks = row[12] === "pack";
+                        const baseUnit = row[3]?.trim() || "pcs";
                         return (
                           <tr key={rowIndex} className={errorRow === rowIndex ? "bg-status-danger-bg" : "even:bg-surface-muted/40"}>
                             <th scope="row" className="border-t border-border px-2 py-1.5 font-medium">{rowIndex + 1}</th>
@@ -181,13 +185,25 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
                                     value={row[7] ?? ""} options={[...new Set([...PACK_NAMES, ...packs, ...rows.flatMap((item, i) => i !== rowIndex && item[7] ? [item[7]] : [])])]}
                                     placeholder="Carton" disabled={saving} onChange={(value) => updateCell(rowIndex, 7, value)} />
                                 ) : (
-                                  <div className={index === 0 ? "relative" : undefined}>
+                                  <div className={index === 0 ? "relative" : index === 6 ? "flex items-center gap-1" : undefined}>
                                     <Input aria-label={`Row ${rowIndex + 1}, ${label}`}
                                       data-after-choice={index === 8 ? `bulk-pack-${rowIndex}` : undefined}
                                       value={row[index] ?? ""} disabled={saving} inputMode={index === 0 ? undefined : "decimal"}
-                                      className={index === 0 ? "pr-10" : undefined}
+                                      className={index === 0 ? "pr-10" : index === 6 ? "min-w-0" : undefined}
                                       placeholder={index === 9 && calculated > 0 ? String(Math.round(calculated * 100) / 100) : rowIndex === 0 ? example : undefined}
                                       onChange={(event) => updateCell(rowIndex, index, event.target.value)} />
+                                    {index === 6 && (stockInPacks || Number(row[8]) >= 2 ? (
+                                      <Select value={stockInPacks ? "pack" : "base"} disabled={saving}
+                                        onValueChange={(value) => updateCell(rowIndex, 12, value === "pack" ? "pack" : "")}>
+                                        <SelectTrigger aria-label={`Row ${rowIndex + 1}, Stock unit`} className="max-w-24 shrink-0">
+                                          <span className="truncate">{stockInPacks ? packLabel : baseUnit}</span>
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="base">{baseUnit}</SelectItem>
+                                          {Number(row[8]) >= 2 && <SelectItem value="pack">{packLabel}</SelectItem>}
+                                        </SelectContent>
+                                      </Select>
+                                    ) : <span className="shrink-0 text-xs text-ink-muted">{baseUnit}</span>)}
                                     {index === 0 && <Button type="button" variant="ghost" size="icon-sm" disabled={saving}
                                       className="absolute right-1 top-1/2 -translate-y-1/2"
                                       aria-label={`Scan barcode for row ${rowIndex + 1}`} title={row[2] ? `Barcode: ${row[2]}` : "Scan barcode"}

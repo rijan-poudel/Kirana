@@ -37,3 +37,16 @@ jobs:
 
       - name: Production Standalone Build
         run: npm run build:standalone
+
+      - name: Install browser for workflow checks
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify shop workflows at phone and laptop widths
+        env:
+          DATABASE_URL: file:${{ runner.temp }}/kirana-workflow.db
+          KIRANA_DATA_DIR: ${{ runner.temp }}/kirana-workflow-data
+        run: |
+          mkdir -p "$KIRANA_DATA_DIR"
+          npx prisma db push --skip-generate
+          node prisma/seed.js
+          npm run test:e2e -- tests/workflow-accessibility.spec.ts
