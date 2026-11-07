@@ -34,7 +34,7 @@ export function ReportsTabs({
   const { t } = useLanguage();
   return (
     <Tabs defaultValue={initialTab}>
-      <div className="overflow-x-auto pb-1 scrollbar-none">
+      <div className="overflow-x-auto pb-1 scrollbar-thin">
         <TabsList className="h-10 gap-1 bg-surface-muted p-1">
           <TabsTrigger value="overview" className="gap-1.5 px-4 text-xs font-semibold">
             <TrendingUp size={14} /> {t("Overview", "सारांश")}

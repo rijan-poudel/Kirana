@@ -25,9 +25,9 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BulkEntryDialog } from "@/components/bulk-entry-dialog";
 import { PageHeader } from "@/components/page-header";
-import { InventorySubNav } from "@/components/sub-nav";
 import { StatCard } from "@/components/stat-card";
 import { SummaryDisclosure } from "@/components/summary-disclosure";
 import { StatusPill } from "@/components/status-pill";
@@ -40,6 +40,7 @@ import { getCategoryTheme } from "@/lib/category-colors";
 import { useLanguage } from "@/components/language";
 import { deleteProduct } from "@/actions/shop-actions";
 import { useBooksAction } from "@/components/use-books-action";
+import { ReceiveDeliveryDialog } from "./receive-delivery-dialog";
 import { ProductDialog } from "./product-dialog";
 import { StockAdjustDialog } from "./stock-adjust-dialog";
 import { BarcodeLabelsDialog } from "./barcode-labels-dialog";
@@ -78,6 +79,8 @@ export default function InventoryClient({
   );
 
   // Dialog targets
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [productFormTarget, setProductFormTarget] = useState<"new" | ProductCardData | null>(null);
   const [stockAdjustTarget, setStockAdjustTarget] = useState<{ product: ProductCardData; workflow: "receive" | "adjust" } | null>(null);
   const [labelsDialogOpen, setLabelsDialogOpen] = useState(false);
@@ -257,13 +260,24 @@ export default function InventoryClient({
         icon={<Package className="h-6 w-6" />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <BulkEntryDialog kind="products" />
-            <Button onClick={() => setProductFormTarget("new")}>
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
-                <Plus className="h-3.5 w-3.5" />
-              </span>
-              <span>{lang === "ne" ? "नयाँ सामान दर्ता" : "Add Product"}</span>
+            <Button variant="outline" onClick={() => setDeliveryOpen(true)}>
+              <PackageCheck size={16} /> {lang === "ne" ? "स्टक प्राप्त गर्नुहोस्" : "Receive delivery"}
             </Button>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger render={<Button />}>
+                <Plus size={16} />
+                {lang === "ne" ? "सामान थप्नुहोस्" : "Add product"}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem onClick={() => setProductFormTarget("new")}>
+                  {lang === "ne" ? "एउटा सामान" : "One product"}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setBulkOpen(true)}>
+                  {lang === "ne" ? "धेरै सामान" : "Multiple products"}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <BulkEntryDialog kind="products" categories={existingCategories} units={products.map((product) => product.baseUnit)} controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />
           </div>
         }
       />
@@ -299,7 +313,6 @@ export default function InventoryClient({
       )}
 
       {/* ── SECONDARY PILL SUBNAV (replaces inventory-nav) ── */}
-      <InventorySubNav reorderCount={lowStockProducts + outOfStockProducts} />
 
       <SummaryDisclosure label={lang === "ne" ? "स्टक सारांश र उपकरण" : "Stock summary & tools"}>
         <Button
@@ -394,7 +407,7 @@ export default function InventoryClient({
           </div>
 
           {/* Stock Level Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin">
             <Chip pressed={stockFilter === "all"} onClick={() => setStockFilter("all")} size="sm">
               {lang === "ne" ? "सबै" : "All"} ({products.length})
             </Chip>
@@ -432,7 +445,7 @@ export default function InventoryClient({
         </div>
 
         {/* Categories Strip */}
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pt-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin pt-1">
           <button
             type="button"
             onClick={() => setSelectedCategory("all")}
@@ -588,9 +601,12 @@ export default function InventoryClient({
       </div>
 
       {/* ── DIALOGS ── */}
+      {deliveryOpen && <ReceiveDeliveryDialog products={products} suppliers={suppliers}
+        onClose={() => setDeliveryOpen(false)} onSaved={() => router.refresh()} />}
       <ProductDialog
         target={productFormTarget}
         existingCategories={existingCategories}
+        existingUnits={[...new Set(products.map((product) => product.baseUnit))]}
         onClose={() => setProductFormTarget(null)}
         onSaved={() => router.refresh()}
       />

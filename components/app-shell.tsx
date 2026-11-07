@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import type { KiranaDesktopAPI } from "@/electron/preload";
+import { pillControl } from "@/components/ui/chip";
+import { InventorySubNav, SuppliersSubNav } from "@/components/sub-nav";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
@@ -111,9 +114,10 @@ function WorkflowMenu({ pathname, mobile = false }: { pathname: string; mobile?:
     workflows.some((group) => group.links.some((item) => item.href === pathname));
 
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger className={cn(
-        "flex items-center gap-1.5 rounded-full px-3 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-ring",
+        "flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-ring",
+        pillControl,
         mobile ? "min-h-10 flex-col justify-center px-2 py-1" : "h-10 hover:bg-surface",
         active ? "bg-brand text-brand-foreground" : "text-ink-muted hover:text-ink"
       )}>
@@ -267,9 +271,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [pathname]);
 
   const isCounter = pathname === "/";
+  const [windowsCaption, setWindowsCaption] = useState(false);
+  useEffect(() => {
+    setWindowsCaption(Boolean((window as Window & { kiranaDesktop?: KiranaDesktopAPI }).kiranaDesktop?.hasWindowsCaption));
+  }, []);
 
   return (
     <div
+      data-windows-caption={windowsCaption || undefined}
       className={cn(
         "flex flex-col bg-canvas text-ink antialiased w-full max-w-full overflow-x-clip pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]",
         isCounter
@@ -320,7 +329,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     prefetch={item.href === "/" || item.href === "/khata" ? true : undefined}
                     aria-current={pathname === item.href ? "page" : undefined}
                     className={cn(
-                      "group relative flex h-10 sm:h-10.5 items-center gap-2 rounded-full px-3.5 xl:px-4 text-[13px] xl:text-sm font-semibold transition-colors duration-100 ease-out shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring select-none cursor-pointer",
+                      "group relative flex items-center gap-2 transition-colors duration-100 ease-out shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring select-none cursor-pointer",
+                      pillControl,
                       active
                         ? "bg-brand text-brand-foreground shadow-xs"
                         : "text-ink-muted hover:bg-surface/90 hover:text-ink active:scale-[0.96] active:bg-brand/15"
@@ -734,6 +744,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               : "min-h-[calc(100vh-120px)] px-4 pb-4 sm:px-7 sm:pb-7"
           )}
         >
+          {isNavActive(MAIN_NAV_ITEMS[2], pathname) && <InventorySubNav />}
+          {isNavActive(MAIN_NAV_ITEMS[3], pathname) && <SuppliersSubNav />}
           {children}
         </div>
       </main>

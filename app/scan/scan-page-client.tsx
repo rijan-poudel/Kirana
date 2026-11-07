@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useCameraSupport } from "@/hooks/use-camera-support";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/components/language";
 import { cn } from "@/lib/utils";
@@ -55,17 +56,7 @@ interface RecentScan {
 export default function ScanPageClient({ products }: { products: ProductCardData[] }) {
   const { lang, t } = useLanguage();
 
-  const [secure] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.isSecureContext === true &&
-      typeof navigator.mediaDevices?.getUserMedia === "function",
-  );
-
-  const [engine] = useState<"native" | "html5" | null>(() => {
-    if (typeof window === "undefined") return null;
-    return "BarcodeDetector" in window ? "native" : "html5";
-  });
+  const { secure, engine } = useCameraSupport();
 
   const [status, setStatus] = useState<"starting" | "scanning" | "error">("starting");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -82,7 +73,6 @@ export default function ScanPageClient({ products }: { products: ProductCardData
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const scannerRef = useRef<{ stop: () => Promise<void>; clear: () => void } | null>(null);
   const rafRef = useRef<number>(0);
   const torchTrackRef = useRef<MediaStreamTrack | null>(null);
   const seenRef = useRef<{ code: string; absentAt: number }>({ code: "", absentAt: 0 });
@@ -170,6 +160,7 @@ export default function ScanPageClient({ products }: { products: ProductCardData
 
   // Initialize camera
   useEffect(() => {
+    if (!engine) return;
     if (!secure) {
       setStatus("error");
       setErrorMessage("Camera requires a secure HTTPS connection.");
@@ -177,6 +168,7 @@ export default function ScanPageClient({ products }: { products: ProductCardData
     }
 
     let cancelled = false;
+    let stopFallback: (() => void) | undefined;
 
     function handleDetection(code: string) {
       const seen = seenRef.current;
@@ -268,8 +260,7 @@ export default function ScanPageClient({ products }: { products: ProductCardData
           const { Html5Qrcode } = await import("html5-qrcode");
           if (cancelled) return;
           const scanner = new Html5Qrcode("phone-scan-region", { verbose: false });
-          scannerRef.current = scanner;
-          await scanner.start(
+          const start = scanner.start(
             { facingMode: "environment" },
             { fps: 14 },
             (decodedText) => {
@@ -279,6 +270,8 @@ export default function ScanPageClient({ products }: { products: ProductCardData
               if (!cancelled) handleMiss();
             },
           );
+          stopFallback = () => { void start.then(() => scanner.stop()).then(() => scanner.clear()).catch(() => {}); };
+          await start;
           if (cancelled) return;
           setStatus("scanning");
         }
@@ -300,10 +293,7 @@ export default function ScanPageClient({ products }: { products: ProductCardData
       cancelled = true;
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       torchTrackRef.current = null;
-      if (scannerRef.current) {
-        scannerRef.current.stop().then(() => scannerRef.current?.clear()).catch(() => {});
-        scannerRef.current = null;
-      }
+      stopFallback?.();
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
@@ -428,7 +418,7 @@ export default function ScanPageClient({ products }: { products: ProductCardData
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-6 text-center bg-slate-950/95 text-slate-300">
             <CameraOff size={28} className="text-rose-400" />
             <p className="text-xs leading-relaxed max-w-xs">{errorMessage}</p>
-            {!secure && typeof window !== "undefined" && (
+            {engine && !secure && (
               <Button
                 type="button"
                 variant="default"
@@ -559,6 +549,7 @@ export default function ScanPageClient({ products }: { products: ProductCardData
         {/* ── Manual Barcode Entry ── */}
         <form onSubmit={handleManualSubmit} className="mt-4 flex gap-2">
           <Input
+            aria-label={t("Barcode number", "बारकोड नम्बर")}
             value={manualCode}
             onChange={(e) => setManualCode(e.target.value)}
             inputMode="numeric"

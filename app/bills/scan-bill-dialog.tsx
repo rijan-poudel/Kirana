@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Camera, CameraOff, FileImage, Flashlight, FlashlightOff, ImagePlus, Loader2, ScanLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,22 +30,20 @@ export default function ScanBillDialog({
   open,
   onOpenChange,
   onCaptured,
+  allowPhotoAttachment = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCaptured: (raw: string, photoFile: File | null) => void;
+  allowPhotoAttachment?: boolean;
 }) {
-  const [secure] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.isSecureContext === true &&
-      typeof navigator.mediaDevices?.getUserMedia === "function",
-  );
-  const [engine] = useState<"native" | "html5" | null>(() => {
-    if (typeof window === "undefined") return null;
-    return "BarcodeDetector" in window ? "native" : "html5";
-  });
-
+  const secure = typeof window !== "undefined" && window.isSecureContext &&
+    typeof navigator.mediaDevices?.getUserMedia === "function";
+  const regionId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const [tab, setTab] = useState("camera");
+  const [engine, setEngine] = useState<"native" | "html5">("html5");
+  const [cameraElement, setCameraElement] = useState<HTMLElement | null>(null);
+  const setCameraRef = useCallback((element: HTMLElement | null) => setCameraElement(element), []);
   const [status, setStatus] = useState<"starting" | "scanning" | "error">("starting");
   const [error, setError] = useState<string | null>(null);
   const [torchOn, setTorchOn] = useState(false);
@@ -55,9 +53,7 @@ export default function ScanBillDialog({
   const [keepPhoto, setKeepPhoto] = useState(true);
   const [pasteText, setPasteText] = useState("");
 
-  const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const scannerRef = useRef<{ stop: () => Promise<void>; clear: () => void } | null>(null);
   const rafRef = useRef<number>(0);
   const torchTrackRef = useRef<MediaStreamTrack | null>(null);
   const capturedRef = useRef(false);
@@ -74,6 +70,8 @@ export default function ScanBillDialog({
   useEffect(() => {
     if (!open) return;
     capturedRef.current = false;
+    setTab("camera");
+    setEngine("BarcodeDetector" in window ? "native" : "html5");
     setPasteText("");
     setPhotoError(null);
     setTorchOn(false);
@@ -94,8 +92,12 @@ export default function ScanBillDialog({
 
   // Camera session — same two-engine approach as the counter's barcode scanner.
   useEffect(() => {
-    if (!open || !secure || !engine) return;
+    if (!open || !secure || tab !== "camera" || !cameraElement) return;
+    if ((engine === "native") !== (cameraElement instanceof HTMLVideoElement)) return;
     let cancelled = false;
+    let stopFallback: (() => void) | undefined;
+    setStatus("starting");
+    setError(null);
 
     (async () => {
       try {
@@ -109,10 +111,10 @@ export default function ScanBillDialog({
             return;
           }
           streamRef.current = stream;
-          const video = videoRef.current;
-          if (!video) return;
+          const video = cameraElement as HTMLVideoElement;
           video.srcObject = stream;
-          await video.play().catch(() => {});
+          await video.play();
+          if (cancelled) return;
 
           const track = stream.getVideoTracks()[0];
           torchTrackRef.current = track;
@@ -129,8 +131,7 @@ export default function ScanBillDialog({
           let inFlight = false;
           const loop = (now: number) => {
             if (cancelled) return;
-            if (!inFlight && !capturedRef.current && now - lastDetect >= DETECT_INTERVAL_MS && videoRef.current?.readyState! >= 2) {
-              const video = videoRef.current!;
+            if (!inFlight && !capturedRef.current && now - lastDetect >= DETECT_INTERVAL_MS && video.readyState >= 2) {
               inFlight = true;
               lastDetect = now;
               detector
@@ -150,18 +151,17 @@ export default function ScanBillDialog({
           };
           rafRef.current = requestAnimationFrame(loop);
         } else {
-          const { Html5Qrcode } = await import("html5-qrcode");
+          const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import("html5-qrcode");
           if (cancelled) return;
-          const scanner = new Html5Qrcode("bill-qr-region", { verbose: false });
-          scannerRef.current = scanner;
-          await scanner.start(
+          const scanner = new Html5Qrcode(regionId, { verbose: false, formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE] });
+          const start = scanner.start(
             { facingMode: "environment" },
             {
               fps: 10,
-              qrbox: (viewfinderWidth, viewfinderHeight) => ({
-                width: Math.floor(viewfinderWidth * 0.85),
-                height: Math.floor(viewfinderHeight * 0.85),
-              }),
+              qrbox: (width, height) => {
+                const size = Math.floor(Math.min(width, height) * 0.8);
+                return { width: size, height: size };
+              },
             },
             (decodedText) => {
               if (!cancelled) capture(decodedText);
@@ -170,13 +170,20 @@ export default function ScanBillDialog({
               // Frame without a QR — ignore.
             },
           );
+          stopFallback = () => { void start.then(() => scanner.stop()).then(() => scanner.clear()).catch(() => {}); };
+          await start;
           if (cancelled) return;
           setStatus("scanning");
         }
       } catch (err) {
         if (cancelled) return;
-        setStatus("error");
         const name = err instanceof DOMException ? err.name : "";
+        if (engine === "native" && !["NotAllowedError", "NotReadableError", "NotFoundError"].includes(name)) {
+          setEngine("html5");
+          return;
+        }
+        streamRef.current?.getTracks().forEach((track) => track.stop());
+        setStatus("error");
         if (name === "NotAllowedError" || /permission/i.test(String(err))) {
           setError("Camera permission was denied. Allow camera access for this site (tap the ⓘ or 🔒 icon in the address bar → Permissions → Camera) and try again.");
         } else if (name === "NotFoundError" || name === "OverconstrainedError") {
@@ -196,19 +203,12 @@ export default function ScanBillDialog({
         rafRef.current = 0;
       }
       torchTrackRef.current = null;
-      const scanner = scannerRef.current;
-      scannerRef.current = null;
-      if (scanner) {
-        scanner
-          .stop()
-          .then(() => scanner.clear())
-          .catch(() => {});
-      }
+      stopFallback?.();
       const stream = streamRef.current;
       streamRef.current = null;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [open, secure, engine, capture]);
+  }, [open, secure, engine, capture, tab, cameraElement, regionId]);
 
   async function toggleTorch() {
     const track = torchTrackRef.current;
@@ -242,10 +242,10 @@ export default function ScanBillDialog({
 
     const { Html5Qrcode } = await import("html5-qrcode");
     const holder = document.createElement("div");
-    holder.id = "bill-qr-file-region";
+    holder.id = `${regionId}-file`;
     holder.style.display = "none";
     document.body.appendChild(holder);
-    const scanner = new Html5Qrcode("bill-qr-file-region", { verbose: false });
+    const scanner = new Html5Qrcode(`${regionId}-file`, { verbose: false });
     try {
       try {
         const result = await scanner.scanFileV2(file, false);
@@ -270,7 +270,7 @@ export default function ScanBillDialog({
       const raw = await decodePhoto(file);
       if (!raw?.trim()) throw new Error("empty");
       capturedRef.current = true;
-      onCapturedRef.current(raw.trim(), keepPhoto ? file : null);
+      onCapturedRef.current(raw.trim(), allowPhotoAttachment && keepPhoto ? file : null);
     } catch {
       setPhotoError("No QR code found in that photo. Get the whole square in frame with good light — or paste the QR text in the Paste tab.");
     } finally {
@@ -286,7 +286,7 @@ export default function ScanBillDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ScanLine size={18} /> Scan bill QR
@@ -296,7 +296,11 @@ export default function ScanBillDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs defaultValue="camera">
+        <Tabs value={tab} onValueChange={(next) => {
+          capturedRef.current = false;
+          if (next === "camera" && secure) setStatus("starting");
+          setTab(next);
+        }}>
           <TabsList className="w-full">
             <TabsTrigger value="camera" className="flex-1">
               <Camera size={14} className="mr-1.5" /> Camera
@@ -310,18 +314,18 @@ export default function ScanBillDialog({
           </TabsList>
 
           <TabsContent value="camera" className="mt-3">
-            {status === "error" ? (
+            {!secure || status === "error" ? (
               <div className="flex flex-col items-center gap-2 rounded-xl bg-muted p-6 text-center text-muted-foreground">
                 <CameraOff className="text-muted-foreground/70" />
-                <p className="whitespace-pre-line text-sm leading-relaxed">{error}</p>
+                <p className="whitespace-pre-line text-sm leading-relaxed">{error || "Camera unavailable. Use Photo or Paste."}</p>
               </div>
             ) : (
               <>
                 <div className="relative overflow-hidden rounded-xl bg-black">
                   {engine === "native" ? (
-                    <video ref={videoRef} playsInline muted autoPlay className="aspect-[4/3] w-full object-cover" />
+                    <video ref={setCameraRef} playsInline muted autoPlay className="aspect-[4/3] w-full object-cover" />
                   ) : (
-                    <div id="bill-qr-region" className="min-h-[240px] w-full [&_video]:w-full" />
+                    <div ref={setCameraRef} id={regionId} className="min-h-[240px] w-full [&_video]:w-full" />
                   )}
 
                   {status === "starting" && (
@@ -380,7 +384,7 @@ export default function ScanBillDialog({
             {photoError && (
               <p className="mt-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">{photoError}</p>
             )}
-            <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+            {allowPhotoAttachment && <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
               <input
                 type="checkbox"
                 checked={keepPhoto}
@@ -388,7 +392,7 @@ export default function ScanBillDialog({
                 className="size-4 accent-brand"
               />
               Keep the photo with the record (compressed, ~100 KB)
-            </label>
+            </label>}
           </TabsContent>
 
           <TabsContent value="paste" className="mt-3 space-y-3">

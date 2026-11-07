@@ -1,5 +1,6 @@
 "use client";
 
+import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useEffect, useState } from "react";
 import {
   RotateCcw,
@@ -72,10 +73,12 @@ export function CounterReturnDialog({
   const [searchQuery, setSearchQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [bills, setBills] = useState<ReturnableBill[]>([]);
-  const [selectedBill, setSelectedBill] = useState<ReturnableBill | null>(null);
-  const [returnItems, setReturnItems] = useState<Record<string, ReturnSelection>>({});
-  const [refundMethod, setRefundMethod] = useState<"CASH" | "KHATA">("CASH");
-  const [reason, setReason] = useState("");
+  const initial = {
+    selectedBill: null as ReturnableBill | null, returnItems: {} as Record<string, ReturnSelection>,
+    refundMethod: "CASH" as "CASH" | "KHATA", reason: "",
+  };
+  const draft = useEntryDraft("customer-return", initial);
+  const { selectedBill, returnItems, refundMethod, reason } = draft.value;
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSearch() {
@@ -99,7 +102,7 @@ export function CounterReturnDialog({
   }
 
   function handleSelectBill(bill: ReturnableBill) {
-    setSelectedBill(bill);
+    draft.set("selectedBill", bill);
     const initial: Record<string, ReturnSelection> = {};
     for (const item of bill.items) {
       initial[item.productId] = {
@@ -111,22 +114,19 @@ export function CounterReturnDialog({
         restock: true,
       };
     }
-    setReturnItems(initial);
+    draft.set("returnItems", initial);
     // If bill has a customer, default refund to Khata if customer has balance, or Cash
     if (bill.customerId) {
-      setRefundMethod("KHATA");
+      draft.set("refundMethod", "KHATA");
     } else {
-      setRefundMethod("CASH");
+      draft.set("refundMethod", "CASH");
     }
   }
 
   useEffect(() => {
     if (!isOpen) return;
-    setSelectedBill(null);
     setSearchQuery("");
     setBills([]);
-    setReturnItems({});
-    setReason("");
     setSearching(Boolean(initialBillId));
     if (!initialBillId) return;
 
@@ -174,6 +174,7 @@ export function CounterReturnDialog({
             ? `रु. ${formatNPR(res.data.totalRefund)} को फिर्ता सम्पन्न भयो!`
             : `Return of ${formatNPR(res.data.totalRefund)} processed!`
         );
+        draft.clear(initial);
         onSuccess();
         onClose();
       } else {
@@ -189,8 +190,8 @@ export function CounterReturnDialog({
   if (!isOpen) return null;
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
+    <Dialog open={isOpen} onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent glance>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-ink">
             <RotateCcw className="h-5 w-5 text-brand" />
@@ -202,6 +203,7 @@ export function CounterReturnDialog({
               : "Find the original bill, then enter only the quantities the customer brought back."}
           </DialogDescription>
         </DialogHeader>
+        {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue return", "फिर्ता मस्यौदा जारी राख्नुहोस्")}</Button>}
 
         <div className="space-y-4 py-2">
           {/* Step 1: Search Bill */}
@@ -279,9 +281,7 @@ export function CounterReturnDialog({
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    setSelectedBill(null);
-                    setReturnItems({});
-                  }}
+                                                  }}
                   className="text-xs"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
@@ -324,7 +324,7 @@ export function CounterReturnDialog({
                               type="checkbox"
                               checked={sel.restock}
                               onChange={(e) =>
-                                setReturnItems((prev) => ({
+                                draft.set("returnItems", (prev) => ({
                                   ...prev,
                                   [item.productId]: { ...sel, restock: e.target.checked },
                                 }))
@@ -339,7 +339,7 @@ export function CounterReturnDialog({
                             <button
                               type="button"
                               onClick={() =>
-                                setReturnItems((prev) => ({
+                                draft.set("returnItems", (prev) => ({
                                   ...prev,
                                   [item.productId]: {
                                     ...sel,
@@ -365,7 +365,7 @@ export function CounterReturnDialog({
                                 const raw = event.target.value;
                                 const value = Number(raw);
                                 if (!Number.isFinite(value) || value < 0 || value > sel.maxQuantity) return;
-                                setReturnItems((previous) => ({
+                                draft.set("returnItems", (previous) => ({
                                   ...previous,
                                   [item.productId]: { ...sel, quantity: round2(value), quantityText: raw },
                                 }));
@@ -375,7 +375,7 @@ export function CounterReturnDialog({
                             <button
                               type="button"
                               onClick={() =>
-                                setReturnItems((prev) => ({
+                                draft.set("returnItems", (prev) => ({
                                   ...prev,
                                   [item.productId]: {
                                     ...sel,
@@ -411,7 +411,7 @@ export function CounterReturnDialog({
                       type="button"
                       variant={refundMethod === "CASH" ? "default" : "outline"}
                       size="sm"
-                      onClick={() => setRefundMethod("CASH")}
+                      onClick={() => draft.set("refundMethod", "CASH")}
                       className="flex-1 text-xs"
                     >
                       <Banknote size={13} />
@@ -422,7 +422,7 @@ export function CounterReturnDialog({
                       variant={refundMethod === "KHATA" ? "default" : "outline"}
                       size="sm"
                       disabled={!selectedBill.customerId}
-                      onClick={() => setRefundMethod("KHATA")}
+                      onClick={() => draft.set("refundMethod", "KHATA")}
                       className="flex-1 text-xs"
                     >
                       <BookUser size={13} />
@@ -437,7 +437,7 @@ export function CounterReturnDialog({
                   </label>
                   <Input
                     value={reason}
-                    onChange={(e) => setReason(e.target.value)}
+                    onChange={(e) => draft.set("reason", e.target.value)}
                     placeholder={lang === "ne" ? "जस्तै, बिग्रेको सामान" : "e.g. Expired, wrong item"}
                     className="h-8 text-xs"
                   />

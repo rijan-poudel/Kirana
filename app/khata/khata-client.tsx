@@ -216,7 +216,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
           </div>
 
           {/* Filter Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin">
             <Chip pressed={filter === "all"} onClick={() => setFilter("all")} size="sm">
               {lang === "ne" ? "सबै" : "All"} ({customers.length})
             </Chip>
@@ -355,14 +355,18 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         </ul>
       )}
 
+      {books.prompt}
+
       {/* ── DIALOGS ── */}
       <KhataCustomerDialog
+        run={books.run}
         target={customerFormTarget}
         onClose={() => setCustomerFormTarget(null)}
         onSaved={() => router.refresh()}
       />
 
       <KhataPaymentDialog
+        run={books.run}
         customer={paymentTarget}
         type="payment"
         onClose={() => setPaymentTarget(null)}
@@ -370,6 +374,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
       />
 
       <KhataPaymentDialog
+        run={books.run}
         customer={payoutTarget}
         type="payout"
         onClose={() => setPayoutTarget(null)}

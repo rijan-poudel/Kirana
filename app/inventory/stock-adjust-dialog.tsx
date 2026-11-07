@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { adjustStock } from "@/actions/shop-actions";
 import type { BooksAction } from "@/components/use-books-action";
 import SupplierPicker from "@/app/supplier-picker";
 import { packUse } from "@/lib/selling-units";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { newOperationId } from "@/lib/operation-id";
 
 export function StockAdjustDialog({
@@ -34,21 +35,23 @@ export function StockAdjustDialog({
   const id = useId();
   const receiving = workflow === "receive";
   const unitOptions = [{ name: product.baseUnit, factor: 1 }, ...product.units];
-  const [adjustment, setAdjustment] = useState<"DAMAGE" | "RETURN" | "INCREASE" | "DECREASE">("DAMAGE");
-  const [quantity, setQuantity] = useState(initialQuantity ? String(initialQuantity) : "");
-  const [unitName, setUnitName] = useState(() => {
-    if (initialUnit && unitOptions.some((unit) => unit.name === initialUnit)) return initialUnit;
-    return (receiving ? product.units.find((unit) => packUse(unit) === "PURCHASE")?.name : undefined) ?? product.baseUnit;
-  });
-  const [supplierId, setSupplierId] = useState(() => suppliers.some((supplier) => supplier.id === initialSupplierId) ? initialSupplierId! : "");
+  const initial = {
+    adjustment: "DAMAGE" as "DAMAGE" | "RETURN" | "INCREASE" | "DECREASE",
+    quantity: initialQuantity ? String(initialQuantity) : "",
+    unitName: initialUnit && unitOptions.some((unit) => unit.name === initialUnit) ? initialUnit :
+      (receiving ? product.units.find((unit) => packUse(unit) === "PURCHASE")?.name : undefined) ?? product.baseUnit,
+    supplierId: suppliers.some((supplier) => supplier.id === initialSupplierId) ? initialSupplierId! : "",
+    supplierBillNo: "", costTotal: "", landedCost: "", note: "",
+    purchasePayment: "CREDIT" as "CREDIT" | "PAID",
+    attempt: null as { id: string } | null,
+  };
+  const draft = useEntryDraft(`stock:${workflow}:${product.id}:${orderLine?.id ?? ""}`, initial);
+  const { adjustment, quantity, unitName, supplierId, supplierBillNo, costTotal, landedCost, purchasePayment, note, attempt } = draft.value;
+  function set<K extends keyof typeof initial>(key: K, value: (typeof initial)[K]) {
+    draft.update((current) => ({ ...current, [key]: value }));
+  }
   const [newSuppliers, setNewSuppliers] = useState<SupplierOption[]>([]);
-  const [supplierBillNo, setSupplierBillNo] = useState("");
-  const [costTotal, setCostTotal] = useState("");
-  const [landedCost, setLandedCost] = useState("");
-  const [purchasePayment, setPurchasePayment] = useState<"CREDIT" | "PAID">("CREDIT");
-  const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const attempt = useRef<{ key: string; id: string } | null>(null);
 
   const parsedQty = parseInputNumber(quantity);
   const parsedCost = parseOptionalNumber(costTotal);
@@ -98,14 +101,14 @@ export function StockAdjustDialog({
         supplierBillNo: receiving && supplierId ? supplierBillNo.trim() : undefined,
         purchasePayment: receiving && supplierId && cost > 0 ? purchasePayment : undefined,
       };
-      if (orderLine) {
-        const key = JSON.stringify(input);
-        if (attempt.current?.key !== key) attempt.current = { key, id: newOperationId() };
-        input.orderReceipt = { lineId: orderLine.id, id: attempt.current.id };
-      }
+      const current = attempt ?? { id: newOperationId() };
+      set("attempt", current);
+      if (orderLine) input.orderReceipt = { lineId: orderLine.id, id: current.id };
+      else input.operationId = current.id;
       const result = await runBooksAction(() => adjustStock(input), {
         what: t("Recording a cash purchase", "नगद खरिद दर्ता"),
         onDone: ({ newStock }) => {
+          draft.clear(initial);
           toast.success(t(`${product.name} now has ${formatQuantity(newStock)} ${product.baseUnit} in stock.`,
             `अब ${product.name} को स्टक ${formatQuantity(newStock)} ${product.baseUnit} छ।`));
           onSaved();
@@ -125,7 +128,7 @@ export function StockAdjustDialog({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !submitting) onClose(); }}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent glance>
         <form onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>{receiving ? t("Receive stock", "स्टक थप्नुहोस्") : t("Adjust stock", "स्टक मिलाउनुहोस्")}</DialogTitle>
@@ -134,10 +137,11 @@ export function StockAdjustDialog({
               {orderLine && ` · ${t("Still due", "आउन बाँकी")} ${formatQuantity(orderLine.remaining)} ${product.baseUnit}`}
             </DialogDescription>
           </DialogHeader>
+          {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>Continue draft</Button>}
 
           {!receiving && (
             <FormField label={t("What happened?", "के भयो?")} htmlFor={`${id}-reason`}>
-              <select id={`${id}-reason`} value={adjustment} onChange={(event) => setAdjustment(event.target.value as typeof adjustment)} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm">
+              <select id={`${id}-reason`} value={adjustment} onChange={(event) => set("adjustment", event.target.value as typeof adjustment)} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm">
                 <option value="DAMAGE">{t("Damaged or expired", "बिग्रिएको वा म्याद सकिएको")}</option>
                 <option value="RETURN">{t("Returned to supplier", "सप्लायरलाई फिर्ता")}</option>
                 <option value="INCREASE">{t("Correction: add stock", "मिलान: स्टक थप्नुहोस्")}</option>
@@ -148,10 +152,10 @@ export function StockAdjustDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <FormField label={t("Quantity", "मात्रा")} htmlFor={`${id}-qty`}>
-              <Input id={`${id}-qty`} required autoFocus type="number" inputMode={wholePack ? "numeric" : "decimal"} step={wholePack ? 1 : "any"} min="0" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+              <Input id={`${id}-qty`} required autoFocus type="number" inputMode={wholePack ? "numeric" : "decimal"} step={wholePack ? 1 : "any"} min="0" value={quantity} onChange={(event) => set("quantity", event.target.value)} />
             </FormField>
             <FormField label={t("Unit", "एकाइ")} htmlFor={`${id}-unit`}>
-              <select id={`${id}-unit`} value={unitName} onChange={(event) => setUnitName(event.target.value)} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm">
+              <select id={`${id}-unit`} value={unitName} onChange={(event) => set("unitName", event.target.value)} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm">
                 {unitOptions.map((unit) => <option key={unit.name} value={unit.name}>{unit.name}{unit.factor !== 1 && ` (×${unit.factor} ${product.baseUnit})`}</option>)}
               </select>
             </FormField>
@@ -173,10 +177,11 @@ export function StockAdjustDialog({
               <div className="space-y-3 border-t border-border p-3">
                 {orderLine
                   ? <p className="text-sm font-semibold">{suppliers.find((supplier) => supplier.id === supplierId)?.name}</p>
-                  : <SupplierPicker suppliers={selectedSuppliers} selectedId={supplierId} onSelect={(value) => setSupplierId(value ?? "")} onSupplierCreated={(supplier) => setNewSuppliers((previous) => [...previous, supplier])} label={t("Choose a supplier", "सप्लायर छान्नुहोस्")} />}
+                  : <SupplierPicker suppliers={selectedSuppliers} selectedId={supplierId} onSelect={(value) => set("supplierId", value ?? "")} onSupplierCreated={(supplier) => setNewSuppliers((previous) => [...previous, supplier])} label={t("Choose a supplier", "सप्लायर छान्नुहोस्")} />}
                 {supplierId && (
-                  <FormField label={t("Supplier bill number", "सप्लायर बिल नम्बर")} htmlFor={`${id}-bill`}>
-                    <Input id={`${id}-bill`} value={supplierBillNo} onChange={(event) => setSupplierBillNo(event.target.value)} />
+                  <FormField label={t("Supplier bill number", "सप्लायर बिल नम्बर")} htmlFor={`${id}-bill`}
+                    hint={t("Stock will be linked to this purchase bill.", "स्टक यो खरिद बिलसँग जोडिनेछ।")}>
+                    <Input id={`${id}-bill`} value={supplierBillNo} onChange={(event) => set("supplierBillNo", event.target.value)} />
                   </FormField>
                 )}
                 <FormField
@@ -186,14 +191,14 @@ export function StockAdjustDialog({
                     ? t("Choose a supplier to record payment or credit.", "भुक्तानी वा उधारो दर्ता गर्न सप्लायर छान्नुहोस्।")
                     : undefined}
                 >
-                  <Input id={`${id}-cost`} type="number" inputMode="decimal" step="any" min="0" value={costTotal} onChange={(event) => setCostTotal(event.target.value)} />
+                  <Input id={`${id}-cost`} type="number" inputMode="decimal" step="any" min="0" value={costTotal} onChange={(event) => set("costTotal", event.target.value)} />
                 </FormField>
                 <FormField
                   label={t("Additional landed costs (Rs.)", "थप ढुवानी तथा अन्य लागत (रु.)")}
                   htmlFor={`${id}-landed`}
                   hint={t("Enter transport and other costs allocated to this lot.", "यो खेपको ढुवानी र अन्य छुट्याइएका लागत लेख्नुहोस्।")}
                 >
-                  <Input id={`${id}-landed`} type="number" inputMode="decimal" step="0.01" min="0" value={landedCost} onChange={(event) => setLandedCost(event.target.value)} />
+                  <Input id={`${id}-landed`} type="number" inputMode="decimal" step="0.01" min="0" value={landedCost} onChange={(event) => set("landedCost", event.target.value)} />
                 </FormField>
                 {delta > 0 && cost > 0 && "value" in parsedLandedCost && (
                   <p className="text-xs text-ink-muted">
@@ -209,7 +214,7 @@ export function StockAdjustDialog({
                       ? t(`${formatNPR(cost)} will be recorded as cash paid out.`, `${formatNPR(cost)} नगद भुक्तानी दर्ता हुन्छ।`)
                       : t(`${formatNPR(cost)} will be added to what you owe the supplier.`, `${formatNPR(cost)} सप्लायरलाई तिर्न बाँकीमा थपिन्छ।`)}
                   >
-                    <select id={`${id}-payment`} value={purchasePayment} onChange={(event) => setPurchasePayment(event.target.value as typeof purchasePayment)} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm">
+                    <select id={`${id}-payment`} value={purchasePayment} onChange={(event) => set("purchasePayment", event.target.value as typeof purchasePayment)} className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm">
                       <option value="CREDIT">{t("Pay later", "पछि तिर्ने")}</option>
                       <option value="PAID">{t("Paid in cash now", "अहिले नगद तिरेको")}</option>
                     </select>
@@ -220,7 +225,7 @@ export function StockAdjustDialog({
           )}
 
           <FormField label={t("Note (optional)", "कैफियत (वैकल्पिक)")} htmlFor={`${id}-note`}>
-            <Input id={`${id}-note`} value={note} onChange={(event) => setNote(event.target.value)} />
+            <Input id={`${id}-note`} value={note} onChange={(event) => set("note", event.target.value)} />
           </FormField>
 
           {receiving && delta > 0 && cost <= 0 && (

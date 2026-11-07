@@ -967,7 +967,7 @@ export default async function ReportsPage({
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
+    <div className="max-w-6xl">
       <PageHeader
         title={isRange ? t("Range Report", "अवधि रिपोर्ट") : t("Reports", "रिपोर्ट")}
         subtitle={

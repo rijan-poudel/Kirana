@@ -20,10 +20,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
-import { InventorySubNav } from "@/components/sub-nav";
 import { countStock } from "@/actions/shop-actions";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { cn, errorMessage } from "@/lib/utils";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useLanguage } from "@/components/language";
 import { playScanBeep } from "@/lib/scan-sound";
 
@@ -42,7 +42,21 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   const router = useRouter();
   // Keyed by product id, holding the raw text so a half-typed "1" is not
   // rewritten under the shopkeeper's cursor as they type "12".
-  const [entries, setEntries] = useState<Record<string, string>>({});
+  const empty = { entries: {} as Record<string, string>, expected: {} as Record<string, number> };
+  const draft = useEntryDraft("stock-count", empty);
+  const { entries, expected } = draft.value;
+  const changedRows = products.filter((product) => entries[product.id]?.trim() && expected[product.id] !== product.expected);
+
+  function setEntries(change: Record<string, string> | ((current: Record<string, string>) => Record<string, string>)) {
+    draft.update((current) => {
+      const next = typeof change === "function" ? change(current.entries) : change;
+      return {
+        entries: next,
+        expected: Object.fromEntries(products.filter((product) => next[product.id]?.trim()).map((product) =>
+          [product.id, current.expected[product.id] ?? product.expected])),
+      };
+    });
+  }
   const [term, setTerm] = useState("");
   const [filter, setFilter] = useState<"all" | "uncounted" | "diffs">("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -178,11 +192,15 @@ export default function CountClient({ products }: { products: CountRow[] }) {
 
   function clearAll() {
     if (window.confirm(t("Clear all quantities entered on this count sheet?", "यो गणना पानामा लेखिएका सबै मात्रा हटाउने?"))) {
-      setEntries({});
+      draft.clear(empty);
     }
   }
 
   function openReview() {
+    if (changedRows.length) {
+      toast.error(t("Stock changed since this count started. Recount the affected products.", "गणना सुरु भएपछि स्टक बदलियो। प्रभावित सामान फेरि गन्नुहोस्।"));
+      return;
+    }
     if (counted.length === 0) {
       toast.error(t("Enter at least one counted quantity first.", "पहिले कम्तीमा एक गणित मात्रा लेख्नुहोस्."));
       return;
@@ -204,12 +222,12 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   }
 
   async function save() {
-    if (submitting) return;
+    if (submitting || changedRows.length) return;
     setSubmitting(true);
     let response: Awaited<ReturnType<typeof countStock>>;
     try {
       response = await countStock(
-        counted.map((c) => ({ productId: c.row.id, counted: c.counted, expected: c.row.expected })),
+        counted.map((c) => ({ productId: c.row.id, counted: c.counted, expected: expected[c.row.id] })),
         t(`Shop count — ${counted.length} product${counted.length === 1 ? "" : "s"}`, `पसल गणना — ${counted.length} सामान`),
       );
     } catch (error) {
@@ -227,7 +245,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
               response.data.unchanged > 0 ? `, ${response.data.unchanged} already correct` : ""
             }.`, `गणना सुरक्षित — ${changed} सामान मिलाइयो${response.data.unchanged > 0 ? `, ${response.data.unchanged} पहिले नै ठीक` : ""}.`),
       );
-      setEntries({});
+      draft.clear(empty);
       setReviewOpen(false);
       router.refresh();
     } else {
@@ -254,8 +272,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   const uncounted = products.length - counted.length;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <InventorySubNav countActive={counted.length > 0} />
+    <div className="max-w-5xl space-y-6">
       <PageHeader
         title={t("Stock Count", "स्टक गणना")}
         subtitle={t("Walk the shelves and type what is actually there. Only the differences are written to the ledger.", "सेल्फ हेरेर भएको मात्रा लेख्नुहोस्। फरक मात्र खातामा लेखिन्छ.")}
@@ -281,6 +298,16 @@ export default function CountClient({ products }: { products: CountRow[] }) {
           </>
         }
       />
+      {draft.saved && <Button variant="outline" onClick={draft.resume}>{t("Continue count", "गणना जारी राख्नुहोस्")}</Button>}
+      {changedRows.length > 0 && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg p-3">
+          <p>{t(`Stock changed for ${changedRows.map((row) => row.name).join(", ")}. Recount these items before saving.`, "स्टक बदलिएका सामान बचत गर्नुअघि फेरि गन्नुहोस्।")}</p>
+          <Button type="button" variant="outline" onClick={() => {
+            const changed = new Set(changedRows.map((row) => row.id));
+            setEntries(Object.fromEntries(Object.entries(entries).filter(([id]) => !changed.has(id))));
+          }}>{t("Clear changed counts", "बदलिएका गणना खाली गर्नुहोस्")}</Button>
+        </div>
+      )}
 
       <p className="rounded-xl border border-border bg-surface px-3 py-2 text-sm font-medium text-ink">
         {t(`${counted.length} of ${products.length} products counted`, `${products.length} मध्ये ${counted.length} सामान गनियो`)}

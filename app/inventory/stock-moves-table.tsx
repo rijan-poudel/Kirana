@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { StatusPill } from "@/components/status-pill";
@@ -32,6 +33,11 @@ export function StockMovesTable({ moves }: { moves: StockMoveData[] }) {
             <div>
               <p className="font-semibold text-ink">{m.productName}</p>
               {m.supplierName && <p className="text-xs text-ink-muted">{m.supplierName}{m.supplierBillNo && ` · ${m.supplierBillNo}`}</p>}
+              {m.purchaseBillId && (
+                <Link href={`/bills?bill=${encodeURIComponent(m.purchaseBillId)}`} className="text-xs font-medium text-brand underline underline-offset-2">
+                  {lang === "ne" ? "खरिद बिल हेर्नुहोस्" : "View purchase bill"}
+                </Link>
+              )}
               {m.note && <p className="text-xs text-ink-muted">{m.note}</p>}
             </div>
           ),

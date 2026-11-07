@@ -77,6 +77,7 @@ function Chip({
 function Segmented({
   className,
   "aria-label": ariaLabel,
+  onKeyDown,
   children,
   ...props
 }: React.ComponentProps<"div">) {
@@ -85,8 +86,25 @@ function Segmented({
       role="radiogroup"
       aria-label={ariaLabel}
       data-slot="segmented"
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (event.defaultPrevented) return;
+        const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
+        const back = event.key === "ArrowLeft" || event.key === "ArrowUp";
+        if (!forward && !back && event.key !== "Home" && event.key !== "End") return;
+        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(
+          'button[data-slot="segmented-item"]:not(:disabled):not([aria-disabled="true"])',
+        ));
+        const current = buttons.indexOf(event.target as HTMLButtonElement);
+        if (current === -1) return;
+        event.preventDefault();
+        const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 :
+          (current + (forward ? 1 : -1) + buttons.length) % buttons.length;
+        buttons[next].focus();
+        buttons[next].click();
+      }}
       className={cn(
-        "inline-flex items-stretch gap-1 rounded-full border border-border bg-surface-muted/80 p-1",
+        "inline-flex flex-wrap items-stretch gap-1 rounded-2xl sm:rounded-full border border-border bg-surface-muted/80 p-1",
         className,
       )}
       {...props}
@@ -95,6 +113,8 @@ function Segmented({
     </div>
   );
 }
+
+export const pillControl = "min-h-10 rounded-full px-3.5 text-xs font-semibold";
 
 function SegmentedItem({
   checked,
@@ -105,11 +125,13 @@ function SegmentedItem({
     <ButtonPrimitive
       data-slot="segmented-item"
       role="radio"
-      aria-checked={checked}
+      aria-checked={checked ?? false}
+      tabIndex={checked ? 0 : -1}
       className={cn(
-        "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-all outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/30 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 coarse:min-h-10 [&_svg]:size-3.5 [&_svg]:shrink-0",
+        "inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 py-1.5 whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/30 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 coarse:min-h-10 [&_svg]:size-3.5 [&_svg]:shrink-0",
+        pillControl,
         checked
-          ? "bg-brand text-brand-foreground shadow-xs font-bold"
+          ? "bg-brand text-brand-foreground shadow-xs"
           : "text-ink-muted hover:bg-surface hover:text-ink",
         className,
       )}

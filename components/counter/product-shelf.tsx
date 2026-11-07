@@ -231,7 +231,7 @@ export function ProductShelf({
                     : "Search or scan barcode"
               }
               className={cn(
-                "h-9.5 w-full rounded-full border bg-surface-muted/50 pl-10 pr-16 text-xs font-semibold text-ink placeholder:text-ink-muted/60 transition-all outline-none focus:border-brand focus:bg-surface focus:ring-3 focus:ring-brand/20",
+                "h-9.5 w-full rounded-full border bg-surface-muted/50 pl-10 pr-16 text-xs font-semibold text-ink placeholder:text-ink-muted transition-all outline-none focus:border-brand focus:bg-surface focus:ring-3 focus:ring-brand/20",
                 listening
                   ? "border-status-danger-text ring-4 ring-status-danger-text/20 bg-status-danger-bg/40 animate-pulse"
                   : scanFlash
@@ -340,7 +340,7 @@ export function ProductShelf({
         </div>
 
         {/* Category Filter Chips Horizontal Strip */}
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin py-0.5">
           <Chip
             size="sm"
             pressed={selectedCategory === "all"}

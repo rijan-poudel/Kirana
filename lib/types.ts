@@ -222,6 +222,7 @@ export type StockAdjustInput = {
   supplierBillNo?: string | null; // the vendor's own bill number for this lot
   purchasePayment?: "CREDIT" | "PAID";
   orderReceipt?: { lineId: string; id: string };
+  operationId?: string;
 };
 
 /** One line of the batch "Receive stock" flow. Existing products are matched by
@@ -236,6 +237,7 @@ export type ReceiveStockLineInput = {
   unitName?: string;
   costTotal?: number;
   landedCost?: number;
+  baseUnit?: string; // for new products
 };
 
 export type StockMoveData = {
@@ -248,6 +250,7 @@ export type StockMoveData = {
   unitName: string | null;
   quantity: number | null; // as entered, in unitName
   supplierName: string | null; // set on PURCHASE rows bought from a supplier
+  purchaseBillId?: string | null;
   supplierBillNo: string | null;
   createdAt: string;
 };
@@ -290,6 +293,7 @@ export type DeliveryItemData = {
 };
 
 export type DeliveryInput = {
+  operationId?: string;
   driverName: string;
   driverPhone?: string | null;
   vehicleNumber?: string | null;
@@ -389,11 +393,12 @@ export type BillData = {
   vatAmount: number;
   totalAmount: number;
   isVatBill: boolean;
-  source: string; // QR | MANUAL
+  source: string; // QR | MANUAL | STOCK
   rawPayload: string | null;
   hasPhoto: boolean;
   note: string | null;
   createdAt: string;
+  stockItems?: { id: string; name: string; quantity: number; unit: string; cost: number | null }[];
 };
 
 /** Create/edit input for a bill. Amounts come straight from the bill/QR.

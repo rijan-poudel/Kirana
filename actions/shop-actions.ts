@@ -7,12 +7,14 @@ import prisma from "@/lib/prisma";
 import { createBackupFile } from "@/lib/backup";
 import { errorMessage } from "@/lib/utils";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
-import { isBillNoCollision, padBillNo, receiptLabel } from "@/lib/bill-number";
+import { isBillNoCollision, padBillNo, parseBillNo, receiptLabel, withUniqueBillNo } from "@/lib/bill-number";
 import { MONEY_IN_TYPE, MONEY_OUT_TYPE, SALE_TYPES, isMoneyMovement, isMoneyOut } from "@/lib/transaction-types";
 import { assertBooksUnlocked } from "@/lib/pin";
 import { pinMatches } from "@/lib/pin-crypto";
 import { describeItems, writeAudit, writeAuditTx } from "@/lib/audit";
 import { catalogSellingRate, PACK_USES, packUse } from "@/lib/selling-units";
+import { parseBillInput } from "@/lib/purchase-bill-input";
+import { parseVatQr } from "@/lib/vat-qr";
 import { bulkCustomer, bulkProduct, parseBulkRows, type BulkEntryKind } from "@/lib/bulk-entry";
 import { assertSaleMeetsCostFloor } from "@/lib/pricing-policy";
 import { priceLine, quotePrices, readPricingSettings, PREDICTOR_VERSION, PricingChangedError } from "@/lib/pricing";
@@ -503,6 +505,23 @@ export async function countStock(
   }
 }
 
+async function findStockPurchaseBill(tx: Prisma.TransactionClient, payload: ReturnType<typeof parseBillInput>, supplierId: string) {
+  if (!payload.vendorBillNo) return null;
+  const matches = await tx.purchaseBill.findMany({
+    where: {
+      vendorBillNo: payload.vendorBillNo,
+      OR: [
+        ...(payload.vendorPan ? [{ vendorPan: payload.vendorPan }] : []),
+        { vendorName: payload.vendorName, ...(payload.vendorPan ? { vendorPan: null } : {}) },
+        { stockMoves: { some: { supplierId } }, ...(payload.vendorPan ? { vendorPan: null } : {}) },
+      ],
+    },
+    take: 2,
+  });
+  if (matches.length > 1) throw new Error("More than one bill matches this supplier and bill number.");
+  return matches[0] ?? null;
+}
+
 export async function adjustStock(input: StockAdjustInput): Promise<ActionResult<{ newStock: number }>> {
   try {
     const productId = input.productId;
@@ -511,6 +530,9 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
       throw new Error("Unknown stock adjustment type.");
     }
     const receipt = input.orderReceipt;
+    const operationId = input.operationId;
+    if (operationId && (receipt || !/^[a-f0-9]{32}$/.test(operationId))) throw new Error("Invalid stock change reference.");
+    const fingerprint = operationId ? createHash("sha256").update(JSON.stringify(input)).digest("hex") : null;
     if (receipt && (mode !== "PURCHASE" || !/^[a-f0-9]{32}$/.test(receipt.id))) {
       throw new Error("Invalid supplier order receipt.");
     }
@@ -536,6 +558,16 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
       const product = await tx.product.findUnique({ where: { id: productId }, include: { units: true } });
       if (!product) throw new Error("Product not found — it may have already been deleted.");
       adjustedProductName = product.name;
+      if (operationId) {
+        const existing = await tx.stockMove.findUnique({ where: { id: operationId } });
+        if (existing) {
+          if (existing.refType !== "STOCK_ADJUST" || existing.refId !== fingerprint) {
+            throw new Error("This stock change reference was already used. Check Stock history.");
+          }
+          alreadyReceived = true;
+          return product.stockQuantity;
+        }
+      }
 
       const { unitName, factor } = resolveUnit(product, input.unitName);
       const quantity = Number(input.quantity);
@@ -640,12 +672,32 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
       // so a deleted supplier fails the whole adjustment instead of orphaning it.
       let supplierId: string | null = null;
       let supplierBillNo: string | null = null;
+      let purchaseBillId: string | null = null;
       if (mode === "PURCHASE") {
         supplierId = orderSupplierId ?? ((input.supplierId ?? "").trim() || null);
         supplierBillNo = (input.supplierBillNo ?? "").trim() || null;
         if (supplierId) {
-          const supplier = await tx.supplier.findUnique({ where: { id: supplierId }, select: { id: true } });
+          const supplier = await tx.supplier.findUnique({ where: { id: supplierId }, select: { id: true, name: true } });
           if (!supplier) throw new Error("That supplier no longer exists.");
+          if (supplierBillNo) {
+            const payload = parseBillInput({
+              vendorName: supplier.name, vendorBillNo: supplierBillNo, totalAmount: costTotal,
+              taxableAmount: 0, vatAmount: 0, isVatBill: false,
+            });
+            const existing = await findStockPurchaseBill(tx, payload, supplier.id);
+            if (existing) {
+              purchaseBillId = existing.id;
+              if (existing.source === "STOCK" && costTotal > 0) await tx.purchaseBill.update({
+                where: { id: existing.id }, data: { totalAmount: { increment: costTotal } },
+              });
+            } else {
+              const highest = await tx.purchaseBill.findFirst({ orderBy: { billNumber: "desc" }, select: { billNumber: true } });
+              const created = await tx.purchaseBill.create({
+                data: { ...payload, source: "STOCK", billNumber: padBillNo(parseBillNo(highest?.billNumber) + 1) },
+              });
+              purchaseBillId = created.id;
+            }
+          }
         } else {
           supplierBillNo = null; // a bill number with no vendor is meaningless
         }
@@ -653,7 +705,8 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
 
       await tx.stockMove.create({
         data: {
-          ...(receipt ? { id: receipt.id, refType: "SUPPLIER_ORDER_LINE", refId: receipt.lineId } : {}),
+          ...(receipt ? { id: receipt.id, refType: "SUPPLIER_ORDER_LINE", refId: receipt.lineId } :
+            operationId ? { id: operationId, refType: "STOCK_ADJUST", refId: fingerprint } : {}),
           productId: product.id,
           delta,
           reason: mode,
@@ -662,6 +715,7 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
           quantity: moveQuantity,
           supplierId,
           supplierBillNo,
+          purchaseBillId,
           costTotal: costTotal > 0 ? costTotal : null,
         },
       });
@@ -719,7 +773,7 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
       `${mode === "COUNT" ? "Counted" : mode === "PURCHASE" ? "Received" : mode === "DAMAGE" ? "Wrote off" : mode === "RETURN" ? "Returned" : "Adjusted"} ${adjustedProductName}: ${mode === "COUNT" ? "shelf set to" : "delta"} ${formatQuantity(input.quantity)}${(input.note ?? "").trim() ? ` — ${(input.note ?? "").trim()}` : ""}`,
       { mode, productId, quantity: input.quantity, purchaseCost: costTotal, landedCost, note: input.note ?? null },
     );
-    refreshShopPaths(["/", "/inventory", "/inventory/history", "/reports", "/reorder", "/reorder/orders", "/suppliers", "/closing"]);
+    refreshShopPaths(["/", "/inventory", "/inventory/history", "/bills", "/reports", "/reorder", "/reorder/orders", "/suppliers", "/closing"]);
     return { ok: true, data: { newStock: round2(newStock) } };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -745,6 +799,8 @@ export async function receiveStock(
     note?: string | null;
     supplierId?: string | null;
     supplierBillNo?: string | null;
+    bill?: { operationId: string; raw?: string; total?: number };
+
   },
 ): Promise<ActionResult<{ received: number; newProducts: number }>> {
   try {
@@ -758,20 +814,73 @@ export async function receiveStock(
     const supplierId = (batch?.supplierId ?? "").trim() || null;
     const supplierBillNo = (batch?.supplierBillNo ?? "").trim() || null;
 
-    const result = await prisma.$transaction(async (tx) => {
+    const bill = batch?.bill;
+    if (bill && (!supplierId || !/^[a-f0-9]{32}$/.test(bill.operationId))) {
+      throw new Error("Choose a supplier before saving a purchase bill.");
+    }
+    if (bill?.raw && bill.raw.length > 16_000) throw new Error("That QR is too long.");
+    const qr = bill?.raw ? parseVatQr(bill.raw) : null;
+    if (qr?.kind === "payment") throw new Error("Scan the invoice QR printed on the bill.");
+    const fields = qr?.fields;
+    if (bill?.total !== undefined && (!Number.isFinite(bill.total) || bill.total < 0)) {
+      throw new Error("Enter a valid bill total.");
+    }
+    const fingerprint = bill ? createHash("sha256").update(JSON.stringify([items, batch])).digest("hex") : null;
+    const receive = (billNumber?: string) => prisma.$transaction(async (tx) => {
       let received = 0;
       let newProducts = 0;
       let payableAdded = 0;
 
-      if (supplierId) {
-        const supplier = await tx.supplier.findUnique({ where: { id: supplierId }, select: { id: true } });
-        if (!supplier) throw new Error("That supplier no longer exists.");
+      const supplier = supplierId
+        ? await tx.supplier.findUnique({ where: { id: supplierId }, select: { id: true, name: true } })
+        : null;
+      if (supplierId && !supplier) throw new Error("That supplier no longer exists.");
+      const previous = bill ? await tx.stockMove.findUnique({
+        where: { id: bill.operationId }, select: { refType: true, refId: true },
+      }) : null;
+      if (previous) {
+        if (previous.refType !== "DELIVERY_RECEIPT" || previous.refId !== fingerprint) {
+          throw new Error("This delivery was already saved. Check Stock history before receiving it again.");
+        }
+        return { received: 0, newProducts: 0 };
       }
-      // A bill number with no vendor attached is meaningless — don't keep it.
       const moveSupplierId = supplierId;
       const moveBillNo = supplierId ? supplierBillNo : null;
+      let purchaseBillId: string | null = null;
+      let accumulateBillTotal = false;
+      if (bill && supplier && billNumber) {
+        const totalAmount = bill.total ?? fields?.totalAmount ?? 0;
+        const payload = parseBillInput({
+          vendorName: fields?.vendorName || supplier.name,
+          vendorPan: fields?.vendorPan,
+          vendorBillNo: moveBillNo,
+          billDateBs: fields?.billDateBs,
+          billDateAd: fields?.billDateAd,
+          taxableAmount: fields?.taxableAmount ?? 0,
+          vatAmount: fields?.vatAmount ?? 0,
+          totalAmount,
+          isVatBill: fields?.taxableAmount !== undefined && fields.vatAmount !== undefined,
+        });
+        const existing = await findStockPurchaseBill(tx, payload, supplier.id);
+        const useLineCosts = bill.total === undefined && fields?.totalAmount === undefined && !payload.isVatBill;
+        const purchaseBill = existing
+          ? existing.source === "STOCK" && !useLineCosts
+            ? await tx.purchaseBill.update({ where: { id: existing.id }, data: {
+                ...payload, source: bill.raw ? "QR" : "MANUAL", rawPayload: bill.raw || null,
+              } })
+            : existing
+          : await tx.purchaseBill.create({ data: {
+              ...payload, billNumber, source: bill.raw ? "QR" : useLineCosts ? "STOCK" : "MANUAL",
+              rawPayload: bill.raw || null,
+            } });
+        purchaseBillId = purchaseBill.id;
+        accumulateBillTotal = purchaseBill.source === "STOCK" || (!existing && useLineCosts);
+      }
 
-      for (const raw of items) {
+      for (const [index, raw] of items.entries()) {
+        const receiptRef = index === 0 && bill ? {
+          id: bill.operationId, refType: "DELIVERY_RECEIPT", refId: fingerprint,
+        } : {};
         const displayName = (raw.name ?? "").trim() || "Unknown product";
         const quantity = Number(raw.quantity);
         const landedCost = landedCostFor(raw.landedCost);
@@ -812,6 +921,8 @@ export async function receiveStock(
               quantity,
               supplierId: moveSupplierId,
               supplierBillNo: moveBillNo,
+              purchaseBillId,
+              ...receiptRef,
               costTotal: costTotalFor(moveSupplierId, raw.costTotal),
             },
           });
@@ -856,12 +967,13 @@ export async function receiveStock(
           const newCost = round2(rawNewCost);
           const unitCost = newCost > 0 ? weightedStockCost(0, 0, quantity, round2(newCost + landedCost)) : 0;
 
+          const baseUnit = (raw.baseUnit || "pcs").trim().toLowerCase() || "pcs";
           await tx.product.create({
             data: {
               name,
               category: (raw.category ?? "").trim() || "General",
               barcode: null,
-              baseUnit: "pcs",
+              baseUnit,
               retailPrice,
               wholesalePrice: retailPrice,
               costPrice: unitCost,
@@ -874,10 +986,12 @@ export async function receiveStock(
                   delta: quantity,
                   reason: "PURCHASE",
                   note: stockCostNote(note, landedCost),
-                  unitName: "pcs",
+                  unitName: baseUnit,
                   quantity,
                   supplierId: moveSupplierId,
                   supplierBillNo: moveBillNo,
+              purchaseBillId,
+              ...receiptRef,
                   costTotal: costTotalFor(moveSupplierId, raw.costTotal),
                 },
               },
@@ -898,10 +1012,22 @@ export async function receiveStock(
         });
       }
 
+      if (purchaseBillId && accumulateBillTotal && payableAdded > 0) {
+        await tx.purchaseBill.update({
+          where: { id: purchaseBillId },
+          data: { totalAmount: { increment: round2(payableAdded) } },
+        });
+      }
+
       return { received: round2(received), newProducts };
     });
 
-    refreshShopPaths(["/", "/inventory", "/reports", "/suppliers", "/reorder"]);
+    const result = bill
+      ? await withUniqueBillNo(async () => parseBillNo((await prisma.purchaseBill.findFirst({
+          orderBy: { billNumber: "desc" }, select: { billNumber: true },
+        }))?.billNumber), receive)
+      : await receive();
+    refreshShopPaths(["/", "/inventory", "/inventory/history", "/bills", "/reports", "/suppliers", "/reorder"]);
     return { ok: true, data: result };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -1079,6 +1205,7 @@ export async function deleteSupplier(id: string): Promise<ActionResult<{ id: str
 export async function recordSupplierPayment(input: {
   supplierId: string;
   amount: number;
+  operationId?: string;
   note?: string | null;
 }): Promise<ActionResult<{ newBalance: number }>> {
   // Paying a vendor shrinks real money the shop owes — owner PIN, like the
@@ -1086,6 +1213,8 @@ export async function recordSupplierPayment(input: {
   const guard = await assertBooksUnlocked();
   if (!guard.ok) return guard;
   try {
+    if (input.operationId && !/^[a-f0-9]{32}$/.test(input.operationId)) throw new Error("Invalid payment reference.");
+    let alreadySaved = false;
     const amount = round2(Number(input.amount));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("Payment amount must be greater than zero.");
     let supplierNameForPayment = "";
@@ -1094,6 +1223,17 @@ export async function recordSupplierPayment(input: {
       const supplier = await tx.supplier.findUnique({ where: { id: input.supplierId } });
       if (!supplier) throw new Error("Supplier not found — they may have already been removed.");
       supplierNameForPayment = supplier.name;
+      if (input.operationId) {
+        const entry = await tx.supplierPayment.findUnique({ where: { id: input.operationId } });
+        if (entry) {
+          if (entry.supplierId !== supplier.id || entry.amount !== amount || entry.note !== ((input.note ?? "").trim() || null)) {
+            throw new Error("This payment reference was already used. Check the payment history.");
+          }
+          alreadySaved = true;
+          return supplier.balance;
+        }
+      }
+
 
       const updated = await tx.supplier.update({
         where: { id: supplier.id },
@@ -1101,6 +1241,7 @@ export async function recordSupplierPayment(input: {
       });
       await tx.supplierPayment.create({
         data: {
+          id: input.operationId,
           supplierId: supplier.id,
           amount,
           note: (input.note ?? "").trim() || null,
@@ -1109,7 +1250,7 @@ export async function recordSupplierPayment(input: {
       return updated.balance;
     });
 
-    await writeAudit(
+    if (!alreadySaved) await writeAudit(
       "supplier_payment",
       `Paid ${formatNPR(amount)} to ${supplierNameForPayment}${input.note?.trim() ? ` — ${input.note.trim()}` : ""}`,
       { supplierId: input.supplierId, amount, note: input.note ?? null },
@@ -2241,20 +2382,36 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
 export async function recordPayment(input: {
   customerId: string;
   amount: number;
+  note?: string | null;
+  operationId?: string;
 }): Promise<ActionResult<{ newBalance: number }>> {
   // Money in, written straight onto the ledger. Gated so a helper can't quietly
   // clear someone's udharo without the owner seeing it happen.
   const guard = await assertBooksUnlocked();
   if (!guard.ok) return guard;
   try {
+    if (input.operationId && !/^[a-f0-9]{32}$/.test(input.operationId)) throw new Error("Invalid payment reference.");
+    let alreadySaved = false;
     const amount = round2(Number(input.amount));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("Payment amount must be greater than zero.");
+    const note = (input.note ?? "").trim() || null;
     let customerNameForPayment = "";
 
     const newBalance = await prisma.$transaction(async (tx) => {
       const customer = await tx.customer.findUnique({ where: { id: input.customerId } });
       if (!customer) throw new Error("Customer not found — they may have already been removed.");
       customerNameForPayment = customer.name;
+      if (input.operationId) {
+        const entry = await tx.transaction.findUnique({ where: { id: input.operationId } });
+        if (entry) {
+          if (entry.customerId !== customer.id || entry.type !== "PAYMENT" || entry.totalAmount !== amount || entry.discountNote !== note) {
+            throw new Error("This payment reference was already used. Check the payment history.");
+          }
+          alreadySaved = true;
+          return customer.currentBalance;
+        }
+      }
+
 
       const updated = await tx.customer.update({
         where: { id: customer.id },
@@ -2263,20 +2420,23 @@ export async function recordPayment(input: {
 
       await tx.transaction.create({
         data: {
+          id: input.operationId,
           customerId: customer.id,
           type: "PAYMENT",
           totalAmount: amount,
           paidAmount: amount,
           paymentStatus: "PAID",
+          discountNote: note,
         },
       });
 
       return updated.currentBalance;
     });
 
-    await writeAudit("payment", `Received ${formatNPR(amount)} on ${customerNameForPayment}'s khata`, {
+    if (!alreadySaved) await writeAudit("payment", `Received ${formatNPR(amount)} on ${customerNameForPayment}'s khata`, {
       customerId: input.customerId,
       amount,
+      note,
     });
     refreshShopPaths(["/", "/khata", "/reports"]);
     return { ok: true, data: { newBalance: round2(newBalance) } };
@@ -2298,6 +2458,7 @@ export async function recordPayment(input: {
 export async function recordCustomerPayout(input: {
   customerId: string;
   amount: number;
+  operationId?: string;
   note?: string | null;
 }): Promise<ActionResult<{ newBalance: number }>> {
   // Money out of the drawer — the one action here that can be used to steal,
@@ -2305,6 +2466,8 @@ export async function recordCustomerPayout(input: {
   const guard = await assertBooksUnlocked();
   if (!guard.ok) return guard;
   try {
+    if (input.operationId && !/^[a-f0-9]{32}$/.test(input.operationId)) throw new Error("Invalid payment reference.");
+    let alreadySaved = false;
     const amount = round2(Number(input.amount));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("Refund amount must be greater than zero.");
 
@@ -2315,6 +2478,17 @@ export async function recordCustomerPayout(input: {
       const customer = await tx.customer.findUnique({ where: { id: input.customerId } });
       if (!customer) throw new Error("Customer not found — they may have already been removed.");
       customerNameForRefund = customer.name;
+      if (input.operationId) {
+        const entry = await tx.transaction.findUnique({ where: { id: input.operationId } });
+        if (entry) {
+          if (entry.customerId !== customer.id || entry.type !== MONEY_OUT_TYPE || entry.totalAmount !== amount || entry.discountNote !== note) {
+            throw new Error("This payment reference was already used. Check the payment history.");
+          }
+          alreadySaved = true;
+          return customer.currentBalance;
+        }
+      }
+
 
       const advance = round2(-customer.currentBalance);
       if (advance <= 0.01) {
@@ -2337,6 +2511,7 @@ export async function recordCustomerPayout(input: {
 
       await tx.transaction.create({
         data: {
+          id: input.operationId,
           customerId: customer.id,
           type: MONEY_OUT_TYPE,
           totalAmount: amount,
@@ -2351,7 +2526,7 @@ export async function recordCustomerPayout(input: {
       return updated.currentBalance;
     });
 
-    await writeAudit(
+    if (!alreadySaved) await writeAudit(
       "payout",
       `Refunded ${formatNPR(amount)} of advance back to ${customerNameForRefund}${note ? ` — ${note}` : ""}`,
       { customerId: input.customerId, amount, note },
@@ -2449,6 +2624,7 @@ export async function createDeliveryLog(
   input: DeliveryInput,
 ): Promise<ActionResult<{ id: string }>> {
   try {
+    if (input.operationId && !/^[a-f0-9]{32}$/.test(input.operationId)) throw new Error("Invalid dispatch reference.");
     const driverName = (input.driverName ?? "").trim();
     const destinationClient = (input.destinationClient ?? "").trim();
     const itemsSummary = (input.itemsSummary ?? "").trim();
@@ -2474,6 +2650,10 @@ export async function createDeliveryLog(
     // sends base units, so this is a no-op; the day a pack unit is sent the
     // stock draw-down and the settled bill still come out right.
     const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : null;
+    if (scheduledAt && !Number.isFinite(scheduledAt.getTime())) throw new Error("Enter a valid dispatch date.");
+    const driverPhone = (input.driverPhone ?? "").trim() || null;
+    const vehicleNumber = (input.vehicleNumber ?? "").trim() || null;
+    const customerId = input.customerId || null;
     const log = await prisma.$transaction(async (tx) => {
       const deliveryProductIds = [...new Set(items.map((item) => item.productId).filter(Boolean))];
       const deliveryProducts = await tx.product.findMany({
@@ -2517,17 +2697,34 @@ export async function createDeliveryLog(
         ? round2(lines.reduce((sum, line) => sum + line.subtotal, 0))
         : round2(Number(input.totalValue));
       if (!Number.isFinite(totalValue) || totalValue < 0) throw new Error("Total value must be zero or more.");
+      if (input.operationId) {
+        const previous = await tx.deliveryLog.findUnique({ where: { id: input.operationId }, include: { items: true } });
+        if (previous) {
+          const lineKeys = (entries: typeof lines) => entries.map((line) => JSON.stringify([
+            line.productId, line.quantity, line.unitName, line.unitPrice, line.subtotal,
+          ])).sort().join("\n");
+          if (previous.driverName !== driverName || previous.driverPhone !== driverPhone ||
+              previous.vehicleNumber !== vehicleNumber || previous.destinationClient !== destinationClient ||
+              previous.customerId !== customerId || previous.scheduledAt?.getTime() !== scheduledAt?.getTime() ||
+              previous.itemsSummary !== itemsSummary || previous.totalValue !== totalValue ||
+              lineKeys(previous.items) !== lineKeys(lines)) {
+            throw new Error("This dispatch was already saved with different details. Check Deliveries before saving again.");
+          }
+          return previous;
+        }
+      }
       assertSaleMeetsCostFloor(
         lines.map((line) => ({ ...line, baseQuantity: line.quantity })),
         deliveryProductMap, totalValue, totalValue, await readPricingSettings(tx),
       );
       const delivery = await tx.deliveryLog.create({
         data: {
+          id: input.operationId,
           driverName,
-          driverPhone: (input.driverPhone ?? "").trim() || null,
-          vehicleNumber: (input.vehicleNumber ?? "").trim() || null,
+          driverPhone,
+          vehicleNumber,
           destinationClient,
-          customerId: input.customerId || null,
+          customerId,
           scheduledAt,
           itemsSummary,
           totalValue,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useRouter } from "next/navigation";
 import { Loader2, Tag, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -34,8 +35,12 @@ export default function PriceEditorDialog({
 }) {
   const router = useRouter();
   const { t } = useLanguage();
-  const [retailText, setRetailText] = useState(product.retailPrice ? String(product.retailPrice) : "");
-  const [wholesaleText, setWholesaleText] = useState(product.wholesalePrice ? String(product.wholesalePrice) : "");
+  const initial = {
+    retailText: product.retailPrice ? String(product.retailPrice) : "",
+    wholesaleText: product.wholesalePrice ? String(product.wholesalePrice) : "",
+  };
+  const draft = useEntryDraft(`product-price:${product.id}`, initial);
+  const { retailText, wholesaleText } = draft.value;
   const [saving, setSaving] = useState(false);
   const retailRef = useRef<HTMLInputElement>(null);
 
@@ -44,8 +49,8 @@ export default function PriceEditorDialog({
     return () => window.clearTimeout(id);
   }, []);
 
-  const retail = Number.parseFloat(retailText);
-  const wholesale = Number.parseFloat(wholesaleText);
+  const retail = retailText.trim() ? Number(retailText) : NaN;
+  const wholesale = wholesaleText.trim() ? Number(wholesaleText) : NaN;
   const retailInvalid = retailText.trim() !== "" && (!Number.isFinite(retail) || retail < 0);
   const wholesaleInvalid = wholesaleText.trim() !== "" && (!Number.isFinite(wholesale) || wholesale < 0);
   const changed =
@@ -53,7 +58,7 @@ export default function PriceEditorDialog({
     (Number.isFinite(wholesale) && round2(wholesale) !== product.wholesalePrice);
 
   async function save() {
-    if (retailInvalid || wholesaleInvalid) return;
+    if (saving || retailInvalid || wholesaleInvalid) return;
     if (!changed) {
       onClose();
       return;
@@ -65,6 +70,7 @@ export default function PriceEditorDialog({
         wholesalePrice: wholesaleText.trim() === "" ? product.wholesalePrice : wholesale,
       });
       if (response.ok) {
+        draft.clear(initial);
         toast.success(t(`${product.name} — today's prices saved.`, `${product.name} — आजका दर सुरक्षित भयो.`));
         router.refresh();
         onClose();
@@ -82,8 +88,8 @@ export default function PriceEditorDialog({
   const retailValue = retailText.trim() === "" ? product.retailPrice : retail;
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-sm" showCloseButton={!saving}>
+    <Dialog open onOpenChange={(next) => !next && !saving && onClose()}>
+      <DialogContent glance showCloseButton={!saving}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Tag size={16} className="text-brand" /> {product.name}
@@ -92,14 +98,15 @@ export default function PriceEditorDialog({
             {t("Per", "प्रति")} {product.baseUnit}. {t("Stock on hand:", "सेल्फमा:")} {product.stockQuantity} {product.baseUnit}.
           </DialogDescription>
         </DialogHeader>
+        {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
 
         <div className="space-y-3">
           <label className="block">
-            <span className="mb-1 block text-xs font-semibold tracking-wider text-ink-muted uppercase">{t("Retail rate", "खुद्रा दर")}</span>
+            <span className="mb-2 block text-sm font-medium text-ink">{t("Retail rate", "खुद्रा दर")}</span>
             <Input
               ref={retailRef}
               value={retailText}
-              onChange={(e) => setRetailText(e.target.value)}
+              onChange={(e) => draft.set("retailText", e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -115,10 +122,10 @@ export default function PriceEditorDialog({
           </label>
 
           <label className="block">
-            <span className="mb-1 block text-xs font-semibold tracking-wider text-ink-muted uppercase">{t("Wholesale rate", "थोक दर")}</span>
+            <span className="mb-2 block text-sm font-medium text-ink">{t("Wholesale rate", "थोक दर")}</span>
             <Input
               value={wholesaleText}
-              onChange={(e) => setWholesaleText(e.target.value)}
+              onChange={(e) => draft.set("wholesaleText", e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();

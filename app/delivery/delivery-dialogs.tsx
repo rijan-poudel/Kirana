@@ -1,5 +1,7 @@
 "use client";
 
+import type { BooksAction } from "@/components/use-books-action";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useState } from "react";
 import { formatNPR } from "@/lib/format";
 import { errorMessage } from "@/lib/utils";
@@ -45,11 +47,13 @@ export function ProofDialog({
   onComplete: () => void;
 }) {
   const { t } = useLanguage();
-  const [proof, setProof] = useState("");
-  const [notes, setNotes] = useState("");
+  const initial = { proof: "", notes: "" };
+  const draft = useEntryDraft(`delivery-proof:${log.id}`, initial);
+  const { proof, notes } = draft.value;
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit() {
+    if (submitting) return;
     if (!proof.trim()) {
       toast.error(
         t(
@@ -69,6 +73,7 @@ export function ProofDialog({
             `${log.destinationClient} को डेलिभरी पुष्टि भयो.`
           )
         );
+        draft.clear(initial);
         onComplete();
       } else {
         toast.error(response.error);
@@ -81,8 +86,8 @@ export function ProofDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open onOpenChange={(next) => !next && !submitting && onClose()}>
+      <DialogContent glance>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CheckCircle2 size={18} className="text-brand" />{" "}
@@ -95,6 +100,7 @@ export function ProofDialog({
             )}
           </DialogDescription>
         </DialogHeader>
+        {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
         <div className="space-y-3">
           <FormField
             label={t("Proof of delivery *", "डेलिभरीको प्रमाण *")}
@@ -105,7 +111,7 @@ export function ProofDialog({
           >
             <Input
               value={proof}
-              onChange={(e) => setProof(e.target.value)}
+              onChange={(e) => draft.set("proof", e.target.value)}
               placeholder={t(
                 "e.g., OTP 1234, Received by Ram",
                 "जस्तै, OTP 1234, रामले लिनुभयो"
@@ -122,7 +128,7 @@ export function ProofDialog({
           >
             <Textarea
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={(e) => draft.set("notes", e.target.value)}
               placeholder={t(
                 "e.g., 2 items damaged, partial delivery",
                 "जस्तै, २ सामान बिग्रेको, आंशिक डेलिभरी"
@@ -151,15 +157,17 @@ export function SettleDialog({
   log,
   onClose,
   onComplete,
+  run,
 }: {
   log: DeliveryLogData;
   onClose: () => void;
   onComplete: () => void;
+  run: BooksAction;
 }) {
   const { t } = useLanguage();
-  const [paymentType, setPaymentType] = useState<"CASH" | "KHATA" | "ONLINE">("CASH");
-  const [notes, setNotes] = useState("");
-  const [cost, setCost] = useState("");
+  const initial = { paymentType: "CASH" as "CASH" | "KHATA" | "ONLINE", notes: "", cost: "" };
+  const draft = useEntryDraft(`delivery-settle:${log.id}`, initial);
+  const { paymentType, notes, cost } = draft.value;
   const textOnly = log.items.length === 0;
   const [submitting, setSubmitting] = useState(false);
 
@@ -167,17 +175,20 @@ export function SettleDialog({
     if (submitting || (paymentType === "KHATA" && !log.customerName) || (textOnly && !(Number(cost) > 0))) return;
     setSubmitting(true);
     try {
-      const response = await settleDelivery(log.id, notes, paymentType, textOnly ? Number(cost) : undefined);
-      if (response.ok) {
-        toast.success(
-          t(
+      const response = await run(
+        () => settleDelivery(log.id, notes, paymentType, textOnly ? Number(cost) : undefined),
+        { what: t("Settling the delivery", "ढुवानी भुक्तानी मिलाउने"), onDone: () => {
+          toast.success(t(
             `Delivery to ${log.destinationClient} settled (${paymentType}).`,
-            `${log.destinationClient} को भुक्तानी मिल्यो (${paymentType}).`
-          )
-        );
-        onComplete();
-      } else {
-        toast.error(response.error);
+            `${log.destinationClient} को भुक्तानी मिल्यो (${paymentType}).`,
+          ));
+          draft.clear(initial);
+          onComplete();
+        } },
+      );
+      if (!response.ok) {
+        if (response.code === "LOCKED") onClose();
+        else toast.error(response.error);
       }
     } catch (error) {
       toast.error(errorMessage(error));
@@ -187,8 +198,8 @@ export function SettleDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open onOpenChange={(next) => !next && !submitting && onClose()}>
+      <DialogContent glance>
         <DialogHeader>
           <DialogTitle>
             {t("Settle Payment", "भुक्तानी मिलाउनुहोस्")} — {log.destinationClient}
@@ -199,13 +210,14 @@ export function SettleDialog({
               ` · ${log.customerName}'s khata: ${formatNPR(log.customerBalance)}`}
           </DialogDescription>
         </DialogHeader>
+        {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
         {textOnly && (
           <FormField
             label={t("Total stock cost (Rs.)", "जम्मा स्टक लागत (रु.)")}
             htmlFor="delivery-stock-cost"
             hint={t("The owner must enter the actual cost of the goods in this text-only delivery.", "विवरणमा मात्र रहेको यो डेलिभरीका सामानको वास्तविक लागत मालिकले लेख्नुपर्छ।")}
           >
-            <Input id="delivery-stock-cost" type="number" inputMode="decimal" min="0.01" step="0.01" value={cost} onChange={(event) => setCost(event.target.value)} />
+            <Input id="delivery-stock-cost" type="number" inputMode="decimal" min="0.01" step="0.01" value={cost} onChange={(event) => draft.set("cost", event.target.value)} />
           </FormField>
         )}
         <div className="space-y-3">
@@ -216,7 +228,7 @@ export function SettleDialog({
                   key={method}
                   type="button"
                   variant={paymentType === method ? "default" : "outline"}
-                  onClick={() => setPaymentType(method)}
+                  onClick={() => draft.set("paymentType", method)}
                   className="flex-1"
                 >
                   {method === "CASH" ? (
@@ -262,7 +274,7 @@ export function SettleDialog({
           <FormField label={t("Notes", "कैफियत")} hint={t("Optional", "ऐच्छिक")}>
             <Input
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={(e) => draft.set("notes", e.target.value)}
               placeholder={t("e.g., Paid in full, half paid...", "जस्तै, पूरा तिरियो, आधा तिरियो...")}
             />
           </FormField>
@@ -296,7 +308,9 @@ export function ReturnDialog({
   onComplete: () => void;
 }) {
   const { t } = useLanguage();
-  const [notes, setNotes] = useState("");
+  const initial = { notes: "" };
+  const draft = useEntryDraft(`delivery-return:${log.id}`, initial);
+  const { notes } = draft.value;
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit() {
@@ -314,6 +328,7 @@ export function ReturnDialog({
             `${log.destinationClient} को डेलिभरी फिर्ता — स्टक फर्कियो.`
           )
         );
+        draft.clear(initial);
         onComplete();
       } else {
         toast.error(response.error);
@@ -326,8 +341,8 @@ export function ReturnDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open onOpenChange={(next) => !next && !submitting && onClose()}>
+      <DialogContent glance>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-danger">
             <RotateCcw size={18} /> {t("Return Delivery?", "डेलिभरी फिर्ता?")}
@@ -339,13 +354,14 @@ export function ReturnDialog({
             )}
           </DialogDescription>
         </DialogHeader>
+        {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
         <FormField
           label={t("Return reason *", "फिर्ताको कारण *")}
           hint={t("Why is this being returned?", "किन फिर्ता गरिँदैछ?")}
         >
           <Textarea
             value={notes}
-            onChange={(e) => setNotes(e.target.value)}
+            onChange={(e) => draft.set("notes", e.target.value)}
             placeholder="e.g., Customer refused delivery, wrong items sent"
             className="min-h-[80px] resize-y"
           />

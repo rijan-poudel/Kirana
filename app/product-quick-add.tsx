@@ -13,8 +13,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { DEFAULT_LOW_STOCK_AT } from "@/lib/constants";
-import { parseInputNumber, parseOptionalNumber } from "@/components/form-field";
+import { ChoiceInput } from "@/components/ui/choice-input";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
+import { BASE_UNITS, DEFAULT_LOW_STOCK_AT } from "@/lib/constants";
+import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/form-field";
 import { cn, errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { createProduct } from "@/actions/shop-actions";
@@ -26,23 +28,7 @@ function num(s: string): number {
   return "error" in r || r.value === null ? 0 : r.value;
 }
 
-/**
- * Fast-add product dialog — opens when an unknown barcode is scanned or
- * typed at the counter. Redesigned for pure speed:
- * - Only Name & Price are needed to ring up the customer immediately.
- * - Quick one-tap unit chips for bulk items (Kg, Liter, Pcs).
- * - Optional details (Cost, Wholesale, Category, Stock) tucked into a clean disclosure.
- * - Enter key on price directly saves and adds 1 to the current bill.
- */
-export default function ProductQuickAddDialog({
-  open,
-  barcode,
-  initialName = "",
-  existingCategories,
-  onCreated,
-  onCancel,
-  resumeScan: _resumeScan,
-}: {
+type QuickAddProps = {
   open: boolean;
   barcode: string;
   initialName?: string;
@@ -50,41 +36,36 @@ export default function ProductQuickAddDialog({
   onCreated: (product: ProductCardData, addToBill: boolean) => void;
   onCancel: () => void;
   resumeScan: boolean;
-}) {
+};
+
+export default function ProductQuickAddDialog(props: QuickAddProps) {
+  if (!props.open) return null;
+  return <QuickAddForm key={props.barcode || props.initialName || "new"} {...props} />;
+}
+
+function QuickAddForm({
+  open,
+  barcode,
+  initialName = "",
+  existingCategories,
+  onCreated,
+  onCancel,
+  resumeScan: _resumeScan,
+}: QuickAddProps) {
   const nameRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
   const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  /* ── Core fields ── */
-  const [name, setName] = useState("");
-  const [retailStr, setRetailStr] = useState("");
-  const [baseUnit, setBaseUnit] = useState<"pcs" | "kg" | "liter">("pcs");
-
-  /* ── Optional fields (hidden under disclosure) ── */
+  const initial = { name: initialName, retailStr: "", baseUnit: "pcs", category: "", sellAs: "BOTH" as SellAs,
+    costStr: "", wholesaleStr: "", openingStock: "1" };
+  const draft = useEntryDraft(`counter-product:${barcode || initialName || "new"}`, initial);
+  const { name, retailStr, baseUnit, category, sellAs, costStr, wholesaleStr, openingStock } = draft.value;
   const [showMore, setShowMore] = useState(false);
-  const [category, setCategory] = useState("");
-  const [sellAs, setSellAs] = useState<SellAs>("BOTH");
-  const [costStr, setCostStr] = useState("");
-  const [wholesaleStr, setWholesaleStr] = useState("");
-  const [openingStock, setOpeningStock] = useState("1");
-
-  /* ── Reset on open ── */
-  useEffect(() => {
-    if (!open) return;
-    setBusy(false);
-    setErrors({});
-    setName(initialName || "");
-    setRetailStr("");
-    setBaseUnit("pcs");
-    setShowMore(false);
-    setCategory("");
-    setSellAs("BOTH");
-    setCostStr("");
-    setWholesaleStr("");
-    setOpeningStock("1");
-  }, [open, barcode, initialName]);
+  function set<K extends keyof typeof initial>(key: K, value: (typeof initial)[K]) {
+    draft.update((current) => ({ ...current, [key]: value }));
+  }
 
   useEffect(() => {
     if (open) {
@@ -93,7 +74,7 @@ export default function ProductQuickAddDialog({
     }
   }, [open]);
 
-  function validate(): boolean {
+  function validate(addToBill: boolean): boolean {
     const errs: Record<string, string> = {};
     if (!name.trim()) {
       errs.name = t("Product name is required", "सामानको नाम लेख्नुहोस्");
@@ -102,12 +83,25 @@ export default function ProductQuickAddDialog({
     if ("error" in rp || rp.value < 0) {
       errs.retail = t("Enter a valid selling price", "बिक्री मूल्य लेख्नुहोस्");
     }
+    for (const [field, text, label] of [
+      ["cost", costStr, t("cost per unit", "प्रति एकाइ लागत")],
+      ["wholesale", wholesaleStr, t("wholesale price", "थोक मूल्य")],
+      ["stock", openingStock, t("opening stock", "सुरुको स्टक")],
+    ]) {
+      const parsed = parseOptionalNumber(text);
+      if ("error" in parsed || ("value" in parsed && (parsed.value ?? 0) < 0)) {
+        errs[field] = t(`Enter a valid ${label}.`, `मान्य ${label} लेख्नुहोस्।`);
+      }
+    }
+    if (addToBill && !(Number(costStr) > 0)) errs.cost = t("Enter the buying cost before adding this item to a sale.", "बिलमा थप्नुअघि खरिद लागत लेख्नुहोस्।");
+    if (addToBill && !(Number(openingStock) > 0)) errs.stock = t("Enter the stock available to sell.", "बेच्न मिल्ने स्टक लेख्नुहोस्।");
+    if (errs.wholesale) setShowMore(true);
     setErrors(errs);
     return Object.keys(errs).length === 0;
   }
 
   async function submit(addToBill: boolean) {
-    if (!validate()) return;
+    if (busy || !validate(addToBill)) return;
     setBusy(true);
 
     const retailPrice = num(retailStr);
@@ -141,6 +135,7 @@ export default function ProductQuickAddDialog({
     setBusy(false);
 
     if (result.ok) {
+      draft.clear(initial);
       toast.success(t(`${name.trim()} added.`, `${name.trim()} थपियो.`));
       onCreated(
         {
@@ -170,10 +165,10 @@ export default function ProductQuickAddDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) onCancel();
+        if (!next && !busy) onCancel();
       }}
     >
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
+      <DialogContent glance>
         <DialogHeader>
           <div className="flex items-center justify-between gap-2">
             <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-bold text-ink">
@@ -193,6 +188,7 @@ export default function ProductQuickAddDialog({
             {t("Enter product name and price to add it to stock and bill", "सामानको नाम र मूल्य राखेर स्टक र बिलमा थप्नुहोस्")}
           </DialogDescription>
         </DialogHeader>
+        {draft.saved && <Button variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
 
         <form
           onSubmit={(e) => {
@@ -202,8 +198,8 @@ export default function ProductQuickAddDialog({
           className="space-y-3.5 py-1"
         >
           {/* ── 1. Product Name ── */}
-          <div className="space-y-1.5">
-            <label htmlFor="quick-name" className="text-xs font-bold text-ink uppercase tracking-wide flex items-center justify-between">
+          <div className="space-y-2">
+            <label htmlFor="quick-name" className="text-sm font-medium text-ink flex items-center justify-between">
               <span>{t("Product Name", "सामानको नाम")}</span>
               <span className="text-xs font-normal text-muted-foreground">{t("Required", "अनिवार्य")}</span>
             </label>
@@ -212,7 +208,7 @@ export default function ProductQuickAddDialog({
               ref={nameRef}
               value={name}
               onChange={(e) => {
-                setName(e.target.value);
+                set("name", e.target.value);
                 if (errors.name) setErrors((prev) => ({ ...prev, name: "" }));
               }}
               onKeyDown={(e) => {
@@ -230,8 +226,8 @@ export default function ProductQuickAddDialog({
 
           {/* ── 2. Selling Price & Quick Unit Selection ── */}
           <div className="grid grid-cols-[1fr_auto] gap-2.5 items-end">
-            <div className="space-y-1.5 min-w-0">
-              <label htmlFor="quick-price" className="text-xs font-bold text-ink uppercase tracking-wide flex items-center justify-between">
+            <div className="space-y-2 min-w-0">
+              <label htmlFor="quick-price" className="text-sm font-medium text-ink flex items-center justify-between">
                 <span>{t("Selling Price", "बिक्री मूल्य")} (रु.)</span>
                 <span className="text-xs font-normal text-muted-foreground">{t("Required", "अनिवार्य")}</span>
               </label>
@@ -248,7 +244,7 @@ export default function ProductQuickAddDialog({
                   inputMode="decimal"
                   value={retailStr}
                   onChange={(e) => {
-                    setRetailStr(e.target.value);
+                    set("retailStr", e.target.value);
                     if (errors.retail) setErrors((prev) => ({ ...prev, retail: "" }));
                   }}
                   placeholder="0.00"
@@ -259,160 +255,50 @@ export default function ProductQuickAddDialog({
               {errors.retail && <p className="text-xs font-semibold text-rose-600">{errors.retail}</p>}
             </div>
 
-            {/* Quick Unit Chips for Bulk & Packets */}
-            <div className="space-y-1.5 shrink-0">
-              <label className="text-xs font-bold text-ink uppercase tracking-wide block">
-                {t("Unit", "एकाइ")}
-              </label>
-              <div className="flex items-center gap-1 bg-surface-muted p-1 rounded-xl border border-border">
-                {(["pcs", "kg", "liter"] as const).map((u) => {
-                  const active = baseUnit === u;
-                  const label = u === "pcs" ? t("Pcs", "गोटा") : u === "kg" ? t("Kg (Bulk)", "केजी") : t("Liter", "लिटर");
-                  return (
-                    <button
-                      key={u}
-                      type="button"
-                      onClick={() => setBaseUnit(u)}
-                      className={cn(
-                        "px-2.5 py-1.5 text-xs font-bold rounded-lg transition-all coarse:min-h-9 cursor-pointer",
-                        active
-                          ? "bg-brand text-brand-foreground shadow-2xs"
-                          : "text-ink-muted hover:text-ink",
-                      )}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="space-y-2">
+              <label htmlFor="quick-unit" className="block text-sm font-medium">{t("Base unit", "मुख्य एकाइ")}</label>
+              <ChoiceInput id="quick-unit" value={baseUnit} options={BASE_UNITS} onChange={(value) => set("baseUnit", value)} />
             </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FormField htmlFor="quick-cost" label={t(`Cost per ${baseUnit} (Rs.)`, `प्रति ${baseUnit} लागत (रु.)`)} error={errors.cost}>
+              <Input id="quick-cost" type="number" min={0} step="any" inputMode="decimal"
+                value={costStr} onChange={(event) => set("costStr", event.target.value)} />
+            </FormField>
+            <FormField htmlFor="quick-stock" label={t(`Opening stock (${baseUnit})`, `सुरुको स्टक (${baseUnit})`)} error={errors.stock}>
+              <Input id="quick-stock" type="number" min={0} step="any" inputMode="decimal"
+                value={openingStock} onChange={(event) => set("openingStock", event.target.value)} />
+            </FormField>
           </div>
 
           {/* ── 3. Progressive Disclosure (Optional details) ── */}
           <div className="pt-1">
             <button
               type="button"
+              aria-expanded={showMore}
               onClick={() => setShowMore((prev) => !prev)}
               className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted hover:text-ink transition-colors py-1 cursor-pointer"
             >
               <ChevronDown size={14} className={cn("transition-transform duration-200", showMore && "rotate-180")} />
-              <span>{showMore ? t("Hide optional details", "थप विवरण लुकाउनुहोस्") : t("+ More details (Cost, Wholesale, Category, Stock)", "+ थप विवरण (लागत, थोक, वर्ग, स्टक)")}</span>
+              <span>{showMore ? t("Hide optional details", "थप विवरण लुकाउनुहोस्") : t("Category and wholesale price", "वर्ग र थोक मूल्य")}</span>
             </button>
 
             {showMore && (
               <div className="mt-2.5 rounded-xl border border-border bg-surface-muted/60 p-3 space-y-3">
                 {/* Category selector */}
-                <div className="space-y-1.5">
-                  <label htmlFor="quick-category" className="text-xs font-bold text-ink">
+                <div className="space-y-2">
+                  <label htmlFor="quick-category" className="block text-sm font-medium text-ink">
                     {t("Category", "सामानको वर्ग")}
                   </label>
-                  <Input
-                    id="quick-category"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    placeholder={t("General", "सामान्य")}
-                    className="h-9 text-sm rounded-lg bg-surface border-border text-ink"
-                    list="q-categories"
-                  />
-                  <datalist id="q-categories">
-                    {existingCategories.map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
-                  {/* Category suggestion chips */}
-                  {existingCategories.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-0.5">
-                      {existingCategories.slice(0, 5).map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => setCategory(c)}
-                          className={cn(
-                            "rounded-md border px-2 py-0.5 text-xs font-medium transition-colors cursor-pointer",
-                            category === c
-                              ? "border-brand bg-brand text-brand-foreground"
-                              : "border-border bg-surface text-ink-muted hover:bg-surface-muted",
-                          )}
-                        >
-                          {c}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  <ChoiceInput id="quick-category" value={category} options={existingCategories} onChange={(value) => set("category", value)} />
                 </div>
 
-                {/* Cost Price & Wholesale Price */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="space-y-1">
-                    <label htmlFor="quick-cost" className="text-xs font-bold text-ink">
-                      {t("Cost Price", "लागत मूल्य")}
-                    </label>
-                    <Input
-                      id="quick-cost"
-                      type="number"
-                      min={0}
-                      step="any"
-                      inputMode="decimal"
-                      value={costStr}
-                      onChange={(e) => setCostStr(e.target.value)}
-                      placeholder="0.00"
-                      className="h-9 text-sm rounded-lg bg-surface border-border text-ink"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label htmlFor="quick-wholesale" className="text-xs font-bold text-ink">
-                      {t("Wholesale Price", "थोक मूल्य")}
-                    </label>
-                    <Input
-                      id="quick-wholesale"
-                      type="number"
-                      min={0}
-                      step="any"
-                      inputMode="decimal"
-                      value={wholesaleStr}
-                      onChange={(e) => setWholesaleStr(e.target.value)}
-                      placeholder={retailStr || "0.00"}
-                      className="h-9 text-sm rounded-lg bg-surface border-border text-ink"
-                    />
-                  </div>
-                </div>
-
-                {/* Initial Stock */}
-                <div className="space-y-1.5">
-                  <label htmlFor="quick-stock" className="text-xs font-bold text-ink">
-                    {t("Initial Stock on Shelf", "सुरुको मौज्दात (स्टक)")}
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id="quick-stock"
-                      type="number"
-                      min={0}
-                      step="any"
-                      inputMode="decimal"
-                      value={openingStock}
-                      onChange={(e) => setOpeningStock(e.target.value)}
-                      className="h-9 w-20 text-sm font-bold rounded-lg bg-surface border-border text-ink"
-                    />
-                    <div className="flex items-center gap-1">
-                      {[1, 5, 10, 24].map((count) => (
-                        <button
-                          key={count}
-                          type="button"
-                          onClick={() => setOpeningStock(String(count))}
-                          className={cn(
-                            "px-2 py-1 text-xs font-bold rounded-md border transition-colors cursor-pointer",
-                            openingStock === String(count)
-                              ? "border-brand bg-brand text-brand-foreground"
-                              : "border-border bg-surface text-ink-muted hover:bg-surface-muted",
-                          )}
-                        >
-                          {count}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
+                <FormField htmlFor="quick-wholesale" label={t(`Wholesale price per ${baseUnit} (Rs.)`, `प्रति ${baseUnit} थोक मूल्य (रु.)`)} error={errors.wholesale}>
+                  <Input id="quick-wholesale" type="number" min={0} step="any" inputMode="decimal"
+                    value={wholesaleStr} onChange={(event) => set("wholesaleStr", event.target.value)}
+                    placeholder={retailStr || "0.00"} />
+                </FormField>
               </div>
             )}
           </div>
@@ -427,7 +313,7 @@ export default function ProductQuickAddDialog({
             >
               {t("Cancel", "रद्द")}
             </Button>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="outline"

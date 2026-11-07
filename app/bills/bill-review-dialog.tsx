@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CircleCheck, CircleAlert, ImageIcon, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/utils";
+import type { BooksAction } from "@/components/use-books-action";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useLanguage } from "@/components/language";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,9 +51,10 @@ export default function BillReviewDialog({
   mode,
   bill,
   initialFields,
-  rawPayload,
+  rawPayload: capturedPayload,
   photoFile,
   vendors,
+  run,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -61,9 +64,47 @@ export default function BillReviewDialog({
   rawPayload: string | null;
   photoFile: File | null;
   vendors: string[];
+  run: BooksAction;
 }) {
   const { t } = useLanguage();
-  const [form, setForm] = useState<FormState>(() => emptyForm());
+  function initialForm(): FormState {
+    if (mode === "edit" && bill) {
+      return {
+        vendorName: bill.vendorName,
+        vendorPan: bill.vendorPan ?? "",
+        vendorBillNo: bill.vendorBillNo ?? "",
+        isVatBill: bill.isVatBill,
+        billDateBs: bill.billDateBs ?? "",
+        billDateAd: bill.billDateAd ? calendarDateKey(bill.billDateAd) : "",
+        taxable: bill.isVatBill ? String(bill.taxableAmount) : "",
+        vat: bill.isVatBill ? String(bill.vatAmount) : "",
+        total: String(bill.totalAmount),
+        note: bill.note ?? "",
+      };
+    }
+    if (initialFields) {
+      return {
+        ...emptyForm(),
+        vendorName: initialFields.vendorName ?? "",
+        vendorPan: initialFields.vendorPan ?? "",
+        vendorBillNo: initialFields.billNumber ?? "",
+        isVatBill: initialFields.vatAmount !== undefined || initialFields.taxableAmount !== undefined,
+        billDateBs: initialFields.billDateBs ?? "",
+        billDateAd: initialFields.billDateAd ?? "",
+        taxable: initialFields.taxableAmount !== undefined ? String(initialFields.taxableAmount) : "",
+        vat: initialFields.vatAmount !== undefined ? String(initialFields.vatAmount) : "",
+        total: initialFields.totalAmount !== undefined ? String(initialFields.totalAmount) : "",
+      };
+    }
+    return emptyForm();
+  }
+  const draft = useEntryDraft(`purchase-bill:${bill?.id ?? "new"}`, { form: initialForm(), rawPayload: capturedPayload });
+  const { form, rawPayload } = draft.value;
+  const { update } = draft;
+  useEffect(() => {
+    if (capturedPayload) update((current) => current);
+  }, [capturedPayload, update]);
+  const [capturedPhoto, setCapturedPhoto] = useState(photoFile);
   const [attachPhoto, setAttachPhoto] = useState(true);
   const [replacePhoto, setReplacePhoto] = useState<File | null>(null);
   const [wantsNewPhoto, setWantsNewPhoto] = useState(false);
@@ -75,46 +116,6 @@ export default function BillReviewDialog({
   const [assignedNo, setAssignedNo] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const vendorInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    setDuplicate(null);
-    setFormError(null);
-    setBsError(null);
-    setReplacePhoto(null);
-    setWantsNewPhoto(false);
-    setConfirmPhoto(false);
-    setAttachPhoto(true);
-    if (mode === "edit" && bill) {
-      setForm({
-        vendorName: bill.vendorName,
-        vendorPan: bill.vendorPan ?? "",
-        vendorBillNo: bill.vendorBillNo ?? "",
-        isVatBill: bill.isVatBill,
-        billDateBs: bill.billDateBs ?? "",
-        billDateAd: bill.billDateAd ? calendarDateKey(bill.billDateAd) : "",
-        taxable: bill.isVatBill ? String(bill.taxableAmount) : "",
-        vat: bill.isVatBill ? String(bill.vatAmount) : "",
-        total: String(bill.totalAmount),
-        note: bill.note ?? "",
-      });
-    } else if (initialFields) {
-      setForm({
-        ...emptyForm(),
-        vendorName: initialFields.vendorName ?? "",
-        vendorPan: initialFields.vendorPan ?? "",
-        vendorBillNo: initialFields.billNumber ?? "",
-        isVatBill: initialFields.vatAmount !== undefined || initialFields.taxableAmount !== undefined,
-        billDateBs: initialFields.billDateBs ?? "",
-        billDateAd: initialFields.billDateAd ?? "",
-        taxable: initialFields.taxableAmount !== undefined ? String(initialFields.taxableAmount) : "",
-        vat: initialFields.vatAmount !== undefined ? String(initialFields.vatAmount) : "",
-        total: initialFields.totalAmount !== undefined ? String(initialFields.totalAmount) : "",
-      });
-    } else {
-      setForm(emptyForm());
-    }
-  }, [open, mode, bill, initialFields]);
 
   // Show which number this bill will be filed under before it is saved, so the
   // shopkeeper sees the assignment instead of having to trust it afterwards.
@@ -133,7 +134,7 @@ export default function BillReviewDialog({
   }, [open, mode]);
 
 
-  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => update((current) => ({ ...current, form: { ...current.form, [key]: value } }));
 
   const vatCheck = useMemo(() => {
     if (!form.isVatBill) return null;
@@ -238,16 +239,17 @@ export default function BillReviewDialog({
           setDuplicate({ match: result.data.match, vendorName: result.data.existing.vendorName, billNumber: result.data.existing.billNumber });
           return;
         }
-        if (photoFile && attachPhoto) {
+        if (capturedPhoto && attachPhoto) {
           try {
-            await handlePhotoFor(result.data.id, photoFile);
+            await handlePhotoFor(result.data.id, capturedPhoto);
           } catch (error) {
             toast.warning("Bill saved, but the photo failed.", { description: error instanceof Error ? error.message : undefined });
           }
         }
+        draft.clear({ form: emptyForm(), rawPayload: null });
         if (andAnother) {
+          setCapturedPhoto(null);
           toast.success(`Bill recorded as no. ${result.data.billNumber}. Ready for next bill.`);
-          setForm(emptyForm());
           setDuplicate(null);
           setFormError(null);
           setBsError(null);
@@ -264,19 +266,27 @@ export default function BillReviewDialog({
           onOpenChange(false);
         }
       } else {
-        const result = await updateBill(bill!.id, input);
+        const billId = bill!.id;
+        const result = await run(() => updateBill(billId, input), {
+          what: t("Editing a purchase bill", "खरिद बिल सच्याउने"),
+          onDone: async () => {
+            try {
+              if (replacePhoto) await handlePhotoFor(billId, replacePhoto);
+            } catch (error) {
+              toast.warning("Bill updated, but the photo failed.", { description: errorMessage(error) });
+            }
+            draft.clear({ form: emptyForm(), rawPayload: null });
+            toast.success("Bill updated.");
+            onOpenChange(false);
+          },
+        });
         if (!result.ok) {
-          setFormError(result.error);
-          return;
+          if (result.code === "LOCKED") onOpenChange(false);
+          else setFormError(result.error);
         }
-        try {
-          if (replacePhoto) await handlePhotoFor(bill!.id, replacePhoto);
-        } catch (error) {
-          toast.warning("Bill updated, but the photo failed.", { description: error instanceof Error ? error.message : undefined });
-        }
-        toast.success("Bill updated.");
-        onOpenChange(false);
       }
+    } catch (error) {
+      setFormError(errorMessage(error));
     } finally {
       setSaving(false);
     }
@@ -322,8 +332,8 @@ export default function BillReviewDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+    <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next); }}>
+      <DialogContent glance>
         <DialogHeader>
           <DialogTitle>{mode === "edit" ? t("Edit bill", "बिल सच्याउनुहोस्") : rawPayload ? t("Check the scanned bill", "स्क्यान गरेको बिल जाँच्नुहोस्") : t("New bill", "नयाँ बिल")}</DialogTitle>
           <DialogDescription>
@@ -334,6 +344,7 @@ export default function BillReviewDialog({
                 : "No QR? Type the details from the paper bill."}
           </DialogDescription>
         </DialogHeader>
+        {draft.saved && <Button variant="outline" onClick={draft.resume}>Continue draft</Button>}
 
         {duplicate && (
           <div className="rounded-xl border border-status-warning-border bg-status-warning-bg p-3 text-sm">
@@ -511,7 +522,7 @@ export default function BillReviewDialog({
 
         {/* ── Photo ─────────────────────────────────────────────────────── */}
         {mode === "create" ? (
-          photoFile && (
+          capturedPhoto && (
             <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
               <input type="checkbox" checked={attachPhoto} onChange={(e) => setAttachPhoto(e.target.checked)} className="size-4 accent-brand" />
               Keep the scanned photo with this record (compressed, ~100 KB)

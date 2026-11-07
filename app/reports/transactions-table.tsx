@@ -192,7 +192,7 @@ export default function TransactionsTable({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x scrollbar-none">
+          <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x scrollbar-thin">
             <Chip
               type="button"
               pressed={typeFilter === "ALL"}

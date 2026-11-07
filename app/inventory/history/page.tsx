@@ -2,7 +2,6 @@ import Link from "next/link";
 import { History } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { PageHeader } from "@/components/page-header";
-import { InventorySubNav } from "@/components/sub-nav";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import prisma from "@/lib/prisma";
@@ -62,7 +61,6 @@ export default async function StockHistoryPage({ searchParams }: {
 
   return (
     <>
-      <InventorySubNav />
       <PageHeader
         title={t("Stock history", "स्टक इतिहास")}
         subtitle={product?.name ?? t("See what came in, what went out, and when.", "कुन सामान कहिले आयो वा गयो हेर्नुहोस्।")}
@@ -93,6 +91,7 @@ export default async function StockHistoryPage({ searchParams }: {
         quantity: move.quantity,
         supplierName: move.supplier?.name ?? null,
         supplierBillNo: move.supplierBillNo,
+        purchaseBillId: move.purchaseBillId,
         createdAt: move.createdAt.toISOString(),
       }))} />
       {(page > 1 || rows.length > PAGE_SIZE) && (

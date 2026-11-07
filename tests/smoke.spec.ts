@@ -210,11 +210,11 @@ test("staff can receive stock, then review a physical count before saving", asyn
   const missingCost = receipt.getByText(/Saving without a purchase cost pauses sales/);
   await expect(missingCost).toBeVisible();
   await receipt.getByText("Purchase cost & supplier", { exact: true }).click();
-  await receipt.getByRole("button", { name: "Choose a supplier" }).click();
   const vendor = `Stock supplier ${Date.now()}`;
-  await receipt.getByRole("combobox", { name: /Search a supplier/ }).fill(vendor);
-  await receipt.getByRole("button", { name: /Add .* as a supplier/ }).click();
-  await expect(receipt.getByRole("button", { name: `Supplier: ${vendor}` })).toBeVisible();
+  const supplierInput = receipt.getByRole("combobox", { name: "Choose a supplier" });
+  await supplierInput.fill(vendor);
+  await supplierInput.press("Enter");
+  await expect(supplierInput).toHaveValue(vendor);
   await receipt.getByLabel("Total paid to supplier for this receipt (Rs.)").fill("12.50");
   await expect(missingCost).toBeHidden();
   await receipt.getByLabel("Supplier payment").selectOption("PAID");
@@ -285,12 +285,11 @@ test("reorder tracks a partial supplier delivery and releases a closed remainder
   const suggestion = Number(await quantity.inputValue());
   expect(suggestion).toBeGreaterThan(0);
   await quantity.fill(String(suggestion + 20));
-  await review.getByRole("button", { name: "Choose a supplier" }).click();
   const supplier = `Test supplier ${Date.now()}`;
-  const supplierSearch = review.getByRole("combobox", { name: "Search a supplier, or type a new name" });
+  const supplierSearch = review.getByRole("combobox", { name: "Choose a supplier" });
   await supplierSearch.fill(supplier);
   await supplierSearch.press("Enter");
-  await expect(review.getByRole("button", { name: `Supplier: ${supplier}` })).toBeVisible();
+  await expect(supplierSearch).toHaveValue(supplier);
   await review.getByRole("button", { name: "Record placed order" }).click();
   await expect(page).toHaveURL(/\/reorder\/orders$/);
 
@@ -336,17 +335,15 @@ test("counter keyboard checkout keeps the bill visible at tablet width", async (
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(qty).toHaveValue("1");
   await page.keyboard.press("F6");
-  await expect(page.getByRole("combobox", { name: "Search name, phone or area" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Type customer name" })).toBeFocused();
   await page.keyboard.press("Escape");
-  const customerDialog = page.getByRole("dialog", { name: "Choose customer for this bill" });
-  if (await customerDialog.isVisible()) await page.keyboard.press("Escape");
   await expect(search).toBeFocused();
   await page.keyboard.press("F7");
   await expect(page.locator("#pos-discount-toggle")).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("button", { name: "Proceed to Payment" })).toBeEnabled();
   await page.keyboard.press("F2");
 
-  const bill = page.getByRole("region", { name: "Current bill" });
+  const bill = page.getByRole("region", { name: "Bill" });
   const tender = page.getByRole("heading", { name: "Tender & Checkout" });
   await expect(bill.getByText(/Salt/)).toBeVisible();
   await expect(tender).toBeVisible();

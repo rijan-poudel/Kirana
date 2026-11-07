@@ -1,5 +1,6 @@
 "use client";
 
+import { useBooksAction } from "@/components/use-books-action";
 import { useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { formatNPR, formatDateTime } from "@/lib/format";
@@ -124,9 +125,11 @@ export default function DeliveryClient({
 }) {
   const { t } = useLanguage();
   const router = useRouter();
+  const books = useBooksAction();
   const [filter, setFilter] = useState<StatusFilter>("ACTIVE");
   const [search, setSearch] = useState("");
   const [isNewDialogOpen, setIsNewDialogOpen] = useState(false);
+  const [dispatchBusy, setDispatchBusy] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<DeliveryLogData | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -301,7 +304,7 @@ export default function DeliveryClient({
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8 space-y-6">
+    <div className="space-y-6">
       {/* Header */}
       <PageHeader
         title={t("Deliveries", "डेलिभरी")}
@@ -713,8 +716,8 @@ export default function DeliveryClient({
       </section>
 
       {/* Create Delivery Dialog */}
-      <Dialog open={isNewDialogOpen} onOpenChange={setIsNewDialogOpen}>
-        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
+      <Dialog open={isNewDialogOpen} onOpenChange={(next) => { if (!dispatchBusy) setIsNewDialogOpen(next); }}>
+        <DialogContent glance>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Truck size={20} className="text-brand" /> {t("Log New Dispatch", "नयाँ ढुवानी दर्ता")}
@@ -728,6 +731,7 @@ export default function DeliveryClient({
           </DialogHeader>
           <div className="py-2">
             <DispatchForm
+              onBusyChange={setDispatchBusy}
               customers={customers}
               products={products}
               onSuccess={() => {
@@ -752,9 +756,12 @@ export default function DeliveryClient({
         />
       )}
 
+      {books.prompt}
+
       {/* Settle Dialog */}
       {settleTarget && (
         <SettleDialog
+          run={books.run}
           log={settleTarget}
           onClose={() => setSettleTarget(null)}
           onComplete={() => {

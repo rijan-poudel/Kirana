@@ -5,6 +5,7 @@ import { Camera, CameraOff, CheckCircle2, Flashlight, FlashlightOff, Loader2, Ma
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useCameraSupport } from "@/hooks/use-camera-support";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
@@ -84,16 +85,7 @@ export default function ScanDialog({
   const camOn = open && (inline ? active : true);
 
   // Stable per-mount: is the camera API reachable at all, and which engine?
-  const [secure] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.isSecureContext === true &&
-      typeof navigator.mediaDevices?.getUserMedia === "function",
-  );
-  const [engine] = useState<"native" | "html5" | null>(() => {
-    if (typeof window === "undefined") return null;
-    return "BarcodeDetector" in window ? "native" : "html5";
-  });
+  const { secure, engine } = useCameraSupport();
 
   const [status, setStatus] = useState<"starting" | "scanning" | "error">("starting");
   const [error, setError] = useState<string | null>(null);
@@ -107,15 +99,10 @@ export default function ScanDialog({
   // shopkeeper can see the scanner is alive and knows a repeat needs a lift-out.
   const [frameCode, setFrameCode] = useState<string | null>(null);
 
-  // Minimal PiP mode: small floating camera box without cluttering text/forms
-  const [minimized, setMinimized] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    try {
-      return window.localStorage.getItem("milan-grocery:scan-card-minimized") === "true";
-    } catch {
-      return false;
-    }
-  });
+  const [minimized, setMinimized] = useState(false);
+  useEffect(() => {
+    try { setMinimized(localStorage.getItem("milan-grocery:scan-card-minimized") === "true"); } catch {}
+  }, []);
 
   const toggleMinimized = useCallback((next: boolean) => {
     setMinimized(next);
@@ -136,7 +123,6 @@ export default function ScanDialog({
       el.play().catch(() => {});
     }
   }, []);
-  const scannerRef = useRef<{ stop: () => Promise<void>; clear: () => void } | null>(null);
   const rafRef = useRef<number>(0);
   const torchTrackRef = useRef<MediaStreamTrack | null>(null);
   // Barcode presence tracking — see REPRESENCE_DELAY_MS above.
@@ -253,6 +239,7 @@ export default function ScanDialog({
   useEffect(() => {
     if (!camOn || !secure || !engine) return;
     let cancelled = false;
+    let stopFallback: (() => void) | undefined;
 
     function handleDetection(code: string) {
       missCountRef.current = 0;
@@ -358,8 +345,7 @@ export default function ScanDialog({
           const { Html5Qrcode } = await import("html5-qrcode");
           if (cancelled) return;
           const scanner = new Html5Qrcode("scan-region", { verbose: false });
-          scannerRef.current = scanner;
-          await scanner.start(
+          const start = scanner.start(
             { facingMode: "environment" },
             // No qrbox on purpose: the WHOLE frame decodes, so a barcode
             // anywhere in view is read — no more "it only scans the middle".
@@ -371,6 +357,8 @@ export default function ScanDialog({
               if (!cancelled) handleMiss();
             },
           );
+          stopFallback = () => { void start.then(() => scanner.stop()).then(() => scanner.clear()).catch(() => {}); };
+          await start;
           if (cancelled) return;
           setStatus("scanning");
         }
@@ -400,14 +388,7 @@ export default function ScanDialog({
         rafRef.current = 0;
       }
       torchTrackRef.current = null;
-      const scanner = scannerRef.current;
-      scannerRef.current = null;
-      if (scanner) {
-        scanner
-          .stop()
-          .then(() => scanner.clear())
-          .catch(() => {});
-      }
+      stopFallback?.();
       const stream = streamRef.current;
       streamRef.current = null;
       stream?.getTracks().forEach((t) => t.stop());
@@ -538,7 +519,7 @@ export default function ScanDialog({
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-white/80">
           <CameraOff className="opacity-70" />
           <p className="whitespace-pre-line text-xs leading-relaxed">{error}</p>
-          {!secure && typeof window !== "undefined" && (
+          {engine && !secure && (
             <Button
               type="button"
               variant="secondary"
@@ -631,7 +612,7 @@ export default function ScanDialog({
               <div className="flex flex-col items-center gap-2 rounded-lg bg-muted p-6 text-center text-muted-foreground">
                 <CameraOff className="text-muted-foreground/70" />
                 <p className="whitespace-pre-line text-sm leading-relaxed">{error}</p>
-                {!secure && typeof window !== "undefined" && (
+                {engine && !secure && (
                   <Button
                     type="button"
                     variant="default"

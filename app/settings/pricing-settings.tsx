@@ -6,10 +6,10 @@ import { minimumLineRevenue } from "@/lib/pricing-policy";
 import { RULE_LABELS, type PricingRule } from "@/lib/pricing-types";
 import { PricingForm } from "./pricing-form";
 
-const control = "h-9 w-full rounded-md border border-border bg-surface px-2 text-sm text-ink";
+const control = "h-10 w-full rounded-xl border border-control-border bg-surface px-3 text-sm text-ink outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="grid min-w-32 gap-1 text-xs font-semibold text-ink-muted">{label}{children}</label>;
+  return <label className="grid min-w-32 gap-2 text-sm font-medium text-ink">{label}{children}</label>;
 }
 
 export default async function PricingSettings() {

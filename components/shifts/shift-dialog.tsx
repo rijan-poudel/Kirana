@@ -1,5 +1,6 @@
 "use client";
 
+import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useEffect, useId, useState } from "react";
 import {
   Clock,
@@ -51,13 +52,13 @@ export function ShiftDialog({
   const countedId = useId();
   const notesId = useId();
 
-  // Open Shift Form
-  const [cashierName, setCashierName] = useState("");
-  const [openingFloat, setOpeningFloat] = useState("");
-
-  // Close Shift Form
-  const [countedCash, setCountedCash] = useState("");
-  const [closingNotes, setClosingNotes] = useState("");
+  const openingInitial = { cashierName: "", openingFloat: "" };
+  const closingInitial = { countedCash: "", closingNotes: "" };
+  const openingDraft = useEntryDraft("shift-open", openingInitial);
+  const closingDraft = useEntryDraft(`shift-close:${currentShift?.id ?? "loading"}`, closingInitial);
+  const { cashierName, openingFloat } = openingDraft.value;
+  const { countedCash, closingNotes } = closingDraft.value;
+  const activeDraft = currentShift ? closingDraft : openingDraft;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -65,10 +66,6 @@ export function ShiftDialog({
     let active = true;
     setLoading(true);
     setLoadError("");
-    setCashierName("");
-    setOpeningFloat("");
-    setCountedCash("");
-    setClosingNotes("");
     getCurrentShift()
       .then((res) => {
         if (!active) return;
@@ -86,6 +83,7 @@ export function ShiftDialog({
   }, [isOpen, lang]);
 
   async function handleOpenShift() {
+    if (submitting) return;
     if (!cashierName.trim()) {
       toast.error(lang === "ne" ? "क्यासियरको नाम लेख्नुहोस्।" : "Enter cashier's name.");
       return;
@@ -107,6 +105,7 @@ export function ShiftDialog({
             ? `${cashierName} को सिफ्ट सुरु भयो!`
             : `Shift started for ${cashierName}!`
         );
+        openingDraft.clear(openingInitial);
         setCurrentShift(res.data);
         onShiftChanged?.();
         onClose();
@@ -121,9 +120,9 @@ export function ShiftDialog({
   }
 
   async function handleCloseShift() {
-    if (!currentShift) return;
-    const counted = parseFloat(countedCash);
-    if (isNaN(counted) || counted < 0) {
+    if (!currentShift || submitting) return;
+    const counted = countedCash.trim() ? Number(countedCash) : NaN;
+    if (!Number.isFinite(counted) || counted < 0) {
       toast.error(lang === "ne" ? "गनेको नगद रकम लेख्नुहोस्।" : "Enter the counted cash amount.");
       return;
     }
@@ -140,6 +139,7 @@ export function ShiftDialog({
             ? `सिफ्ट बन्द भयो। फरक: ${formatNPR(res.data.variance)}`
             : `Shift closed. Cash variance: ${formatNPR(res.data.variance)}`
         );
+        closingDraft.clear(closingInitial);
         setCurrentShift(null);
         onShiftChanged?.();
         onClose();
@@ -157,7 +157,7 @@ export function ShiftDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open && !submitting) onClose(); }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent glance>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-ink">
             <Clock className="h-5 w-5 text-brand" />
@@ -187,6 +187,7 @@ export function ShiftDialog({
               : "Record the cashier on duty and opening drawer float."}
           </DialogDescription>
         </DialogHeader>
+        {!loading && activeDraft.saved && <Button type="button" variant="outline" onClick={activeDraft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
 
         {loading ? (
           <div className="flex h-32 items-center justify-center">
@@ -223,7 +224,7 @@ export function ShiftDialog({
                 min="0"
                 step="any"
                 value={countedCash}
-                onChange={(e) => setCountedCash(e.target.value)}
+                onChange={(e) => closingDraft.set("countedCash", e.target.value)}
                 placeholder="e.g. 15450"
                 className="font-mono text-sm font-bold"
                 autoFocus
@@ -237,7 +238,7 @@ export function ShiftDialog({
               <Input
                 id={notesId}
                 value={closingNotes}
-                onChange={(e) => setClosingNotes(e.target.value)}
+                onChange={(e) => closingDraft.set("closingNotes", e.target.value)}
                 placeholder={lang === "ne" ? "जस्तै, खुद्रा पैसा अपुग, थप नगद राखियो" : "e.g. Short on Rs. 10 notes"}
                 className="text-xs"
               />
@@ -253,7 +254,7 @@ export function ShiftDialog({
               <Input
                 id={cashierId}
                 value={cashierName}
-                onChange={(e) => setCashierName(e.target.value)}
+                onChange={(e) => openingDraft.set("cashierName", e.target.value)}
                 placeholder="e.g. Ramesh / Milan"
                 autoFocus
               />
@@ -270,7 +271,7 @@ export function ShiftDialog({
                 min="0"
                 step="any"
                 value={openingFloat}
-                onChange={(e) => setOpeningFloat(e.target.value)}
+                onChange={(e) => openingDraft.set("openingFloat", e.target.value)}
                 placeholder="0.00"
                 className="font-mono text-sm font-bold"
               />

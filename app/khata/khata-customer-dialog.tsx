@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import type { BooksAction } from "@/components/use-books-action";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,40 +20,37 @@ import type { CustomerOption } from "@/lib/types";
 import { useLanguage } from "@/components/language";
 import { createCustomer, updateCustomer } from "@/actions/shop-actions";
 
-export function KhataCustomerDialog({
-  target,
-  onClose,
-  onSaved,
-}: {
+type DialogProps = {
   target: { mode: "new" } | { mode: "edit"; customer: CustomerOption } | null;
   onClose: () => void;
   onSaved: () => void;
-}) {
+  run: BooksAction;
+};
+
+export function KhataCustomerDialog(props: DialogProps) {
+  if (!props.target) return null;
+  return <EntryForm key={props.target.mode === "edit" ? props.target.customer.id : "new"} {...props} target={props.target} />;
+}
+
+function EntryForm({
+  target,
+  onClose,
+  onSaved,
+  run,
+}: Omit<DialogProps, "target"> & { target: NonNullable<DialogProps["target"]> }) {
   const { lang, t } = useLanguage();
   const fieldId = useId();
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [creditLimitStr, setCreditLimitStr] = useState("");
+  const customer = target.mode === "edit" ? target.customer : null;
+  const initial = {
+    name: customer?.name ?? "", phone: customer?.phone ?? "", address: customer?.address ?? "",
+    creditLimitStr: customer?.creditLimit == null ? "" : String(customer.creditLimit),
+  };
+  const draft = useEntryDraft(`khata-customer:${customer?.id ?? "new"}`, initial);
+  const { name, phone, address, creditLimitStr } = draft.value;
   const [saving, setSaving] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (!target) return;
-    if (target.mode === "edit") {
-      setName(target.customer.name);
-      setPhone(target.customer.phone ?? "");
-      setAddress(target.customer.address);
-      setCreditLimitStr(target.customer.creditLimit ? String(target.customer.creditLimit) : "");
-    } else {
-      setName("");
-      setPhone("");
-      setAddress("");
-      setCreditLimitStr("");
-    }
-  }, [target]);
 
-  if (!target) return null;
 
   async function saveCustomer(keepOpen = false) {
     if (saving || !target) return;
@@ -79,28 +78,20 @@ export function KhataCustomerDialog({
         address: address.trim(),
         creditLimit: limit.value,
       };
-      const result = target.mode === "new"
-        ? await createCustomer(input)
-        : await updateCustomer(target.customer.id, input);
+      const result = await run(
+        () => target.mode === "new" ? createCustomer(input) : updateCustomer(target.customer.id, input),
+        { what: t("Saving customer details", "ग्राहक विवरण सुरक्षित"), onDone: () => {
+          draft.clear(initial);
+          toast.success(target.mode === "new" ? t(`${input.name} added to khata.`, `${input.name} खातामा थपियो।`) : t("Customer updated.", "ग्राहक विवरण अद्यावधिक भयो।"));
+          onSaved();
+          if (!keepOpen) onClose();
+          else nameInputRef.current?.focus();
+        } },
+      );
       if (!result.ok) {
-        toast.error(result.error);
-        return;
+        if (result.code === "LOCKED") onClose();
+        else toast.error(result.error);
       }
-
-      toast.success(target.mode === "new"
-        ? t(`${input.name} added to khata.`, `${input.name} खातामा थपियो।`)
-        : t("Customer updated.", "ग्राहकको विवरण अद्यावधिक भयो।"));
-      onSaved();
-      if (!keepOpen) {
-        onClose();
-        return;
-      }
-
-      setName("");
-      setPhone("");
-      setAddress("");
-      setCreditLimitStr("");
-      nameInputRef.current?.focus();
     } catch {
       toast.error(t("Couldn’t save the customer. Try again.", "ग्राहक सुरक्षित गर्न सकिएन। फेरि प्रयास गर्नुहोस्।"));
     } finally {
@@ -114,8 +105,8 @@ export function KhataCustomerDialog({
   }
 
   return (
-    <Dialog open={Boolean(target)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open={Boolean(target)} onOpenChange={(open) => !open && !saving && onClose()}>
+      <DialogContent glance>
         <form onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>
@@ -129,10 +120,11 @@ export function KhataCustomerDialog({
                 : "Enter a name and phone number. The address and credit limit are optional."}
             </DialogDescription>
           </DialogHeader>
+          {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
 
           <div className="space-y-3">
-            <div className="space-y-1">
-              <label htmlFor={`${fieldId}-name`} className="text-xs font-semibold text-ink-muted">
+            <div className="space-y-2">
+              <label htmlFor={`${fieldId}-name`} className="block text-sm font-medium text-ink">
                 {t("Customer name", "ग्राहकको नाम")}
               </label>
               <Input
@@ -141,13 +133,13 @@ export function KhataCustomerDialog({
                 autoFocus
                 required
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => draft.set("name", e.target.value)}
                 placeholder="e.g. Ram Bahadur Thapa"
               />
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor={`${fieldId}-phone`} className="text-xs font-semibold text-ink-muted">
+            <div className="space-y-2">
+              <label htmlFor={`${fieldId}-phone`} className="block text-sm font-medium text-ink">
                 {t("Phone number", "फोन नम्बर")}
               </label>
               <Input
@@ -155,26 +147,26 @@ export function KhataCustomerDialog({
                 type="tel"
                 required
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => draft.set("phone", e.target.value)}
                 placeholder="98XXXXXXXX"
               />
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor={`${fieldId}-address`} className="text-xs font-semibold text-ink-muted">
+            <div className="space-y-2">
+              <label htmlFor={`${fieldId}-address`} className="block text-sm font-medium text-ink">
                 {t("Address (optional)", "ठेगाना (वैकल्पिक)")}
               </label>
               <Input
                 id={`${fieldId}-address`}
                 value={address}
-                onChange={(e) => setAddress(e.target.value)}
+                onChange={(e) => draft.set("address", e.target.value)}
                 placeholder="e.g. Gaindakot Ward No. 1, Milan Chowk"
               />
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label htmlFor={`${fieldId}-limit`} className="text-xs font-semibold text-ink-muted">
+                <label htmlFor={`${fieldId}-limit`} className="block text-sm font-medium text-ink">
                   {t("Credit limit (Rs.)", "उधारो सीमा (रु.)")}
                 </label>
                 <span className="text-xs text-ink-muted">
@@ -188,7 +180,7 @@ export function KhataCustomerDialog({
                 min="0"
                 step="any"
                 value={creditLimitStr}
-                onChange={(e) => setCreditLimitStr(e.target.value)}
+                onChange={(e) => draft.set("creditLimitStr", e.target.value)}
                 placeholder={lang === "ne" ? "जस्तै, ५००० (८०% मा सतर्क, १००% मा रोक्छ)" : "e.g. 5000 (Warns @ 80%, blocks @ 100%)"}
               />
             </div>

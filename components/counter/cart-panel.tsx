@@ -22,7 +22,6 @@ import {
   Tag,
   Trash2,
   UserCheck,
-  UserRound,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -40,6 +39,7 @@ import { packUse, sellingUnits } from "@/lib/selling-units";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { NprFlow } from "@/components/number-flow";
 import { Amount } from "@/components/ui/amount";
+import CustomerPicker from "@/app/customer-picker";
 import { cartLineTotal, quoteAllowsPayment } from "@/hooks/use-cart";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -53,8 +53,8 @@ export function CartPanel({
   customers,
   pinnedCustomerId,
   mode = "retail",
-  onClearPinnedCustomer,
-  onOpenCustomerPicker,
+  onCustomerChange,
+  onCustomerCreated,
   onUpdateQuantity,
   onUpdateRate,
   pricingReady,
@@ -80,8 +80,8 @@ export function CartPanel({
   customers: CustomerOption[];
   pinnedCustomerId: string | null;
   mode?: PriceMode;
-  onClearPinnedCustomer: () => void;
-  onOpenCustomerPicker: () => void;
+  onCustomerChange: (id: string | null) => void;
+  onCustomerCreated: (customer: CustomerOption) => void;
   onUpdateQuantity: (productId: string, unitName: string, val: number, isAbsolute?: boolean) => void;
   onUpdateRate: (productId: string, unitName: string, rate: number, selection?: CartLine["priceSelection"]) => void;
   pricingReady: boolean;
@@ -130,10 +130,7 @@ export function CartPanel({
   }, [lastAddedKey]);
 
   // Find pinned customer details
-  const pinnedCustomer = useMemo(
-    () => customers.find((c) => c.id === pinnedCustomerId),
-    [customers, pinnedCustomerId]
-  );
+
 
   // Gross items total
   const grossAmount = useMemo(
@@ -244,8 +241,8 @@ export function CartPanel({
 
   if (readOnly) {
     return (
-      <section aria-label={lang === "ne" ? "चालु बिल" : "Current bill"} className="flex max-h-[36dvh] min-h-0 flex-col gap-3 rounded-[22px] border border-border bg-surface p-3 md:h-full md:max-h-none md:p-4">
-        <h2 className="shrink-0 font-heading font-bold text-ink">{lang === "ne" ? "चालु बिल" : "Current bill"}</h2>
+      <section aria-label={lang === "ne" ? "बिल" : "Bill"} className="flex max-h-[36dvh] min-h-0 flex-col gap-3 rounded-[22px] border border-border bg-surface p-3 md:h-full md:max-h-none md:p-4">
+        <h2 className="shrink-0 font-heading font-bold text-ink">{lang === "ne" ? "बिल" : "Bill"}</h2>
         {cart.length > 0 ? (
           <>
             <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto" tabIndex={0} aria-label={lang === "ne" ? "बिलका सामान" : "Bill items"}>
@@ -259,11 +256,12 @@ export function CartPanel({
                 </li>
               ))}
             </ul>
-            <dl className="shrink-0 space-y-1 border-t border-border pt-2 text-sm">
-              <div className="flex justify-between"><dt>{lang === "ne" ? "उपजम्मा" : "Subtotal"}</dt><dd>{formatNPR(grossAmount)}</dd></div>
-              <div className="flex justify-between"><dt>{lang === "ne" ? "छुट" : "Discount"}</dt><dd>{formatNPR(discountAmount)}</dd></div>
-              <div className="flex justify-between font-bold"><dt>{lang === "ne" ? "कुल" : "Total"}</dt><dd>{formatNPR(netAmount)}</dd></div>
-            </dl>
+            {discountAmount > 0 && (
+              <dl className="shrink-0 space-y-1 border-t border-border pt-2 text-sm">
+                <div className="flex justify-between"><dt>{lang === "ne" ? "उपजम्मा" : "Subtotal"}</dt><dd>{formatNPR(grossAmount)}</dd></div>
+                <div className="flex justify-between"><dt>{lang === "ne" ? "छुट" : "Discount"}</dt><dd>{formatNPR(discountAmount)}</dd></div>
+              </dl>
+            )}
           </>
         ) : (
           <p className="text-sm text-ink-muted">{lang === "ne" ? "बिल सुरक्षित भयो।" : "Bill saved."}</p>
@@ -290,7 +288,7 @@ export function CartPanel({
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-heading text-sm font-bold text-ink">
-                  {lang === "ne" ? "चालु बिल" : "Live Bill"}
+                  {lang === "ne" ? "बिल" : "Bill"}
                 </span>
                 {previewBillNo && (
                   <span className="rounded-full bg-surface border border-border px-2 py-0.5 text-xs font-mono font-semibold text-ink-muted">
@@ -343,71 +341,10 @@ export function CartPanel({
           )}
         </div>
 
-        {/* Regular Customer Pin Chip & Khata Balance */}
-        <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-3 py-1.5 text-xs">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <UserRound className="h-3.5 w-3.5 text-brand shrink-0" />
-            {pinnedCustomer ? (
-              <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
-                <span className="font-bold text-ink truncate text-sm">
-                  {pinnedCustomer.name}
-                </span>
-                {pinnedCustomer.address && (
-                  <span className="text-xs text-ink-muted truncate hidden sm:inline">
-                    ({pinnedCustomer.address})
-                  </span>
-                )}
-                {/* Khata Balance Badge */}
-                {pinnedCustomer.currentBalance > 0 ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-status-warning-bg text-status-warning-text border border-status-warning-border px-2 py-0.5 text-xs font-bold">
-                    <Amount value={pinnedCustomer.currentBalance} size="xs" color="warning" />
-                    <span>{lang === "ne" ? "बाँकी" : "due"}</span>
-                  </span>
-                ) : pinnedCustomer.currentBalance < 0 ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-status-success-bg text-status-success-text border border-status-success-border px-2 py-0.5 text-xs font-bold">
-                    <Amount value={Math.abs(pinnedCustomer.currentBalance)} size="xs" color="success" />
-                    <span>{lang === "ne" ? "अग्रिम" : "adv"}</span>
-                  </span>
-                ) : (
-                  <span className="rounded-full bg-surface-muted text-ink-muted px-2 py-0.5 text-xs font-medium">
-                    {lang === "ne" ? "हिसाब शून्य" : "Nil"}
-                  </span>
-                )}
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenCustomerPicker}
-                className="text-ink-muted hover:text-brand font-semibold text-left cursor-pointer truncate flex items-center gap-1 transition-colors text-xs"
-              >
-                <span>+</span>
-                <span>{lang === "ne" ? "नियमित / उधारो ग्राहक छान्नुहोस्" : "Add customer to bill"}</span>
-              </button>
-            )}
-          </div>
-
-          {pinnedCustomer && (
-            <div className="flex items-center gap-1 shrink-0 ml-1">
-              <button
-                type="button"
-                onClick={onOpenCustomerPicker}
-                className="text-xs text-brand hover:underline cursor-pointer font-bold px-1"
-                title="Switch customer"
-              >
-                {lang === "ne" ? "फेर्नुहोस्" : "Change"}
-              </button>
-              <button
-                type="button"
-                onClick={onClearPinnedCustomer}
-                className="rounded-full p-0.5 text-ink-muted hover:text-status-danger-text cursor-pointer transition-colors"
-                title="Unpin customer"
-                aria-label="Unpin customer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
+        <CustomerPicker inputId="pos-customer-input" allowClear
+          onEscape={() => document.getElementById("pos-search-input")?.focus({ preventScroll: true })} customers={customers} selectedId={pinnedCustomerId}
+          label={lang === "ne" ? "ग्राहकको नाम लेख्नुहोस्" : "Type customer name"}
+          onSelect={onCustomerChange} onCustomerCreated={onCustomerCreated} />
       </div>
 
       {/* ── 2. CART ITEMS REGISTER (Independently Scrollable with Auto-Scroll) ── */}
@@ -779,7 +716,6 @@ export function CartPanel({
           </div>
         )}
 
-        {/* Quantities & Net Grand Total */}
         <div className="space-y-1">
           {discountAmount > 0 && (
             <div className="flex items-baseline justify-between text-xs text-ink-muted">

@@ -1,5 +1,8 @@
 "use client";
 
+import { useBooksAction, type BooksAction } from "@/components/use-books-action";
+import { newOperationId } from "@/lib/operation-id";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -32,7 +35,6 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { FormField, parseOptionalNumber } from "@/components/form-field";
 import { PageHeader } from "@/components/page-header";
-import { SuppliersSubNav } from "@/components/sub-nav";
 import { StatCard } from "@/components/stat-card";
 import { SummaryDisclosure } from "@/components/summary-disclosure";
 import { StatusPill } from "@/components/status-pill";
@@ -73,13 +75,14 @@ function SupplierFormDialog({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const [name, setName] = useState(supplier?.name ?? "");
-  const [phone, setPhone] = useState(supplier?.phone ?? "");
-  const [address, setAddress] = useState(supplier?.address ?? "");
+  const initial = { name: supplier?.name ?? "", phone: supplier?.phone ?? "", address: supplier?.address ?? "" };
+  const draft = useEntryDraft(`supplier:${supplier?.id ?? "new"}`, initial);
+  const { name, phone, address } = draft.value;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function submit() {
+    if (busy) return;
     if (!name.trim()) {
       setError("Supplier name is required.");
       return;
@@ -97,6 +100,7 @@ function SupplierFormDialog({
     }
     setBusy(false);
     if (response.ok) {
+      draft.clear(initial);
       toast.success(supplier ? `${name} updated.` : `${name} added.`);
       router.refresh();
       onClose();
@@ -106,6 +110,7 @@ function SupplierFormDialog({
   }
 
   async function submitAndAddAnother() {
+    if (busy) return;
     if (!name.trim()) {
       setError("Supplier name is required.");
       return;
@@ -121,11 +126,9 @@ function SupplierFormDialog({
     }
     setBusy(false);
     if (response.ok) {
+      draft.clear(initial);
       toast.success(`${name} added! Ready for next supplier.`);
       router.refresh();
-      setName("");
-      setPhone("");
-      setAddress("");
       setError("");
       setTimeout(() => document.getElementById("sup-name")?.focus(), 50);
     } else {
@@ -134,8 +137,9 @@ function SupplierFormDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
+      <DialogContent glance>
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <DialogHeader>
           <DialogTitle>{supplier ? "Edit supplier" : "Add supplier"}</DialogTitle>
           <DialogDescription>
@@ -143,6 +147,7 @@ function SupplierFormDialog({
             receiving stock.
           </DialogDescription>
         </DialogHeader>
+        {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>Continue draft</Button>}
 
         <div className="space-y-4">
           <FormField label="Name" htmlFor="sup-name" error={error}>
@@ -150,7 +155,7 @@ function SupplierFormDialog({
               id="sup-name"
               value={name}
               onChange={(e) => {
-                setName(e.target.value);
+                draft.set("name", e.target.value);
                 setError("");
               }}
               placeholder="e.g. Bhandari Grocery Depot"
@@ -159,20 +164,20 @@ function SupplierFormDialog({
             />
           </FormField>
           <FormField label="Phone" htmlFor="sup-phone" hint="Optional — handy for calling about a delivery.">
-            <Input id="sup-phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="98XXXXXXXX" />
+            <Input id="sup-phone" value={phone} onChange={(e) => draft.set("phone", e.target.value)} inputMode="tel" placeholder="98XXXXXXXX" />
           </FormField>
           <FormField label="Address" htmlFor="sup-address" hint="Optional — where the goods come from.">
             <Input
               id="sup-address"
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
+              onChange={(e) => draft.set("address", e.target.value)}
               placeholder="e.g. Golchour, Gaindakot"
             />
           </FormField>
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           {!supplier && (
@@ -187,11 +192,12 @@ function SupplierFormDialog({
               <span>Save & Add Another</span>
             </Button>
           )}
-          <Button onClick={submit} disabled={busy} className="cursor-pointer">
+          <Button type="submit" disabled={busy} className="cursor-pointer">
             {busy ? <Loader2 className="animate-spin" /> : null}
             {supplier ? "Save changes" : "Add supplier"}
           </Button>
         </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
@@ -201,20 +207,22 @@ function SupplierFormDialog({
 /* Record a payment to a supplier                                      */
 /* ------------------------------------------------------------------ */
 
-function PaymentDialog({ supplier, onClose }: { supplier: SupplierData; onClose: () => void }) {
+function PaymentDialog({ supplier, onClose, run }: { supplier: SupplierData; onClose: () => void; run: BooksAction }) {
   const router = useRouter();
-  const [amount, setAmount] = useState(supplier.balance > 0 ? String(round2(supplier.balance)) : "");
-  const [note, setNote] = useState("");
+  const initial = { amount: supplier.balance > 0 ? String(round2(supplier.balance)) : "", note: "", operationId: "" };
+  const draft = useEntryDraft(`supplier-payment:${supplier.id}`, initial);
+  const { amount, note } = draft.value;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const owed = round2(Math.max(supplier.balance, 0));
   const parsed = parseOptionalNumber(amount);
   const entered = "error" in parsed ? null : parsed.value;
-  const settleAll = owed > 0 && entered !== null && entered >= owed;
+  const settleAll = owed > 0 && entered === owed;
   const remaining = entered === null ? owed : round2(owed - entered);
 
   async function submit() {
+    if (busy) return;
     if ("error" in parsed) {
       setError(parsed.error);
       return;
@@ -223,32 +231,30 @@ function PaymentDialog({ supplier, onClose }: { supplier: SupplierData; onClose:
       setError("Enter an amount greater than zero.");
       return;
     }
+    const paymentAmount = parsed.value;
     setBusy(true);
-    let response: Awaited<ReturnType<typeof recordSupplierPayment>>;
-    try {
-      response = await recordSupplierPayment({ supplierId: supplier.id, amount: parsed.value, note });
-    } catch (error) {
-      toast.error(errorMessage(error));
-      setBusy(false);
-      return;
-    }
+    const operationId = draft.value.operationId || newOperationId();
+    draft.set("operationId", operationId);
+    const response = await run(
+      () => recordSupplierPayment({ supplierId: supplier.id, amount: paymentAmount, note, operationId }),
+      { what: "Recording a supplier payment", onDone: ({ newBalance }) => {
+        draft.clear(initial);
+        toast.success(`Paid ${formatNPR(paymentAmount)} to ${supplier.name}.${newBalance > 0.01 ? ` ${formatNPR(newBalance)} still owed.` : " Fully settled."}`);
+        router.refresh();
+        onClose();
+      } },
+    );
     setBusy(false);
-    if (response.ok) {
-      const left = response.data.newBalance;
-      toast.success(
-        `Paid ${formatNPR(parsed.value)} to ${supplier.name}.` +
-          (left > 0.01 ? ` ${formatNPR(left)} still owed.` : " Fully settled."),
-      );
-      router.refresh();
-      onClose();
-    } else {
-      setError(response.error);
+    if (!response.ok) {
+      if (response.code === "LOCKED") onClose();
+      else setError(response.error);
     }
   }
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
+      <DialogContent glance>
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <DialogHeader>
           <DialogTitle>Record payment — {supplier.name}</DialogTitle>
           <DialogDescription>
@@ -257,6 +263,7 @@ function PaymentDialog({ supplier, onClose }: { supplier: SupplierData; onClose:
               : "Nothing is owed right now — recording a payment here leaves the vendor holding an advance."}
           </DialogDescription>
         </DialogHeader>
+        {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>Continue draft</Button>}
 
         <div className="space-y-4">
           <FormField label="Amount paid (Rs.)" htmlFor="pay-amount" error={error}>
@@ -268,7 +275,7 @@ function PaymentDialog({ supplier, onClose }: { supplier: SupplierData; onClose:
               step="0.01"
               value={amount}
               onChange={(e) => {
-                setAmount(e.target.value);
+                draft.set("amount", e.target.value);
                 setError("");
               }}
               autoFocus
@@ -282,7 +289,7 @@ function PaymentDialog({ supplier, onClose }: { supplier: SupplierData; onClose:
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setAmount(String(owed))}
+                onClick={() => draft.set("amount", String(owed))}
                 className="h-7 border-green-400 bg-green-50 text-xs font-semibold text-green-800 hover:bg-green-100 dark:bg-green-950/40 dark:text-green-300"
               >
                 Full owed ({formatNPR(owed)})
@@ -293,7 +300,7 @@ function PaymentDialog({ supplier, onClose }: { supplier: SupplierData; onClose:
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setAmount(String(preset))}
+                  onClick={() => draft.set("amount", String(preset))}
                   className="h-7 text-xs"
                 >
                   Rs. {preset >= 1000 ? `${preset / 1000}k` : preset}
@@ -313,19 +320,20 @@ function PaymentDialog({ supplier, onClose }: { supplier: SupplierData; onClose:
           )}
 
           <FormField label="Note" htmlFor="pay-note" hint="Optional — cash, bank transfer, cheque number…">
-            <Input id="pay-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" />
+            <Input id="pay-note" value={note} onChange={(e) => draft.set("note", e.target.value)} placeholder="Optional" />
           </FormField>
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={busy}>
+          <Button type="submit" disabled={busy}>
             {busy ? <Loader2 className="animate-spin" /> : <Banknote />}
             Record payment
           </Button>
         </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
@@ -335,7 +343,7 @@ function PaymentDialog({ supplier, onClose }: { supplier: SupplierData; onClose:
 /* One supplier's history                                              */
 /* ------------------------------------------------------------------ */
 
-function SupplierDetailDialog({ supplier, onClose }: { supplier: SupplierData; onClose: () => void }) {
+function SupplierDetailDialog({ supplier, onClose, run }: { supplier: SupplierData; onClose: () => void; run: BooksAction }) {
   const router = useRouter();
   const [detail, setDetail] = useState<SupplierDetailData | null>(null);
   const [error, setError] = useState("");
@@ -384,21 +392,16 @@ function SupplierDetailDialog({ supplier, onClose }: { supplier: SupplierData; o
 
   async function remove() {
     setBusy(true);
-    let response: Awaited<ReturnType<typeof deleteSupplier>>;
-    try {
-      response = await deleteSupplier(supplier.id);
-    } catch (error) {
-      toast.error(errorMessage(error));
-      setBusy(false);
-      return;
-    }
+    const response = await run(() => deleteSupplier(supplier.id), {
+      what: "Removing a supplier", onDone: () => {
+        toast.success(`${supplier.name} removed.`);
+        router.refresh();
+        onClose();
+      },
+    });
     setBusy(false);
-    if (response.ok) {
-      toast.success(`${supplier.name} removed.`);
-      router.refresh();
-      onClose();
-    } else {
-      toast.error(response.error);
+    if (!response.ok) {
+      if (response.code !== "LOCKED") toast.error(response.error);
       setConfirmDelete(false);
     }
   }
@@ -488,7 +491,7 @@ function SupplierDetailDialog({ supplier, onClose }: { supplier: SupplierData; o
 
           <Separator />
 
-          <div className="scrollbar-none -mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+          <div className="scrollbar-thin -mx-1 min-h-0 flex-1 overflow-y-auto px-1">
             {error && <p className="text-sm text-destructive">{error}</p>}
             {!detail && !error && (
               <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
@@ -556,7 +559,7 @@ function SupplierDetailDialog({ supplier, onClose }: { supplier: SupplierData; o
       </Dialog>
 
       {editOpen && <SupplierFormDialog supplier={supplier} onClose={() => setEditOpen(false)} />}
-      {payOpen && <PaymentDialog supplier={supplier} onClose={() => setPayOpen(false)} />}
+      {payOpen && <PaymentDialog run={run} supplier={supplier} onClose={() => setPayOpen(false)} />}
       {confirmDelete && (
         <Dialog open onOpenChange={(next) => !next && setConfirmDelete(false)}>
           <DialogContent className="sm:max-w-md">
@@ -602,6 +605,7 @@ export default function SuppliersClient({
   suppliers: SupplierData[];
   totalOwed: number;
 }) {
+  const books = useBooksAction();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "owed" | "settled">("all");
   const [formOpen, setFormOpen] = useState(false);
@@ -628,7 +632,6 @@ export default function SuppliersClient({
 
   return (
     <div className="space-y-6">
-      <SuppliersSubNav />
       <PageHeader
         title={t("Suppliers", "सप्लायरहरू")}
         subtitle={
@@ -779,9 +782,10 @@ export default function SuppliersClient({
         </ul>
       )}
 
+      {books.prompt}
       {formOpen && <SupplierFormDialog supplier={null} onClose={() => setFormOpen(false)} />}
-      {detailSupplier && <SupplierDetailDialog supplier={detailSupplier} onClose={() => setDetailId(null)} />}
-      {paySupplier && <PaymentDialog supplier={paySupplier} onClose={() => setPayId(null)} />}
+      {detailSupplier && <SupplierDetailDialog run={books.run} supplier={detailSupplier} onClose={() => setDetailId(null)} />}
+      {paySupplier && <PaymentDialog run={books.run} supplier={paySupplier} onClose={() => setPayId(null)} />}
     </div>
   );
 }

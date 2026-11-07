@@ -26,11 +26,11 @@ import { Input } from "@/components/ui/input";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { InventorySubNav } from "@/components/sub-nav";
 import { StatusPill } from "@/components/status-pill";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 import { formatDate, formatDateTime, formatQuantity, round2 } from "@/lib/format";
 import type { ProductCardData } from "@/lib/types";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useLanguage } from "@/components/language";
 import { getCategoryTheme } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
@@ -83,11 +83,13 @@ export default function ReorderClient({
   const [category, setCategory] = useState<string>("all");
   const [printing, setPrinting] = useState<OrderLine[] | null>(null);
   const [printingGroup, setPrintingGroup] = useState<SupplierGroup | null>(null);
-  const [review, setReview] = useState<{ id: string; items: OrderLine[] } | null>(null);
-  const [supplierId, setSupplierId] = useState<string | null>(null);
+  const emptyOrder = { review: null as { id: string; items: OrderLine[] } | null,
+    supplierId: null as string | null, quantities: {} as Record<string, string> };
+  const orderDraft = useEntryDraft("supplier-order", emptyOrder);
+  const { review, supplierId, quantities } = orderDraft.value;
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [addedSuppliers, setAddedSuppliers] = useState<SupplierInfo[]>([]);
   const [saving, setSaving] = useState(false);
-  const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [receiveTarget, setReceiveTarget] = useState<ProductCardData | null>(null);
   const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -223,9 +225,9 @@ export default function ReorderClient({
   const shareUrl = whatsappLink(selectedSupplier?.phone, orderText) ?? `https://wa.me/?text=${encodeURIComponent(orderText)}`;
 
   function openReview(items: OrderLine[], supplier?: SupplierGroup) {
-    setQuantities({});
-    setSupplierId(supplier?.supplierId === "unassigned" ? null : supplier?.supplierId ?? null);
-    setReview({ id: newOperationId(), items });
+    orderDraft.update({ quantities: {}, supplierId: supplier?.supplierId === "unassigned" ? null : supplier?.supplierId ?? null,
+      review: { id: newOperationId(), items } });
+    setReviewOpen(true);
   }
 
   async function recordOrder() {
@@ -241,7 +243,8 @@ export default function ReorderClient({
         toast.error(result.error);
         return;
       }
-      setReview(null);
+      orderDraft.clear(emptyOrder);
+      setReviewOpen(false);
       toast.success(t("Order saved. Receive stock when it arrives.", "अर्डर सुरक्षित भयो। सामान आएपछि स्टक थप्नुहोस्।"));
       router.push("/reorder/orders");
     } catch {
@@ -299,7 +302,6 @@ export default function ReorderClient({
 
   return (
     <div className="space-y-6">
-      <InventorySubNav reorderCount={reorderList.length} />
 
       <PageHeader
         title={t("Plan a reorder", "पुनः अर्डर योजना")}
@@ -315,6 +317,11 @@ export default function ReorderClient({
           </Button>
         }
       />
+      {(orderDraft.saved?.review || review) && !reviewOpen && (
+        <Button variant="outline" onClick={() => { if (orderDraft.saved) orderDraft.resume(); setReviewOpen(true); }}>
+          {t("Continue order draft", "अर्डर मस्यौदा जारी राख्नुहोस्")}
+        </Button>
+      )}
 
       {/* ── SEARCH & CONTROLS STRIP ── */}
       <div className="flex flex-col gap-3 rounded-[24px] border border-border bg-surface p-3 sm:p-4 shadow-2xs">
@@ -416,7 +423,7 @@ export default function ReorderClient({
 
         {/* Categories Strip */}
         {categories.length > 1 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pt-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin pt-1">
             <button
               type="button"
               onClick={() => setCategory("all")}
@@ -772,8 +779,8 @@ export default function ReorderClient({
           document.body,
         )}
 
-      <Dialog open={Boolean(review)} onOpenChange={(open) => { if (!open && !saving) setReview(null); }}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <Dialog open={Boolean(review) && reviewOpen} onOpenChange={(open) => { if (!open && !saving) setReviewOpen(false); }}>
+        <DialogContent glance>
           <DialogHeader>
             <DialogTitle>{t("Review purchase order", "खरिद अर्डर समीक्षा")}</DialogTitle>
             <DialogDescription>
@@ -782,7 +789,7 @@ export default function ReorderClient({
           </DialogHeader>
           <fieldset disabled={saving} className="space-y-1.5">
             <legend className="text-sm font-semibold">{t("Supplier", "सप्लायर")}</legend>
-            <SupplierPicker suppliers={supplierOptions} selectedId={supplierId} onSelect={setSupplierId}
+            <SupplierPicker suppliers={supplierOptions} selectedId={supplierId} onSelect={(id) => orderDraft.set("supplierId", id)}
               onSupplierCreated={(supplier) => setAddedSuppliers((previous) => [...previous, supplier])}
               label={t("Choose a supplier", "सप्लायर छान्नुहोस्")} />
           </fieldset>
@@ -803,7 +810,7 @@ export default function ReorderClient({
                     value={raw}
                     disabled={saving}
                     aria-invalid={!valid}
-                    onChange={(event) => setQuantities((previous) => ({ ...previous, [p.id]: event.target.value }))}
+                    onChange={(event) => orderDraft.set("quantities", (previous) => ({ ...previous, [p.id]: event.target.value }))}
                     className="w-24"
                   />
                   <span className="text-xs text-ink-muted">{p.baseUnit}</span>

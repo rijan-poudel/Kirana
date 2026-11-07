@@ -7,8 +7,11 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Bills" };
 
-export default async function BillsPage() {
-  const bills = await prisma.purchaseBill.findMany({ orderBy: { createdAt: "desc" } });
+export default async function BillsPage({ searchParams }: { searchParams: Promise<{ bill?: string }> }) {
+  const { bill: initialBill } = await searchParams;
+  const bills = await prisma.purchaseBill.findMany({ orderBy: { createdAt: "desc" },
+    include: { stockMoves: { include: { product: { select: { name: true, baseUnit: true } } } } },
+  });
   const vendors = [...new Set(bills.map((bill) => bill.vendorName))].sort();
 
   const data: BillData[] = bills.map((bill) => ({
@@ -28,11 +31,17 @@ export default async function BillsPage() {
     rawPayload: bill.rawPayload,
     hasPhoto: bill.photoPath !== null,
     note: bill.note,
+    stockItems: bill.stockMoves.map((move) => ({
+      id: move.id, name: move.product.name, quantity: move.quantity ?? move.delta,
+      unit: move.unitName ?? move.product.baseUnit, cost: move.costTotal,
+    })),
     createdAt: bill.createdAt.toISOString(),
   }));
 
   return (
     <BillsClient
+      key={initialBill ?? ""}
+      initialBill={typeof initialBill === "string" ? initialBill : null}
       bills={data}
       vendors={vendors}
       photoStats={billPhotoStats()}

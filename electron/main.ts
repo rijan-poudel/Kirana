@@ -246,6 +246,10 @@ async function startDesktopApp(): Promise<void> {
     height: 860,
     minWidth: 1024,
     minHeight: 640,
+    ...(process.platform === "win32" ? {
+      titleBarStyle: "hidden" as const,
+      titleBarOverlay: { color: "#111827", symbolColor: "#ffffff", height: 28 },
+    } : {}),
     title: "Kirana POS — Milan Grocery",
     backgroundColor: "#111827",
     webPreferences: {

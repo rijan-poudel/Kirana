@@ -4,7 +4,7 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { XIcon } from "lucide-react"
+import { Maximize2, Minimize2, XIcon } from "lucide-react"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -42,21 +42,34 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  glance = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
+  glance?: boolean
 }) {
+  const [expanded, setExpanded] = React.useState(false)
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[28px] border border-border bg-surface p-6 text-sm text-ink shadow-2xl outline-none duration-150 sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-          className
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[28px] border border-border bg-surface p-6 text-sm text-ink shadow-2xl outline-none duration-150 sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          className,
+          glance && "transition-none",
+          glance && (expanded ? "top-2 right-2 bottom-2 left-2 h-auto w-auto max-w-none translate-x-0 translate-y-0 content-start sm:max-w-none" : "max-h-[90dvh] sm:max-w-4xl")
         )}
         {...props}
       >
+        {glance && (
+          <Button type="button" variant="ghost" size="icon-sm" className="absolute top-4 right-14"
+            aria-label={expanded ? "Back to preview" : "Expand preview"}
+            title={expanded ? "Back to preview" : "Expand preview"}
+            onClick={() => setExpanded(!expanded)}>
+            {expanded ? <Minimize2 /> : <Maximize2 />}
+          </Button>
+        )}
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close
@@ -82,7 +95,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-1.5", className)}
+      className={cn("flex flex-col gap-1.5 pr-20", className)}
       {...props}
     />
   )

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { cloneElement, isValidElement, type ReactNode } from "react";
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 
 /**
@@ -21,12 +21,20 @@ export function FormField({
   children: ReactNode;
   className?: string;
 }) {
+  const messageId = htmlFor && (error || hint) ? `${htmlFor}-message` : undefined;
+  const control = messageId && isValidElement<{ id?: string; "aria-describedby"?: string; "aria-invalid"?: boolean }>(children) &&
+    children.props.id === htmlFor
+    ? cloneElement(children, {
+        "aria-describedby": [children.props["aria-describedby"], messageId].filter(Boolean).join(" "),
+        "aria-invalid": error ? true : children.props["aria-invalid"],
+      })
+    : children;
   return (
     <Field className={className}>
       {label ? <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel> : null}
       <FieldContent>
-        {children}
-        {error ? <FieldError>{error}</FieldError> : hint ? <FieldDescription>{hint}</FieldDescription> : null}
+        {control}
+        {error ? <FieldError id={messageId}>{error}</FieldError> : hint ? <FieldDescription id={messageId}>{hint}</FieldDescription> : null}
       </FieldContent>
     </Field>
   );

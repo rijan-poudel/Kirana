@@ -32,6 +32,7 @@
   --color-border-subtle: var(--border-subtle);
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
+  --color-control-border: var(--control-border);
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
   --color-brand-foreground: var(--brand-foreground);
@@ -110,11 +111,12 @@
   --surface-muted: #EEF1F5;
   --surface-elevated: #FFFFFF;
   --border: #E4E8EE;
+  --control-border: #89939A;
   --border-subtle: #EDF1F5;
 
   /* Typography */
   --ink: #0F1B17;
-  --ink-muted: #6B7780;
+  --ink-muted: #5D6A73;
 
   /* Brand primary & accent */
   --brand: #1E4D43;
@@ -131,7 +133,7 @@
   --status-success-border: #BCE4D3;
 
   --status-warning-bg: #FBEBC8;
-  --status-warning-text: #A8690A;
+  --status-warning-text: #845109;
   --status-warning-border: #F4D69A;
 
   --status-danger-bg: #FDE3E8;
@@ -156,6 +158,7 @@
   --surface-muted: #1E2C28;
   --surface-elevated: #21322D;
   --border: #283C35;
+  --control-border: #798A81;
   --border-subtle: #20312B;
 
   /* Typography */
@@ -205,6 +208,8 @@
   html {
     -webkit-text-size-adjust: 100%;
     scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--ink-muted) 52%, transparent) transparent;
     @apply font-sans;
   }
 
@@ -271,13 +276,6 @@
   }
 }
 
-@utility scrollbar-none {
-  scrollbar-width: none;
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
 @utility surface-card {
   @apply rounded-[24px] border border-border bg-surface text-ink shadow-[0_2px_12px_rgba(15,27,23,0.04)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.25)];
 }
@@ -303,4 +301,19 @@
   35% { transform: scaleX(0.45); }
   70% { transform: scaleX(0.82); }
   100% { transform: scaleX(0.96); }
+}
+
+/* Keep the Windows caption controls clear of the app navigation. */
+[data-windows-caption]::before {
+  content: "";
+  position: sticky;
+  top: 0;
+  z-index: 31;
+  flex: 0 0 max(28px, env(titlebar-area-height, 28px));
+  background: #111827;
+  -webkit-app-region: drag;
+}
+
+[data-windows-caption] > header {
+  top: max(28px, env(titlebar-area-height, 28px));
 }

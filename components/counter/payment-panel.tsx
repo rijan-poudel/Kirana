@@ -50,6 +50,7 @@ import type {
 } from "@/lib/types";
 import { cartLineTotal, quoteAllowsPayment, type CartLine } from "@/hooks/use-cart";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { checkout } from "@/actions/shop-actions";
 import { NprFlow } from "@/components/number-flow";
 import { Amount } from "@/components/ui/amount";
@@ -121,23 +122,36 @@ export function PaymentPanel({
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(
     pendingCheckout ? pendingCheckout.input.customerId : pinnedCustomerId
   );
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(pendingCheckout?.paymentMethod ?? "CASH");
-  const [tenderedStr, setTenderedStr] = useState(pendingCheckout?.cashTendered?.toString() ?? "");
-  const [discountType, setDiscountType] = useState<"none" | "flat" | "percent">(billDiscount?.type ?? "none");
-  const [discountValStr, setDiscountValStr] = useState(billDiscount?.value?.toString() ?? "");
-  const [discountNote, setDiscountNote] = useState(billDiscount?.note ?? "");
+  const discountType = billDiscount?.type ?? "none";
+  const discountValStr = billDiscount?.value?.toString() ?? "";
+  const discountNote = billDiscount?.note ?? "";
+  const signature = JSON.stringify([mode, discountType, discountValStr, cart.map((line) =>
+    [line.productId, line.unitName, line.quantity, line.rate]
+  )]);
+  const initialPayment = {
+    signature,
+    paymentMethod: pendingCheckout?.paymentMethod ?? ("CASH" as PaymentMethod),
+    tendered: pendingCheckout?.cashTendered?.toString() ?? null,
+    pan: panMode,
+    splitLines: pendingCheckout?.paymentMethod === "SPLIT"
+      ? pendingCheckout.input.payments?.map((line) => ({ ...line, amount: String(line.amount), reference: line.reference ?? undefined })) ?? []
+      : [{ method: "CASH", amount: "" }, { method: "FONEPAY", amount: "" }] as SplitLineState[],
+  };
+  const paymentDraft = useEntryDraft("counter-payment", initialPayment);
+  const { paymentMethod, splitLines, tendered } = paymentDraft.value;
+  const hasPaymentDraft = paymentDraft.saved?.signature === signature;
+
+  function setPaymentMethod(value: PaymentMethod) {
+    paymentDraft.update((current) => ({ ...current, signature, paymentMethod: value, tendered: null }));
+  }
+  function setSplitLines(change: (current: SplitLineState[]) => SplitLineState[]) {
+    paymentDraft.update((current) => ({ ...current, signature, splitLines: change(current.splitLines) }));
+  }
   const [loading, setLoading] = useState(false);
   const submitting = useRef(false);
   const [completedResult, setCompletedResult] = useState<CheckoutResult | null>(null);
   const [completedTendered, setCompletedTendered] = useState<number | null>(null);
 
-  // Split payment state
-  const [splitLines, setSplitLines] = useState<SplitLineState[]>(pendingCheckout?.paymentMethod === "SPLIT"
-    ? pendingCheckout.input.payments?.map((line) => ({ ...line, amount: String(line.amount), reference: line.reference ?? undefined })) ?? []
-    : [
-    { method: "CASH", amount: "" },
-    { method: "FONEPAY", amount: "" },
-  ]);
   const [creditOverridePin, setCreditOverridePin] = useState<string | null>(null);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinInput, setPinInput] = useState("");
@@ -178,15 +192,12 @@ export function PaymentPanel({
     return { taxable, vat };
   }, [panMode, netTotal]);
 
-  // Leave the original tender in place when recovering an interrupted sale.
-  useEffect(() => {
-    if (pendingCheckout) return;
-    if (paymentMethod === "CASH" || paymentMethod === "QR") {
-      setTenderedStr(netTotal > 0 ? String(netTotal) : "");
-    } else if (paymentMethod === "UDHARO") {
-      setTenderedStr("0");
-    }
-  }, [paymentMethod, netTotal]);
+  const tenderedStr = tendered ?? (paymentMethod === "UDHARO" ? "0" : netTotal > 0 ? String(netTotal) : "");
+  function setTenderedStr(change: string | ((value: string) => string)) {
+    paymentDraft.update((current) => ({
+      ...current, signature, tendered: typeof change === "string" ? change : change(current.tendered ?? tenderedStr),
+    }));
+  }
 
   const tenderedAmount = parseFloat(tenderedStr) || 0;
   const changeDue = round2(Math.max(0, tenderedAmount - netTotal));
@@ -293,6 +304,7 @@ export function PaymentPanel({
       if (!result.ok) {
         playErrorBuzz();
         if (result.code === "SALE_VOIDED") {
+          paymentDraft.clear(initialPayment);
           onSaleSaved();
           onPendingCheckoutChange(null);
           onSaleComplete();
@@ -307,6 +319,7 @@ export function PaymentPanel({
       setSelectedCustomerId(attempt.input.customerId);
       setCompletedTendered(attempt.cashTendered);
       setCompletedResult(result.data);
+      paymentDraft.clear(initialPayment);
       onSaleSaved();
       onPendingCheckoutChange(null);
       playSuccessChime();
@@ -534,11 +547,6 @@ export function PaymentPanel({
 
   function handleResetNewSale() {
     setCompletedResult(null);
-    setTenderedStr("");
-    setDiscountType("none");
-    setDiscountValStr("");
-    setDiscountNote("");
-    setPaymentMethod("CASH");
     onSaleComplete();
   }
 
@@ -676,6 +684,12 @@ export function PaymentPanel({
           </div>
 
           <div className="flex-1 overflow-y-auto my-2 space-y-2.5 pr-1 scrollbar-thin [scrollbar-gutter:stable]">
+            {hasPaymentDraft && (
+              <Button type="button" variant="outline" onClick={() => {
+                onPanModeChange(paymentDraft.saved!.pan);
+                paymentDraft.resume();
+              }}>{t("Continue payment draft", "भुक्तानीको मस्यौदा जारी राख्नुहोस्")}</Button>
+            )}
             {/* Compact Net Total Summary Card */}
             <div className="rounded-2xl border border-brand/20 bg-brand/5 px-3.5 py-2 flex items-center justify-between">
               <div>
@@ -701,7 +715,11 @@ export function PaymentPanel({
                 type="checkbox"
                 checked={panMode}
                 disabled={loading}
-                onChange={(event) => onPanModeChange(event.target.checked)}
+                onChange={(event) => {
+                  const pan = event.target.checked;
+                  onPanModeChange(pan);
+                  paymentDraft.update((current) => ({ ...current, signature, pan }));
+                }}
                 className="h-4 w-4 accent-brand"
               />
               {lang === "ne" ? "प्यान बिल जारी गर्नुहोस्" : "Issue a PAN invoice"}
@@ -746,13 +764,14 @@ export function PaymentPanel({
 
             {/* Customer Picker */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-ink-muted uppercase">
+              <label htmlFor="payment-customer-input" className="text-xs font-bold text-ink-muted uppercase">
                 {lang === "ne" ? "ग्राहक" : "Customer"}
                 {paymentMethod === "UDHARO" && (
                   <span className="text-danger ml-1">*</span>
                 )}
               </label>
               <CustomerPicker
+                inputId="payment-customer-input"
                 customers={customers}
                 selectedId={selectedCustomerId}
                 onCustomerCreated={onCustomerCreated}

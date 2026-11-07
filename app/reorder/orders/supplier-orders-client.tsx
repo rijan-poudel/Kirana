@@ -9,7 +9,6 @@ import { closeSupplierOrder } from "@/actions/supplier-order-actions";
 import { StockAdjustDialog } from "@/app/inventory/stock-adjust-dialog";
 import { useLanguage } from "@/components/language";
 import { PageHeader } from "@/components/page-header";
-import { InventorySubNav } from "@/components/sub-nav";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useBooksAction } from "@/components/use-books-action";
@@ -108,7 +107,6 @@ export default function SupplierOrdersClient({ open, history }: { open: Order[];
 
   return (
     <div className="space-y-6">
-      <InventorySubNav />
       <PageHeader title={t("Supplier orders", "सप्लायर अर्डर")}
         subtitle={t("See what’s due and receive stock as it arrives.", "आउन बाँकी हेर्नुहोस् र सामान आएपछि स्टक थप्नुहोस्।")}
         icon={<Truck size={20} />}

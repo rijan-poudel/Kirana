@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { newOperationId } from "@/lib/operation-id";
+import type { BooksAction } from "@/components/use-books-action";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
+import { useId, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -19,37 +22,36 @@ import { formatNPR } from "@/lib/format";
 import { useLanguage } from "@/components/language";
 import { recordPayment, recordCustomerPayout } from "@/actions/shop-actions";
 
-export function KhataPaymentDialog({
-  customer,
-  type = "payment",
-  onClose,
-  onSaved,
-}: {
+type DialogProps = {
   customer: CustomerOption | null;
   type?: "payment" | "payout";
   onClose: () => void;
   onSaved: () => void;
-}) {
+  run: BooksAction;
+};
+
+export function KhataPaymentDialog(props: DialogProps) {
+  if (!props.customer) return null;
+  return <EntryForm key={`${props.customer.id}:${props.type ?? "payment"}`} {...props} customer={props.customer} />;
+}
+
+function EntryForm({
+  customer,
+  type = "payment",
+  onClose,
+  onSaved,
+  run,
+}: Omit<DialogProps, "customer"> & { customer: NonNullable<DialogProps["customer"]> }) {
   const { lang, t } = useLanguage();
   const amountId = useId();
   const noteId = useId();
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
+  const balance = customer.currentBalance;
+  const initial = { amount: (type === "payment" ? balance > 0 : balance < 0) ? String(Math.abs(balance)) : "", note: "", operationId: "" };
+  const draft = useEntryDraft(`khata-money:${customer.id}:${type}`, initial);
+  const { amount, note } = draft.value;
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (!customer) return;
-    if (type === "payment" && customer.currentBalance > 0) {
-      setAmount(String(customer.currentBalance));
-    } else if (type === "payout" && customer.currentBalance < 0) {
-      setAmount(String(Math.abs(customer.currentBalance)));
-    } else {
-      setAmount("");
-    }
-    setNote("");
-  }, [customer, type]);
 
-  if (!customer) return null;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -65,41 +67,27 @@ export function KhataPaymentDialog({
       return;
     }
 
+    const operationId = draft.value.operationId || newOperationId();
+    draft.set("operationId", operationId);
     setSubmitting(true);
     try {
-      if (type === "payment") {
-        const res = await recordPayment({
-          customerId: customer.id,
-          amount: parsed.value,
-        });
-        if (!res.ok) {
-          toast.error(res.error);
-          return;
-        }
-        toast.success(
-          lang === "ne"
-            ? `रु. ${parsed.value} दाखिला भयो (${customer.name})`
-            : `Recorded payment of ${formatNPR(parsed.value)} for ${customer.name}`
-        );
-      } else {
-        const res = await recordCustomerPayout({
-          customerId: customer.id,
-          amount: parsed.value,
-          note: note.trim() || undefined,
-        });
-        if (!res.ok) {
-          toast.error(res.error);
-          return;
-        }
-        toast.success(
-          lang === "ne"
-            ? `रु. ${parsed.value} फिर्ता भुक्तानी गरियो (${customer.name})`
-            : `Refunded ${formatNPR(parsed.value)} to ${customer.name}`
-        );
+      const result = await run(
+        () => type === "payment"
+          ? recordPayment({ customerId: customer.id, amount: parsed.value, note: note.trim() || undefined, operationId })
+          : recordCustomerPayout({ customerId: customer.id, amount: parsed.value, note: note.trim() || undefined, operationId }),
+        { what: t("Recording a customer payment", "ग्राहक भुक्तानी दर्ता"), onDone: () => {
+          draft.clear(initial);
+          toast.success(type === "payment"
+            ? t(`Recorded payment of ${formatNPR(parsed.value)} for ${customer.name}`, `${customer.name} को भुक्तानी दाखिला भयो।`)
+            : t(`Refunded ${formatNPR(parsed.value)} to ${customer.name}`, `${customer.name} लाई रकम फिर्ता भयो।`));
+          onSaved();
+          onClose();
+        } },
+      );
+      if (!result.ok) {
+        if (result.code === "LOCKED") onClose();
+        else toast.error(result.error);
       }
-
-      onSaved();
-      onClose();
     } catch (err: any) {
       toast.error(err.message || "Operation failed");
     } finally {
@@ -108,8 +96,8 @@ export function KhataPaymentDialog({
   }
 
   return (
-    <Dialog open={Boolean(customer)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open={Boolean(customer)} onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent glance>
         <form onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>
@@ -127,10 +115,11 @@ export function KhataPaymentDialog({
               </span>
             </DialogDescription>
           </DialogHeader>
+          {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
 
           <div className="space-y-3">
-            <div className="space-y-1">
-              <label htmlFor={amountId} className="text-xs font-semibold text-ink-muted">
+            <div className="space-y-2">
+              <label htmlFor={amountId} className="block text-sm font-medium text-ink">
                 {type === "payment" ? t("Amount received (Rs.)", "पाएको रकम (रु.)") : t("Amount to refund (Rs.)", "फिर्ता रकम (रु.)")}
               </label>
               <Input
@@ -141,19 +130,19 @@ export function KhataPaymentDialog({
                 type="number"
                 step="any"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => draft.set("amount", e.target.value)}
                 placeholder="0.00"
               />
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor={noteId} className="text-xs font-semibold text-ink-muted">
+            <div className="space-y-2">
+              <label htmlFor={noteId} className="block text-sm font-medium text-ink">
                 {t("Note (optional)", "कैफियत (वैकल्पिक)")}
               </label>
               <Input
                 id={noteId}
                 value={note}
-                onChange={(e) => setNote(e.target.value)}
+                onChange={(e) => draft.set("note", e.target.value)}
                 placeholder={t("Add a reference or note", "सन्दर्भ वा कैफियत लेख्नुहोस्")}
               />
             </div>

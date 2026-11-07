@@ -33,8 +33,6 @@ import { ScannerSheet } from "@/components/counter/scanner-sheet";
 import { CounterReturnDialog } from "@/components/counter/return-dialog";
 import { RecentBillsDialog } from "@/components/counter/recent-bills-dialog";
 import ProductQuickAddDialog from "./product-quick-add";
-import CustomerPicker from "./customer-picker";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { playSuccessChime } from "@/lib/scan-sound";
 import { cn } from "@/lib/utils";
 import { round2 } from "@/lib/format";
@@ -83,6 +81,7 @@ export default function CounterClient({
     const serverIds = new Set(serverCustomers.map((customer) => customer.id));
     return [...localCustomers.filter((customer) => !serverIds.has(customer.id)), ...serverCustomers];
   }, [localCustomers, serverCustomers]);
+  const [frequentIds] = useState(quickIds);
   const [recentIds, setRecentIds] = useState<string[]>([]);
   const [selectedLineKey, setSelectedLineKey] = useState<string | null>(null);
 
@@ -110,7 +109,6 @@ export default function CounterClient({
     setPendingCheckout(attempt);
   }
 
-  const [customerPickerModalOpen, setCustomerPickerModalOpen] = useState(false);
   const [returnDialogOpen, setReturnDialogOpen] = useState(false);
   const [returnBillId, setReturnBillId] = useState<string | null>(null);
   const [recentBillsOpen, setRecentBillsOpen] = useState(false);
@@ -149,6 +147,33 @@ export default function CounterClient({
     changeUnit,
     clearCart,
   } = useCart(products, mode);
+  useEffect(() => {
+    if (readPendingCheckout()) return;
+    try {
+      const raw = localStorage.getItem("kirana:counter-bill-options");
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved.mode === "wholesale") setMode("wholesale");
+      if (saved.pan === true) setPanMode(true);
+      const discount = saved.discount;
+      if (discount && ["none", "flat", "percent"].includes(discount.type) &&
+          Number.isFinite(discount.value) && discount.value >= 0) {
+        setCartDiscount({
+          type: discount.type, value: discount.value,
+          note: typeof discount.note === "string" ? discount.note : undefined,
+        });
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!cartHydrated) return;
+    try {
+      if (cart.length) localStorage.setItem("kirana:counter-bill-options", JSON.stringify({ mode, pan: panMode, discount: cartDiscount }));
+      else localStorage.removeItem("kirana:counter-bill-options");
+    } catch {}
+  }, [cartHydrated, cart.length, mode, panMode, cartDiscount]);
+
   const pricing = useCartPricing(cart, products, pinnedCustomerId, mode, panMode);
   const subtotal = pricing.subtotal;
 
@@ -192,7 +217,6 @@ export default function CounterClient({
     }
     addToCart(product, unit.name);
     setSelectedLineKey(null);
-    setRecentIds((previous) => [product.id, ...previous.filter((id) => id !== product.id)].slice(0, 8));
     return true;
   }
 
@@ -225,6 +249,9 @@ export default function CounterClient({
         label: t("Undo", "फिर्ता ल्याउनुहोस्"),
         onClick: () => {
           if (billRevision.current !== revision) return;
+          if (window.matchMedia("(min-width: 768px) and (pointer: fine)").matches) {
+            document.getElementById("pos-search-input")?.focus({ preventScroll: true });
+          }
           setCart((previous) => {
             const match = previous.find((line) => line.productId === productId && line.unitName === unitName);
             return match
@@ -380,7 +407,7 @@ export default function CounterClient({
     return () => { active = false; };
   }, [hasCart]);
 
-  const counterDialogOpen = customerPickerModalOpen || returnDialogOpen || recentBillsOpen ||
+  const counterDialogOpen = returnDialogOpen || recentBillsOpen ||
     scanDialogOpen || quickAddBarcode !== null || quickAddName !== null;
   const activeLine = cart.find((line) => `${line.productId}:${line.unitName}` === selectedLineKey)
     ?? cart.find((line) => `${line.productId}:${line.unitName}` === lastAddedKey)
@@ -389,7 +416,12 @@ export default function CounterClient({
 
   useEffect(() => {
     if (checkoutOpen || counterDialogOpen || !window.matchMedia("(min-width: 768px) and (pointer: fine)").matches) return;
-    const frame = requestAnimationFrame(() => document.getElementById("pos-search-input")?.focus({ preventScroll: true }));
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active === document.body || active?.id === "main-content" || active?.matches('a[href="/"]')) {
+        document.getElementById("pos-search-input")?.focus({ preventScroll: true });
+      }
+    });
     return () => cancelAnimationFrame(frame);
   }, [checkoutOpen, counterDialogOpen]);
 
@@ -412,7 +444,10 @@ export default function CounterClient({
         handleModeChange(mode === "retail" ? "wholesale" : "retail");
       } else if (!event.altKey && event.key === "F6" && !event.repeat) {
         event.preventDefault();
-        setCustomerPickerModalOpen(true);
+        setMobileTab("bill");
+        const field = document.getElementById("pos-customer-input");
+        if (field?.getClientRects().length) field.focus({ preventScroll: true });
+        else requestAnimationFrame(() => document.getElementById("pos-customer-input")?.focus({ preventScroll: true }));
       } else if (!event.altKey && event.key === "F7" && !event.repeat && cart.length > 0) {
         event.preventDefault();
         setMobileTab("bill");
@@ -468,6 +503,7 @@ export default function CounterClient({
       )}
 
       {/* Held Bills Chip Bar */}
+      <h1 className="sr-only">{t("Counter", "बिक्री")}</h1>
       <div className="shrink-0" inert={checkoutOpen}>
         <HeldBillsBar
           heldBills={heldBills}
@@ -522,7 +558,7 @@ export default function CounterClient({
           <ProductShelf
             disabled={checkoutOpen}
             products={products}
-            quickIds={[...new Set([...recentIds, ...quickIds])]}
+            quickIds={[...new Set([...recentIds, ...frequentIds])]}
             mode={mode}
             onModeChange={handleModeChange}
             availableStock={availableStock}
@@ -569,6 +605,7 @@ export default function CounterClient({
               pendingCheckout={pendingCheckout}
               onPendingCheckoutChange={updatePendingCheckout}
               onSaleSaved={() => {
+                setRecentIds((previous) => [...new Set([...cart.map((line) => line.productId), ...previous])].slice(0, 8));
                 // Clear the durable draft before dropping the retry token.
                 try {
                   localStorage.removeItem(CART_STORAGE_KEY);
@@ -615,8 +652,8 @@ export default function CounterClient({
               customers={customers}
               pinnedCustomerId={pinnedCustomerId}
               mode={mode}
-              onClearPinnedCustomer={() => setPinnedCustomerId(null)}
-              onOpenCustomerPicker={() => setCustomerPickerModalOpen(true)}
+              onCustomerChange={setPinnedCustomerId}
+              onCustomerCreated={(customer) => setLocalCustomers((previous) => [customer, ...previous])}
               onUpdateQuantity={updateQuantity}
               onUpdateRate={updateRate}
               pricingReady={pricing.ready}
@@ -721,35 +758,6 @@ export default function CounterClient({
         }}
         resumeScan={false}
       />
-
-      {/* Customer Picker Dialog for Pinning Regulars */}
-      <Dialog open={customerPickerModalOpen} onOpenChange={setCustomerPickerModalOpen}>
-        <DialogContent
-          className="sm:max-w-md"
-          finalFocus={() => window.matchMedia("(min-width: 768px) and (pointer: fine)").matches
-            ? document.getElementById("pos-search-input") ?? true
-            : true}
-        >
-          <DialogHeader>
-            <DialogTitle>
-              {lang === "ne" ? "बिलको ग्राहक छान्नुहोस्" : "Choose customer for this bill"}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="my-2">
-            <CustomerPicker
-              autoOpen
-              allowClear
-              onCustomerCreated={(customer) => setLocalCustomers((previous) => [customer, ...previous])}
-              customers={customers}
-              selectedId={pinnedCustomerId}
-              onSelect={(id) => {
-                setPinnedCustomerId(id);
-                setCustomerPickerModalOpen(false);
-              }}
-            />
-          </div>
-        </DialogContent>
-      </Dialog>
 
       {/* Quick Return & Exchange Dialog */}
       <CounterReturnDialog

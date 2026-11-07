@@ -1,23 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronDown, Loader2, Plus, Search, Star, UserPlus, UserRound, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Loader2, Star, UserPlus, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import type { CustomerOption } from "@/lib/types";
-import { formatNPR } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { createCustomer } from "@/actions/shop-actions";
 
 /**
@@ -31,7 +23,8 @@ export default function CustomerPicker({
   onSelect,
   onCustomerCreated,
   allowClear = false,
-  autoOpen = false,
+  inputId,
+  onEscape,
   label = "Pick a customer",
   popoverWidth,
 }: {
@@ -40,24 +33,26 @@ export default function CustomerPicker({
   onSelect: (id: string | null) => void;
   onCustomerCreated?: (customer: CustomerOption) => void;
   allowClear?: boolean;
-  autoOpen?: boolean;
+  inputId?: string;
+  onEscape?: () => void;
   label?: string;
   popoverWidth?: string;
 }) {
   const { t } = useLanguage();
-  const [open, setOpen] = useState(autoOpen);
+  const [open, setOpen] = useState(false);
+  const listId = useId();
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const [localCustomers, setLocalCustomers] = useState<CustomerOption[]>(customers);
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  // Quick Customer Creation modal
-  const [newCustModalOpen, setNewCustModalOpen] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newPhone, setNewPhone] = useState("");
-  const [newAddress, setNewAddress] = useState("");
-  const [newCreditLimit, setNewCreditLimit] = useState("");
+  // Keep customer details next to the search field.
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
+  const empty = { newName: "", newPhone: "", newAddress: "", newCreditLimit: "" };
+  const draft = useEntryDraft("quick-customer", empty);
+  const { newName, newPhone, newAddress, newCreditLimit } = draft.value;
+  const phoneRef = useRef<HTMLInputElement>(null);
   const [savingCust, setSavingCust] = useState(false);
 
   useEffect(() => {
@@ -88,11 +83,11 @@ export default function CustomerPicker({
   }, [localCustomers, query]);
 
   function handleOpenNewCustomer(initialName?: string) {
-    setNewName(initialName ?? query.trim());
-    setNewPhone("");
-    setNewAddress("");
-    setNewCreditLimit("");
-    setNewCustModalOpen(true);
+    if (draft.saved && draft.saved.newName.toLowerCase() === initialName?.toLowerCase()) draft.resume();
+    else if (newName !== initialName) draft.update({ ...empty, newName: initialName ?? query.trim() });
+    setOpen(false);
+    setCreatingCustomer(true);
+    requestAnimationFrame(() => phoneRef.current?.focus());
   }
 
   async function handleSaveCustomer(e?: React.FormEvent) {
@@ -135,7 +130,9 @@ export default function CustomerPicker({
       onCustomerCreated?.(created);
       onSelect(created.id);
       toast.success(t(`Customer "${name}" added to Khata`, `ग्राहक "${name}" खातामा थपियो`));
-      setNewCustModalOpen(false);
+      draft.clear(empty);
+      setQuery("");
+      setCreatingCustomer(false);
       setOpen(false);
     } catch {
       toast.error(t("Failed to save customer", "ग्राहक सुरक्षित गर्न सकिएन"));
@@ -159,127 +156,73 @@ export default function CustomerPicker({
   }, [open]);
 
   useEffect(() => {
-    if (open) {
-      setQuery("");
-      setHighlight(0);
-      setTimeout(() => searchRef.current?.focus(), 20);
-    }
-  }, [open]);
+    if (open) document.getElementById(`${listId}-${highlight}`)?.scrollIntoView({ block: "nearest" });
+  }, [highlight, open, listId]);
 
   function handleKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (!open && (event.key === "ArrowDown" || event.key === "Enter")) {
+      event.preventDefault();
+      setOpen(true);
+      return;
+    }
+    const exact = options.find((option) => option.name.toLowerCase() === query.trim().toLowerCase());
+    const canAdd = query.trim() && !hasExactMatch;
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setHighlight((h) => Math.min(h + 1, options.length - 1));
+      setHighlight((h) => Math.min(h + 1, Math.max(0, options.length - (canAdd ? 0 : 1))));
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setHighlight((h) => Math.max(h - 1, 0));
     } else if (event.key === "Escape") {
+      event.preventDefault();
       setOpen(false);
+      onEscape?.();
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const target = options[highlight];
+      const target = (highlight === 0 ? exact : undefined) ?? options[highlight];
       if (target) {
         onSelect(target.id);
         setOpen(false);
-      }
+        setQuery("");
+      } else if (canAdd) handleOpenNewCustomer(query.trim());
     }
   }
 
   return (
     <div ref={rootRef} className="relative" data-customer-picker style={popoverWidth ? { width: popoverWidth } : undefined}>
-      {allowClear && selected && (
-        <button
-          type="button"
-          aria-label={`Clear customer ${selected.name}`}
-          className="absolute top-1/2 right-8 z-10 flex h-5 w-5 -translate-y-1/2 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 hover:bg-background hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelect(null);
-          }}
-        >
-          <X size={13} />
-        </button>
-      )}
-      <button
-        type="button"
-        data-picker-trigger
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        aria-label={selected ? `Customer: ${selected.name}` : label}
-        onClick={() => setOpen((v) => !v)}
-        className={cn(
-          "flex min-h-[42px] w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
-          selected
-            ? "border-primary/40 bg-primary/5 text-foreground hover:bg-primary/10"
-            : "border-border bg-background text-muted-foreground hover:bg-muted",
+      <div className="relative">
+        <UserRound size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-muted" />
+        <Input onBlur={(event) => { if (!rootRef.current?.contains(event.relatedTarget)) setOpen(false); }} id={inputId} ref={searchRef} value={open ? query : selected?.name ?? query}
+          role="combobox" aria-expanded={open} aria-autocomplete="list" aria-controls={open ? listId : undefined}
+          aria-activedescendant={open && (options[highlight] || (query.trim() && !hasExactMatch)) ? `${listId}-${highlight}` : undefined}
+          placeholder={label} aria-label={label} className="pl-9 pr-9"
+          onFocus={() => { if (!creatingCustomer) setOpen(true); }}
+          onChange={(event) => { setQuery(event.target.value); setHighlight(0); setOpen(true); }}
+          onKeyDown={handleKey} />
+        {allowClear && selected && (
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={`Clear customer ${selected.name}`}
+            className="absolute right-1 top-1/2 -translate-y-1/2"
+            onClick={() => { onSelect(null); setQuery(""); setOpen(false); }}>
+            <X size={14} />
+          </Button>
         )}
-      >
-        <UserRound size={16} className="shrink-0" />
-        {selected ? (
-          <span className="min-w-0 flex-1 text-left">
-            <span className="flex items-center gap-1 truncate font-semibold text-foreground">
-              {selected.isFavorite && <Star size={13} className="fill-amber-400 text-amber-400" />}
-              {selected.name}
-            </span>
-            <span className="block truncate text-xs text-muted-foreground mt-0.5">
-              {selected.phone || selected.address || "Walk-in"}
-              {selected.currentBalance > 0 ? (
-                <> • owes <Amount value={selected.currentBalance} size="xs" color="warning" weight="bold" /></>
-              ) : selected.currentBalance < 0 ? (
-                <> • advance <Amount value={-selected.currentBalance} size="xs" color="success" weight="bold" /></>
-              ) : ""}
-            </span>
-          </span>
-        ) : (
-          <span className="min-w-0 flex-1 text-left">{label}</span>
-        )}
-        <ChevronDown size={16} className={cn("shrink-0 transition-transform", open && "rotate-180")} />
-      </button>
-
-      {open && (
-        <div className="absolute left-0 right-0 sm:right-auto z-50 mt-1.5 min-w-[280px] max-w-[calc(100vw-2rem)] sm:max-w-md overflow-hidden rounded-xl border border-border bg-surface dark:bg-surface-elevated text-ink shadow-xl">
-          <div className="relative border-b border-border p-2">
-            <Search size={15} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              ref={searchRef}
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setHighlight(0);
-              }}
-              onKeyDown={handleKey}
-              placeholder={t("Search name, phone or area…", "नाम, फोन वा क्षेत्र खोज्नुहोस्…")}
-          aria-label={t("Search name, phone or area", "नाम, फोन वा क्षेत्र खोज्नुहोस्")}
-              className="h-9 pl-8 pr-8 [&::-webkit-search-cancel-button]:hidden"
-              role="combobox"
-              aria-expanded
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery("");
-                  searchRef.current?.focus();
-                }}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full hover:bg-muted"
-                title={t("Clear customer search", "खोजी खाली गर्नुहोस्")}
-                aria-label={t("Clear customer search", "खोजी खाली गर्नुहोस्")}
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-          <ul role="listbox" className="max-h-64 w-full overflow-y-auto p-1.5">
+      </div>
+      {open && !creatingCustomer && (
+        <div className="absolute inset-x-0 top-full z-40 mt-1.5 overflow-hidden rounded-xl border border-border bg-surface text-ink shadow-xl">
+          <ul id={listId} role="listbox" className="max-h-44 w-full overflow-y-auto p-1.5">
             {options.length === 0 && (
               <li className="px-3 py-3 text-sm text-muted-foreground">No customer matches “{query}”.</li>
             )}
             {options.map((c, index) => (
-              <li key={c.id} role="option" aria-selected={index === highlight}>
+              <li key={c.id} id={`${listId}-${index}`} role="option" aria-selected={index === highlight}>
                 <button
                   type="button"
+                  tabIndex={-1}
+                  onMouseDown={(event) => event.preventDefault()}
                   data-picker-option
                   onClick={() => {
                     onSelect(c.id);
+                    setQuery("");
                     setOpen(false);
                   }}
                   onMouseEnter={() => setHighlight(index)}
@@ -309,86 +252,68 @@ export default function CustomerPicker({
                 </button>
               </li>
             ))}
-          </ul>
-
-          {/* Quick Add Customer CTA footer in dropdown */}
-          <div className="flex items-center justify-between border-t border-border bg-surface-muted/40 p-2">
-            {query.trim() && !hasExactMatch ? (
-              <button
-                type="button"
-                onClick={() => handleOpenNewCustomer(query.trim())}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-bold text-brand bg-brand/10 hover:bg-brand/20 transition-colors cursor-pointer"
-              >
-                <span className="flex items-center gap-1.5 truncate">
-                  <UserPlus size={13} className="shrink-0" />
-                  <span className="truncate">{t(`+ Add "${query.trim()}" as Customer`, `+ "${query.trim()}" लाई नयाँ ग्राहक बनाउनुहोस्`)}</span>
-                </span>
-                <span className="shrink-0 text-[10px] text-brand/80 font-mono">Quick ↵</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleOpenNewCustomer()}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg py-1 text-xs font-semibold text-brand hover:bg-brand/10 transition-colors cursor-pointer"
-              >
-                <UserPlus size={13} />
-                <span>{t("+ New Customer", "+ नयाँ ग्राहक थप्नुहोस्")}</span>
-              </button>
+            {query.trim() && !hasExactMatch && (
+              <li id={`${listId}-${options.length}`} role="option" aria-selected={highlight === options.length}>
+                <button type="button" tabIndex={-1} onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setHighlight(options.length)} onClick={() => handleOpenNewCustomer(query.trim())}
+                  className={cn("flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold",
+                    highlight === options.length ? "bg-accent text-accent-foreground" : "text-brand")}>
+                  <UserPlus size={15} /> {t(`Add “${query.trim()}”`, `“${query.trim()}” थप्नुहोस्`)}
+                </button>
+              </li>
             )}
-          </div>
+          </ul>
+          {(draft.saved || newName) && <Button type="button" variant="ghost" onClick={() => {
+            draft.resume(); setOpen(false); setCreatingCustomer(true);
+            requestAnimationFrame(() => phoneRef.current?.focus());
+          }}>Continue draft</Button>}
         </div>
       )}
 
-      {/* Quick Customer Creation Dialog */}
-      <Dialog open={newCustModalOpen} onOpenChange={setNewCustModalOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-bold">
-              <UserPlus className="h-5 w-5 text-brand" />
-              <span>{t("Quick Add Customer to Khata", "नयाँ ग्राहक खातामा थप्नुहोस्")}</span>
-            </DialogTitle>
-            <DialogDescription>
-              {t("Register customer to instantly pin or bill on credit (उधारो).", "काउन्टरमै ग्राहक दर्ता गरी तुरुन्त खाता बिल बनाउनुहोस्।")}
-            </DialogDescription>
-          </DialogHeader>
-
+      {creatingCustomer && (
+        <div className="absolute inset-x-0 top-full z-40 mt-1.5 max-h-[min(42vh,22rem)] overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-xl"
+          onKeyDown={(event) => { if (event.key === "Escape" && !savingCust) { setCreatingCustomer(false); searchRef.current?.focus(); } }}>
+          <h3 className="font-semibold">{t("New customer", "नयाँ ग्राहक")}</h3>
           <form onSubmit={handleSaveCustomer} className="space-y-3.5 py-2">
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-ink uppercase tracking-wide">
+            <div className="space-y-2">
+              <label htmlFor={`${listId}-newName`} className="block text-sm font-medium text-ink">
                 {t("Customer Name", "ग्राहकको नाम")} *
               </label>
               <Input
+                id={`${listId}-newName`}
                 value={newName}
-                onChange={(e) => setNewName(e.target.value)}
+                onChange={(e) => draft.update({ ...draft.value, newName: e.target.value })}
                 placeholder={t("e.g. Shyam Sundar, Maya Devi…", "जस्तै: श्याम सुन्दर, माया देवी…")}
                 required
-                autoFocus
                 className="h-10 text-sm"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-ink uppercase tracking-wide">
+              <div className="space-y-2">
+                <label htmlFor={`${listId}-newPhone`} className="block text-sm font-medium text-ink">
                   {t("Mobile Phone", "मोबाइल नम्बर")}
                 </label>
                 <Input
+                  id={`${listId}-newPhone`}
                   value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
+                  onChange={(e) => draft.update({ ...draft.value, newPhone: e.target.value })}
                   placeholder="98XXXXXXXX"
+                  ref={phoneRef}
                   type="tel"
                   required
                   className="h-10 text-sm"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-ink uppercase tracking-wide">
+              <div className="space-y-2">
+                <label htmlFor={`${listId}-newCreditLimit`} className="block text-sm font-medium text-ink">
                   {t("Credit Limit (रु.)", "उधारो सीमा (रु.)")}
                 </label>
                 <Input
+                  id={`${listId}-newCreditLimit`}
                   value={newCreditLimit}
-                  onChange={(e) => setNewCreditLimit(e.target.value)}
+                  onChange={(e) => draft.update({ ...draft.value, newCreditLimit: e.target.value })}
                   placeholder="0 (Unlimited)"
                   type="number"
                   min={0}
@@ -397,24 +322,25 @@ export default function CustomerPicker({
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-ink uppercase tracking-wide">
+            <div className="space-y-2">
+              <label htmlFor={`${listId}-newAddress`} className="block text-sm font-medium text-ink">
                 {t("Address / Area / Tole", "ठेगाना / टोल / वडा")}
               </label>
               <Input
+                id={`${listId}-newAddress`}
                 value={newAddress}
-                onChange={(e) => setNewAddress(e.target.value)}
+                onChange={(e) => draft.update({ ...draft.value, newAddress: e.target.value })}
                 placeholder={t("e.g. Ward 4, Chowk", "जस्तै: वडा ४, मिलन चोक")}
                 className="h-10 text-sm"
               />
             </div>
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setNewCustModalOpen(false)}
+                onClick={() => { setCreatingCustomer(false); searchRef.current?.focus(); }}
                 disabled={savingCust}
               >
                 {t("Cancel", "रद्द")}
@@ -436,10 +362,10 @@ export default function CustomerPicker({
                   </>
                 )}
               </Button>
-            </DialogFooter>
+            </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </div>
+      )}
     </div>
   );
 }

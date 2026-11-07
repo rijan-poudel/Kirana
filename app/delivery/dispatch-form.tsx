@@ -1,6 +1,8 @@
 "use client";
 
 import { catalogSellingRate, preferredSellingUnit } from "@/lib/selling-units";
+import { newOperationId } from "@/lib/operation-id";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useState, useMemo, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { formatNPR } from "@/lib/format";
@@ -32,25 +34,18 @@ export function DispatchForm({
   customers,
   products,
   onSuccess,
+  onBusyChange,
 }: {
   customers: CustomerOption[];
   products: ProductCardData[];
   onSuccess?: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const { t } = useLanguage();
   const router = useRouter();
-  const [driverName, setDriverName] = useState("");
-  const [driverPhone, setDriverPhone] = useState("");
-  const [vehicleNumber, setVehicleNumber] = useState("");
-  const [customerId, setCustomerId] = useState<string | null>(null);
-  const [manualDestination, setManualDestination] = useState("");
-  const [useManual, setUseManual] = useState(false);
-  const [scheduledAt, setScheduledAt] = useState("");
-  const [itemsSummary, setItemsSummary] = useState("");
-  const [totalValue, setTotalValue] = useState("");
-  const [selectedItems, setSelectedItems] = useState<
-    { productId: string; productName: string; quantity: string; unit: string; price: number; wholePack: boolean }[]
-  >([]);
+  const initial = { operationId: "", driverName: "", driverPhone: "", vehicleNumber: "", customerId: null as string | null, manualDestination: "", useManual: false, scheduledAt: "", itemsSummary: "", totalValue: "", selectedItems: [] as { productId: string; productName: string; quantity: string; unit: string; price: number; wholePack: boolean }[] };
+  const draft = useEntryDraft("delivery-dispatch", initial);
+  const { driverName, driverPhone, vehicleNumber, customerId, manualDestination, useManual, scheduledAt, itemsSummary, totalValue, selectedItems } = draft.value;
   const [productSearch, setProductSearch] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -69,7 +64,7 @@ export function DispatchForm({
 
   function addItem(product: ProductCardData) {
     const unit = preferredSellingUnit(product, "wholesale");
-    setSelectedItems((prev) => [
+    draft.set("selectedItems", (prev) => [
       ...prev,
       {
         productId: product.id,
@@ -84,11 +79,11 @@ export function DispatchForm({
   }
 
   function removeItem(idx: number) {
-    setSelectedItems((prev) => prev.filter((_, i) => i !== idx));
+    draft.set("selectedItems", (prev) => prev.filter((_, i) => i !== idx));
   }
 
   function updateItemQty(idx: number, qty: string) {
-    setSelectedItems((prev) =>
+    draft.set("selectedItems", (prev) =>
       prev.map((item, i) => (i === idx ? { ...item, quantity: qty } : item))
     );
   }
@@ -146,8 +141,11 @@ export function DispatchForm({
 
   async function handleSubmit(event: FormEvent, andAnother = false) {
     event.preventDefault();
-    if (!validate()) return;
+    if (submitting || !validate()) return;
+    const operationId = draft.value.operationId || newOperationId();
+    draft.set("operationId", operationId);
     setSubmitting(true);
+    onBusyChange?.(true);
 
     const computedTotal = selectedItems.length > 0 ? computeTotal() : num(totalValue);
     const typedSummary = itemsSummary.trim();
@@ -165,6 +163,7 @@ export function DispatchForm({
 
     try {
       const response = await createDeliveryLog({
+        operationId,
         driverName,
         driverPhone: driverPhone || null,
         vehicleNumber: vehicleNumber || null,
@@ -197,16 +196,7 @@ export function DispatchForm({
             )
           );
         }
-        setDriverName("");
-        setDriverPhone("");
-        setVehicleNumber("");
-        setCustomerId(null);
-        setManualDestination("");
-        setUseManual(false);
-        setScheduledAt("");
-        setItemsSummary("");
-        setTotalValue("");
-        setSelectedItems([]);
+        draft.clear(initial);
         setErrors({});
         if (!andAnother) {
           onSuccess?.();
@@ -219,18 +209,20 @@ export function DispatchForm({
       toast.error(errorMessage(error));
     } finally {
       setSubmitting(false);
+      onBusyChange?.(false);
     }
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
       {/* Driver */}
       <FormField label={t("Driver name *", "चालकको नाम *")} htmlFor="d-driver" error={errors.driver}>
         <Input
           id="d-driver"
           value={driverName}
           onChange={(e) => {
-            setDriverName(e.target.value);
+            draft.set("driverName", e.target.value);
             setErrors((p) => ({ ...p, driver: "" }));
           }}
           placeholder={t("e.g., Ramesh (Brother)", "जस्तै, रमेश (दाइ)")}
@@ -245,7 +237,7 @@ export function DispatchForm({
           <Input
             id="d-phone"
             value={driverPhone}
-            onChange={(e) => setDriverPhone(e.target.value)}
+            onChange={(e) => draft.set("driverPhone", e.target.value)}
             inputMode="tel"
             placeholder={t("Optional", "ऐच्छिक")}
           />
@@ -254,7 +246,7 @@ export function DispatchForm({
           <Input
             id="d-vehicle"
             value={vehicleNumber}
-            onChange={(e) => setVehicleNumber(e.target.value)}
+            onChange={(e) => draft.set("vehicleNumber", e.target.value)}
             placeholder="e.g., Ba 12 Pa 3456"
           />
         </FormField>
@@ -269,8 +261,8 @@ export function DispatchForm({
               variant={!useManual ? "default" : "outline"}
               size="sm"
               onClick={() => {
-                setUseManual(false);
-                setManualDestination("");
+                draft.set("useManual", false);
+                draft.set("manualDestination", "");
                 setErrors((p) => ({ ...p, destination: "" }));
               }}
             >
@@ -281,8 +273,8 @@ export function DispatchForm({
               variant={useManual ? "default" : "outline"}
               size="sm"
               onClick={() => {
-                setUseManual(true);
-                setCustomerId(null);
+                draft.set("useManual", true);
+                draft.set("customerId", null);
                 setErrors((p) => ({ ...p, destination: "" }));
               }}
             >
@@ -304,8 +296,8 @@ export function DispatchForm({
                     : "border-border bg-surface text-ink-muted hover:border-brand/40 hover:text-ink"
                 )}
                 onClick={() => {
-                  setCustomerId(c.id);
-                  setManualDestination("");
+                  draft.set("customerId", c.id);
+                  draft.set("manualDestination", "");
                   setErrors((p) => ({ ...p, destination: "" }));
                 }}
               >
@@ -323,7 +315,7 @@ export function DispatchForm({
             id="d-destination"
             value={manualDestination}
             onChange={(e) => {
-              setManualDestination(e.target.value);
+              draft.set("manualDestination", e.target.value);
               setErrors((p) => ({ ...p, destination: "" }));
             }}
             placeholder={t("e.g., Bishal Store, Gaindakot-4", "जस्तै, विशाल स्टोर, गैंडाकोट-४")}
@@ -354,7 +346,7 @@ export function DispatchForm({
           id="d-scheduled"
           type="date"
           value={scheduledAt}
-          onChange={(e) => setScheduledAt(e.target.value)}
+          onChange={(e) => draft.set("scheduledAt", e.target.value)}
           min={new Date().toISOString().split("T")[0]}
         />
       </FormField>
@@ -446,7 +438,7 @@ export function DispatchForm({
           id="d-items"
           value={itemsSummary}
           onChange={(e) => {
-            setItemsSummary(e.target.value);
+            draft.set("itemsSummary", e.target.value);
             setErrors((p) => ({ ...p, items: "" }));
           }}
           className="min-h-[70px] resize-y"
@@ -478,7 +470,7 @@ export function DispatchForm({
           step="0.01"
           value={totalValue}
           onChange={(e) => {
-            setTotalValue(e.target.value);
+            draft.set("totalValue", e.target.value);
             setErrors((p) => ({ ...p, value: "" }));
           }}
           placeholder="0.00"

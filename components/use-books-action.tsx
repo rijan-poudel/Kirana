@@ -27,7 +27,7 @@ import type { ActionResult } from "@/lib/types";
 
 type RunOptions<T> = {
   /** Runs when the action succeeds — including on the retry after unlocking. */
-  onDone?: (data: T) => void;
+  onDone?: (data: T) => void | Promise<void>;
   /** What was being attempted, shown in the prompt so it doesn't feel random. */
   what?: string;
 };
@@ -59,7 +59,7 @@ export function useBooksAction() {
     const attempt = async (): Promise<ActionResult<T>> => {
       try {
         const result = await action();
-        if (result.ok) options?.onDone?.(result.data);
+        if (result.ok) await options?.onDone?.(result.data);
         return result;
       } catch (error) {
         // The request itself failed (offline blip, server restarting) — turn it
@@ -93,17 +93,19 @@ export function useBooksAction() {
     const replay = retry.current;
     if (!replay) return null;
     setBusy(true);
-    const result = await unlockOwnerPin(pin);
-    if (!result.ok) {
+    try {
+      const result = await unlockOwnerPin(pin);
+      if (!result.ok) return result.error;
+      setOpen(false);
+      retry.current = null;
+      toast.success("The books are open.");
+      await replay();
+      return null;
+    } catch (error) {
+      return errorMessage(error);
+    } finally {
       setBusy(false);
-      return result.error;
     }
-    setOpen(false);
-    retry.current = null;
-    toast.success("The books are open.");
-    await replay();
-    setBusy(false);
-    return null;
   }
 
   const prompt = (

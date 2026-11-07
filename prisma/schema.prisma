@@ -60,12 +60,15 @@ model StockMove {
   quantity       Float? // amount as entered in unitName
   supplierId     String? // who we bought it from, when reason = PURCHASE
   supplier       Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  purchaseBillId String?
+  purchaseBill   PurchaseBill? @relation(fields: [purchaseBillId], references: [id], onDelete: SetNull)
   supplierBillNo String? // the vendor's own bill/invoice number for this lot
   costTotal      Float? // what this lot cost in total, when a supplier price was typed
   refType        String? // TRANSACTION, DELIVERY, SUPPLIER_ORDER_LINE
   refId          String?
   createdAt      DateTime  @default(now())
 
+  @@index([purchaseBillId])
   @@index([supplierId])
   @@index([productId, createdAt]) // product ledger and latest supplier lookup
   @@index([createdAt]) // recent-movements lists slice on time
@@ -260,6 +263,8 @@ model PurchaseBill {
   note          String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+
+  stockMoves    StockMove[]
 
   @@unique([vendorPan, vendorBillNo]) // one record per physical bill; NULLs are exempt
   @@unique([billNumber]) // the shop's own filing reference — no two bills ever share it

@@ -1,0 +1,81 @@
+import { expect, test } from "@playwright/test";
+
+test.use({ serviceWorkers: "block" });
+
+const routes = [
+  "/", "/inventory", "/inventory/history", "/count", "/reorder", "/reorder/orders",
+  "/khata", "/suppliers", "/bills", "/delivery", "/reports", "/closing", "/settings", "/scan", "/offline",
+];
+
+test("shop screens fit phone and laptop widths without client errors", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(`${new URL(page.url()).pathname} — ${error.message}`));
+
+  for (const route of routes) {
+    await page.goto(route);
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
+    for (const width of [390, 1366]) {
+      await page.setViewportSize({ width, height: 768 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        `${route} overflows at ${width}px`).toBe(true);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+test("stock navigation stays anchored across its workflows", async ({ page }) => {
+  await page.goto("/inventory");
+  const navigation = page.getByRole("navigation", { name: "Secondary navigation" });
+  const initial = await navigation.boundingBox();
+  expect(initial).not.toBeNull();
+
+  for (const name of ["Stock history", "Count stock", "Plan a reorder", "Supplier orders", "View stock"]) {
+    await navigation.getByRole("link", { name, exact: true }).click();
+    await expect(navigation.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
+    const box = await navigation.boundingBox();
+    expect(box?.x).toBe(initial?.x);
+    expect(box?.y).toBe(initial?.y);
+  }
+});
+
+test("product preview keeps a draft and completes units with the keyboard", async ({ page }) => {
+  await page.goto("/inventory");
+  await page.getByRole("button", { name: "Add product", exact: true }).click();
+  await page.getByRole("menuitem", { name: "One product", exact: true }).click();
+  await page.getByLabel("Product Name *", { exact: true }).fill("Draft keyboard check");
+  const unit = page.getByRole("combobox", { name: "Base Unit *", exact: true });
+  await unit.fill("lit");
+  await expect(page.getByRole("option", { name: "liter", exact: true })).toBeVisible();
+  await unit.press("Enter");
+  await expect(unit).toHaveValue("liter");
+  await expect(page.getByLabel("Sell As", { exact: true })).toBeFocused();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Add product", exact: true }).click();
+  await page.getByRole("menuitem", { name: "One product", exact: true }).click();
+  await page.getByRole("button", { name: "Continue draft", exact: true }).click();
+  await expect(page.getByLabel("Product Name *", { exact: true })).toHaveValue("Draft keyboard check");
+});
+
+test("workflows can open and close repeatedly", async ({ page }) => {
+  await page.goto("/inventory");
+  const trigger = page.getByRole("button", { name: "Workflows", exact: true }).first();
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await trigger.click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toBeHidden();
+  }
+});
+
+test("counter choices support arrow keys without moving focus away", async ({ page }) => {
+  await page.goto("/");
+  const retail = page.getByRole("radio", { name: "Retail", exact: true }).first();
+  await expect(retail).toBeVisible();
+  await retail.focus();
+  await retail.press("ArrowRight");
+  const wholesale = page.getByRole("radio", { name: "Wholesale", exact: true }).first();
+  await expect(wholesale).toHaveAttribute("aria-checked", "true");
+  await expect(wholesale).toBeFocused();
+});

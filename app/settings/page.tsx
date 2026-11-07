@@ -77,7 +77,7 @@ export default async function SettingsPage({ searchParams }: {
   }
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="max-w-5xl">
       <PageHeader
         title={t("Shop settings", "पसलको सेटिङ")}
         subtitle={t("Manage backups, owner access, receipts, and phone setup.", "ब्याकअप, मालिकको पहुँच, बिल र फोन सेटअप मिलाउनुहोस्।")}

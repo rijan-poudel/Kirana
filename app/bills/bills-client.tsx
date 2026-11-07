@@ -31,12 +31,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/page-header";
-import { SuppliersSubNav } from "@/components/sub-nav";
 import { StatCard } from "@/components/stat-card";
 import { SummaryDisclosure } from "@/components/summary-disclosure";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useBooksAction, type BooksAction } from "@/components/use-books-action";
 import { deleteBill, pruneBillPhotos } from "@/actions/bill-actions";
 import { formatBytes, formatNPR } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
@@ -69,18 +69,21 @@ export default function BillsClient({
   bills,
   vendors,
   photoStats,
+  initialBill,
 }: {
   bills: BillData[];
   vendors: string[];
   photoStats: { count: number; bytes: number };
+  initialBill: string | null;
 }) {
   const { t } = useLanguage();
+  const books = useBooksAction();
   const [query, setQuery] = useState("");
   const [fyFilter, setFyFilter] = useState("all");
   const [vatOnly, setVatOnly] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [review, setReview] = useState<ReviewState>(null);
-  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState(initialBill);
   const [retentionDays, setRetentionDays] = useState<number>(DEFAULT_RETENTION_DAYS);
   const prunedOnce = useRef(false);
 
@@ -210,7 +213,6 @@ export default function BillsClient({
 
   return (
     <div className="space-y-6">
-      <SuppliersSubNav vatBillCount={bills.length} />
       <PageHeader
         title={t("Purchase bills", "खरिद बिल")}
         icon={<ReceiptText size={22} />}
@@ -447,11 +449,13 @@ export default function BillsClient({
           initialFields={review.mode === "create" ? review.fields : null}
           rawPayload={review.mode === "create" ? review.raw : null}
           photoFile={review.mode === "create" ? review.photoFile : null}
+          run={books.run}
           vendors={vendors}
         />
       )}
 
-      <BillDetailDialog bill={detailBill} onOpenChange={(open) => !open && setDetailId(null)} onEdit={(bill) => { setDetailId(null); setReview({ mode: "edit", bill }); }} />
+      {books.prompt}
+      <BillDetailDialog run={books.run} bill={detailBill} onOpenChange={(open) => !open && setDetailId(null)} onEdit={(bill) => { setDetailId(null); setReview({ mode: "edit", bill }); }} />
     </div>
   );
 }
@@ -472,7 +476,7 @@ function BillBadges({ bill }: { bill: BillData }) {
         </Badge>
       ) : (
         <Badge variant="outline" className="h-5 px-1.5 text-xs">
-          manual
+          {bill.source === "STOCK" ? "Stock" : "Manual"}
         </Badge>
       )}
       {!bill.hasPhoto && (
@@ -488,10 +492,12 @@ function BillDetailDialog({
   bill,
   onOpenChange,
   onEdit,
+  run,
 }: {
   bill: BillData | null;
   onOpenChange: (open: boolean) => void;
   onEdit: (bill: BillData) => void;
+  run: BooksAction;
 }) {
   const { t } = useLanguage();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -510,10 +516,14 @@ function BillDetailDialog({
     if (!bill || deleting) return;
     setDeleting(true);
     try {
-      const result = await deleteBill(bill.id);
-      if (!result.ok) return toast.error(result.error);
-      toast.success(t("Bill deleted.", "बिल मेटियो."));
-      onOpenChange(false);
+      const result = await run(() => deleteBill(bill.id), {
+        what: t("Deleting a purchase bill", "खरिद बिल मेटाउने"),
+        onDone: () => { toast.success(t("Bill deleted.", "बिल मेटियो.")); onOpenChange(false); },
+      });
+      if (!result.ok) {
+        if (result.code === "LOCKED") onOpenChange(false);
+        else toast.error(result.error);
+      }
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -522,8 +532,8 @@ function BillDetailDialog({
   }
 
   return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+    <Dialog open onOpenChange={(next) => { if (!deleting) onOpenChange(next); }}>
+      <DialogContent glance>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ReceiptText size={18} /> {bill.vendorName}
@@ -558,6 +568,19 @@ function BillDetailDialog({
             </div>
           </div>
 
+          {!!bill.stockItems?.length && (
+            <section className="space-y-2">
+              <h3 className="font-semibold">Stock received</h3>
+              <ul className="divide-y divide-border rounded-xl border border-border px-3">
+                {bill.stockItems.map((item) => (
+                  <li key={item.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm">
+                    <span>{item.name}</span>
+                    <span>{item.quantity} {item.unit}{item.cost !== null && ` · ${formatNPR(item.cost)}`}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {bill.note && (
             <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
               <StickyNote size={14} className="mt-0.5 shrink-0" aria-hidden />

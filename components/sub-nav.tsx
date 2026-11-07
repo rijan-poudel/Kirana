@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { pillControl } from "@/components/ui/chip";
 import { useLanguage } from "@/components/language";
 
 export interface SubNavItem {
@@ -30,9 +31,10 @@ export function SubNav({ items }: { items: SubNavItem[] }) {
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "group relative inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-150",
+                "group relative inline-flex items-center gap-2 transition-colors duration-150",
+                pillControl,
                 active
-                  ? "bg-accent text-accent-foreground shadow-xs font-bold"
+                  ? "bg-accent text-accent-foreground shadow-xs"
                   : "text-ink-muted hover:bg-surface hover:text-ink"
               )}
             >
@@ -65,32 +67,26 @@ export function SubNav({ items }: { items: SubNavItem[] }) {
   );
 }
 
-export function InventorySubNav({
-  reorderCount,
-  countActive,
-}: {
-  reorderCount?: number;
-  countActive?: boolean;
-}) {
+export function InventorySubNav() {
   return (
     <SubNav
       items={[
         { href: "/inventory", labelEn: "View stock", labelNe: "सामान तथा मौज्दात" },
         { href: "/inventory/history", labelEn: "Stock history", labelNe: "स्टक इतिहास" },
-        { href: "/count", labelEn: "Count stock", labelNe: "भौतिक गणना", badge: countActive ? "•" : undefined },
-        { href: "/reorder", labelEn: "Plan a reorder", labelNe: "पुनः अर्डर पाना", badge: reorderCount },
+        { href: "/count", labelEn: "Count stock", labelNe: "भौतिक गणना" },
+        { href: "/reorder", labelEn: "Plan a reorder", labelNe: "पुनः अर्डर पाना" },
         { href: "/reorder/orders", labelEn: "Supplier orders", labelNe: "सप्लायर अर्डर" },
       ]}
     />
   );
 }
 
-export function SuppliersSubNav({ vatBillCount }: { vatBillCount?: number }) {
+export function SuppliersSubNav() {
   return (
     <SubNav
       items={[
         { href: "/suppliers", labelEn: "Manage suppliers", labelNe: "सप्लायर तथा खरिद" },
-        { href: "/bills", labelEn: "Purchase bills", labelNe: "खरिद बिल तथा भ्याट", badge: vatBillCount },
+        { href: "/bills", labelEn: "Purchase bills", labelNe: "खरिद बिल तथा भ्याट" },
       ]}
     />
   );

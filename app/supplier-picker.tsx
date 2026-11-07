@@ -1,98 +1,65 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronDown, Loader2, Plus, Search, Store, Truck, X } from "lucide-react";
+import { useId, useState } from "react";
+import { Combobox } from "@base-ui/react/combobox";
+import { ChevronDown, Loader2, Truck, X } from "lucide-react";
 import { toast } from "sonner";
 import type { SupplierOption } from "@/lib/types";
-import { formatNPR } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
+import { Button } from "@/components/ui/button";
 import { createSupplier } from "@/actions/shop-actions";
 import { cn, errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { Input } from "@/components/ui/input";
 
-/**
- * Searchable supplier picker ("command palette" style, same shape as the
- * customer picker). Typing filters by name or phone, arrows + Enter select,
- * Escape closes. Because most purchases come from a vendor the shop already
- * uses but has not saved yet, an unmatched name creates the supplier inline in
- * the same breath rather than sending the user to another screen.
- */
 export default function SupplierPicker({
-  suppliers,
-  selectedId,
-  onSelect,
-  onSupplierCreated,
-  label = "No supplier",
-  className,
+  suppliers, selectedId, onSelect, onSupplierCreated, label = "Choose supplier", className,
 }: {
   suppliers: SupplierOption[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
-  /** Lets the caller learn about a supplier created inline, e.g. to refresh its list. */
   onSupplierCreated?: (supplier: SupplierOption) => void;
   label?: string;
   className?: string;
 }) {
   const { t } = useLanguage();
-  const [open, setOpen] = useState(false);
+  const id = useId();
   const [query, setQuery] = useState("");
-  const [highlight, setHighlight] = useState(0);
+  const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
+  const [created, setCreated] = useState<SupplierOption[]>([]);
+  const all = [...suppliers, ...created.filter((item) => !suppliers.some((supplier) => supplier.id === item.id))];
+  const selected = all.find((supplier) => supplier.id === selectedId) ?? null;
+  const term = query.trim().toLowerCase();
+  const options = all.filter((supplier) => supplier.name.toLowerCase().includes(term) || supplier.phone?.includes(term));
+  const exact = options.findIndex((supplier) => supplier.name.toLowerCase() === term);
+  if (exact > 0) options.unshift(...options.splice(exact, 1));
+  const canCreate = Boolean(term && exact === -1);
+  const createOption: SupplierOption = { id: "__new__", name: query.trim(), phone: null, balance: 0 };
+  const items = [...options, ...(canCreate ? [createOption] : [])];
 
-  const selected = suppliers.find((s) => s.id === selectedId) ?? null;
-
-  const options = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    if (!term) return suppliers;
-    return suppliers.filter(
-      (s) => s.name.toLowerCase().includes(term) || (s.phone ?? "").toLowerCase().includes(term),
-    );
-  }, [suppliers, query]);
-
-  const term = query.trim();
-  const exactMatch = term.length > 0 && options.some((o) => o.name.toLowerCase() === term.toLowerCase());
-  // The "create" row is only offered when it won't shadow a real supplier.
-  const canCreate = term.length > 0 && !exactMatch && !creating;
-
-  // Close on outside tap or Escape.
-  useEffect(() => {
-    if (!open) return;
-    function onDown(e: MouseEvent | TouchEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("touchstart", onDown);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("touchstart", onDown);
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (open) {
+  async function choose(supplier: SupplierOption | null) {
+    if (!supplier || creating) return;
+    if (supplier.id !== "__new__") {
+      onSelect(supplier.id);
       setQuery("");
-      setHighlight(0);
-      setTimeout(() => searchRef.current?.focus(), 20);
+      setOpen(false);
+      return;
     }
-  }, [open]);
-
-  async function createInline() {
-    const name = term.trim();
-    if (!name || creating) return;
     setCreating(true);
     try {
-      const response = await createSupplier({ name });
-      if (!response.ok) {
-        toast.error(response.error);
+      const result = await createSupplier({ name: supplier.name });
+      if (!result.ok) {
+        toast.error(result.error);
         return;
       }
-      onSelect(response.data.id);
-      onSupplierCreated?.({ id: response.data.id, name, phone: null, balance: 0 });
+      const item = { ...supplier, id: result.data.id };
+      setCreated((current) => [...current, item]);
+      onSupplierCreated?.(item);
+      onSelect(item.id);
+      setQuery("");
       setOpen(false);
-      toast.success(t(`${name} added to suppliers.`, `${name} सप्लायरमा थपियो.`));
+      toast.success(t(`${supplier.name} added to suppliers.`, `${supplier.name} सप्लायरमा थपियो।`));
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -100,146 +67,40 @@ export default function SupplierPicker({
     }
   }
 
-  function handleKey(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      setHighlight((h) => Math.min(h + 1, Math.max(options.length - 1, 0)));
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setHighlight((h) => Math.max(h - 1, 0));
-    } else if (event.key === "Escape") {
-      setOpen(false);
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      const target = options[highlight];
-      if (target) {
-        onSelect(target.id);
-        setOpen(false);
-      } else if (canCreate) {
-        void createInline();
-      }
-    }
-  }
-
   return (
-    <div ref={rootRef} className={cn("relative", className)} data-supplier-picker>
-      {selected && (
-        <button
-          type="button"
-          aria-label={`Clear supplier ${selected.name}`}
-          className="absolute top-1/2 right-8 z-10 flex h-5 w-5 -translate-y-1/2 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 hover:bg-background hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelect(null);
-          }}
-        >
-          <X size={13} />
-        </button>
-      )}
-      <button
-        type="button"
-        data-picker-trigger
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        aria-label={selected ? `Supplier: ${selected.name}` : label}
-        onClick={() => setOpen((v) => !v)}
-        className={cn(
-          "flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
-          selected
-            ? "border-primary/40 bg-primary/5 text-foreground hover:bg-primary/10"
-            : "border-border bg-background text-muted-foreground hover:bg-muted",
-        )}
-      >
-        <Truck size={16} className="shrink-0" />
-        {selected ? (
-          <span className="min-w-0 flex-1 text-left">
-            <span className="block truncate font-semibold text-foreground">{selected.name}</span>
-            {selected.balance > 0 && (
-              <span className="block truncate text-xs text-muted-foreground mt-0.5">
-                {t("owes", "तिर्नु बाँकी")} <Amount value={selected.balance} size="xs" color="warning" weight="bold" />
-              </span>
-            )}
-          </span>
-        ) : (
-          <span className="min-w-0 flex-1 text-left">{label}</span>
-        )}
-        <ChevronDown size={16} className={cn("shrink-0 transition-transform", open && "rotate-180")} />
-      </button>
-
-      {open && (
-        <div className="absolute left-0 right-0 z-50 mt-1.5 min-w-[280px] overflow-hidden rounded-xl border border-border bg-surface dark:bg-surface-elevated text-ink shadow-lg">
-          <div className="relative border-b border-border p-2">
-            <Search size={15} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              ref={searchRef}
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setHighlight(0);
-              }}
-              onKeyDown={handleKey}
-              placeholder={t("Search a supplier, or type a new name…", "सप्लायर खोज्नुहोस् वा नयाँ नाम टाइप गर्नुहोस्…")}
-          aria-label={t("Search a supplier, or type a new name", "सप्लायर खोज्नुहोस् वा नयाँ नाम टाइप गर्नुहोस्")}
-              className="h-9 pl-8 [&::-webkit-search-cancel-button]:hidden"
-              role="combobox"
-              aria-expanded
-            />
-          </div>
-          <ul role="listbox" className="max-h-64 w-full overflow-y-auto p-1.5">
-            {options.length === 0 && !canCreate && (
-              <li className="px-3 py-3 text-sm text-muted-foreground">Type a name to add a new supplier.</li>
-            )}
-            {options.map((s, index) => (
-              <li key={s.id} role="option" aria-selected={index === highlight}>
-                <button
-                  type="button"
-                  data-picker-option
-                  onClick={() => {
-                    onSelect(s.id);
-                    setOpen(false);
-                  }}
-                  onMouseEnter={() => setHighlight(index)}
-                  className={cn(
-                    "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm",
-                    index === highlight && "bg-accent text-accent-foreground",
-                  )}
-                >
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted">
-                    <Store size={13} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{s.name}</span>
-                    {s.phone && <span className="block truncate text-xs text-muted-foreground">{s.phone}</span>}
-                  </span>
-                  {s.balance > 0.01 && (
-                    <span className="shrink-0 text-xs">
-                      <span className="text-muted-foreground mr-1">Due</span>
-                      <Amount value={s.balance} size="xs" color="warning" weight="bold" />
-                    </span>
-                  )}
-                  {s.balance < -0.01 && (
-                    <span className="shrink-0 text-xs">
-                      <span className="text-muted-foreground mr-1">Adv</span>
-                      <Amount value={-s.balance} size="xs" color="success" weight="bold" />
-                    </span>
-                  )}
-                </button>
-              </li>
-            ))}
-            {canCreate && (
-              <li className="border-t border-border pt-1.5">
-                <button
-                  type="button"
-                  onClick={() => void createInline()}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-primary hover:bg-accent"
-                >
-                  {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} {t("Add", "थप्नुहोस्")} “{term}” {t("as a supplier", "सप्लायरको रूपमा")}
-                </button>
-              </li>
-            )}
-          </ul>
-        </div>
-      )}
-    </div>
+    <Combobox.Root<SupplierOption> items={items} value={selected} inputValue={open ? query : selected?.name ?? ""}
+      open={open} onOpenChange={(next) => { if (!creating) { setOpen(next); if (!next) setQuery(""); } }}
+      onInputValueChange={(next, details) => { if (details.reason === "input-change") setQuery(next); }}
+      itemToStringLabel={(item) => item.name} isItemEqualToValue={(a, b) => a.id === b.id}
+      filter={null} autoHighlight onValueChange={(item) => void choose(item)} disabled={creating}>
+      <Combobox.InputGroup className={cn("relative", className)} data-supplier-picker>
+        <Truck size={16} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-muted" />
+        <Combobox.Input id={id} aria-label={label} placeholder={label} render={<Input className="pl-9 pr-16" />} />
+        {selected && <Button type="button" variant="ghost" size="icon-sm" className="absolute right-8 top-1/2 -translate-y-1/2"
+          aria-label={`Clear supplier ${selected.name}`} disabled={creating} onClick={() => { onSelect(null); setQuery(""); }}>
+          <X size={14} />
+        </Button>}
+        <Combobox.Trigger tabIndex={-1} aria-label={t("Show suppliers", "सप्लायर देखाउनुहोस्")}
+          className="absolute inset-y-0 right-0 grid w-9 place-items-center text-ink-muted">
+          {creating ? <Loader2 size={16} className="animate-spin" /> : <ChevronDown size={16} />}
+        </Combobox.Trigger>
+      </Combobox.InputGroup>
+      <Combobox.Portal>
+        <Combobox.Positioner sideOffset={5} className="z-[60] w-(--anchor-width)">
+          <Combobox.Popup className="max-h-[min(18rem,var(--available-height))] overflow-auto rounded-xl border border-border bg-surface p-1 shadow-lg">
+            <Combobox.Empty className="px-3 py-2 text-sm text-ink-muted">{t("Type a supplier name", "सप्लायरको नाम लेख्नुहोस्")}</Combobox.Empty>
+            <Combobox.List>
+              {(supplier: SupplierOption) => (
+                <Combobox.Item key={supplier.id} value={supplier} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm text-ink data-highlighted:bg-accent data-highlighted:text-accent-foreground">
+                  <span>{supplier.id === "__new__" ? t(`Add “${supplier.name}”`, `“${supplier.name}” थप्नुहोस्`) : supplier.name}</span>
+                  {supplier.balance > 0 && <Amount value={supplier.balance} size="xs" color="warning" />}
+                  {supplier.balance < 0 && <Amount value={-supplier.balance} size="xs" color="success" />}
+                </Combobox.Item>
+              )}
+            </Combobox.List>
+          </Combobox.Popup>
+        </Combobox.Positioner>
+      </Combobox.Portal>
+    </Combobox.Root>
   );
 }

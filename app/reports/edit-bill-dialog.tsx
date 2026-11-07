@@ -1,7 +1,8 @@
 "use client";
 
 import { catalogSellingRate, sellingUnits } from "@/lib/selling-units";
-import { useEffect, useMemo, useState } from "react";
+import { useEntryDraft } from "@/hooks/use-entry-draft";
+import { useMemo, useState } from "react";
 import { BadgePercent, IndianRupee, Loader2, Minus, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -67,15 +68,7 @@ function unitOptions(product: ProductCardData) {
  * stock and khata by the exact deltas — a cleaner story than void + re-ring-up,
  * and nothing is lost.
  */
-export default function EditBillDialog({
-  open,
-  bill,
-  products,
-  customers,
-  onOpenChange,
-  onSaved,
-  run,
-}: {
+type EditBillProps = {
   open: boolean;
   bill: ReportRowData | null;
   products: ProductCardData[];
@@ -83,14 +76,23 @@ export default function EditBillDialog({
   onOpenChange: (next: boolean) => void;
   onSaved: () => void;
   run: BooksAction;
-}) {
+};
+
+export default function EditBillDialog(props: EditBillProps) {
+  if (!props.open || !props.bill) return null;
+  return <EditBillForm key={props.bill.id} {...props} bill={props.bill} />;
+}
+
+function EditBillForm({
+  open,
+  bill,
+  products,
+  customers,
+  onOpenChange,
+  onSaved,
+  run,
+}: Omit<EditBillProps, "bill"> & { bill: ReportRowData }) {
   const { t } = useLanguage();
-  const [lines, setLines] = useState<LineDraft[]>([]);
-  const [customerId, setCustomerId] = useState<string | null>(null);
-  const [discountType, setDiscountType] = useState<DiscountKind>("none");
-  const [discountText, setDiscountText] = useState("");
-  const [discountNote, setDiscountNote] = useState("");
-  const [cellDraft, setCellDraft] = useState<{ key: string; field: "qty" | "rate"; value: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<{ discount?: string }>({});
 
@@ -102,11 +104,8 @@ export default function EditBillDialog({
     return { subtotal, baseQty: round2(l.quantity * l.factor) };
   }
 
-  // Populate the form fresh every time the dialog opens — starting from the
-  // rates and per-line bhaansi the bill was actually rung up with.
-  useEffect(() => {
-    if (!open || !bill) return;
-    const draft: LineDraft[] = [];
+  function initialForm() {
+    const lines: LineDraft[] = [];
     for (const item of bill.items) {
       const product = products.find((p) => p.id === item.productId);
       if (!product) continue;
@@ -116,7 +115,7 @@ export default function EditBillDialog({
       // The rate stored on the bill (per base unit) back-converts to what the
       // customer saw per unitName — that's the contract being fixed, not today's price.
       const rate = round2(item.unitPrice * unit.factor);
-      draft.push({
+      lines.push({
         productId: product.id,
         name: product.name,
         baseUnit: product.baseUnit,
@@ -127,32 +126,22 @@ export default function EditBillDialog({
         soldBase: item.quantity,
       });
     }
-    setLines(draft);
-    setCustomerId(bill.customerId);
-    if (bill.discountAmount > 0) {
-      // The ledger stores only the discount's rupee amount, not its kind. If
-      // the amount is (near enough) a clean percent of the bill's stored gross,
-      // restore it as a percent — a flat restore used to bake a stale rupee
-      // figure in, so fixing one line stopped the bhaansi from scaling.
-      const storedGross = round2(bill.items.reduce((sum, item) => sum + item.subtotal, 0));
-      const percent = storedGross > 0 ? (bill.discountAmount / storedGross) * 100 : 0;
-      const cleanPercent = round2(percent);
-      if (cleanPercent > 0 && cleanPercent <= 100 && Math.abs(percent - cleanPercent) < 0.005) {
-        setDiscountType("percent");
-        setDiscountText(String(cleanPercent));
-      } else {
-        setDiscountType("flat");
-        setDiscountText(String(bill.discountAmount));
-      }
-    } else {
-      setDiscountType("none");
-      setDiscountText("");
-    }
-    setDiscountNote(bill.discountNote ?? "");
-    setCellDraft(null);
-    setSubmitting(false);
-    setErrors({});
-  }, [open, bill, products]);
+    const gross = round2(bill.items.reduce((sum, item) => sum + item.subtotal, 0));
+    const percent = gross > 0 ? (bill.discountAmount / gross) * 100 : 0;
+    const roundedPercent = round2(percent);
+    const proportional = roundedPercent > 0 && roundedPercent <= 100 && Math.abs(percent - roundedPercent) < 0.005;
+    return {
+      lines, customerId: bill.customerId,
+      discountType: (bill.discountAmount <= 0 ? "none" : proportional ? "percent" : "flat") as DiscountKind,
+      discountText: bill.discountAmount > 0 ? String(proportional ? roundedPercent : bill.discountAmount) : "",
+      discountNote: bill.discountNote ?? "",
+      cellDraft: null as { key: string; field: "qty" | "rate"; value: string } | null,
+      version: JSON.stringify([bill.customerId, bill.discountAmount, bill.discountNote, bill.items]),
+    };
+  }
+  const initial = initialForm();
+  const draft = useEntryDraft(`edit-sale:${bill.id}`, initial);
+  const { lines, customerId, discountType, discountText, discountNote, cellDraft } = draft.value;
 
   const grossTotal = useMemo(() => round2(lines.reduce((sum, l) => sum + lineNumbers(l).subtotal, 0)), [lines]);
 
@@ -181,12 +170,12 @@ export default function EditBillDialog({
   }).length;
 
   function setLineQuantity(line: LineDraft, value: number) {
-    setLines((prev) => prev.map((l) => (l === line ? { ...l, quantity: value } : l)));
+    draft.set("lines", (prev) => prev.map((l) => (l === line ? { ...l, quantity: value } : l)));
   }
 
   function setLineRate(line: LineDraft, rate: number) {
     const safe = Number.isFinite(rate) && rate >= 0 ? round2(rate) : 0;
-    setLines((prev) => prev.map((l) => (l === line ? { ...l, rate: safe } : l)));
+    draft.set("lines", (prev) => prev.map((l) => (l === line ? { ...l, rate: safe } : l)));
   }
 
   function setLineUnit(line: LineDraft, unitName: string) {
@@ -194,7 +183,7 @@ export default function EditBillDialog({
     if (!product) return;
     const target = unitOptions(product).find((u) => u.name === unitName);
     if (!target) return;
-    setLines((prev) =>
+    draft.set("lines", (prev) =>
       prev.map((l) =>
         l === line
           ? {
@@ -267,6 +256,7 @@ export default function EditBillDialog({
           toast.success(
             `Bill #${receiptLabel(bill.billNumber, bill.id)} corrected — ${formatNPR(result.totalAmount)}${newDue > 0 ? `, ${formatNPR(newDue)} on khata` : " settled"}.`,
           );
+          draft.clear(initial);
           onSaved();
         },
       },
@@ -278,8 +268,8 @@ export default function EditBillDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
+    <Dialog open={open} onOpenChange={(next) => { if (!submitting) onOpenChange(next); }}>
+      <DialogContent glance>
         <DialogHeader>
           <DialogTitle>{t("Edit bill", "बिल सच्याउनुहोस्")} #{bill ? receiptLabel(bill.billNumber, bill.id) : ""}</DialogTitle>
           <DialogDescription>
@@ -287,6 +277,7 @@ export default function EditBillDialog({
             Rates start as they were charged; tap the ↺ next to a rate to use today&apos;s shelf price.
           </DialogDescription>
         </DialogHeader>
+        {draft.saved?.version === initial.version && <Button variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
 
         {bill && (
           <div className="space-y-4">
@@ -301,7 +292,7 @@ export default function EditBillDialog({
                   const lineKey = `${line.productId}-${line.unitName}`;
                   const qtyValue = cellDraft?.key === lineKey && cellDraft.field === "qty" ? cellDraft.value : String(line.quantity);
                   const rateValue = cellDraft?.key === lineKey && cellDraft.field === "rate" ? cellDraft.value : String(line.rate);
-                  const commit = () => setCellDraft(null);
+                  const commit = () => draft.set("cellDraft", null);
                   return (
                     <div key={lineKey} className="rounded-lg border border-border/70 px-3 py-2.5">
                       <div className="flex items-center justify-between gap-2">
@@ -311,7 +302,7 @@ export default function EditBillDialog({
                           variant="ghost"
                           size="icon-sm"
                           aria-label={`Remove ${line.name}`}
-                          onClick={() => setLines((prev) => prev.filter((l) => l !== line))}
+                          onClick={() => draft.set("lines", (prev) => prev.filter((l) => l !== line))}
                           className="text-muted-foreground/60 hover:text-red-600"
                         >
                           <Trash2 size={15} />
@@ -339,7 +330,7 @@ export default function EditBillDialog({
                               aria-label={`Quantity of ${line.name} in ${line.unitName}`}
                               onChange={(e) => {
                                 const raw = e.target.value;
-                                setCellDraft({ key: lineKey, field: "qty", value: raw });
+                                draft.set("cellDraft", { key: lineKey, field: "qty", value: raw });
                                 const value = num(raw);
                                 if (value > 0) setLineQuantity(line, value);
                                 else setLineQuantity(line, 0);
@@ -392,7 +383,7 @@ export default function EditBillDialog({
                               placeholder="rate"
                               onChange={(e) => {
                                 const raw = e.target.value;
-                                setCellDraft({ key: lineKey, field: "rate", value: raw });
+                                draft.set("cellDraft", { key: lineKey, field: "rate", value: raw });
                                 const parsed = num(raw);
                                 if (parsed >= 0) setLineRate(line, parsed);
                               }}
@@ -439,7 +430,7 @@ export default function EditBillDialog({
               <CustomerPicker
                 customers={customers}
                 selectedId={customerId}
-                onSelect={(id) => setCustomerId(id)}
+                onSelect={(id) => draft.set("customerId", id)}
                 allowClear
                 label="Search or pick the customer"
                 popoverWidth="100%"
@@ -452,8 +443,8 @@ export default function EditBillDialog({
                   type="button"
                   checked={discountType === "none"}
                   onClick={() => {
-                    setDiscountType("none");
-                    setDiscountText("");
+                    draft.set("discountType", "none");
+                    draft.set("discountText", "");
                     setErrors({});
                   }}
                 >
@@ -463,7 +454,7 @@ export default function EditBillDialog({
                   type="button"
                   checked={discountType === "flat"}
                   onClick={() => {
-                    setDiscountType("flat");
+                    draft.set("discountType", "flat");
                     setErrors({});
                   }}
                 >
@@ -473,7 +464,7 @@ export default function EditBillDialog({
                   type="button"
                   checked={discountType === "percent"}
                   onClick={() => {
-                    setDiscountType("percent");
+                    draft.set("discountType", "percent");
                     setErrors({});
                   }}
                 >
@@ -491,7 +482,7 @@ export default function EditBillDialog({
                       step="any"
                       value={discountText}
                       onChange={(e) => {
-                        setDiscountText(e.target.value);
+                        draft.set("discountText", e.target.value);
                         setErrors({});
                       }}
                       placeholder={discountType === "percent" ? "e.g. 5" : "e.g. 50"}
@@ -509,7 +500,7 @@ export default function EditBillDialog({
                   )}
                   <Input
                     value={discountNote}
-                    onChange={(e) => setDiscountNote(e.target.value)}
+                    onChange={(e) => draft.set("discountNote", e.target.value)}
                     placeholder="Note (optional) — regular customer, damaged pack…"
                     aria-label="Discount note"
                   />

@@ -28,7 +28,7 @@ export default async function ClosingPage() {
   const shift = current.data;
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="max-w-4xl">
       <PageHeader
         title={t("Close the day", "दिनको हिसाब बन्द गर्नुहोस्")}
         subtitle={t("Count the drawer, check the difference, then review or print the day’s report.", "दराजको नगद गन्नुहोस्, फरक जाँच्नुहोस् अनि दिनको रिपोर्ट हेर्नुहोस् वा छाप्नुहोस्।")}

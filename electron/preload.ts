@@ -9,6 +9,7 @@ import type { LocalUpdateAction, UpdateAction, UpdateStatus } from "./update-typ
 
 export interface KiranaDesktopAPI {
   isDesktop: boolean;
+  hasWindowsCaption: boolean;
   getAppVersion: () => Promise<string>;
   checkForUpdate: () => Promise<UpdateStatus>;
   prepareUpdate: (version: string) => Promise<UpdateAction>;
@@ -22,6 +23,7 @@ export interface KiranaDesktopAPI {
 
 const desktopAPI: KiranaDesktopAPI = {
   isDesktop: true,
+  hasWindowsCaption: process.platform === "win32",
   getAppVersion: () => ipcRenderer.invoke("get-app-version"),
   checkForUpdate: () => ipcRenderer.invoke("check-update"),
   prepareUpdate: (version) => ipcRenderer.invoke("prepare-update", version),
