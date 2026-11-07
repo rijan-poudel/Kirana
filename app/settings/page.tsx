@@ -1,3 +1,4 @@
+import { pillControl } from "@/lib/pill-styles";
 import Link from "next/link";
 import { Settings } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -90,7 +91,7 @@ export default async function SettingsPage({ searchParams }: {
             href={item.id === "backups" ? "/settings" : `/settings?section=${item.id}`}
             prefetch={false}
             aria-current={section.id === item.id ? "page" : undefined}
-            className="rounded-full border border-border px-3 py-2 text-sm font-semibold text-ink-muted hover:bg-surface-muted aria-[current=page]:border-brand aria-[current=page]:bg-brand aria-[current=page]:text-brand-foreground"
+            className={`${pillControl} inline-flex items-center border-border text-ink-muted hover:bg-surface-muted aria-[current=page]:border-brand aria-[current=page]:bg-brand aria-[current=page]:text-brand-foreground`}
           >
             {t(item.en, item.ne)}
           </Link>

@@ -473,7 +473,7 @@ export default function CheckoutDialog({
 
             <div className="mt-4">
               <FormField label={t("Bhaansi", "भाँसी")}>
-                <Segmented aria-label="Discount type" className="grid h-11 grid-cols-3">
+                <Segmented aria-label="Discount type" className="grid grid-cols-3">
                   <SegmentedItem
                     type="button"
                     checked={discountType === "none"}
@@ -760,7 +760,7 @@ export default function CheckoutDialog({
             {needsCustomer && (
               <div className="mt-4 rounded-xl border border-status-danger-border bg-status-danger-bg/40 p-3">
                 <FormField label={t("Khata customer", "खाता ग्राहक")}>
-                  <Segmented aria-label="Khata customer" className="grid h-11 grid-cols-2">
+                  <Segmented aria-label="Khata customer" className="grid grid-cols-2">
                     <SegmentedItem
                       type="button"
                       disabled={customers.length === 0}

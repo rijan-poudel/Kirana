@@ -1,6 +1,10 @@
-export type UpdateStatus =
-  | { ok: true; installed: string; available: string | null; supported: boolean }
-  | { ok: false; error: string };
+export type UpdateStatus = {
+  installed: string;
+  phase: "unsupported" | "idle" | "checking" | "downloading" | "ready" | "installing" | "connection-required" | "error";
+  version?: string;
+  message?: string;
+  canChooseFile?: boolean;
+};
 
 export type UpdateAction = { ok: true } | { ok: false; error: string };
 

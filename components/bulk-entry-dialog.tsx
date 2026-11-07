@@ -1,60 +1,109 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Camera, Ellipsis, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { importBulkEntries } from "@/actions/shop-actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ChoiceInput } from "@/components/ui/choice-input";
-import { BASE_UNITS } from "@/lib/constants";
+import ScanDialog from "@/app/scan-dialog";
+import { BASE_UNITS, PACK_NAMES } from "@/lib/constants";
 import { FormField } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { InfoTip } from "@/components/ui/info-tip";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { Textarea } from "@/components/ui/textarea";
-import { BULK_ENTRY_LIMIT, bulkColumns, parseBulkRows, type BulkEntryKind } from "@/lib/bulk-entry";
+import { BULK_ENTRY_LIMIT, bulkColumns, bulkProduct, parseBulkRows, type BulkEntryKind } from "@/lib/bulk-entry";
 
-export function BulkEntryDialog({ kind, controlled, categories = [], units = [] }: {
+const empty = { pasted: "", rows: [[""]] };
+const productColumns = [
+  { index: 0, label: "Product", example: "KitKat", width: "min-w-44" },
+  { index: 4, label: "Buy each (Rs.)", example: "35", width: "min-w-20" },
+  { index: 5, label: "Sell each (Rs.)", example: "50", width: "min-w-20" },
+  { index: 6, label: "Pieces in stock", example: "120", width: "min-w-20" },
+  { index: 7, label: "Pack type", example: "Carton", width: "min-w-28" },
+  { index: 8, label: "Pieces per pack", example: "24", width: "min-w-20" },
+  { index: 9, label: "Sell / pack (Rs.)", example: "", width: "min-w-20" },
+];
+
+export function BulkEntryDialog({ kind, controlled, categories = [], units = [], packs = [] }: {
   kind: BulkEntryKind;
   categories?: string[];
   units?: string[];
+  packs?: string[];
   controlled?: { open: boolean; setOpen: (open: boolean) => void };
 }) {
   const router = useRouter();
   const [internalOpen, setInternalOpen] = useState(false);
   const { open, setOpen } = controlled ?? { open: internalOpen, setOpen: setInternalOpen };
-  const draft = useEntryDraft(`bulk:${kind}`, { pasted: "", rows: [[""]] });
+  const draft = useEntryDraft(`bulk:${kind}`, empty);
   const { rows, pasted } = draft.value;
   const [pasteMode, setPasteMode] = useState(kind === "customers");
-  const input = pasteMode ? pasted : rows.filter((row) => row.some((cell) => cell.trim())).map(
-    (row) => Array.from({ length: Math.max(2, row.length) }, (_, index) => row[index] ?? "").join("\t"),
-  ).join("\n");
-  const [reviewed, setReviewed] = useState<ReturnType<typeof parseBulkRows> | null>(null);
+  const [scanRow, setScanRow] = useState<number | null>(null);
+  const [detailRow, setDetailRow] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [errorRow, setErrorRow] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
-  const columns = bulkColumns[kind];
-  const example = kind === "customers"
-    ? "Example Customer\t9800000000\tExample address"
-    : "KitKat\tSnacks\t\tpacket\t35\t50\t120\tBox\t12\t500";
+  const [pasteReview, setPasteReview] = useState<ReturnType<typeof parseBulkRows> | null>(null);
+  const input = pasteMode ? pasted : rows.map((row) =>
+    row.some((cell) => cell?.trim()) ? Array.from({ length: Math.max(2, row.length) }, (_, i) => row[i] ?? "").join("\t") : "",
+  ).join("\n");
+  const hasRows = Boolean(input.trim());
 
-  async function save() {
-    if (!reviewed || saving) return;
-    setSaving(true);
+  function updateCell(rowIndex: number, index: number, value: string) {
+    draft.set("rows", (current) => current.map((row, i) => {
+      if (i !== rowIndex) return row;
+      const next = Array.from({ length: Math.max(row.length, index + 1) }, (_, i) => row[i] ?? "");
+      next[index] = value.replace(/[\t\r\n]/g, " ");
+      return next;
+    }));
     setError("");
+    setErrorRow(null);
+  }
+
+  function showError(message: string) {
+    setError(message);
+    const match = /^Row (\d+):/.exec(message);
+    setErrorRow(match && !pasteMode ? Number(match[1]) - 1 : null);
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (saving || !hasRows) return;
+    setError("");
+    setErrorRow(null);
+    setSaving(true);
     try {
+      const parsed = parseBulkRows(kind, input);
+      if (kind === "products") {
+        for (const row of parsed) {
+          try {
+            bulkProduct(row.cells);
+          } catch (failure) {
+            showError(`Row ${row.number}: ${failure instanceof Error ? failure.message : "Check this product."}`);
+            return;
+          }
+        }
+      }
+      if (pasteMode && !pasteReview) {
+        setPasteReview(parsed);
+        return;
+      }
       const result = await importBulkEntries(kind, input);
       if (!result.ok) {
-        setError(result.error);
+        showError(result.error);
         return;
       }
       toast.success(`Added ${result.data.count} ${kind}.`);
       setOpen(false);
-      draft.clear({ pasted: "", rows: [[""]] });
-      setReviewed(null);
+      draft.clear(empty);
+      setDetailRow(null);
+      setPasteReview(null);
       router.refresh();
-    } catch {
-      setError("Could not confirm the batch. Review your list before trying again.");
+    } catch (failure) {
+      showError(failure instanceof Error ? failure.message : "Couldn’t confirm the save. Check the list before retrying.");
     } finally {
       setSaving(false);
     }
@@ -65,119 +114,144 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [] 
       {!controlled && <Button variant="outline" onClick={() => setOpen(true)}>Bulk add {kind}</Button>}
       <Dialog open={open} onOpenChange={(next) => { if (!saving) setOpen(next); }}>
         <DialogContent glance>
-          <DialogHeader>
-            <DialogTitle>Bulk add {kind}</DialogTitle>
-            <DialogDescription>Enter up to {BULK_ENTRY_LIMIT} rows, then review and save them together.</DialogDescription>
-          </DialogHeader>
-          {draft.saved && <Button variant="outline" onClick={() => { draft.resume(); setReviewed(null); }}>Continue draft</Button>}
-          {kind === "products" && (
-            <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" disabled={saving} onClick={() => { setPasteMode(!pasteMode); setReviewed(null); }}>
-                {pasteMode ? "Enter rows here" : "Paste rows"}
-              </Button>
-              <InfoTip label="Bulk entry help">
-                Cost, retail and opening stock use the base unit. For a wholesale box, enter its name, the number of units inside and the price of the whole box.
-              </InfoTip>
-            </div>
-          )}
-          {pasteMode ? (
-            <>
-              <p className="text-sm text-ink-muted">{columns.join(" · ")}</p>
-              <Textarea aria-label={`Paste ${kind} rows`} rows={6} maxLength={100_000} disabled={saving} value={pasted}
-                placeholder={example} onChange={(event) => {
-                  draft.update({ rows, pasted: event.target.value });
-                  setError("");
-                  setReviewed(null);
-                }} />
-            </>
-          ) : (
-            <>
-              <div className="space-y-3">
-                {rows.map((row, rowIndex) => {
-                  const renderField = (column: string, index: number) => {
-                    const id = `bulk-${kind}-${rowIndex}-${index}`;
-                    const update = (value: string) => {
-                      const next = [...row];
-                      next[index] = value.replace(/[\t\r\n]/g, " ");
-                      draft.update({ pasted, rows: rows.map((cells, i) => i === rowIndex ? next : cells) });
-                      setReviewed(null);
-                      setError("");
-                    };
-                    return (
-                      <FormField key={column} label={column} htmlFor={id}>
-                        {index === 1 || index === 3 ? (
-                          <ChoiceInput id={id} value={row[index] ?? ""} onChange={update}
-                            options={index === 1 ? categories : [...new Set([...BASE_UNITS, ...units])]} />
-                        ) : (
-                          <Input id={id} aria-label={`Row ${rowIndex + 1}, ${column}`} value={row[index] ?? ""} disabled={saving}
-                            inputMode={index >= 4 && index <= 10 && index !== 7 ? "decimal" : undefined}
-                            onChange={(event) => update(event.target.value)} />
-                        )}
-                      </FormField>
-                    );
-                  };
-
-                  return (
-                    <section key={rowIndex} aria-label={`Product ${rowIndex + 1}`} className="space-y-3 rounded-xl border border-border p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-semibold">Product {rowIndex + 1}</h3>
-                        {rows.length > 1 && <Button variant="ghost" size="sm" disabled={saving} onClick={() => {
-                          draft.update({ pasted, rows: rows.filter((_, index) => index !== rowIndex) });
-                          setReviewed(null);
-                        }}>Remove</Button>}
-                      </div>
-                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{columns.slice(0, 7).map(renderField)}</div>
-                      <details className="rounded-lg bg-surface-muted px-3 py-2">
-                        <summary className="cursor-pointer font-medium">Wholesale and packs</summary>
-                        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                          {columns.slice(7).map((column, index) => renderField(column, index + 7))}
-                        </div>
-                        <div className="mt-2 flex items-center gap-1 text-xs text-ink-muted">
-                          Extra packs format
-                          <InfoTip label="Extra packs format">Use box|12|wholesale|500 for a wholesale box. Separate multiple packs with semicolons. Use purchase for receiving only, retail for a retail pack, or both with retail price first and wholesale price second.</InfoTip>
-                        </div>
-                      </details>
-                    </section>
-                  );
-                })}
+          <form onSubmit={save} className="min-w-0 space-y-4">
+            <DialogHeader>
+              <DialogTitle>{kind === "products" ? "Add multiple products" : "Bulk add customers"}</DialogTitle>
+              <DialogDescription>
+                {kind === "products" ? "One product per row. Leave the pack columns blank for loose items." : "Paste names, phone numbers and addresses."}
+              </DialogDescription>
+            </DialogHeader>
+            {draft.saved && <Button type="button" variant="outline" onClick={() => {
+              if (draft.saved?.pasted.trim() && !draft.saved.rows.some((row) => row.some((cell) => cell?.trim()))) setPasteMode(true);
+              setPasteReview(null);
+              draft.resume();
+            }}>Continue draft</Button>}
+            {pasteMode ? (
+              <div className="space-y-2">
+                <p className="text-sm text-ink-muted">{bulkColumns[kind].join(" · ")}</p>
+                <Textarea aria-label={`Paste ${kind} rows`} rows={6} maxLength={100_000} disabled={saving} value={pasted}
+                  placeholder={kind === "customers" ? "Example Customer\t9800000000\tExample address" : "KitKat\tSnacks\t\tpcs\t35\t50\t120\tCarton\t24\t1100"}
+                  onChange={(event) => { draft.set("pasted", event.target.value); setPasteReview(null); setError(""); }} />
+                {pasteReview && (
+                  <>
+                    <p className="text-sm">{pasteReview.length} rows ready to save.</p>
+                    <div className="max-h-52 overflow-auto rounded-xl border border-border">
+                      <table className="w-full text-left text-sm">
+                        <thead><tr>{bulkColumns[kind].map((column) => <th key={column} scope="col" className="p-2">{column}</th>)}</tr></thead>
+                        <tbody>{pasteReview.slice(0, 8).map(({ number, cells }) => (
+                          <tr key={number} className="border-t border-border">
+                            {bulkColumns[kind].map((column, index) => <td key={column} className="p-2">{cells[index] || "—"}</td>)}
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
               </div>
-              <Button className="justify-self-start" variant="outline" disabled={saving || rows.length >= BULK_ENTRY_LIMIT} onClick={() => {
-                draft.update({ pasted, rows: [...rows, [""]] });
-                setReviewed(null);
-              }}>Add row</Button>
-            </>
-          )}
-          {reviewed && (
-            <div className="max-h-52 overflow-auto rounded border border-border">
-              <table className="w-full text-left text-xs">
-                <thead><tr><th className="p-2">Row</th>{columns.map((column) => <th key={column} className="p-2">{column}</th>)}</tr></thead>
-                <tbody>{reviewed.slice(0, 8).map(({ number, cells }) => (
-                  <tr key={number} className="border-t border-border">
-                    <td className="p-2">{number}</td>
-                    {columns.map((column, index) => <td className="p-2" key={column}>{cells[index] || "—"}</td>)}
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-          )}
-          {reviewed && <p className="text-sm">{reviewed.length} rows ready to check and save{reviewed.length > 8 ? " · Showing the first 8" : ""}.</p>}
-          {error && <p className="text-sm text-danger" role="alert">{error}</p>}
-          <DialogFooter showCloseButton={!saving}>
-            {reviewed ? (
-              <Button onClick={save} disabled={saving}>{saving ? "Saving…" : `Add ${reviewed.length} ${kind}`}</Button>
             ) : (
-              <Button disabled={!input.trim()} onClick={() => {
-                try {
-                  setReviewed(parseBulkRows(kind, input));
-                  setError("");
-                } catch (error) {
-                  setError(error instanceof Error ? error.message : "Could not read the pasted rows.");
-                }
-              }}>Review rows</Button>
+              <>
+                <p className="flex items-center gap-1 text-sm text-ink-muted">
+                  For example, KitKat with 24 pieces per carton.
+                  <InfoTip label="How pack prices work">
+                    Enter stock in pieces. Pick a carton, box, pack, or type your own name. Enter how many pieces it contains. Leave the pack price blank to use the piece price × pieces per pack. Use pieces by default, or the unit you choose under More details.
+                  </InfoTip>
+                </p>
+                <p className="text-xs text-ink-muted sm:hidden">Swipe across to see all columns.</p>
+                <div className="max-h-[50dvh] overflow-auto rounded-xl border border-border" tabIndex={0} role="region" aria-label="Product entry table">
+                  <table className="w-full min-w-[44rem] border-collapse text-left text-sm">
+                    <thead className="sticky top-0 z-10 bg-surface-muted text-ink">
+                      <tr>
+                        <th scope="col" className="px-2 py-2">#</th>
+                        {productColumns.map(({ index, label, width }) => (
+                          <th key={index} scope="col" className={`border-l border-border px-2 py-2 font-semibold ${width}`}>{label}</th>
+                        ))}
+                        <th scope="col" className="border-l border-border px-2 py-2"><span className="sr-only">Row actions</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row, rowIndex) => {
+                        const calculated = Number(row[5]) * Number(row[8]);
+                        return (
+                          <tr key={rowIndex} className={errorRow === rowIndex ? "bg-status-danger-bg" : "even:bg-surface-muted/40"}>
+                            <th scope="row" className="border-t border-border px-2 py-1.5 font-medium">{rowIndex + 1}</th>
+                            {productColumns.map(({ index, label, example }) => (
+                              <td key={index} className="border-t border-l border-border p-1.5">
+                                {index === 7 ? (
+                                  <ChoiceInput id={`bulk-pack-${rowIndex}`} label={`Row ${rowIndex + 1}, Pack type`}
+                                    value={row[7] ?? ""} options={[...new Set([...PACK_NAMES, ...packs, ...rows.flatMap((item, i) => i !== rowIndex && item[7] ? [item[7]] : [])])]}
+                                    placeholder="Carton" disabled={saving} onChange={(value) => updateCell(rowIndex, 7, value)} />
+                                ) : (
+                                  <div className={index === 0 ? "relative" : undefined}>
+                                    <Input aria-label={`Row ${rowIndex + 1}, ${label}`}
+                                      data-after-choice={index === 8 ? `bulk-pack-${rowIndex}` : undefined}
+                                      value={row[index] ?? ""} disabled={saving} inputMode={index === 0 ? undefined : "decimal"}
+                                      className={index === 0 ? "pr-10" : undefined}
+                                      placeholder={index === 9 && calculated > 0 ? String(Math.round(calculated * 100) / 100) : rowIndex === 0 ? example : undefined}
+                                      onChange={(event) => updateCell(rowIndex, index, event.target.value)} />
+                                    {index === 0 && <Button type="button" variant="ghost" size="icon-sm" disabled={saving}
+                                      className="absolute right-1 top-1/2 -translate-y-1/2"
+                                      aria-label={`Scan barcode for row ${rowIndex + 1}`} title={row[2] ? `Barcode: ${row[2]}` : "Scan barcode"}
+                                      onClick={() => setScanRow(rowIndex)}><Camera /></Button>}
+                                  </div>
+                                )}
+                              </td>
+                            ))}
+                            <td className="border-t border-l border-border p-1">
+                              <div className="flex">
+                                <Button type="button" variant="ghost" size="icon-sm" disabled={saving} aria-label={`More details for row ${rowIndex + 1}`}
+                                  aria-expanded={detailRow === rowIndex} onClick={() => setDetailRow(detailRow === rowIndex ? null : rowIndex)}><Ellipsis /></Button>
+                                {rows.length > 1 && <Button type="button" variant="ghost" size="icon-sm" disabled={saving} aria-label={`Remove row ${rowIndex + 1}`}
+                                  onClick={() => { draft.set("rows", rows.filter((_, i) => i !== rowIndex)); setDetailRow(null); setError(""); setErrorRow(null); }}><Trash2 /></Button>}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {detailRow !== null && rows[detailRow] && (
+                  <fieldset disabled={saving} className="grid grid-cols-2 gap-3 rounded-xl border border-border p-3 sm:grid-cols-3">
+                    <legend className="px-1 text-sm font-semibold">More details for row {detailRow + 1}</legend>
+                    {[[1, "Category"], [2, "Barcode"], [3, "Unit"], [10, "Wholesale / unit (Rs.)"]].map(([index, label]) => {
+                      const i = Number(index);
+                      const id = `bulk-detail-${i}`;
+                      return (
+                        <FormField key={i} htmlFor={id} label={label}>
+                          {i === 1 || i === 3 ? (
+                            <ChoiceInput id={id} value={rows[detailRow][i] || (i === 3 ? "pcs" : "")}
+                              options={i === 1 ? categories : [...new Set([...BASE_UNITS, ...units])]}
+                              onChange={(value) => updateCell(detailRow, i, value)} />
+                          ) : <Input id={id} value={rows[detailRow][i] ?? ""}
+                            onChange={(event) => updateCell(detailRow, i, event.target.value)} />}
+                        </FormField>
+                      );
+                    })}
+                  </fieldset>
+                )}
+                <Button type="button" variant="outline" disabled={saving || rows.length >= BULK_ENTRY_LIMIT} onClick={() => {
+                  draft.set("rows", [...rows, [""]]);
+                  requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[aria-label="Row ${rows.length + 1}, Product"]`)?.focus());
+                }}><Plus /> Add row</Button>
+              </>
             )}
-          </DialogFooter>
+            {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+            <DialogFooter showCloseButton={!saving}>
+              {kind === "products" && <Button type="button" variant="ghost" disabled={saving} onClick={() => { setPasteMode(!pasteMode); setPasteReview(null); setError(""); setErrorRow(null); }}>
+                {pasteMode ? "Back to table" : "Paste from spreadsheet"}
+              </Button>}
+              <Button type="submit" disabled={saving || !hasRows}>{saving ? "Saving…" : pasteMode && !pasteReview ? "Review rows" : `Save ${kind}`}</Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
+      {scanRow !== null && (
+        <ScanDialog open onOpenChange={(next) => { if (!next) setScanRow(null); }} onDetected={(code) => {
+          updateCell(scanRow, 2, code);
+          setScanRow(null);
+          toast.success(`Barcode added to row ${scanRow + 1}.`);
+        }} />
+      )}
     </>
   );
 }

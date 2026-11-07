@@ -79,3 +79,28 @@ test("counter choices support arrow keys without moving focus away", async ({ pa
   await expect(wholesale).toHaveAttribute("aria-checked", "true");
   await expect(wholesale).toBeFocused();
 });
+
+test("bulk products keep carton quantities in the entry table after reload", async ({ page }) => {
+  await page.goto("/inventory");
+  const openBulk = async () => {
+    await page.getByRole("button", { name: "Add product", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Multiple products", exact: true }).click();
+  };
+  await openBulk();
+
+  const table = page.getByRole("region", { name: "Product entry table" });
+  const cell = (label: string, row = 1) => table.getByRole("textbox", { name: `Row ${row}, ${label}`, exact: true });
+  await cell("Product").fill("KitKat");
+  await cell("Buy each (Rs.)").fill("35");
+  await cell("Sell each (Rs.)").fill("50");
+  await cell("Pieces in stock").fill("120");
+  await cell("Pieces per pack").fill("24");
+  await expect(cell("Sell / pack (Rs.)")).toHaveAttribute("placeholder", "1200");
+
+  await page.reload();
+  await openBulk();
+  await page.getByRole("button", { name: "Continue draft", exact: true }).click();
+  await expect(cell("Pieces per pack")).toHaveValue("24");
+  await page.getByRole("button", { name: "Add row", exact: true }).click();
+  await expect(cell("Product", 2)).toBeFocused();
+});

@@ -277,7 +277,7 @@ export default function InventoryClient({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <BulkEntryDialog kind="products" categories={existingCategories} units={products.map((product) => product.baseUnit)} controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />
+            <BulkEntryDialog kind="products" categories={existingCategories} units={products.map((product) => product.baseUnit)} packs={products.flatMap((product) => product.units.map((unit) => unit.name))} controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />
           </div>
         }
       />
@@ -408,17 +408,16 @@ export default function InventoryClient({
 
           {/* Stock Level Chips */}
           <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin">
-            <Chip pressed={stockFilter === "all"} onClick={() => setStockFilter("all")} size="sm">
+            <Chip pressed={stockFilter === "all"} onClick={() => setStockFilter("all")}>
               {lang === "ne" ? "सबै" : "All"} ({products.length})
             </Chip>
-            <Chip pressed={stockFilter === "ok"} onClick={() => setStockFilter("ok")} size="sm">
+            <Chip pressed={stockFilter === "ok"} onClick={() => setStockFilter("ok")}>
               {lang === "ne" ? "स्टकमा छ" : "In Stock"}
             </Chip>
             <Chip
               tone="danger"
               pressed={stockFilter === "low"}
               onClick={() => setStockFilter("low")}
-              size="sm"
             >
               {lang === "ne" ? "कम स्टक" : "Low Stock"} ({lowStockProducts})
             </Chip>
@@ -426,7 +425,6 @@ export default function InventoryClient({
               tone="danger"
               pressed={stockFilter === "out"}
               onClick={() => setStockFilter("out")}
-              size="sm"
             >
               {lang === "ne" ? "सकियो" : "Out of Stock"} ({outOfStockProducts})
             </Chip>
@@ -435,7 +433,6 @@ export default function InventoryClient({
                 tone="danger"
                 pressed={stockFilter === "expiring"}
                 onClick={() => setStockFilter("expiring")}
-                size="sm"
               >
                 <Clock className="h-3 w-3 mr-1" />
                 {lang === "ne" ? "म्याद सकिँदै" : "Expiring Soon"} ({expiringProducts.length})
@@ -446,36 +443,17 @@ export default function InventoryClient({
 
         {/* Categories Strip */}
         <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin pt-1">
-          <button
-            type="button"
-            onClick={() => setSelectedCategory("all")}
-            className={cn(
-              "rounded-full px-3 py-1 text-xs font-semibold transition-all cursor-pointer",
-              selectedCategory === "all"
-                ? "bg-brand text-brand-foreground font-bold shadow-2xs"
-                : "bg-surface-muted text-ink-muted hover:text-ink"
-            )}
-          >
+          <Chip pressed={selectedCategory === "all"} onClick={() => setSelectedCategory("all")}>
             {lang === "ne" ? "सबै वर्ग" : "All Categories"}
-          </button>
+          </Chip>
           {existingCategories.map((cat) => {
             const theme = getCategoryTheme(cat);
             const active = selectedCategory === cat;
             return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-all cursor-pointer",
-                  active
-                    ? "bg-brand text-brand-foreground border-brand font-bold shadow-2xs"
-                    : `${theme.bg} ${theme.border} text-ink hover:opacity-90`
-                )}
-              >
+              <Chip key={cat} pressed={active} onClick={() => setSelectedCategory(cat)}>
                 <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", active ? "bg-accent" : theme.dot)} />
                 <span>{cat}</span>
-              </button>
+              </Chip>
             );
           })}
         </div>
@@ -607,6 +585,7 @@ export default function InventoryClient({
         target={productFormTarget}
         existingCategories={existingCategories}
         existingUnits={[...new Set(products.map((product) => product.baseUnit))]}
+        existingPacks={[...new Set(products.flatMap((product) => product.units.map((unit) => unit.name)))]}
         onClose={() => setProductFormTarget(null)}
         onSaved={() => router.refresh()}
       />

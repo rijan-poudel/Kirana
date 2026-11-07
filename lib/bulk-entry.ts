@@ -37,6 +37,7 @@ export function bulkCustomer(cells: string[]): CustomerInput {
 
 export function bulkProduct(cells: string[]): ProductInput {
   const [name, category, barcode, baseUnit, cost, retail, opening, pack, count, wholesale, wholesaleUnit, extraPacks] = cells;
+  if (!name?.trim()) throw new Error("Enter a product name.");
   function amount(value: string | undefined, label: string, required = true) {
     if (!value && required) throw new Error(`Enter ${label}.`);
     const number = Number(value || 0);
@@ -50,14 +51,14 @@ export function bulkProduct(cells: string[]): ProductInput {
   if (retail && retailPrice < costPrice) throw new Error("Retail price is below cost.");
   const hasPack = Boolean(pack || count || wholesale);
   const factor = hasPack ? amount(count, "units per pack") : 0;
-  const packPrice = hasPack ? round2(amount(wholesale, "wholesale price per pack")) : 0;
-  if (hasPack && (!pack || !Number.isSafeInteger(factor) || factor < 2)) {
-    throw new Error("Enter a pack name and a whole pack size of at least 2.");
+  const packPrice = hasPack ? round2(wholesale ? amount(wholesale, "selling price per carton") : retailPrice * factor) : 0;
+  if (hasPack && (!Number.isSafeInteger(factor) || factor < 2)) {
+    throw new Error("Enter at least 2 units per carton, using a whole number.");
   }
-  if (hasPack && packPrice / factor < costPrice) throw new Error("Wholesale pack price is below cost.");
+  if (hasPack && packPrice / factor < costPrice) throw new Error("Selling price per carton is below cost.");
   if (looseWholesale !== null && looseWholesale < costPrice) throw new Error("Wholesale price per unit is below cost.");
   const units: ProductInput["units"] = hasPack
-    ? [{ name: pack, factor, usage: "WHOLESALE", wholesalePrice: packPrice }] : [];
+    ? [{ name: pack || "Carton", factor, usage: "WHOLESALE", wholesalePrice: packPrice }] : [];
   for (const specification of (extraPacks ?? "").split(";").filter((entry) => entry.trim())) {
     const [name, size, role, firstPrice, secondPrice, ...extra] = specification.split("|").map((field) => field.trim());
     const usage = PACK_USES.find((entry) => entry === role?.toUpperCase());
@@ -83,7 +84,7 @@ export function bulkProduct(cells: string[]): ProductInput {
   const sellsWholesale = looseWholesale !== null || sellsWholesalePack;
   if (!sellsRetail && !sellsWholesale) throw new Error("Enter a retail or wholesale price.");
   return {
-    name, category, barcode, baseUnit, costPrice, retailPrice,
+    name, category, barcode, baseUnit: baseUnit || "pcs", costPrice, retailPrice,
     wholesalePrice: looseWholesale ?? (sellsWholesalePack ? retailPrice : 0),
     sellAs: sellsRetail && sellsWholesale ? "BOTH" : sellsRetail ? "RETAIL" : "WHOLESALE",
     openingStock: amount(opening, "opening units", false),

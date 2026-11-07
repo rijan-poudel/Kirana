@@ -35,14 +35,14 @@ export function ReportsTabs({
   return (
     <Tabs defaultValue={initialTab}>
       <div className="overflow-x-auto pb-1 scrollbar-thin">
-        <TabsList className="h-10 gap-1 bg-surface-muted p-1">
-          <TabsTrigger value="overview" className="gap-1.5 px-4 text-xs font-semibold">
+        <TabsList>
+          <TabsTrigger value="overview">
             <TrendingUp size={14} /> {t("Overview", "सारांश")}
           </TabsTrigger>
-          <TabsTrigger value="transactions" className="gap-1.5 px-4 text-xs font-semibold">
+          <TabsTrigger value="transactions">
             <ReceiptText size={14} /> {t("Transactions", "कारोबार")}
           </TabsTrigger>
-          <TabsTrigger value="closing" className="gap-1.5 px-4 text-xs font-semibold">
+          <TabsTrigger value="closing">
             <CalendarClock size={14} /> {t("Closing & Summaries", "बन्दी र सार")}
           </TabsTrigger>
         </TabsList>

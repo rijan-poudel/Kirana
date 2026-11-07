@@ -15,6 +15,7 @@ export const APP_VERSION = "1.1.0";
 
 /** Base units a product's stock can be tracked in. */
 export const BASE_UNITS = ["pcs", "kg", "liter"] as const;
+export const PACK_NAMES = ["Carton", "Box", "Pack", "Bundle", "Bag", "Tray", "Dozen"] as const;
 
 /** Default low-stock threshold offered for new products (base units). */
 export const DEFAULT_LOW_STOCK_AT = 10;

@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { KiranaDesktopAPI } from "@/electron/preload";
-import { pillControl } from "@/components/ui/chip";
+import { useDesktopUpdate, desktopUpdateMessage } from "@/hooks/use-desktop-update";
+import { Button } from "@/components/ui/button";
+import { pillControl } from "@/lib/pill-styles";
 import { InventorySubNav, SuppliersSubNav } from "@/components/sub-nav";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -155,6 +157,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false);
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const desktopUpdate = useDesktopUpdate(true);
+  const updateReady = desktopUpdate.status?.phase === "ready";
+  const updateVisible = updateReady || desktopUpdate.status?.phase === "downloading" || desktopUpdate.status?.phase === "installing" ||
+    desktopUpdate.status?.phase === "connection-required";
   const [scanSoundOn, setScanSoundOnState] = useState(true);
 
   useEffect(() => {
@@ -377,6 +383,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="flex h-8.5 w-8.5 items-center justify-center rounded-full bg-brand text-accent font-heading font-bold text-xs sm:text-sm shadow-2xs">
                   M
                 </div>
+                {updateReady && <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full bg-accent ring-2 ring-canvas">
+                  <span className="sr-only">Update ready</span>
+                </span>}
                 {alerts.totalAlerts > 0 ? (
                   <span className="absolute -top-0.5 -right-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-status-danger-text px-1 text-xs font-bold text-white shadow-2xs ring-2 ring-canvas animate-pulse">
                     {alerts.totalAlerts}
@@ -412,6 +421,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     )}
                   </div>
                 </div>
+
+                {updateVisible && (
+                  <div className="mt-3 space-y-2 rounded-xl border border-border bg-surface-muted p-3">
+                    <p role="status" className="text-sm">{desktopUpdateMessage(desktopUpdate.status)}</p>
+                    {updateReady && desktopUpdate.status?.version && (
+                      <Button size="sm" onClick={() => void desktopUpdate.restart(desktopUpdate.status!.version!)}>
+                        {t("Restart to update", "अपडेट गर्न पुनः सुरु गर्नुहोस्")}
+                      </Button>
+                    )}
+                    {desktopUpdate.status?.phase === "connection-required" && (
+                      <Link href="/settings?section=updates" className="text-sm font-semibold text-brand underline">
+                        {t("Connect updates in Settings", "सेटिङमा अपडेट जोड्नुहोस्")}
+                      </Link>
+                    )}
+                    {desktopUpdate.error && <p role="alert" className="text-sm text-danger">{desktopUpdate.error}</p>}
+                  </div>
+                )}
 
                 {/* 2. Quick Action Toggles (Language, Theme, Scan Sound) */}
                 <div className="grid grid-cols-3 gap-2 py-3 border-b border-border/60">

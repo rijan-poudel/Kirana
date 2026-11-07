@@ -29,6 +29,7 @@ import { formatNPR, formatQuantity } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
 import { getCategoryTheme } from "@/lib/category-colors";
 import { playScanBeep } from "@/lib/scan-sound";
+import { pillControl } from "@/lib/pill-styles";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
@@ -280,7 +281,8 @@ export function ProductShelf({
               type="button"
               onClick={onOpenScanner}
               className={cn(
-                "flex h-9.5 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold shadow-2xs transition-all active:scale-95 cursor-pointer",
+                pillControl,
+                "flex items-center gap-1.5 transition-colors cursor-pointer",
                 scannerOpen
                   ? "border-brand bg-brand/10 text-brand font-bold"
                   : "border-border bg-surface text-ink hover:border-brand/40 hover:bg-surface-muted"
@@ -298,7 +300,7 @@ export function ProductShelf({
             </button>
 
             <DropdownMenu>
-              <DropdownMenuTrigger className="flex h-9.5 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring">
+              <DropdownMenuTrigger className={cn(pillControl, "flex items-center gap-1.5 border-border bg-surface text-ink hover:bg-surface-muted")}>
                 <Ellipsis className="h-4 w-4" aria-hidden="true" />
                 {lang === "ne" ? "बिक्रीका काम" : "Sales tools"}
               </DropdownMenuTrigger>
@@ -342,7 +344,6 @@ export function ProductShelf({
         {/* Category Filter Chips Horizontal Strip */}
         <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin py-0.5">
           <Chip
-            size="sm"
             pressed={selectedCategory === "all"}
             onClick={() => setSelectedCategory("all")}
           >
@@ -352,20 +353,10 @@ export function ProductShelf({
             const theme = getCategoryTheme(cat);
             const active = selectedCategory === cat;
             return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-all duration-150 active:scale-98 cursor-pointer",
-                  active
-                    ? "bg-brand text-brand-foreground border-brand shadow-2xs font-bold"
-                    : `${theme.bg} ${theme.border} text-ink hover:opacity-90`
-                )}
-              >
+              <Chip key={cat} pressed={active} onClick={() => setSelectedCategory(cat)}>
                 <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", active ? "bg-accent" : theme.dot)} />
                 <span>{cat}</span>
-              </button>
+              </Chip>
             );
           })}
         </div>

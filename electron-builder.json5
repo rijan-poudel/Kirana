@@ -44,6 +44,10 @@
         "arch": ["arm64"]
       }
     ],
+    "identity": "-",
+    "extendInfo": {
+      "NSCameraUsageDescription": "Kirana uses the camera to scan product barcodes and supplier bill QR codes."
+    },
     "hardenedRuntime": true,
     "gatekeeperAssess": false
   },

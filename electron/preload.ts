@@ -12,7 +12,10 @@ export interface KiranaDesktopAPI {
   hasWindowsCaption: boolean;
   getAppVersion: () => Promise<string>;
   checkForUpdate: () => Promise<UpdateStatus>;
-  prepareUpdate: (version: string) => Promise<UpdateAction>;
+  getUpdateStatus: () => Promise<UpdateStatus>;
+  onUpdateStatus: (callback: (status: UpdateStatus) => void) => () => void;
+  notifyUpdateOnline: () => Promise<void>;
+  connectUpdates: (token: string) => Promise<UpdateAction>;
   prepareUpdateFile: () => Promise<LocalUpdateAction>;
   installUpdate: (version: string) => Promise<UpdateAction>;
   getDataDir: () => Promise<string>;
@@ -26,7 +29,14 @@ const desktopAPI: KiranaDesktopAPI = {
   hasWindowsCaption: process.platform === "win32",
   getAppVersion: () => ipcRenderer.invoke("get-app-version"),
   checkForUpdate: () => ipcRenderer.invoke("check-update"),
-  prepareUpdate: (version) => ipcRenderer.invoke("prepare-update", version),
+  getUpdateStatus: () => ipcRenderer.invoke("get-update-status"),
+  onUpdateStatus: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, status: UpdateStatus) => callback(status);
+    ipcRenderer.on("desktop-update-status", listener);
+    return () => ipcRenderer.removeListener("desktop-update-status", listener);
+  },
+  notifyUpdateOnline: () => ipcRenderer.invoke("update-online"),
+  connectUpdates: (token) => ipcRenderer.invoke("connect-updates", token),
   prepareUpdateFile: () => ipcRenderer.invoke("prepare-update-file"),
   installUpdate: (version) => ipcRenderer.invoke("install-update", version),
   getDataDir: () => ipcRenderer.invoke("get-data-dir"),

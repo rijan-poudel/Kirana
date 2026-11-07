@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { pillControl } from "@/components/ui/chip";
+import { pillControl, pillTrack } from "@/lib/pill-styles";
 import { useLanguage } from "@/components/language";
 
 export interface SubNavItem {
@@ -21,7 +21,7 @@ export function SubNav({ items }: { items: SubNavItem[] }) {
 
   return (
     <nav aria-label="Secondary navigation" className="mb-6 flex flex-wrap items-center gap-1.5">
-      <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-border bg-surface-muted/60 p-1">
+      <div className={cn("inline-flex max-w-full flex-wrap items-center", pillTrack)}>
         {items.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;

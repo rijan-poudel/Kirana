@@ -217,28 +217,25 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
 
           {/* Filter Chips */}
           <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin">
-            <Chip pressed={filter === "all"} onClick={() => setFilter("all")} size="sm">
+            <Chip pressed={filter === "all"} onClick={() => setFilter("all")}>
               {lang === "ne" ? "सबै" : "All"} ({customers.length})
             </Chip>
             <Chip
               tone="danger"
               pressed={filter === "dues"}
               onClick={() => setFilter("dues")}
-              size="sm"
             >
               {lang === "ne" ? "उधारो बाँकी" : "With Dues"} ({customersWithDues})
             </Chip>
             <Chip
               pressed={filter === "advance"}
               onClick={() => setFilter("advance")}
-              size="sm"
             >
               {lang === "ne" ? "एडभान्स रकम" : "Advance Credit"} ({customersWithAdvance})
             </Chip>
             <Chip
               pressed={filter === "regulars"}
               onClick={() => setFilter("regulars")}
-              size="sm"
             >
               ★ {lang === "ne" ? "नियमित" : "Regulars"} ({regularsCount})
             </Chip>

@@ -43,6 +43,12 @@ jobs:
       - name: Package macOS Application (.dmg only)
         run: npx electron-builder --mac --arm64 --publish never
 
+      - name: Verify the Mac bundle for in-app updates
+        run: |
+          app=$(find dist-packages -maxdepth 2 -name 'Kirana POS.app' -type d -print -quit)
+          test -n "$app"
+          codesign --verify --deep "$app"
+
       - name: Upload macOS Artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -143,10 +149,17 @@ jobs:
 
             ---
 
+            ### Updates from Kirana
+
+            Install this version once. Open **Shop settings → Updates → GitHub connection**
+            and enter a fine-grained token with **Contents: Read-only** for this repository.
+            Kirana stores it encrypted on that device. Future releases download in the background
+            and the profile menu offers **Restart to update**.
+
             ### ⚡ macOS First-Time Setup (If Gatekeeper says "cannot verify"):
             Apple blocks independent apps on first run. Open **Terminal** (`Cmd + Space` → Terminal), paste and press Enter:
             ```bash
-            xattr -cr "/Applications/Kirana POS.app" && codesign --force --deep --sign - "/Applications/Kirana POS.app"
+            xattr -cr "/Applications/Kirana POS.app"
             ```
             Then launch **Kirana POS** from Applications!
           files: |

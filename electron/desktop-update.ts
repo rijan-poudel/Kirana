@@ -11,12 +11,14 @@ const downloadBase = `https://github.com/${repository}/releases/download/`;
 const latestRelease = `https://api.github.com/repos/${repository}/releases/latest`;
 const maxInstallerBytes = 512 * 1024 * 1024;
 
-type Update = { version: string; name: string; installer: string; checksum: string; size: number };
+export type UpdatePlatform = "win32" | "darwin";
+export type StagedUpdate = { version: string; installer: string; digest: string };
+type Update = { version: string; name: string; installer: string; checksum: string; size: number; checksumSize: number };
 type Release = {
   tag_name?: string;
   draft?: boolean;
   prerelease?: boolean;
-  assets?: { name?: string; browser_download_url?: string; size?: number }[];
+  assets?: { id?: number; name?: string; browser_download_url?: string; size?: number }[];
 };
 
 function versionParts(version: string) {
@@ -24,16 +26,29 @@ function versionParts(version: string) {
   return match?.slice(1).map(Number);
 }
 
-export function findWindowsUpdate(release: Release, installed: string): Update | null {
+export function isNewerVersion(version: string, installed: string) {
+  const next = versionParts(version);
   const current = versionParts(installed);
+  if (!next || !current) return false;
+  const difference = next.findIndex((part, index) => part !== current[index]);
+  return difference >= 0 && next[difference] > current[difference];
+}
+
+export function updateAssetName(version: string, platform: UpdatePlatform) {
+  if (!versionParts(version)) throw new Error("Invalid update version.");
+  return platform === "win32" ? `Kirana-POS-v${version}-Windows-Setup.exe` : `Kirana-POS-v${version}-macOS-AppleSilicon.dmg`;
+}
+
+export function findWindowsUpdate(release: Release, installed: string): Update | null {
+  return findDesktopUpdate(release, installed, "win32");
+}
+
+export function findDesktopUpdate(release: Release, installed: string, platform: UpdatePlatform, authenticated = false): Update | null {
   const tag = typeof release.tag_name === "string" ? release.tag_name : "";
   const version = tag.slice(1);
-  const next = tag.startsWith("v") ? versionParts(version) : undefined;
-  if (!current || !next || release.draft || release.prerelease) return null;
-  const difference = next.findIndex((part, index) => part !== current[index]);
-  if (difference === -1 || next[difference] < current[difference]) return null;
+  if (!tag.startsWith("v") || !isNewerVersion(version, installed) || release.draft || release.prerelease) return null;
 
-  const name = `Kirana-POS-${tag}-Windows-Setup.exe`;
+  const name = updateAssetName(version, platform);
   const assets = Array.isArray(release.assets) ? release.assets : [];
   const installer = assets.find((asset) => asset?.name === name);
   const checksum = assets.find((asset) => asset?.name === "SHA256SUMS.txt");
@@ -41,31 +56,61 @@ export function findWindowsUpdate(release: Release, installed: string): Update |
   if (installer?.browser_download_url !== releaseUrl + name ||
       checksum?.browser_download_url !== releaseUrl + "SHA256SUMS.txt" ||
       !Number.isSafeInteger(installer.size) || !installer.size || installer.size < 0 || installer.size > maxInstallerBytes ||
-      !checksum.size || checksum.size > 16_384) {
-    throw new Error("This release does not have a verifiable Windows installer.");
+      !Number.isSafeInteger(checksum.size) || !checksum.size || checksum.size < 0 || checksum.size > 16_384) {
+    throw new Error(platform === "win32" ? "This release does not have a verifiable Windows installer." : "This release does not have a verifiable Mac installer.");
   }
-  return { version, name, installer: installer.browser_download_url, checksum: checksum.browser_download_url, size: installer.size };
+  const assetUrl = (asset: typeof installer) => {
+    if (!authenticated) return asset.browser_download_url!;
+    if (!Number.isSafeInteger(asset.id) || !asset.id || asset.id < 1) throw new Error("This release has an invalid download reference.");
+    return `https://api.github.com/repos/${repository}/releases/assets/${asset.id}`;
+  };
+  return { version, name, installer: assetUrl(installer), checksum: assetUrl(checksum), size: installer.size, checksumSize: checksum.size };
 }
 
-export async function checkWindowsUpdate(installed: string) {
+export async function checkDesktopUpdate(installed: string, platform: UpdatePlatform, token?: string) {
   const response = await fetch(latestRelease, {
-    headers: { Accept: "application/vnd.github+json", "User-Agent": "Kirana-Desktop" },
+    headers: { Accept: "application/vnd.github+json", "User-Agent": "Kirana-Desktop", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     redirect: "error",
     signal: AbortSignal.timeout(12_000),
   });
-  if (response.status === 404) throw new Error("No online release is available. Use Install update file for a private release.");
-  if (!response.ok) throw new Error("Could not check for updates. Try again later.");
-  return findWindowsUpdate(await response.json() as Release, installed);
+  if ([401, 403, 404].includes(response.status)) {
+    if (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0") {
+      throw new Error("GitHub is limiting update checks. Kirana will retry later.");
+    }
+    throw new UpdateAccessError(token ? "GitHub rejected this update connection. Check the token and its repository access." : "Connect to GitHub once to download updates from Kirana’s private release feed.");
+  }
+  if (!response.ok) throw new Error("Could not check for updates. Kirana will retry later.");
+  return findDesktopUpdate(await response.json() as Release, installed, platform, Boolean(token));
 }
 
-async function fetchAsset(url: string, timeout: number) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
-  const final = new URL(response.url);
-  if (final.protocol !== "https:" || !["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"].includes(final.hostname)) {
-    throw new Error("The update download did not come from GitHub’s release service.");
+export class UpdateAccessError extends Error {}
+
+async function fetchAsset(url: string, timeout: number, token?: string) {
+  const signal = AbortSignal.timeout(timeout);
+  for (let redirects = 0; redirects < 5; redirects += 1) {
+    const target = new URL(url);
+    if (target.protocol !== "https:" || target.port || target.username || target.password ||
+        !["api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"].includes(target.hostname)) {
+      throw new Error("The update download did not come from GitHub’s release service.");
+    }
+    const authenticatedAsset = target.origin === "https://api.github.com" &&
+      target.pathname.startsWith(`/repos/${repository}/releases/assets/`);
+    const response = await fetch(url, {
+      signal, redirect: "manual",
+      headers: { "User-Agent": "Kirana-Desktop", ...(authenticatedAsset && token ? {
+        Authorization: `Bearer ${token}`, Accept: "application/octet-stream",
+      } : {}) },
+    });
+    const location = response.headers.get("location");
+    if (response.status >= 300 && response.status < 400 && location) {
+      await response.body?.cancel();
+      url = new URL(location, target).href;
+      continue;
+    }
+    if (!response.ok || !response.body) throw new Error("Could not download the update. Kirana will retry.");
+    return response;
   }
-  if (!response.ok || !response.body) throw new Error("Could not download the update. Try again.");
-  return response;
+  throw new Error("The update download redirected too many times.");
 }
 
 export function installerDigest(manifest: string, installer: string) {
@@ -105,12 +150,36 @@ async function stageInstaller(
   }
 }
 
-export async function downloadWindowsUpdate(update: Update, directory: string) {
-  const manifest = await fetchAsset(update.checksum, 20_000);
-  const expected = installerDigest(await manifest.text(), update.name);
-  const response = await fetchAsset(update.installer, 20 * 60_000);
+export async function verifyStagedUpdate(update: StagedUpdate) {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(update.installer)) hash.update(chunk);
+  if (hash.digest("hex") !== update.digest) throw new Error("The downloaded update changed. Download it again before restarting.");
+}
+
+export async function downloadDesktopUpdate(update: Update, directory: string, token?: string): Promise<StagedUpdate> {
+  const manifest = await fetchAsset(update.checksum, 20_000, token);
+  const decoder = new TextDecoder();
+  let manifestText = "";
+  let bytes = 0;
+  const reader = manifest.body!.getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.length;
+      if (bytes > update.checksumSize) throw new Error("The update checksum file is larger than expected.");
+      manifestText += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  const digest = installerDigest(manifestText + decoder.decode(), update.name);
+  const staged = { version: update.version, installer: path.join(directory, update.name), digest };
+  if (await verifyStagedUpdate(staged).then(() => true, () => false)) return staged;
+  const response = await fetchAsset(update.installer, 20 * 60_000, token);
   const body = response.body as unknown as NodeReadableStream<Uint8Array>;
-  return stageInstaller(Readable.fromWeb(body), update.name, update.size, expected, directory);
+  await stageInstaller(Readable.fromWeb(body), update.name, update.size, digest, directory);
+  return staged;
 }
 
 export async function prepareWindowsUpdateFile(file: string, installed: string, directory: string) {
@@ -133,5 +202,5 @@ export async function prepareWindowsUpdateFile(file: string, installed: string, 
   }
   const expected = installerDigest(await fs.readFile(manifest, "utf8"), name);
   const installer = await stageInstaller(createReadStream(file), name, info.size, expected, directory);
-  return { version, installer };
+  return { version, installer, digest: expected };
 }

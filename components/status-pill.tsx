@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { pillBadge } from "@/lib/pill-styles";
 import { cn } from "@/lib/utils";
 
 export type StatusPillVariant =
@@ -44,15 +45,15 @@ const STATUS_MAP: Record<
 
 const VARIANT_CLASSES: Record<StatusPillVariant, string> = {
   success:
-    "bg-status-success-bg text-status-success-text border-status-success-border/60 dark:border-status-success-border",
+    "bg-status-success-bg text-status-success-text border-status-success-border dark:border-status-success-border",
   warning:
-    "bg-status-warning-bg text-status-warning-text border-status-warning-border/60 dark:border-status-warning-border",
+    "bg-status-warning-bg text-status-warning-text border-status-warning-border dark:border-status-warning-border",
   danger:
-    "bg-status-danger-bg text-status-danger-text border-status-danger-border/60 dark:border-status-danger-border",
+    "bg-status-danger-bg text-status-danger-text border-status-danger-border dark:border-status-danger-border",
   info:
-    "bg-status-info-bg text-status-info-text border-status-info-border/60 dark:border-status-info-border",
+    "bg-status-info-bg text-status-info-text border-status-info-border dark:border-status-info-border",
   wholesale:
-    "bg-status-wholesale-bg text-status-wholesale-text border-status-wholesale-border/60 dark:border-status-wholesale-border",
+    "bg-status-wholesale-bg text-status-wholesale-text border-status-wholesale-border dark:border-status-wholesale-border",
   neutral:
     "bg-surface-muted text-ink-muted border-border",
 };
@@ -85,7 +86,7 @@ export function StatusPill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold tracking-tight transition-colors",
+        pillBadge,
         VARIANT_CLASSES[activeVariant],
         className
       )}

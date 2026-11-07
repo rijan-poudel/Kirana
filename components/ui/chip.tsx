@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
+import { pillControl, pillTrack } from "@/lib/pill-styles";
 import { cn } from "@/lib/utils";
 
 /* ── Chip — the one filter/category pill ───────────────────────────────────
@@ -11,11 +12,11 @@ import { cn } from "@/lib/utils";
    pressed chips fill with brand deep green. `tone="danger"` keeps a filter
    legible when it means "something needs attention" (e.g. Overdue). */
 const chipVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border font-semibold transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+  [pillControl, "inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap transition-colors select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0"],
   {
     variants: {
       pressed: {
-        true: "border-transparent bg-brand text-brand-foreground shadow-xs font-bold",
+        true: "border-transparent bg-brand text-brand-foreground shadow-xs",
         false:
           "border-border bg-surface text-ink-muted hover:border-brand/40 hover:bg-surface-muted hover:text-ink",
       },
@@ -24,17 +25,12 @@ const chipVariants = cva(
         accent: "",
         danger: "",
       },
-      size: {
-        sm: "h-7 px-3 text-xs coarse:h-9",
-        md: "h-8 px-3.5 text-xs coarse:h-10",
-        lg: "h-9 px-4 text-sm coarse:h-11",
-      },
     },
     compoundVariants: [
       {
         tone: "accent",
         pressed: true,
-        class: "border-transparent bg-accent text-accent-foreground shadow-xs font-bold",
+        class: "border-transparent bg-accent text-accent-foreground shadow-xs",
       },
       {
         tone: "danger",
@@ -50,7 +46,6 @@ const chipVariants = cva(
     defaultVariants: {
       pressed: false,
       tone: "brand",
-      size: "md",
     },
   },
 );
@@ -59,14 +54,13 @@ function Chip({
   className,
   pressed,
   tone,
-  size,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof chipVariants>) {
   return (
     <ButtonPrimitive
       data-slot="chip"
       aria-pressed={pressed ?? false}
-      className={cn(chipVariants({ pressed, tone, size }), className)}
+      className={cn(chipVariants({ pressed, tone }), className)}
       {...props}
     />
   );
@@ -104,7 +98,8 @@ function Segmented({
         buttons[next].click();
       }}
       className={cn(
-        "inline-flex flex-wrap items-stretch gap-1 rounded-2xl sm:rounded-full border border-border bg-surface-muted/80 p-1",
+        "inline-flex flex-wrap items-stretch",
+        pillTrack,
         className,
       )}
       {...props}
@@ -113,8 +108,6 @@ function Segmented({
     </div>
   );
 }
-
-export const pillControl = "min-h-10 rounded-full px-3.5 text-xs font-semibold";
 
 function SegmentedItem({
   checked,
@@ -128,7 +121,7 @@ function SegmentedItem({
       aria-checked={checked ?? false}
       tabIndex={checked ? 0 : -1}
       className={cn(
-        "inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 py-1.5 whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/30 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 coarse:min-h-10 [&_svg]:size-3.5 [&_svg]:shrink-0",
+        "inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap transition-colors select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
         pillControl,
         checked
           ? "bg-brand text-brand-foreground shadow-xs"

@@ -438,7 +438,7 @@ function EditBillForm({
             </FormField>
 
             <FormField label="Bhaansi" error={errors.discount}>
-              <Segmented aria-label="Discount type" className="grid h-11 grid-cols-3">
+              <Segmented aria-label="Discount type" className="grid grid-cols-3">
                 <SegmentedItem
                   type="button"
                   checked={discountType === "none"}

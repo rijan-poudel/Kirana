@@ -41,6 +41,7 @@ import { NprFlow } from "@/components/number-flow";
 import { Amount } from "@/components/ui/amount";
 import CustomerPicker from "@/app/customer-picker";
 import { cartLineTotal, quoteAllowsPayment } from "@/hooks/use-cart";
+import { pillControl } from "@/lib/pill-styles";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/components/language";
@@ -320,7 +321,7 @@ export function CartPanel({
               <button
                 type="button"
                 onClick={onHoldBill}
-                className="flex h-7.5 items-center gap-1.5 rounded-full border border-status-warning-border bg-status-warning-bg/40 px-2.5 text-xs font-bold text-status-warning-text hover:bg-status-warning-bg/70 transition-colors cursor-pointer active:scale-95"
+                className={cn(pillControl, "flex items-center gap-1.5 border-status-warning-border bg-status-warning-bg/40 text-status-warning-text hover:bg-status-warning-bg/70 transition-colors cursor-pointer active:scale-95")}
                 title="Hold current bill (F8)"
               >
                 <Pause className="h-3 w-3" />
@@ -331,7 +332,7 @@ export function CartPanel({
               <button
                 type="button"
                 onClick={handleSafeClearCart}
-                className="flex h-7.5 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-xs font-semibold text-ink-muted hover:text-status-danger-text hover:border-status-danger-border transition-colors cursor-pointer active:scale-95"
+                className={cn(pillControl, "flex items-center gap-1.5 border-border bg-surface text-ink-muted hover:text-status-danger-text hover:border-status-danger-border transition-colors cursor-pointer active:scale-95")}
                 title="Empty current bill with undo"
               >
                 <Trash2 className="h-3 w-3" />
@@ -588,7 +589,8 @@ export function CartPanel({
                 aria-expanded={discountOpen}
                 onClick={() => setDiscountOpen((prev) => !prev)}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer",
+                  pillControl,
+                  "flex items-center gap-1.5 transition-colors cursor-pointer",
                   discountAmount > 0
                     ? "border-accent bg-accent/15 text-accent-foreground font-bold"
                     : "border-border bg-surface text-ink-muted hover:border-brand/40 hover:text-ink"

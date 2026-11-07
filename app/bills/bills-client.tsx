@@ -464,18 +464,18 @@ function BillBadges({ bill }: { bill: BillData }) {
   return (
     <>
       {bill.isVatBill ? (
-        <Badge className="h-5 px-1.5 text-xs">VAT</Badge>
+        <Badge>VAT</Badge>
       ) : (
-        <Badge variant="secondary" className="h-5 px-1.5 text-xs">
+        <Badge variant="secondary">
           plain
         </Badge>
       )}
       {bill.source === "QR" ? (
-        <Badge variant="outline" className="h-5 gap-0.5 px-1.5 text-xs">
+        <Badge variant="outline">
           <ScanLine size={9} /> QR
         </Badge>
       ) : (
-        <Badge variant="outline" className="h-5 px-1.5 text-xs">
+        <Badge variant="outline">
           {bill.source === "STOCK" ? "Stock" : "Manual"}
         </Badge>
       )}

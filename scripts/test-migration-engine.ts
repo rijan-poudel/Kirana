@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { createUpdateSnapshot, runPreFlightMigrations, verifyDatabaseIntegrity } from "../lib/migrate.ts";
 
-import { findWindowsUpdate, prepareWindowsUpdateFile } from "../electron/desktop-update.ts";
+import { checkDesktopUpdate, downloadDesktopUpdate, findWindowsUpdate, prepareWindowsUpdateFile, UpdateAccessError, verifyStagedUpdate } from "../electron/desktop-update.ts";
 
 const TEST_DIR = "/tmp/kirana-migration-tests";
 fs.rmSync(TEST_DIR, { recursive: true, force: true });
@@ -158,6 +158,53 @@ assert.deepEqual(fs.readFileSync(prepared.installer), bytes);
 fs.writeFileSync(setupFile, "changed");
 await assert.rejects(prepareWindowsUpdateFile(setupFile, "1.0.1", staged), /integrity check/);
 assert.equal(fs.existsSync(path.join(staged, "download.partial")), false);
+
+const dmgName = "Kirana-POS-v1.0.2-macOS-AppleSilicon.dmg";
+const releaseBase = "https://github.com/rijan-poudel/Kirana/releases/download/v1.0.2/";
+const manifest = `${digest}  ${setupName}\n${digest}  ${dmgName}\n`;
+const privateRelease = {
+  tag_name: "v1.0.2",
+  assets: [
+    { id: 1, name: setupName, browser_download_url: releaseBase + setupName, size: bytes.length },
+    { id: 2, name: dmgName, browser_download_url: releaseBase + dmgName, size: bytes.length },
+    { id: 3, name: "SHA256SUMS.txt", browser_download_url: releaseBase + "SHA256SUMS.txt", size: Buffer.byteLength(manifest) },
+  ],
+};
+const originalFetch = globalThis.fetch;
+let binaryDownloads = 0;
+globalThis.fetch = async (input, options) => {
+  const url = new URL(String(input));
+  const headers = new Headers(options?.headers);
+  if (url.pathname.endsWith("/releases/latest")) {
+    return headers.get("authorization") === "Bearer test-token" ? Response.json(privateRelease) : new Response(null, { status: 404 });
+  }
+  if (url.hostname === "api.github.com") {
+    assert.equal(headers.get("authorization"), "Bearer test-token");
+    assert.equal(headers.get("accept"), "application/octet-stream");
+    return new Response(null, { status: 302, headers: { Location: `https://release-assets.githubusercontent.com/${url.pathname.split("/").at(-1)}` } });
+  }
+  assert.equal(url.hostname, "release-assets.githubusercontent.com");
+  assert.equal(headers.has("authorization"), false);
+  if (url.pathname === "/3") return new Response(manifest);
+  binaryDownloads += 1;
+  return new Response(bytes);
+};
+try {
+  await assert.rejects(checkDesktopUpdate("1.0.1", "darwin"), UpdateAccessError);
+  for (const platform of ["darwin", "win32"] as const) {
+    const release = await checkDesktopUpdate("1.0.1", platform, "test-token");
+    assert(release);
+    const ready = await downloadDesktopUpdate(release, path.join(TEST_DIR, platform), "test-token");
+    assert.equal(ready.version, "1.0.2");
+    await verifyStagedUpdate(ready);
+    await downloadDesktopUpdate(release, path.join(TEST_DIR, platform), "test-token");
+    fs.writeFileSync(ready.installer, "corrupt");
+    await assert.rejects(verifyStagedUpdate(ready), /changed/);
+  }
+  assert.equal(binaryDownloads, 2, "verified installers are reused");
+} finally {
+  globalThis.fetch = originalFetch;
+}
 
 const updateSnapshot = createUpdateSnapshot(testDb2, path.join(TEST_DIR, "backups"));
 assert(verifyDatabaseIntegrity(updateSnapshot).ok);

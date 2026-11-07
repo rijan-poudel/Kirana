@@ -18,7 +18,7 @@ import { InfoTip } from "@/components/ui/info-tip";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { BASE_UNITS, DEFAULT_LOW_STOCK_AT } from "@/lib/constants";
+import { BASE_UNITS, DEFAULT_LOW_STOCK_AT, PACK_NAMES } from "@/lib/constants";
 import { parseInputNumber } from "@/components/form-field";
 import type { ProductCardData, ProductInput, SellAs } from "@/lib/types";
 import { useLanguage } from "@/components/language";
@@ -29,6 +29,7 @@ type ProductDialogProps = {
   target: "new" | ProductCardData | null;
   existingCategories: string[];
   existingUnits: string[];
+  existingPacks: string[];
   onClose: () => void;
   onSaved: () => void;
 };
@@ -42,6 +43,7 @@ function ProductEditor({
   target,
   existingCategories,
   existingUnits,
+  existingPacks,
   onClose,
   onSaved,
 }: Omit<ProductDialogProps, "target"> & { target: NonNullable<ProductDialogProps["target"]> }) {
@@ -436,22 +438,17 @@ function ProductEditor({
 
                 {units.map((u, idx) => (
                   <div key={idx} className="flex flex-wrap items-center gap-2">
-                    <Input
-                      value={u.name}
-                      onChange={(e) => {
-                        const next = [...units];
-                        next[idx].name = e.target.value;
-                        set("units", next);
-                      }}
-                      aria-label="Pack name"
-                      placeholder="Pack name, e.g. box"
-                      className="flex-1"
-                    />
+                    <div className="min-w-32 flex-1">
+                      <ChoiceInput id={`product-pack-${idx}`} label="Pack type" placeholder="Choose or type a pack"
+                        value={u.name} options={[...new Set([...PACK_NAMES, ...existingPacks])]}
+                        onChange={(name) => set("units", units.map((unit, index) => index === idx ? { ...unit, name } : unit))} />
+                    </div>
                     <div className="flex items-center gap-1 w-32">
 
                       <Input
                         type="number"
                         step="any"
+                        data-after-choice={`product-pack-${idx}`}
                         value={u.factor}
                         onChange={(e) => {
                           const next = [...units];

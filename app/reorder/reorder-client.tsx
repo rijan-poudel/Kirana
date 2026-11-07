@@ -380,10 +380,10 @@ export default function ReorderClient({
 
           {/* Reorder Threshold Filter */}
           <div className="flex items-center gap-1.5">
-            <Chip pressed={reorderOnly} onClick={() => setReorderOnly(true)} size="sm">
+            <Chip pressed={reorderOnly} onClick={() => setReorderOnly(true)}>
               {lang === "ne" ? "अर्डर चाहिने" : "Needs Reorder"} ({reorderList.length})
             </Chip>
-            <Chip pressed={!reorderOnly} onClick={() => setReorderOnly(false)} size="sm">
+            <Chip pressed={!reorderOnly} onClick={() => setReorderOnly(false)}>
               {lang === "ne" ? "सबै कम/सकिएको" : "All Low/Out"} ({filtered.length})
             </Chip>
           </div>
