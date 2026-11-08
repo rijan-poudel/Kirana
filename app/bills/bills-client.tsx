@@ -87,27 +87,26 @@ export default function BillsClient({
   const [retentionDays, setRetentionDays] = useState<number>(DEFAULT_RETENTION_DAYS);
   const prunedOnce = useRef(false);
 
-  // The photo-retention choice persists locally; the prune runs quietly on open.
-  useEffect(() => {
-    const raw = window.localStorage.getItem(RETENTION_KEY);
-    if (raw !== null && Number.isFinite(Number(raw))) {
-      setRetentionDays(Number(raw));
-    } else {
-      window.localStorage.setItem(RETENTION_KEY, String(DEFAULT_RETENTION_DAYS));
-    }
-  }, []);
+  // Read the saved choice before pruning. Zero means keep every photo.
   useEffect(() => {
     if (prunedOnce.current) return;
     prunedOnce.current = true;
-    const raw = Number(window.localStorage.getItem(RETENTION_KEY));
-    const days = Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_RETENTION_DAYS;
+    let days = DEFAULT_RETENTION_DAYS;
+    try {
+      const raw = window.localStorage.getItem(RETENTION_KEY);
+      if (raw !== null && Object.hasOwn(RETENTION_ITEMS, raw)) days = Number(raw);
+    } catch {
+      return;
+    }
+    setRetentionDays(days);
+    if (days === 0) return;
     void pruneBillPhotos(days).then((result) => {
       if (result.ok && result.data.removed > 0) {
         toast.info(`Cleaned ${result.data.removed} old bill photo${result.data.removed === 1 ? "" : "s"} — records kept.`, {
           description: `${formatBytes(result.data.freedBytes)} of disk freed.`,
         });
       }
-    });
+    }).catch(() => {});
   }, []);
 
   const fiscalYears = useMemo(() => {
@@ -123,7 +122,7 @@ export default function BillsClient({
       if (fyFilter === "none" && bill.fiscalYear !== null) return false;
       if (fyFilter !== "all" && fyFilter !== "none" && bill.fiscalYear !== fyFilter) return false;
       if (!needle) return true;
-      return [bill.vendorName, bill.vendorPan, bill.billNumber, bill.vendorBillNo, bill.note]
+      return [bill.vendorName, bill.vendorPan, bill.billNumber, bill.vendorBillNo, bill.note, ...(bill.stockItems ?? []).map((item) => item.name)]
         .filter(Boolean)
         .some((field) => String(field).toLowerCase().includes(needle));
     });
@@ -158,15 +157,12 @@ export default function BillsClient({
   }
 
   function changeRetention(days: number) {
-    setRetentionDays(days);
-    window.localStorage.setItem(RETENTION_KEY, String(days));
-  }
-
-  async function cleanPhotosNow() {
-    const result = await pruneBillPhotos(retentionDays);
-    if (!result.ok) return toast.error(result.error);
-    if (result.data.removed === 0) return toast.info(t("Nothing to clean — every photo is inside the retention window.", "खाली गर्न केही छैन — सबै फोटो अवधिभित्र छन्."));
-    toast.success(`Removed ${result.data.removed} photo${result.data.removed === 1 ? "" : "s"} (${formatBytes(result.data.freedBytes)} freed).`);
+    try {
+      window.localStorage.setItem(RETENTION_KEY, String(days));
+      setRetentionDays(days);
+    } catch {
+      toast.error(t("Couldn’t save photo retention on this device.", "यो उपकरणमा फोटो राख्ने अवधि सुरक्षित गर्न सकिएन।"));
+    }
   }
 
   function exportCsv() {
@@ -264,6 +260,19 @@ export default function BillsClient({
             variant="info"
           />
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={String(retentionDays)} items={RETENTION_ITEMS} onValueChange={(value) => {
+            if (value !== null && Object.hasOwn(RETENTION_ITEMS, value)) changeRetention(Number(value));
+          }}>
+            <SelectTrigger aria-label={t("Bill photo retention", "बिलका फोटो राख्ने अवधि")}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {RETENTION_OPTIONS.map(({ days, label }) => <SelectItem key={days} value={String(days)}>{label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-ink-muted">
+            {t("Opening this page removes photos older than the selected period. The bill records are kept.", "यो पाना खोल्दा छानिएको अवधिभन्दा पुराना फोटो हट्छन्। बिलका विवरण सुरक्षित रहन्छन्।")}
+          </p>
+        </div>
       </SummaryDisclosure>
 
       {/* ── Filters ─────────────────────────────────────────────────────── */}
@@ -273,7 +282,7 @@ export default function BillsClient({
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("Search vendor, PAN, bill number…", "बिक्रेता, PAN वा बिल नं. खोज्नुहोस्…")}
+            placeholder={t("Search vendor, bill number, or product…", "बिक्रेता, बिल नं. वा सामान खोज्नुहोस्…")}
             className="pr-9 pl-9"
             aria-label={t("Search bills", "बिल खोज्नुहोस्")}
           />
@@ -420,8 +429,9 @@ export default function BillsClient({
                   <div className="min-w-0">
                     <p className="truncate font-bold">{bill.vendorName}</p>
                     <p className="text-xs text-muted-foreground">
-                      {bill.billDateBs ?? "No date"} · {bill.billNumber}
+                      {bill.billDateBs ?? (bill.billDateAd ? formatCalendarDate(bill.billDateAd) : t("No date", "मिति छैन"))} · {bill.billNumber}
                     </p>
+                    {bill.vendorBillNo && <p className="break-words text-xs text-muted-foreground">{t("Supplier bill", "सप्लायर बिल")} {bill.vendorBillNo}</p>}
                   </div>
                   <p className="shrink-0 font-extrabold">{formatNPR(bill.totalAmount)}</p>
                 </div>
