@@ -209,7 +209,7 @@ function SupplierFormDialog({
 
 function PaymentDialog({ supplier, onClose, run }: { supplier: SupplierData; onClose: () => void; run: BooksAction }) {
   const router = useRouter();
-  const initial = { amount: supplier.balance > 0 ? String(round2(supplier.balance)) : "", note: "", operationId: "" };
+  const initial = { amount: "", note: "", operationId: "" };
   const draft = useEntryDraft(`supplier-payment:${supplier.id}`, initial);
   const { amount, note } = draft.value;
   const [busy, setBusy] = useState(false);
@@ -217,9 +217,14 @@ function PaymentDialog({ supplier, onClose, run }: { supplier: SupplierData; onC
 
   const owed = round2(Math.max(supplier.balance, 0));
   const parsed = parseOptionalNumber(amount);
-  const entered = "error" in parsed ? null : parsed.value;
-  const settleAll = owed > 0 && entered === owed;
-  const remaining = entered === null ? owed : round2(owed - entered);
+  const entered = "error" in parsed || parsed.value === null ? 0 : round2(parsed.value);
+  const remaining = round2(supplier.balance - entered);
+
+  function balanceLabel(balance: number) {
+    if (balance > 0) return `${formatNPR(balance)} still owed.`;
+    if (balance < 0) return `${formatNPR(-balance)} held as advance.`;
+    return "Fully settled.";
+  }
 
   async function submit() {
     if (busy) return;
@@ -227,11 +232,11 @@ function PaymentDialog({ supplier, onClose, run }: { supplier: SupplierData; onC
       setError(parsed.error);
       return;
     }
-    if (parsed.value === null || parsed.value <= 0) {
+    if (!Number.isFinite(entered) || entered <= 0) {
       setError("Enter an amount greater than zero.");
       return;
     }
-    const paymentAmount = parsed.value;
+    const paymentAmount = entered;
     setBusy(true);
     const operationId = draft.value.operationId || newOperationId();
     draft.set("operationId", operationId);
@@ -239,7 +244,7 @@ function PaymentDialog({ supplier, onClose, run }: { supplier: SupplierData; onC
       () => recordSupplierPayment({ supplierId: supplier.id, amount: paymentAmount, note, operationId }),
       { what: "Recording a supplier payment", onDone: ({ newBalance }) => {
         draft.clear(initial);
-        toast.success(`Paid ${formatNPR(paymentAmount)} to ${supplier.name}.${newBalance > 0.01 ? ` ${formatNPR(newBalance)} still owed.` : " Fully settled."}`);
+        toast.success(`Paid ${formatNPR(paymentAmount)} to ${supplier.name}. ${balanceLabel(newBalance)}`);
         router.refresh();
         onClose();
       } },
@@ -260,7 +265,7 @@ function PaymentDialog({ supplier, onClose, run }: { supplier: SupplierData; onC
           <DialogDescription>
             {owed > 0
               ? `The shop currently owes ${formatNPR(owed)}.`
-              : "Nothing is owed right now — recording a payment here leaves the vendor holding an advance."}
+              : supplier.balance < 0 ? `The supplier already holds ${formatNPR(-supplier.balance)} as advance.` : "Nothing is owed. Any payment will be held as advance."}
           </DialogDescription>
         </DialogHeader>
         {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>Continue draft</Button>}
@@ -274,6 +279,7 @@ function PaymentDialog({ supplier, onClose, run }: { supplier: SupplierData; onC
               min={0}
               step="0.01"
               value={amount}
+              disabled={busy}
               onChange={(e) => {
                 draft.set("amount", e.target.value);
                 setError("");
@@ -289,18 +295,20 @@ function PaymentDialog({ supplier, onClose, run }: { supplier: SupplierData; onC
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => draft.set("amount", String(owed))}
+                disabled={busy}
+                onClick={() => { draft.set("amount", String(owed)); setError(""); }}
                 className="h-7 border-green-400 bg-green-50 text-xs font-semibold text-green-800 hover:bg-green-100 dark:bg-green-950/40 dark:text-green-300"
               >
                 Full owed ({formatNPR(owed)})
               </Button>
-              {[500, 1000, 2000, 5000, 10000].map((preset) => (
+              {[500, 1000, 2000, 5000, 10000].filter((preset) => preset < owed).map((preset) => (
                 <Button
                   key={preset}
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => draft.set("amount", String(preset))}
+                  disabled={busy}
+                  onClick={() => { draft.set("amount", String(preset)); setError(""); }}
                   className="h-7 text-xs"
                 >
                   Rs. {preset >= 1000 ? `${preset / 1000}k` : preset}
@@ -309,18 +317,14 @@ function PaymentDialog({ supplier, onClose, run }: { supplier: SupplierData; onC
             </div>
           )}
 
-          {owed > 0 && (
-            <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
-              {settleAll
-                ? `Settles the full ${formatNPR(owed)}.`
-                : entered !== null && entered > owed
-                  ? `That is ${formatNPR(entered - owed)} more than owed — the rest becomes an advance.`
-                  : `${formatNPR(remaining)} will still be owed after this.`}
+          {Number.isFinite(entered) && entered > 0 && !draft.value.operationId && (
+            <p aria-live="polite" className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+              After saving: {balanceLabel(remaining)}
             </p>
           )}
 
           <FormField label="Note" htmlFor="pay-note" hint="Optional — cash, bank transfer, cheque number…">
-            <Input id="pay-note" value={note} onChange={(e) => draft.set("note", e.target.value)} placeholder="Optional" />
+            <Input id="pay-note" value={note} disabled={busy} onChange={(e) => draft.set("note", e.target.value)} placeholder="Optional" />
           </FormField>
         </div>
 
@@ -552,7 +556,7 @@ function SupplierDetailDialog({ supplier, onClose, run }: { supplier: SupplierDa
               <Pencil /> Edit
             </Button>
             <Button onClick={() => setPayOpen(true)}>
-              <Wallet /> Record payment
+              <Wallet /> {supplier.balance > 0 ? "Record payment" : "Add advance"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -760,8 +764,7 @@ export default function SuppliersClient({
 
                 <div className="flex w-full items-center justify-between gap-2 border-t border-border/40 pt-2 sm:w-auto sm:border-0 sm:pt-0">
                   <div className="text-left sm:text-right">
-                    <p className="text-sm font-bold text-foreground">{formatNPR(Math.max(supplier.balance, 0))}</p>
-                    <p className="text-xs text-muted-foreground">of {formatNPR(supplier.totalBought)} bought</p>
+                    <p className="text-xs text-muted-foreground">{t("Purchased", "खरिद")} {formatNPR(supplier.totalBought)}</p>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <BalanceBadge balance={supplier.balance} />
