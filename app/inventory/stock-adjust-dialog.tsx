@@ -66,6 +66,17 @@ export function StockAdjustDialog({
   const tooMuch = Boolean(orderLine && delta > orderLine.remaining);
   const selectedSuppliers = [...suppliers, ...newSuppliers.filter((added) => !suppliers.some((supplier) => supplier.id === added.id))];
 
+  function fillRemaining() {
+    if (!orderLine || orderLine.remaining <= 0) return;
+    const inSelectedUnit = round2(orderLine.remaining / factor);
+    const fitsSelectedUnit = round2(inSelectedUnit * factor) === orderLine.remaining && (!wholePack || Number.isSafeInteger(inSelectedUnit));
+    draft.update((current) => ({
+      ...current,
+      quantity: String(fitsSelectedUnit ? inSelectedUnit : orderLine.remaining),
+      unitName: fitsSelectedUnit ? unitName : product.baseUnit,
+    }));
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (submitting || tooMuch) return;
@@ -160,6 +171,12 @@ export function StockAdjustDialog({
               </select>
             </FormField>
           </div>
+
+          {receiving && orderLine && orderLine.remaining > 0 && (
+            <Button type="button" variant="outline" size="sm" disabled={submitting} onClick={fillRemaining}>
+              {t("Use remaining quantity", "बाँकी मात्रा राख्नुहोस्")} · {formatQuantity(orderLine.remaining)} {product.baseUnit}
+            </Button>
+          )}
 
           {tooMuch ? (
             <p role="alert" className="text-sm text-destructive">

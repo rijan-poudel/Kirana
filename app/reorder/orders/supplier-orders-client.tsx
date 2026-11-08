@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Truck } from "lucide-react";
+import { Search, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { closeSupplierOrder } from "@/actions/supplier-order-actions";
 import { StockAdjustDialog } from "@/app/inventory/stock-adjust-dialog";
 import { useLanguage } from "@/components/language";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useBooksAction } from "@/components/use-books-action";
 import { formatDate, formatDateTime, formatQuantity, round2 } from "@/lib/format";
@@ -37,6 +38,12 @@ export default function SupplierOrdersClient({ open, history }: { open: Order[];
   const [receive, setReceive] = useState<{ line: OrderLine; supplier: SupplierOption } | null>(null);
   const [close, setClose] = useState<Order | null>(null);
   const [closing, setClosing] = useState(false);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const matches = (order: Order) => !term || order.supplier.name.toLowerCase().includes(term) ||
+    order.lines.some((line) => line.product.name.toLowerCase().includes(term));
+  const visibleOpen = open.filter(matches);
+  const visibleHistory = history.filter(matches);
 
   async function closeRemainder() {
     if (!close || closing) return;
@@ -58,6 +65,8 @@ export default function SupplierOrdersClient({ open, history }: { open: Order[];
 
   function orderCard(order: Order) {
     const isOpen = order.status === "OPEN";
+    const lines = isOpen ? [...order.lines].sort((a, b) =>
+      Number(a.receivedQuantity >= a.quantity) - Number(b.receivedQuantity >= b.quantity)) : order.lines;
     const quantityWithUnit = (value: number, unit: string) => `${formatQuantity(value)} ${unit}`;
     return (
       <article key={order.id} className="overflow-hidden rounded-2xl border border-border bg-surface">
@@ -77,7 +86,7 @@ export default function SupplierOrdersClient({ open, history }: { open: Order[];
           </div>
         </header>
         <ul className="divide-y divide-border">
-          {order.lines.map((line) => {
+          {lines.map((line) => {
             const remaining = round2(line.quantity - line.receivedQuantity);
             const { baseUnit, name } = line.product;
             return (
@@ -111,18 +120,30 @@ export default function SupplierOrdersClient({ open, history }: { open: Order[];
         subtitle={t("See what’s due and receive stock as it arrives.", "आउन बाँकी हेर्नुहोस् र सामान आएपछि स्टक थप्नुहोस्।")}
         icon={<Truck size={20} />}
         actions={<Link href="/reorder" className="inline-flex min-h-12 items-center rounded-full border border-border bg-surface px-4 text-sm font-semibold hover:bg-surface-muted">{t("Plan a reorder", "पुनः अर्डर योजना")}</Link>} />
+      {open.length + history.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-1 sm:max-w-sm">
+            <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
+            <Input value={query} onChange={(event) => setQuery(event.target.value)} className="pl-9"
+              aria-label={t("Find a supplier order", "सप्लायर अर्डर खोज्नुहोस्")}
+              placeholder={t("Search by supplier or product", "सप्लायर वा सामान खोज्नुहोस्")} />
+          </div>
+          {query && <Button variant="ghost" size="sm" onClick={() => setQuery("")}>{t("Clear search", "खोजी खाली गर्नुहोस्")}</Button>}
+        </div>
+      )}
       <section className="space-y-3" aria-labelledby="open-orders">
         <h2 id="open-orders" className="font-heading text-lg font-bold">{t("Open orders", "खुला अर्डर")}</h2>
-        {open.length ? open.map(orderCard) : (
+        {visibleOpen.length ? visibleOpen.map(orderCard) : (
           <p className="rounded-2xl border border-dashed border-border p-5 text-sm text-ink-muted">
-            {t("No open orders. Record a placed order from the reorder plan to start tracking it.", "खुला अर्डर छैन। ट्र्याक गर्न पुनः अर्डर योजनाबाट दिएको अर्डर दर्ता गर्नुहोस्।")}
+            {term && open.length ? t("No open orders match your search.", "खोजीसँग मिल्ने खुला अर्डर छैन।") :
+              t("No open orders. Record a placed order from the reorder plan to start tracking it.", "खुला अर्डर छैन। ट्र्याक गर्न पुनः अर्डर योजनाबाट दिएको अर्डर दर्ता गर्नुहोस्।")}
           </p>
         )}
       </section>
-      {history.length > 0 && (
-        <details className="space-y-3">
-          <summary className="min-h-12 cursor-pointer py-3 font-heading text-lg font-bold">{t("Recent closed orders", "हालै बन्द भएका अर्डर")} ({history.length})</summary>
-          <div className="space-y-3">{history.map(orderCard)}</div>
+      {visibleHistory.length > 0 && (
+        <details open={term ? true : undefined} className="space-y-3">
+          <summary className="min-h-12 cursor-pointer py-3 font-heading text-lg font-bold">{t("Recent closed orders", "हालै बन्द भएका अर्डर")} ({visibleHistory.length})</summary>
+          <div className="space-y-3">{visibleHistory.map(orderCard)}</div>
         </details>
       )}
 

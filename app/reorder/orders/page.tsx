@@ -13,7 +13,7 @@ const details = {
       product: {
         select: {
           id: true, name: true, stockQuantity: true, baseUnit: true,
-          units: { select: { id: true, name: true, factor: true }, orderBy: { factor: "desc" } },
+          units: { select: { id: true, name: true, factor: true, usage: true, wholesaleOnly: true }, orderBy: { factor: "desc" } },
         },
       },
     },
