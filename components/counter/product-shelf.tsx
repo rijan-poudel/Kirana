@@ -156,35 +156,18 @@ export function ProductShelf({
     return (ranked.length > 0 ? ranked : eligible).slice(0, 8);
   }, [products, quickIds, mode]);
 
-  // Filtered products list
-  const filteredProducts = useMemo(() => {
-    let list = products;
-
-    // Filter by mode
-    if (mode === "retail") {
-      list = list.filter((p) => p.sellAs === "RETAIL" || p.sellAs === "BOTH");
-    } else {
-      list = list.filter((p) => p.sellAs === "WHOLESALE" || p.sellAs === "BOTH");
-    }
-
-    // Filter by category
-    if (selectedCategory !== "all") {
-      list = list.filter((p) => p.category === selectedCategory);
-    }
-
-    // Filter by search query (name, barcode, category)
-    if (query.trim()) {
-      const q = query.toLowerCase().trim();
-      list = list.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.category?.toLowerCase().includes(q) ||
-          p.barcode?.toLowerCase().includes(q)
-      );
-    }
-
-    return list;
-  }, [products, mode, selectedCategory, query]);
+  const term = query.trim().toLowerCase();
+  const catalogMatches = useMemo(() => term ? products.filter((product) =>
+    product.name.toLowerCase().includes(term) ||
+    product.category?.toLowerCase().includes(term) ||
+    product.barcode?.toLowerCase().includes(term),
+  ) : products, [products, term]);
+  const modeMatches = useMemo(() => catalogMatches.filter((product) =>
+    product.sellAs === "BOTH" || product.sellAs === (mode === "retail" ? "RETAIL" : "WHOLESALE"),
+  ), [catalogMatches, mode]);
+  const filteredProducts = useMemo(() => selectedCategory === "all" ? modeMatches :
+    modeMatches.filter((product) => product.category === selectedCategory), [modeMatches, selectedCategory]);
+  const otherMode = mode === "retail" ? "wholesale" : "retail";
 
   const visibleProducts = useMemo(
     () => filteredProducts.slice(0, displayLimit),
@@ -194,15 +177,22 @@ export function ProductShelf({
   function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) {
       e.preventDefault();
-      const trimmed = query.trim();
-      if (!trimmed) return;
-
-      const term = trimmed.toLowerCase();
-      const match = products.find((product) =>
-        product.barcode?.trim().toLowerCase() === term &&
-        (product.sellAs === "BOTH" || product.sellAs === (mode === "retail" ? "RETAIL" : "WHOLESALE"))
-      ) ?? filteredProducts.find((product) => product.name.trim().toLowerCase() === term)
-        ?? (filteredProducts.length === 1 ? filteredProducts[0] : undefined);
+      if (!term) return;
+      const barcodeMatch = catalogMatches.find((product) => product.barcode?.trim().toLowerCase() === term);
+      const exactNames = catalogMatches.filter((product) => product.name.trim().toLowerCase() === term);
+      const match = barcodeMatch ?? (exactNames.length === 1 ? exactNames[0] :
+        exactNames.length === 0 && filteredProducts.length === 1 ? filteredProducts[0] : undefined);
+      if (match && !modeMatches.includes(match)) {
+        toast.info(otherMode === "wholesale"
+          ? t("This item is available in Wholesale.", "यो सामान थोकमा उपलब्ध छ।")
+          : t("This item is available in Retail.", "यो सामान खुद्रामा उपलब्ध छ।"));
+        return;
+      }
+      if (exactNames.length > 1 && !barcodeMatch) {
+        setSelectedCategory("all");
+        toast.info(t("More than one product has that name. Choose the correct item.", "यो नामका धेरै सामान छन्। सही सामान छान्नुहोस्।"));
+        return;
+      }
       if (match && onAddToCart(match)) setQuery("");
     }
   }
@@ -563,11 +553,19 @@ export function ProductShelf({
               {lang === "ne" ? "कुनै सामान भेटिएन" : "No products found"}
             </p>
             <p className="mt-1 text-xs text-ink-muted">
-              {lang === "ne"
-                ? "यो सामान क्याटलगमा भेटिएन। सिधै यहाँबाट दर्ता गरी बिलमा थप्न सक्नुहुन्छ:"
-                : "This item is not in your catalog yet. You can add it directly to store & bill:"}
+              {modeMatches.length > 0 ? t("Matches are in another category.", "मिल्ने सामान अर्को वर्गमा छन्।") :
+                catalogMatches.length > 0 ? t("Matches are available in the other selling mode.", "मिल्ने सामान अर्को बिक्री मोडमा छन्।") :
+                t("Try another search or add a new product.", "अर्को शब्द खोज्नुहोस् वा नयाँ सामान थप्नुहोस्।")}
             </p>
-            {onOpenQuickAdd && (
+            {catalogMatches.length > 0 ? (
+              <Button variant="outline" className="mt-4" onClick={() => {
+                setSelectedCategory("all");
+                if (modeMatches.length === 0) onModeChange(otherMode);
+              }}>
+                {modeMatches.length > 0 ? t("Search all categories", "सबै वर्गमा खोज्नुहोस्") : otherMode === "wholesale" ?
+                  t("Switch to Wholesale", "थोकमा जानुहोस्") : t("Switch to Retail", "खुद्रामा जानुहोस्")}
+              </Button>
+            ) : onOpenQuickAdd && (
               <div className="mt-4 flex justify-center">
                 <Button
                   onClick={() => onOpenQuickAdd(query)}
