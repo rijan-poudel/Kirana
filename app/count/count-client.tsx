@@ -62,6 +62,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [submitting, setSubmitting] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [focusedRow, setFocusedRow] = useState<string | null>(null);
   const inputs = useRef<Map<string, HTMLInputElement>>(new Map());
 
   const categories = useMemo(() => {
@@ -85,6 +86,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   }, [products, entries]);
 
   const mismatches = counted.filter((c) => round2(c.counted - c.row.expected) !== 0);
+  const countedIds = useMemo(() => new Set(counted.map(({ row }) => row.id)), [counted]);
   const mismatchIds = useMemo(() => new Set(mismatches.map((m) => m.row.id)), [mismatches]);
   const valueAtRisk = round2(
     mismatches.reduce((sum, m) => sum + (m.counted - m.row.expected) * m.row.retailPrice, 0),
@@ -94,9 +96,10 @@ export default function CountClient({ products }: { products: CountRow[] }) {
     const needle = term.trim().toLowerCase();
     return products.filter((p) => {
       if (selectedCategory !== "all" && p.category !== selectedCategory) return false;
-      const isCounted = entries[p.id] !== undefined && entries[p.id].trim() !== "";
-      if (filter === "uncounted" && isCounted) return false;
-      if (filter === "diffs" && !mismatchIds.has(p.id)) return false;
+      if (p.id !== focusedRow) {
+        if (filter === "uncounted" && countedIds.has(p.id)) return false;
+        if (filter === "diffs" && !mismatchIds.has(p.id)) return false;
+      }
       if (!needle) return true;
       return (
         p.name.toLowerCase().includes(needle) ||
@@ -104,7 +107,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
         (p.barcode ?? "").toLowerCase().includes(needle)
       );
     });
-  }, [products, entries, term, filter, mismatchIds, selectedCategory]);
+  }, [products, countedIds, focusedRow, term, filter, mismatchIds, selectedCategory]);
 
   // A barcode scanner types fast and ends with Enter, so Enter means "next
   // uncounted product" — that is what makes the walk fast.
@@ -114,7 +117,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
       const at = order.indexOf(fromId);
       for (let i = at + 1; i < order.length; i += 1) {
         const id = order[i];
-        if ((entries[id] ?? "").trim() === "") {
+        if (!countedIds.has(id)) {
           inputs.current.get(id)?.focus();
           inputs.current.get(id)?.select();
           return;
@@ -122,14 +125,14 @@ export default function CountClient({ products }: { products: CountRow[] }) {
       }
       for (let i = 0; i <= at; i += 1) {
         const id = order[i];
-        if ((entries[id] ?? "").trim() === "") {
+        if (!countedIds.has(id)) {
           inputs.current.get(id)?.focus();
           inputs.current.get(id)?.select();
           return;
         }
       }
     },
-    [visible, entries],
+    [visible, countedIds],
   );
 
   function setEntry(id: string, value: string) {
@@ -180,11 +183,9 @@ export default function CountClient({ products }: { products: CountRow[] }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [recordScan, reviewOpen]);
 
-  /** Fills the sheet with what the system believes, so only real variances
-   *  need typing — the usual case on a shelf that has not moved. */
-  function acceptAllExpected() {
+  function acceptVisibleExpected() {
     const next: Record<string, string> = { ...entries };
-    for (const p of products) {
+    for (const p of visible) {
       if ((next[p.id] ?? "").trim() === "") next[p.id] = String(p.expected);
     }
     setEntries(next);
@@ -287,8 +288,8 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                 <Ellipsis size={16} /> {t("Count tools", "गणना उपकरण")}
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuItem onClick={acceptAllExpected} disabled={submitting}>
-                  <CheckCircle2 /> {t("Fill blanks with recorded stock", "खाली ठाउँमा दर्ता स्टक राख्नुहोस्")}
+                <DropdownMenuItem onClick={acceptVisibleExpected} disabled={submitting || !visible.some((row) => !entries[row.id]?.trim())}>
+                  <CheckCircle2 /> {t("Fill visible blanks with recorded stock", "देखिएका खाली ठाउँमा दर्ता स्टक राख्नुहोस्")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={clearAll} disabled={submitting || Object.keys(entries).length === 0}>
                   <Eraser /> {t("Clear entered quantities", "लेखिएका मात्रा हटाउनुहोस्")}
@@ -403,11 +404,11 @@ export default function CountClient({ products }: { products: CountRow[] }) {
           title={
             products.length === 0
               ? t("Nothing to count yet", "गणना गर्न केही छैन")
-              : filter === "diffs"
+              : filter === "diffs" && mismatches.length === 0
                 ? t("No differences found", "कुनै फरक फेला परेन")
-                : filter === "uncounted"
+                : filter === "uncounted" && uncounted === 0
                   ? t("All products have been counted!", "सबै सामान गनिसकियो!")
-                  : t("Nothing matches that search", "खोजीमा केही मिलेन")
+                  : t("No products match these filters", "यी फिल्टरमा सामान भेटिएन")
           }
           description={
             products.length === 0
@@ -442,7 +443,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
               <li
                 key={p.id}
                 className={cn(
-                  "flex flex-wrap items-center gap-3 px-3 py-2.5 sm:flex-nowrap sm:px-4",
+                  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 sm:flex sm:px-4",
                   touched && "bg-muted/30",
                 )}
               >
@@ -457,7 +458,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                 <div className="w-24 shrink-0 text-right text-xs text-muted-foreground">
                   <div>{t("system", "सिस्टम")}</div>
                   <div className="font-mono text-sm font-semibold text-foreground">
-                    {formatQuantity(p.expected)}
+                    {formatQuantity(p.expected)} {p.baseUnit}
                   </div>
                 </div>
 
@@ -467,11 +468,13 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                     else inputs.current.delete(p.id);
                   }}
                   value={raw}
+                  onFocus={() => setFocusedRow(p.id)}
+                  onBlur={() => setFocusedRow((current) => current === p.id ? null : current)}
                   onChange={(e) => setEntry(p.id, e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
-                      focusNext(p.id);
+                      if (!invalid) focusNext(p.id);
                     }
                   }}
                   inputMode="decimal"
