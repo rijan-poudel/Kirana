@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Maximize2, Minimize2, XIcon } from "lucide-react"
+import { useLanguage } from "@/components/language"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -30,7 +31,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-ink/30 dark:bg-black/60 duration-150 backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-ink/30 dark:bg-black/60 duration-150 backdrop-blur-xs motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0",
         className
       )}
       {...props}
@@ -49,43 +50,45 @@ function DialogContent({
   glance?: boolean
 }) {
   const [expanded, setExpanded] = React.useState(false)
+  const { t } = useLanguage()
+  const expandLabel = expanded ? t("Back to preview", "पूर्वावलोकनमा फर्कनुहोस्") : t("Expand preview", "पूर्वावलोकन ठूलो बनाउनुहोस्")
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[28px] border border-border bg-surface p-6 text-sm text-ink shadow-2xl outline-none duration-150 sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[28px] border border-border bg-surface p-6 text-sm text-ink shadow-2xl outline-none duration-150 sm:max-w-md motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-open:zoom-in-95 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0 motion-safe:data-closed:zoom-out-95",
           className,
           glance && "transition-none",
           glance && (expanded ? "top-2 right-2 bottom-2 left-2 h-auto w-auto max-w-none translate-x-0 translate-y-0 content-start sm:max-w-none" : "max-h-[90dvh] sm:max-w-4xl")
         )}
         {...props}
       >
-        {glance && (
-          <Button type="button" variant="ghost" size="icon-sm" className="absolute top-4 right-14"
-            aria-label={expanded ? "Back to preview" : "Expand preview"}
-            title={expanded ? "Back to preview" : "Expand preview"}
-            onClick={() => setExpanded(!expanded)}>
-            {expanded ? <Minimize2 /> : <Maximize2 />}
-          </Button>
-        )}
+        <div className={glance ? "pointer-events-none sticky top-2 z-20 -mb-4 flex h-0 items-start justify-end gap-1" : "absolute right-4 top-4 z-10"}>
+          {glance && (
+            <Button type="button" variant="ghost" size="icon" className="pointer-events-auto bg-surface shadow-xs"
+              aria-label={expandLabel} aria-pressed={expanded} title={expandLabel} onClick={() => setExpanded((value) => !value)}>
+              {expanded ? <Minimize2 /> : <Maximize2 />}
+            </Button>
+          )}
+          {showCloseButton && (
+            <DialogPrimitive.Close
+              data-slot="dialog-close"
+              render={
+                <Button
+                  variant="ghost"
+                  className={cn("rounded-full", glance && "pointer-events-auto bg-surface shadow-xs")}
+                  size="icon"
+                />
+              }
+            >
+              <XIcon className="h-4 w-4 text-ink-muted" />
+              <span className="sr-only">{t("Close", "बन्द गर्नुहोस्")}</span>
+            </DialogPrimitive.Close>
+          )}
+        </div>
         {children}
-        {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            render={
-              <Button
-                variant="ghost"
-                className="absolute top-4 right-4 rounded-full"
-                size="icon-sm"
-              />
-            }
-          >
-            <XIcon className="h-4 w-4 text-ink-muted" />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
-        )}
       </DialogPrimitive.Popup>
     </DialogPortal>
   )
@@ -109,6 +112,7 @@ function DialogFooter({
 }: React.ComponentProps<"div"> & {
   showCloseButton?: boolean
 }) {
+  const { t } = useLanguage()
   return (
     <div
       data-slot="dialog-footer"
@@ -121,7 +125,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close render={<Button variant="outline" />}>
-          Close
+          {t("Close", "बन्द गर्नुहोस्")}
         </DialogPrimitive.Close>
       )}
     </div>
