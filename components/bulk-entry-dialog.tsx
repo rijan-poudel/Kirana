@@ -20,6 +20,13 @@ import { BULK_ENTRY_LIMIT, bulkColumns, bulkProduct, parseBulkRows, type BulkEnt
 
 const empty = { pasted: "", rows: [[""]] };
 const packColumns = [7, 8, 9];
+function rowHasValues(row: string[]) {
+  return row.some((cell) => cell?.trim());
+}
+
+function rowHasPack(row: string[]) {
+  return packColumns.some((index) => row[index]?.trim()) || row[12] === "pack";
+}
 const productColumns = [
   { index: 0, label: "Product", example: "KitKat", width: "min-w-44" },
   { index: 4, label: "Buy each (Rs.)", example: "35", width: "min-w-20" },
@@ -51,10 +58,10 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
   const [saving, setSaving] = useState(false);
   const [pasteReview, setPasteReview] = useState<ReturnType<typeof parseBulkRows> | null>(null);
   const input = pasteMode ? pasted : rows.map((row) =>
-    row.some((cell) => cell?.trim()) ? Array.from({ length: Math.max(2, row.length) }, (_, i) => row[i] ?? "").join("\t") : "",
+    rowHasValues(row) ? Array.from({ length: Math.max(2, row.length) }, (_, i) => row[i] ?? "").join("\t") : "",
   ).join("\n");
   const hasRows = Boolean(input.trim());
-  const enteredCount = rows.filter((row) => row.some((cell) => cell?.trim())).length;
+  const enteredCount = rows.filter(rowHasValues).length;
   const visibleColumns = productColumns.filter(({ index }) => showPacks || !packColumns.includes(index));
 
   function updateCell(rowIndex: number, index: number, value: string) {
@@ -75,6 +82,27 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
     setErrorRow(index);
     if (index !== null) {
       requestAnimationFrame(() => document.getElementById(`bulk-product-row-${index}`)?.scrollIntoView({ block: "nearest" }));
+    }
+  }
+
+  function movePasteToTable() {
+    setError("");
+    try {
+      const imported = parseBulkRows(kind, pasted).map(({ cells }) => cells);
+      const existing = rows.filter(rowHasValues);
+      if (existing.length + imported.length > BULK_ENTRY_LIMIT) {
+        throw new Error(`The table can hold ${BULK_ENTRY_LIMIT} products. Save the current table before moving in this batch.`);
+      }
+      const nextRows = [...existing, ...imported];
+      draft.update({ pasted: "", rows: nextRows });
+      setPasteMode(false);
+      setShowPacks(nextRows.some(rowHasPack));
+      setPasteReview(null);
+      setDetailRow(null);
+      setErrorRow(null);
+      requestAnimationFrame(() => document.getElementById(`bulk-product-row-${existing.length}`)?.querySelector("input")?.focus());
+    } catch (failure) {
+      showError(failure instanceof Error ? failure.message : "Couldn’t read the pasted rows.");
     }
   }
 
@@ -107,9 +135,14 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
       }
       toast.success(`Added ${result.data.count} ${kind}.`);
       setOpen(false);
-      draft.clear(empty);
+      const remaining = pasteMode ? { pasted: "", rows } : { pasted, rows: empty.rows };
+      const keepPasted = Boolean(remaining.pasted.trim());
+      const keepRows = remaining.rows.some(rowHasValues);
+      if (keepPasted || keepRows) draft.update(remaining);
+      else draft.clear(empty);
+      setPasteMode(keepPasted || kind === "customers");
       setDetailRow(null);
-      setShowPacks(false);
+      setShowPacks(keepRows && remaining.rows.some(rowHasPack));
       setPasteReview(null);
       router.refresh();
     } catch (failure) {
@@ -132,24 +165,30 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
               </DialogDescription>
             </DialogHeader>
             {draft.saved && <Button type="button" variant="outline" onClick={() => {
-              if (draft.saved?.pasted.trim() && !draft.saved.rows.some((row) => row.some((cell) => cell?.trim()))) setPasteMode(true);
-              if (draft.saved?.rows.some((row) => packColumns.some((index) => row[index]?.trim()) || row[12] === "pack")) setShowPacks(true);
+              if (draft.saved?.pasted.trim() && !draft.saved.rows.some(rowHasValues)) setPasteMode(true);
+              if (draft.saved?.rows.some(rowHasPack)) setShowPacks(true);
               setPasteReview(null);
               draft.resume();
             }}>Continue draft</Button>}
             {pasteMode ? (
               <div className="space-y-2">
                 <p className="text-sm text-ink-muted">{bulkColumns[kind].join(" · ")}</p>
+                {kind === "products" && enteredCount > 0 && (
+                  <p className="text-sm text-ink-muted">{enteredCount} product {enteredCount === 1 ? "row is" : "rows are"} still in the table.</p>
+                )}
                 <Textarea aria-label={`Paste ${kind} rows`} rows={6} maxLength={100_000} disabled={saving} value={pasted}
                   placeholder={kind === "customers" ? "Example Customer\t9800000000\tExample address" : "KitKat\tSnacks\t\tpcs\t35\t50\t120\tCarton\t24\t1100"}
                   onChange={(event) => { draft.set("pasted", event.target.value); setPasteReview(null); setError(""); }} />
+                {kind === "products" && <Button type="button" variant="outline" size="sm" disabled={saving || !hasRows} onClick={movePasteToTable}>
+                  {enteredCount ? "Add pasted rows to table" : "Edit pasted rows in table"}
+                </Button>}
                 {pasteReview && (
                   <>
                     <p className="text-sm">{pasteReview.length} rows ready to save.</p>
                     <div className="max-h-52 overflow-auto rounded-xl border border-border">
                       <table className="w-full text-left text-sm">
                         <thead><tr>{bulkColumns[kind].map((column) => <th key={column} scope="col" className="p-2">{column}</th>)}</tr></thead>
-                        <tbody>{pasteReview.slice(0, 8).map(({ number, cells }) => (
+                        <tbody>{pasteReview.map(({ number, cells }) => (
                           <tr key={number} className="border-t border-border">
                             {bulkColumns[kind].map((column, index) => <td key={column} className="p-2">{cells[index] || "—"}</td>)}
                           </tr>
@@ -252,11 +291,11 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
                 {detailRow !== null && rows[detailRow] && (
                   <fieldset id="bulk-product-details" disabled={saving} className="grid grid-cols-2 gap-3 rounded-xl border border-border p-3 sm:grid-cols-3">
                     <legend className="px-1 text-sm font-semibold">More details for row {detailRow + 1}</legend>
-                    {[[1, "Category"], [2, "Barcode"], [3, "Unit"], [10, "Wholesale / unit (Rs.)"]].map(([index, label]) => {
+                    {[[1, "Category"], [2, "Barcode"], [3, "Unit"], [10, "Wholesale / unit (Rs.)"], [11, "Extra packs"]].map(([index, label]) => {
                       const i = Number(index);
                       const id = `bulk-detail-${i}`;
                       return (
-                        <FormField key={i} htmlFor={id} label={label}>
+                        <FormField key={i} htmlFor={id} label={label} hint={i === 11 ? "Optional spreadsheet format: name|pieces|use|price" : undefined}>
                           {i === 1 || i === 3 ? (
                             <ChoiceInput id={id} value={rows[detailRow][i] || (i === 3 ? "pcs" : "")}
                               options={i === 1 ? categories : [...new Set([...BASE_UNITS, ...units])]}
@@ -280,7 +319,7 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
             {error && (pasteMode || errorRow === null || !rows[errorRow]) && <p className="text-sm text-danger" role="alert">{error}</p>}
             <DialogFooter showCloseButton={!saving}>
               {kind === "products" && <Button type="button" variant="ghost" disabled={saving} onClick={() => { setPasteMode(!pasteMode); setPasteReview(null); setError(""); setErrorRow(null); }}>
-                {pasteMode ? "Back to table" : "Paste from spreadsheet"}
+                {pasteMode ? "Back to table" : pasted.trim() ? "Open pasted draft" : "Paste from spreadsheet"}
               </Button>}
               <Button type="submit" disabled={saving || !hasRows}>{saving ? "Saving…" : pasteMode && !pasteReview ? "Review rows" : `Save ${kind}`}</Button>
             </DialogFooter>
