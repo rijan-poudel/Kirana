@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,18 +74,19 @@ function RangeDates({ fromKey, toKey, todayKey, onApply }: {
  * Reports navigation: day stepping (prev/next/pick/Today) plus range presets
  * (week/month/custom) that switch the page into range mode via ?from=&to=.
  */
-export default function DateNav({ view, preserveClosing }: { view: ReportsView; preserveClosing?: boolean }) {
+export default function DateNav({ view }: { view: ReportsView }) {
   const { t, lang } = useLanguage();
   const router = useRouter();
 
-  const closingQuery = preserveClosing ? "&tab=closing" : "";
+  const tab = useSearchParams().get("tab");
+  const tabQuery = tab === "closing" || tab === "transactions" ? `&tab=${tab}` : "";
 
   function goDay(next: Date) {
-    router.push(`/reports?date=${key(next)}${closingQuery}`);
+    router.push(`/reports?date=${key(next)}${tabQuery}`);
   }
 
   function goRange(from: Date, to: Date) {
-    router.push(`/reports?from=${key(from)}&to=${key(to)}${closingQuery}`);
+    router.push(`/reports?from=${key(from)}&to=${key(to)}${tabQuery}`);
   }
 
   const today = startOfToday();
@@ -174,7 +175,7 @@ export default function DateNav({ view, preserveClosing }: { view: ReportsView; 
         );
       })}
       <RangeDates key={view.fromKey + view.toKey} fromKey={view.fromKey} toKey={view.toKey} todayKey={key(today)}
-        onApply={(start, end) => router.push(`/reports?from=${start}&to=${end}${closingQuery}`)} />
+        onApply={(start, end) => router.push(`/reports?from=${start}&to=${end}${tabQuery}`)} />
       <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted sm:ml-auto">
         <span className="font-medium text-ink">
           {t("Showing", "देखाइँदै")} {describeRange(view.fromKey, view.toKey)}

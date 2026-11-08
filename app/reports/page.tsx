@@ -68,7 +68,6 @@ export default async function ReportsPage({
     }
   }
 
-  const initialTab = params.tab === "closing" ? "closing" : "overview";
   const from = validDate(params.from);
   const to = validDate(params.to);
   const view: ReportsView = from && to
@@ -976,7 +975,7 @@ export default async function ReportsPage({
             : t("Day-by-day record of everything the shop did — match the cash numbers against the drawer.", "पसलले गरेका सबै कामको दैनिक अभिलेख — नगद संख्या दराजसँग मिलाउनुहोस्।")
         }
         icon={<BarChart3 size={22} />}
-        actions={<DateNav view={view} preserveClosing={initialTab === "closing"} />}
+        actions={<DateNav view={view} />}
       />
       <div id="backup" className="mb-3 flex flex-wrap justify-end gap-4">
         <Link href="/closing" className="text-sm font-semibold text-brand underline-offset-4 hover:underline">
@@ -987,8 +986,6 @@ export default async function ReportsPage({
         </Link>
       </div>
       <ReportsTabs
-        key={initialTab}
-        initialTab={initialTab}
         overview={overview}
         transactions={transactions}
         closing={closing}

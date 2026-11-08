@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import { CalendarClock, ReceiptText, TrendingUp } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage } from "@/components/language";
@@ -21,19 +22,24 @@ export const CategoryPieChart = dynamic(
 );
 
 export function ReportsTabs({
-  initialTab,
   overview,
   transactions,
   closing,
 }: {
-  initialTab: "overview" | "closing";
   overview: ReactNode;
   transactions: ReactNode;
   closing: ReactNode;
 }) {
   const { t } = useLanguage();
+  const tab = useSearchParams().get("tab");
+  const selected = tab === "transactions" || tab === "closing" ? tab : "overview";
   return (
-    <Tabs defaultValue={initialTab}>
+    <Tabs value={selected} onValueChange={(value) => {
+      const url = new URL(window.location.href);
+      if (value === "transactions" || value === "closing") url.searchParams.set("tab", value);
+      else url.searchParams.delete("tab");
+      window.history.replaceState(null, "", url);
+    }}>
       <div className="overflow-x-auto pb-1 scrollbar-thin">
         <TabsList>
           <TabsTrigger value="overview">
