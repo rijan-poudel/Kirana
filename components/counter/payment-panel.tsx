@@ -234,7 +234,9 @@ export function PaymentPanel({
   }
   const pricingBlocked = !pricingReady || !!pricingIssue;
 
-  const quickCashOptions = [100, 200, 500, 1000];
+  const nextRoundCash = Math.max(1500, (Math.floor(netTotal / 500) + 1) * 500);
+  const quickCashOptions = [100, 200, 500, 1000, nextRoundCash, nextRoundCash + 500, nextRoundCash + 1000, nextRoundCash + 1500]
+    .filter((amount) => amount > netTotal).slice(0, 4);
 
   // Selected customer object
   const activeCustomer = useMemo(
@@ -865,12 +867,15 @@ export function PaymentPanel({
                   <label className="text-xs font-bold text-ink-muted uppercase">
                     {lang === "ne" ? "प्राप्त नगद रकम" : "Cash Received"}
                   </label>
-                  {changeDue > 0 && (
-                    <span className="inline-flex flex-wrap items-center gap-1.5 text-sm font-bold text-status-success-text">
-                      <span>{lang === "ne" ? "फिर्ता:" : "Change:"}</span>
+                  <span role="status" className="inline-flex flex-wrap items-center justify-end gap-1.5 text-sm font-bold">
+                    {changeDue > 0 ? <>
+                      <span className="text-status-success-text">{t("Change", "फिर्ता")}</span>
                       <Amount value={changeDue} size="2xl" color="success" weight="bold" />
-                    </span>
-                  )}
+                    </> : udharoAdded > 0 && <>
+                      <span className="text-status-warning-text">{t("Still due", "तिर्न बाँकी")}</span>
+                      <Amount value={udharoAdded} size="lg" color="warning" weight="bold" />
+                    </>}
+                  </span>
                 </div>
 
                 {/* Quick Cash Chips */}
@@ -917,6 +922,7 @@ export function PaymentPanel({
                       <button
                         key={k}
                         type="button"
+                        aria-label={k === "CLEAR" ? t("Clear cash amount", "नगद रकम खाली गर्नुहोस्") : undefined}
                         onClick={() => handleKeypadPress(k)}
                         className="h-8 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
@@ -927,6 +933,7 @@ export function PaymentPanel({
                       <button
                         key={k}
                         type="button"
+                        aria-label={k === "BACK" ? t("Delete last digit", "अन्तिम अङ्क हटाउनुहोस्") : undefined}
                         onClick={() => handleKeypadPress(k)}
                         className="h-8 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
@@ -947,6 +954,7 @@ export function PaymentPanel({
                       <button
                         key={k}
                         type="button"
+                        aria-label={k === "EXACT" ? t("Use exact cash amount", "ठ्याक्कै नगद रकम राख्नुहोस्") : undefined}
                         onClick={() => {
                           if (k === "EXACT") setTenderedStr(String(netTotal));
                           else handleKeypadPress(k);
