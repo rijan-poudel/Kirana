@@ -18,7 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { FormField, parseInputNumber } from "@/components/form-field";
 import type { CustomerOption } from "@/lib/types";
-import { formatNPR } from "@/lib/format";
+import { formatNPR, round2 } from "@/lib/format";
 import { useLanguage } from "@/components/language";
 import { recordPayment, recordCustomerPayout } from "@/actions/shop-actions";
 
@@ -42,28 +42,31 @@ function EntryForm({
   onSaved,
   run,
 }: Omit<DialogProps, "customer"> & { customer: NonNullable<DialogProps["customer"]> }) {
-  const { lang, t } = useLanguage();
+  const { t } = useLanguage();
   const amountId = useId();
   const noteId = useId();
-  const balance = customer.currentBalance;
-  const initial = { amount: (type === "payment" ? balance > 0 : balance < 0) ? String(Math.abs(balance)) : "", note: "", operationId: "" };
+  const balance = round2(customer.currentBalance);
+  const initial = { amount: "", note: "", operationId: "" };
   const draft = useEntryDraft(`khata-money:${customer.id}:${type}`, initial);
   const { amount, note } = draft.value;
   const [submitting, setSubmitting] = useState(false);
-
-
+  const [submitted, setSubmitted] = useState(false);
+  const parsed = parseInputNumber(amount);
+  const rounded = "value" in parsed ? round2(parsed.value) : 0;
+  const entered = Number.isFinite(rounded) ? rounded : 0;
+  const after = round2(balance + (type === "payment" ? -entered : entered));
+  const fullAmount = type === "payment" ? Math.max(0, balance) : Math.max(0, -balance);
+  const exceedsAdvance = type === "payout" && entered > fullAmount && !draft.value.operationId;
+  const amountError = exceedsAdvance
+    ? t(`The available advance is ${formatNPR(fullAmount)}.`, `उपलब्ध अग्रिम ${formatNPR(fullAmount)} छ।`)
+    : submitted && entered <= 0 ? t("Enter an amount greater than zero.", "शून्यभन्दा बढी रकम लेख्नुहोस्।") : null;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (submitting || !customer) return;
-
-    const parsed = parseInputNumber(amount);
-    if ("error" in parsed) {
-      toast.error(parsed.error);
-      return;
-    }
-    if (parsed.value <= 0) {
-      toast.error(lang === "ne" ? "रकम ० भन्दा बढी हुनुपर्छ।" : "Amount must be greater than zero.");
+    if (submitting) return;
+    setSubmitted(true);
+    if (entered <= 0 || exceedsAdvance) {
+      document.getElementById(amountId)?.focus();
       return;
     }
 
@@ -73,13 +76,13 @@ function EntryForm({
     try {
       const result = await run(
         () => type === "payment"
-          ? recordPayment({ customerId: customer.id, amount: parsed.value, note: note.trim() || undefined, operationId })
-          : recordCustomerPayout({ customerId: customer.id, amount: parsed.value, note: note.trim() || undefined, operationId }),
+          ? recordPayment({ customerId: customer.id, amount: entered, note: note.trim() || undefined, operationId })
+          : recordCustomerPayout({ customerId: customer.id, amount: entered, note: note.trim() || undefined, operationId }),
         { what: t("Recording a customer payment", "ग्राहक भुक्तानी दर्ता"), onDone: () => {
           draft.clear(initial);
           toast.success(type === "payment"
-            ? t(`Recorded payment of ${formatNPR(parsed.value)} for ${customer.name}`, `${customer.name} को भुक्तानी दाखिला भयो।`)
-            : t(`Refunded ${formatNPR(parsed.value)} to ${customer.name}`, `${customer.name} लाई रकम फिर्ता भयो।`));
+            ? t(`Recorded payment of ${formatNPR(entered)} for ${customer.name}`, `${customer.name} को भुक्तानी दाखिला भयो।`)
+            : t(`Refunded ${formatNPR(entered)} to ${customer.name}`, `${customer.name} लाई रकम फिर्ता भयो।`));
           onSaved();
           onClose();
         } },
@@ -103,37 +106,42 @@ function EntryForm({
             <DialogTitle>
               {type === "payment"
                 ? customer.currentBalance > 0 ? t("Record payment", "भुक्तानी दाखिला") : t("Add advance", "अग्रिम दाखिला")
-                : lang === "ne" ? "एडभान्स रकम फिर्ता (Payout)" : "Refund Advance"}
+                : t("Refund advance", "अग्रिम फिर्ता")}
             </DialogTitle>
             <DialogDescription>
               {customer.name}{customer.address && ` · ${customer.address}`}
               <span className="block mt-1 font-semibold text-ink">
-                {lang === "ne" ? "हालको बाँकी हिसाब:" : "Current live balance:"}{" "}
-                <span className={customer.currentBalance > 0 ? "text-status-danger-text" : "text-emerald-600"}>
-                  {formatNPR(customer.currentBalance)}
-                </span>
+                {balance > 0 ? t("Owes", "तिर्न बाँकी") : balance < 0 ? t("Advance", "अग्रिम") : t("Settled", "चुक्ता")}{" "}
+                {balance !== 0 && formatNPR(Math.abs(balance))}
               </span>
             </DialogDescription>
           </DialogHeader>
           {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
 
           <div className="space-y-3">
-            <div className="space-y-2">
-              <label htmlFor={amountId} className="block text-sm font-medium text-ink">
-                {type === "payment" ? t("Amount received (Rs.)", "पाएको रकम (रु.)") : t("Amount to refund (Rs.)", "फिर्ता रकम (रु.)")}
-              </label>
+            <FormField htmlFor={amountId} error={amountError} label={type === "payment" ? t("Amount received (Rs.)", "पाएको रकम (रु.)") : t("Amount to refund (Rs.)", "फिर्ता रकम (रु.)")}>
               <Input
                 id={amountId}
                 inputMode="decimal"
                 autoFocus
-                required
+                disabled={submitting}
                 type="number"
                 step="any"
                 value={amount}
                 onChange={(e) => draft.set("amount", e.target.value)}
                 placeholder="0.00"
               />
-            </div>
+            </FormField>
+            {fullAmount > 0 && (
+              <Button type="button" variant="outline" size="sm" disabled={submitting} onClick={() => draft.set("amount", String(fullAmount))}>
+                {type === "payment" ? t("Use full balance", "पूरै बाँकी रकम") : t("Use full advance", "पूरै अग्रिम रकम")} · {formatNPR(fullAmount)}
+              </Button>
+            )}
+            {entered > 0 && !exceedsAdvance && !draft.value.operationId && (
+              <p aria-live="polite" className="rounded-lg bg-surface-muted p-2.5 text-sm">
+                {t("After saving", "सुरक्षित गरेपछि")} <strong>{after > 0 ? t("Owes", "तिर्न बाँकी") : after < 0 ? t("Advance", "अग्रिम") : t("Settled", "चुक्ता")}{after !== 0 && ` ${formatNPR(Math.abs(after))}`}</strong>
+              </p>
+            )}
 
             <div className="space-y-2">
               <label htmlFor={noteId} className="block text-sm font-medium text-ink">
@@ -141,6 +149,7 @@ function EntryForm({
               </label>
               <Input
                 id={noteId}
+                disabled={submitting}
                 value={note}
                 onChange={(e) => draft.set("note", e.target.value)}
                 placeholder={t("Add a reference or note", "सन्दर्भ वा कैफियत लेख्नुहोस्")}
@@ -148,7 +157,7 @@ function EntryForm({
             </div>
           </div>
 
-          <DialogFooter showCloseButton>
+          <DialogFooter showCloseButton={!submitting}>
             <Button type="submit" disabled={submitting}>
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               <span>{type === "payment" ? t("Save payment", "भुक्तानी सुरक्षित गर्नुहोस्") : t("Confirm refund", "फिर्ता पुष्टि गर्नुहोस्")}</span>

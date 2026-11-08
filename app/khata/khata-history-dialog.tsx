@@ -45,6 +45,8 @@ export function KhataHistoryDialog({
   const { lang } = useLanguage();
   const [data, setData] = useState<CustomerHistoryData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (!customer) {
@@ -53,14 +55,21 @@ export function KhataHistoryDialog({
     }
 
     setLoading(true);
+    setData(null);
+    setError("");
+    let active = true;
     getCustomerHistory(customer.id)
       .then((res) => {
+        if (!active) return;
         if (res.ok) setData(res.data);
-        else toast.error(res.error);
+        else setError(res.error);
       })
-      .catch((err) => toast.error(err.message))
-      .finally(() => setLoading(false));
-  }, [customer]);
+      .catch(() => {
+        if (active) setError(lang === "ne" ? "खाता विवरण खोल्न सकिएन।" : "Couldn’t load the statement.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [customer, lang, reload]);
 
   if (!customer) return null;
 
@@ -98,9 +107,9 @@ export function KhataHistoryDialog({
             </div>
             <div className="text-right">
               <span className="text-xs font-semibold text-ink-muted uppercase block">
-                {lang === "ne" ? "बाँकी हिसाब" : "Balance Due"}
+                {customer.currentBalance > 0 ? (lang === "ne" ? "तिर्न बाँकी" : "Owes") : customer.currentBalance < 0 ? (lang === "ne" ? "अग्रिम" : "Advance") : (lang === "ne" ? "चुक्ता" : "Settled")}
               </span>
-              <Amount value={customer.currentBalance} size="xl" color="danger" weight="bold" />
+              <Amount value={Math.abs(customer.currentBalance)} size="xl" color={customer.currentBalance > 0 ? "danger" : customer.currentBalance < 0 ? "success" : "muted"} weight="bold" />
             </div>
           </div>
         </DialogHeader>
@@ -118,7 +127,7 @@ export function KhataHistoryDialog({
               className="gap-1.5 rounded-full shadow-2xs cursor-pointer"
             >
               <Wallet className="h-3.5 w-3.5" />
-              <span>{lang === "ne" ? "उधारो दाखिला (Payment)" : "Record Payment"}</span>
+              <span>{customer.currentBalance > 0 ? (lang === "ne" ? "भुक्तानी दाखिला" : "Record payment") : (lang === "ne" ? "अग्रिम दाखिला" : "Add advance")}</span>
             </Button>
           )}
 
@@ -136,34 +145,41 @@ export function KhataHistoryDialog({
             </Button>
           )}
 
-          {customer.phone && (
+          {customer.currentBalance > 0 && customer.phone && (
             <Button size="xs" variant="accent" onClick={openWhatsApp} className="cursor-pointer">
               <MessageCircle className="h-3.5 w-3.5" />
               <span>{lang === "ne" ? "ह्वाट्सएपमा सम्झाउने" : "Send WhatsApp"}</span>
             </Button>
           )}
 
-          <Button size="xs" variant="secondary" onClick={copyReminder} className="cursor-pointer">
-            <Copy className="h-3.5 w-3.5" />
-            <span>{lang === "ne" ? "सन्देश कपी" : "Copy Reminder"}</span>
-          </Button>
+          {customer.currentBalance > 0 && (
+            <Button size="xs" variant="secondary" onClick={copyReminder} className="cursor-pointer">
+              <Copy className="h-3.5 w-3.5" />
+              <span>{lang === "ne" ? "सन्देश कपी" : "Copy Reminder"}</span>
+            </Button>
+          )}
 
-          <StatementPrint
+          {data && <StatementPrint
             customer={customer}
-            entries={data?.entries ?? []}
-            totals={data?.totals}
+            entries={data.entries}
+            totals={data.totals}
             trigger={(onPrint) => (
               <Button size="xs" variant="outline" onClick={onPrint} className="cursor-pointer">
                 <Printer className="h-3.5 w-3.5" />
                 <span>{lang === "ne" ? "स्टेटमेन्ट प्रिन्ट" : "Print Statement"}</span>
               </Button>
             )}
-          />
+          />}
         </div>
 
         {/* Timeline Content */}
         <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 min-h-[220px]">
-          {loading ? (
+          {error ? (
+            <div className="space-y-2 p-3">
+              <p role="alert" className="text-sm text-destructive">{error}</p>
+              <Button size="sm" variant="outline" onClick={() => setReload((value) => value + 1)}>{lang === "ne" ? "फेरि प्रयास गर्नुहोस्" : "Try again"}</Button>
+            </div>
+          ) : loading || !data ? (
             <div className="flex h-36 items-center justify-center">
               <Loader2 className="h-6 w-6 animate-spin text-brand" />
             </div>

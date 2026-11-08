@@ -166,12 +166,15 @@ test("a phone user can add a customer, record an advance, and open the statement
   await account.getByRole("button", { name: "Add advance", exact: true }).click();
   const advance = page.getByRole("dialog", { name: "Add advance" });
   await advance.getByLabel("Amount received (Rs.)").fill("150");
+  await expect(advance.getByText(/After saving Advance.*150/)).toBeVisible();
   await advance.getByRole("button", { name: "Save payment" }).click();
 
   await expect(account.getByRole("button", { name: "Refund advance" })).toBeVisible();
   await account.getByRole("button", { name: "Statement" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("dialog").getByText(name, { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Print Statement" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Copy Reminder" })).toBeHidden();
 });
 
 test("the closing workflow saves the drawer count and opens the print summary", async ({ page }) => {
