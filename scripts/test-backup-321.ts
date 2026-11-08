@@ -77,6 +77,16 @@ const custRows = restoredDb.prepare(`SELECT * FROM "Customer";`).all() as { name
 assert.strictEqual(custRows.length, 1);
 assert.strictEqual(custRows[0].name, "Hari Prasad");
 assert.strictEqual(custRows[0].currentBalance, 450.0);
+
+const bills = restoredDb.prepare(`SELECT id, totalAmount FROM "Transaction";`).all();
+assert.strictEqual(bills.length, 1);
+assert.strictEqual(bills[0].id, "t1");
+assert.strictEqual(bills[0].totalAmount, 130.0);
+
+const stockMoves = restoredDb.prepare(`SELECT id, delta FROM "StockMove";`).all();
+assert.strictEqual(stockMoves.length, 1);
+assert.strictEqual(stockMoves[0].id, "sm1");
+assert.strictEqual(stockMoves[0].delta, -1.0);
 restoredDb.close();
 console.log("   ✓ Restored database verified with 100% data fidelity");
 

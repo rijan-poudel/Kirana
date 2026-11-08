@@ -73,16 +73,18 @@ Your store data is completely separate from the application program files so tha
 
 If a computer hard drive fails, is replaced, or you move to a new machine:
 
-### Restoring via the Application UI
-1. Install Kirana on the new computer.
-2. In **Reports → Backup**, select your backup archive.
-3. The system verifies database integrity, safely quarantines any existing data, and restores all tables, khata debts, and photos.
+### Rehearse recovery on a spare Windows PC or test VM
+1. At closing, record a recent receipt number and total, one stock quantity, and one khata balance. Export a fresh `.kirana` archive to USB.
+2. Install the same Kirana version on a spare PC or test VM. With Kirana closed there, have a technician restore the USB archive using the command below. It writes to the target computer’s Kirana data folder.
+3. Open Kirana on the test computer. Match the receipt in **Reports**, the quantity in **Stock**, and the balance in **Khata** against the values recorded at export. Open a vendor bill photo if the backup includes one.
 
 ### Standalone Emergency Recovery CLI (Without Starting App)
 If the operating system or browser cannot start, a technician can restore the store data with one terminal command:
 ```bash
-node scripts/recover-db.mjs "/path/to/your/kirana-321-backup-YYYY-MM-DD.kirana"
+node --import ./scripts/register-alias.mjs scripts/recover-db.mjs "/path/to/your/kirana-321-backup-YYYY-MM-DD.kirana"
 ```
+Run this from the Kirana source folder with its dependencies installed. Set `KIRANA_DATA_DIR` to the target installation’s data folder first. On Windows PowerShell, run `$env:KIRANA_DATA_DIR = Join-Path $env:APPDATA 'Kirana'`.
+
 The recovery tool:
 * Checks the SHA-256 archive checksum.
 * Quarantines corrupted files to `quarantine/`.
@@ -99,3 +101,5 @@ On Windows, open **Shop settings → Updates** and click **Install update** when
 Kirana verifies the installer, closes the local sales server, and saves a verified database backup in the shop’s backups folder before starting the installer. After the update, Kirana reopens and applies any database changes. A failed backup stops the install. A failed database migration rolls back its changes and keeps the backup.
 
 For the first upgrade from a version without the Updates screen, open the supplied installer once. Kirana automatically snapshots the existing database before applying its first-launch migrations.
+
+To rehearse an update, use the restored copy on the test computer. Install the available update from **Shop settings → Updates**, confirm that Kirana reopens on its own, and check that the sidebar shows the new version. Repeat the receipt, stock, and khata checks. Before updating the shop PC, finish the current sale and export a fresh USB backup.
