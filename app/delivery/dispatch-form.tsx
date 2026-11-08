@@ -5,7 +5,7 @@ import { newOperationId } from "@/lib/operation-id";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useState, useMemo, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { formatNPR } from "@/lib/format";
+import { formatNPR, round2 } from "@/lib/format";
 import { errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/form-field";
@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NprFlow } from "@/components/number-flow";
-import { cn } from "@/lib/utils";
+import CustomerPicker from "@/app/customer-picker";
 import {
   Plus,
   Loader2,
@@ -49,14 +49,19 @@ export function DispatchForm({
   const [productSearch, setProductSearch] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saveError, setSaveError] = useState("");
+  const [addedCustomers, setAddedCustomers] = useState<CustomerOption[]>([]);
 
-  const selectedCustomer = customers.find((c) => c.id === customerId) ?? null;
+  const customerOptions = useMemo(() => [...customers, ...addedCustomers.filter((added) =>
+    !customers.some((customer) => customer.id === added.id))], [customers, addedCustomers]);
+  const manualMode = useManual || customerOptions.length === 0;
+  const selectedCustomer = manualMode ? null : customerOptions.find((c) => c.id === customerId) ?? null;
 
   const filteredProducts = useMemo(() => {
     if (!productSearch.trim()) return [];
-    const q = productSearch.toLowerCase();
+    const q = productSearch.trim().toLowerCase();
     return products
-      .filter((p) => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q))
+      .filter((p) => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q) || p.barcode?.toLowerCase().includes(q))
       .filter((p) => p.sellAs !== "RETAIL" && catalogSellingRate(p, preferredSellingUnit(p, "wholesale"), "wholesale") > 0)
       .filter((p) => !selectedItems.some((s) => s.productId === p.id))
       .slice(0, 5);
@@ -92,15 +97,13 @@ export function DispatchForm({
     let total = 0;
     for (const item of selectedItems) {
       const qty = parseFloat(item.quantity);
-      if (!isNaN(qty) && qty > 0) total += qty * item.price;
+      if (Number.isFinite(qty) && qty > 0) total += round2(qty * item.price);
     }
-    return total;
+    return round2(total);
   }
 
   function getDestination(): string {
-    if (selectedCustomer) return selectedCustomer.name;
-    if (useManual && manualDestination.trim()) return manualDestination.trim();
-    return "";
+    return manualMode ? manualDestination.trim() : selectedCustomer?.name ?? "";
   }
 
   function validate(): boolean {
@@ -130,7 +133,7 @@ export function DispatchForm({
         }
       }
     }
-    if (totalValue.trim() !== "") {
+    if (selectedItems.length === 0 && totalValue.trim() !== "") {
       const parsed = parseInputNumber(totalValue);
       if ("error" in parsed) errs.value = parsed.error;
       else if (parsed.value < 0) errs.value = t("Value cannot be negative.", "मूल्य ऋणात्मक हुनुहुँदैन।");
@@ -141,6 +144,7 @@ export function DispatchForm({
 
   async function handleSubmit(event: FormEvent, andAnother = false) {
     event.preventDefault();
+    setSaveError("");
     if (submitting || !validate()) return;
     const operationId = draft.value.operationId || newOperationId();
     draft.set("operationId", operationId);
@@ -168,7 +172,7 @@ export function DispatchForm({
         driverPhone: driverPhone || null,
         vehicleNumber: vehicleNumber || null,
         destinationClient: destination,
-        customerId: customerId || null,
+        customerId: selectedCustomer?.id ?? null,
         scheduledAt: scheduledAt || null,
         itemsSummary: summary,
         totalValue: computedTotal,
@@ -196,17 +200,19 @@ export function DispatchForm({
             )
           );
         }
-        draft.clear(initial);
+        draft.clear(andAnother ? { ...initial, driverName, driverPhone, vehicleNumber, useManual: manualMode } : initial);
+        setProductSearch("");
+        if (andAnother) requestAnimationFrame(() => document.getElementById("d-destination")?.focus());
         setErrors({});
         if (!andAnother) {
           onSuccess?.();
         }
         router.refresh();
       } else {
-        toast.error(response.error);
+        setSaveError(response.error);
       }
     } catch (error) {
-      toast.error(errorMessage(error));
+      setSaveError(errorMessage(error));
     } finally {
       setSubmitting(false);
       onBusyChange?.(false);
@@ -254,7 +260,7 @@ export function DispatchForm({
 
       {/* Destination */}
       <FormField label={t("Destination *", "गन्तव्य *")} error={errors.destination}>
-        {customers.length > 0 && (
+        {customerOptions.length > 0 && (
           <div className="mb-2 flex items-center gap-2">
             <Button
               type="button"
@@ -283,36 +289,18 @@ export function DispatchForm({
           </div>
         )}
 
-        {!useManual && customers.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-1 border border-border rounded-xl bg-surface-muted/50">
-            {customers.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className={cn(
-                  "rounded-full border px-3 py-1 text-xs font-medium transition-all",
-                  customerId === c.id
-                    ? "border-brand bg-brand text-brand-foreground shadow-xs"
-                    : "border-border bg-surface text-ink-muted hover:border-brand/40 hover:text-ink"
-                )}
-                onClick={() => {
-                  draft.set("customerId", c.id);
-                  draft.set("manualDestination", "");
-                  setErrors((p) => ({ ...p, destination: "" }));
-                }}
-              >
-                {c.name}
-                {c.currentBalance > 0 && (
-                  <span className="ml-1 opacity-75 font-normal">
-                    ({formatNPR(c.currentBalance)})
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
+        {!manualMode ? (
+          <CustomerPicker customers={customerOptions} selectedId={customerId} inputId="d-destination" allowClear
+            label={t("Find a customer by name or phone", "नाम वा फोनबाट ग्राहक खोज्नुहोस्")}
+            onCustomerCreated={(customer) => setAddedCustomers((previous) => [...previous, customer])}
+            onSelect={(value) => {
+              draft.set("customerId", value);
+              setErrors((previous) => ({ ...previous, destination: "" }));
+            }} />
         ) : (
           <Input
             id="d-destination"
+            aria-label={t("Destination name", "गन्तव्यको नाम")}
             value={manualDestination}
             onChange={(e) => {
               draft.set("manualDestination", e.target.value);
@@ -356,9 +344,20 @@ export function DispatchForm({
         <Input
           value={productSearch}
           onChange={(e) => setProductSearch(e.target.value)}
-          placeholder={t("Search products to add...", "सामान खोज्नुहोस्...")}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            const term = productSearch.trim().toLowerCase();
+            const exact = filteredProducts.find((product) => product.barcode?.toLowerCase() === term);
+            const product = exact ?? (filteredProducts.length === 1 ? filteredProducts[0] : undefined);
+            if (product) addItem(product);
+          }}
+          placeholder={t("Search by name or barcode", "नाम वा बारकोड खोज्नुहोस्")}
           aria-label={t("Search products to add", "थप्ने सामान खोज्नुहोस्")}
         />
+        {productSearch.trim() && filteredProducts.length === 0 && (
+          <p role="status" className="mt-1 text-xs text-ink-muted">{t("No matching wholesale products to add.", "थप्न मिल्ने थोक सामान भेटिएन।")}</p>
+        )}
         {filteredProducts.length > 0 && (
           <div className="mt-1.5 rounded-xl border border-border bg-surface shadow-md max-h-40 overflow-y-auto">
             {filteredProducts.map((p) => (
@@ -430,7 +429,7 @@ export function DispatchForm({
 
       {/* Items summary */}
       <FormField
-        label={t("Items summary *", "सामानको विवरण *")}
+        label={selectedItems.length ? t("Additional items or notes (optional)", "थप सामान वा टिप्पणी (ऐच्छिक)") : t("Items summary *", "सामानको विवरण *")}
         htmlFor="d-items"
         error={errors.items}
       >
@@ -479,6 +478,7 @@ export function DispatchForm({
         />
       </FormField>
 
+      {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
       <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
         <Button
           type="button"
