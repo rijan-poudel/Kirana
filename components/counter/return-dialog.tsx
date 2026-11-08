@@ -73,6 +73,8 @@ export function CounterReturnDialog({
   const [searchQuery, setSearchQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [bills, setBills] = useState<ReturnableBill[]>([]);
+  const [searched, setSearched] = useState(false);
+  const [searchError, setSearchError] = useState("");
   const initial = {
     selectedBill: null as ReturnableBill | null, returnItems: {} as Record<string, ReturnSelection>,
     refundMethod: "CASH" as "CASH" | "KHATA", reason: "",
@@ -82,30 +84,29 @@ export function CounterReturnDialog({
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSearch() {
-    if (!searchQuery.trim()) return;
+    if (!searchQuery.trim() || searching) return;
     setSearching(true);
+    setSearchError("");
+    setBills([]);
     try {
       const res = await searchReturnableBills(searchQuery.trim());
       if (res.ok) {
         setBills(res.data);
-        if (res.data.length === 0) {
-          toast.info(lang === "ne" ? "कुनै बिल भेटिएन।" : "No matching bills found.");
-        }
+        setSearched(true);
       } else {
-        toast.error(res.error);
+        setSearchError(res.error);
       }
     } catch {
-      toast.error("Failed to search bills.");
+      setSearchError(t("Couldn’t search bills. Try again.", "बिल खोज्न सकिएन। फेरि प्रयास गर्नुहोस्।"));
     } finally {
       setSearching(false);
     }
   }
 
   function handleSelectBill(bill: ReturnableBill) {
-    draft.set("selectedBill", bill);
-    const initial: Record<string, ReturnSelection> = {};
+    const selections: Record<string, ReturnSelection> = {};
     for (const item of bill.items) {
-      initial[item.productId] = {
+      selections[item.productId] = {
         productId: item.productId,
         quantity: 0,
         maxQuantity: item.quantity,
@@ -114,19 +115,15 @@ export function CounterReturnDialog({
         restock: true,
       };
     }
-    draft.set("returnItems", initial);
-    // If bill has a customer, default refund to Khata if customer has balance, or Cash
-    if (bill.customerId) {
-      draft.set("refundMethod", "KHATA");
-    } else {
-      draft.set("refundMethod", "CASH");
-    }
+    draft.update({ selectedBill: bill, returnItems: selections, refundMethod: bill.customerId ? "KHATA" : "CASH", reason: "" });
   }
 
   useEffect(() => {
     if (!isOpen) return;
     setSearchQuery("");
     setBills([]);
+    setSearched(false);
+    setSearchError("");
     setSearching(Boolean(initialBillId));
     if (!initialBillId) return;
 
@@ -135,9 +132,9 @@ export function CounterReturnDialog({
       if (!active) return;
       const bill = result.ok ? result.data.find((candidate) => candidate.id === initialBillId) : null;
       if (bill) handleSelectBill(bill);
-      else toast.error(t("Couldn’t open that bill.", "बिल खोल्न सकिएन।"));
+      else setSearchError(t("Couldn’t open that bill. Search for it below.", "बिल खोल्न सकिएन। तल खोज्नुहोस्।"));
     }).catch(() => {
-      if (active) toast.error(t("Couldn’t open that bill.", "बिल खोल्न सकिएन।"));
+      if (active) setSearchError(t("Couldn’t open that bill. Search for it below.", "बिल खोल्न सकिएन। तल खोज्नुहोस्।"));
     }).finally(() => {
       if (active) setSearching(false);
     });
@@ -145,9 +142,11 @@ export function CounterReturnDialog({
   }, [isOpen, initialBillId]);
 
   const selectedList = Object.values(returnItems).filter((item) => item.quantity > 0);
+  const invalidQuantity = Object.values(returnItems).some((item) => item.quantity < 0 || item.quantity > item.maxQuantity);
   const totalRefund = round2(selectedList.reduce((sum, item) => sum + round2(item.quantity * item.unitPrice), 0));
 
   async function handleSubmitReturn() {
+    if (submitting || invalidQuantity) return;
     if (selectedList.length === 0) {
       toast.error(lang === "ne" ? "फिर्ता गर्ने सामान छान्नुहोस्।" : "Select at least one item to return.");
       return;
@@ -214,7 +213,14 @@ export function CounterReturnDialog({
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
                   <Input
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    disabled={searching}
+                    aria-label={t("Search returnable bills", "फिर्ता गर्न मिल्ने बिल खोज्नुहोस्")}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setBills([]);
+                      setSearched(false);
+                      setSearchError("");
+                    }}
                     onKeyDown={(e) => e.key === "Enter" && handleSearch()}
                     placeholder={
                       lang === "ne"
@@ -225,11 +231,15 @@ export function CounterReturnDialog({
                     autoFocus
                   />
                 </div>
-                <Button onClick={handleSearch} disabled={searching}>
+                <Button onClick={handleSearch} disabled={searching || !searchQuery.trim()}>
                   {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
                   <span>{lang === "ne" ? "खोज्नुहोस्" : "Search"}</span>
                 </Button>
               </div>
+              {searchError && <p role="alert" className="text-sm text-destructive">{searchError}</p>}
+              {!searching && searched && !searchError && bills.length === 0 && (
+                <p role="status" className="text-sm text-ink-muted">{t("No matching bills. Try the receipt number or customer name.", "मिल्ने बिल भेटिएन। बिल नम्बर वा ग्राहकको नाम खोज्नुहोस्।")}</p>
+              )}
 
               {/* Bills List */}
               {bills.length > 0 && (
@@ -280,8 +290,8 @@ export function CounterReturnDialog({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                                                  }}
+                  disabled={submitting}
+                  onClick={() => draft.clear(initial)}
                   className="text-xs"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
@@ -317,7 +327,7 @@ export function CounterReturnDialog({
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                           {/* Restock Toggle */}
                           <label className="flex items-center gap-1.5 text-xs text-ink-muted cursor-pointer">
                             <input
@@ -338,17 +348,18 @@ export function CounterReturnDialog({
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
+                              aria-label={t(`Decrease return quantity for ${item.productName}`, `${item.productName} फिर्ता मात्रा घटाउनुहोस्`)}
                               onClick={() =>
                                 draft.set("returnItems", (prev) => ({
                                   ...prev,
                                   [item.productId]: {
                                     ...sel,
-                                    quantity: Math.max(0, round2(sel.quantity - 1)),
+                                    quantity: Math.min(sel.maxQuantity, Math.max(0, round2(sel.quantity - 1))),
                                     quantityText: undefined,
                                   },
                                 }))
                               }
-                              className="flex h-6 w-6 items-center justify-center rounded-md border border-border bg-surface-muted text-ink font-bold hover:bg-border"
+                              className="flex size-9 items-center justify-center rounded-md border border-border bg-surface-muted text-ink font-bold hover:bg-border"
                             >
                               -
                             </button>
@@ -359,12 +370,13 @@ export function CounterReturnDialog({
                               step="any"
                               inputMode="decimal"
                               aria-label={t(`Return quantity for ${item.productName}`, `${item.productName} फिर्ता मात्रा`)}
+                              aria-invalid={sel.quantity < 0 || sel.quantity > sel.maxQuantity}
                               value={sel.quantityText ?? sel.quantity}
                               onFocus={(event) => event.target.select()}
                               onChange={(event) => {
                                 const raw = event.target.value;
                                 const value = Number(raw);
-                                if (!Number.isFinite(value) || value < 0 || value > sel.maxQuantity) return;
+                                if (!Number.isFinite(value)) return;
                                 draft.set("returnItems", (previous) => ({
                                   ...previous,
                                   [item.productId]: { ...sel, quantity: round2(value), quantityText: raw },
@@ -374,17 +386,18 @@ export function CounterReturnDialog({
                             />
                             <button
                               type="button"
+                              aria-label={t(`Increase return quantity for ${item.productName}`, `${item.productName} फिर्ता मात्रा बढाउनुहोस्`)}
                               onClick={() =>
                                 draft.set("returnItems", (prev) => ({
                                   ...prev,
                                   [item.productId]: {
                                     ...sel,
-                                    quantity: Math.min(sel.maxQuantity, round2(sel.quantity + 1)),
+                                    quantity: Math.min(sel.maxQuantity, Math.max(0, round2(sel.quantity + 1))),
                                     quantityText: undefined,
                                   },
                                 }))
                               }
-                              className="flex h-6 w-6 items-center justify-center rounded-md border border-border bg-surface-muted text-ink font-bold hover:bg-border"
+                              className="flex size-9 items-center justify-center rounded-md border border-border bg-surface-muted text-ink font-bold hover:bg-border"
                             >
                               +
                             </button>
@@ -394,6 +407,9 @@ export function CounterReturnDialog({
                             <Amount value={sel.quantity * sel.unitPrice} size="sm" color="default" weight="bold" />
                           </div>
                         </div>
+                        {(sel.quantity < 0 || sel.quantity > sel.maxQuantity) && (
+                          <p role="alert" className="w-full text-xs text-destructive">{t(`Enter a quantity from 0 to ${sel.maxQuantity} ${item.unitName}.`, `० देखि ${sel.maxQuantity} ${item.unitName} सम्मको मात्रा लेख्नुहोस्।`)}</p>
+                        )}
                       </div>
                     );
                   })}
@@ -457,11 +473,11 @@ export function CounterReturnDialog({
           )}
         </div>
 
-        <DialogFooter showCloseButton>
+        <DialogFooter showCloseButton={!submitting}>
           {selectedBill && (
             <Button
               onClick={handleSubmitReturn}
-              disabled={submitting || selectedList.length === 0}
+              disabled={submitting || invalidQuantity || selectedList.length === 0}
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
               <span>
