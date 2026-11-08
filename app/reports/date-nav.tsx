@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,6 @@ import { describeRange, startOfToday, toDateKey } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 function key(date: Date) {
   return toDateKey(date);
@@ -36,6 +36,39 @@ function lastMonthRange(date: Date) {
 }
 
 export type ReportsView = { mode: "day"; dateKey: string } | { mode: "range"; fromKey: string; toKey: string };
+
+function RangeDates({ fromKey, toKey, todayKey, onApply }: {
+  fromKey: string;
+  toKey: string;
+  todayKey: string;
+  onApply: (from: string, to: string) => void;
+}) {
+  const { t } = useLanguage();
+  const [from, setFrom] = useState(fromKey);
+  const [to, setTo] = useState(toKey);
+  const reversed = Boolean(from && to && from > to);
+  return (
+    <form className="flex max-w-full flex-wrap items-end gap-2" onSubmit={(event) => {
+      event.preventDefault();
+      if (from && to && !reversed && to <= todayKey) onApply(from, to);
+    }}>
+      <label className="grid min-w-0 flex-1 gap-1 text-xs font-medium text-ink-muted sm:flex-none">
+        {t("From", "देखि")}
+        <Input type="date" aria-label={t("Range start", "अवधि सुरु")} max={todayKey} required value={from}
+          onInput={(event) => setFrom(event.currentTarget.value)} className="w-full min-w-0 sm:w-[150px]" />
+      </label>
+      <label className="grid min-w-0 flex-1 gap-1 text-xs font-medium text-ink-muted sm:flex-none">
+        {t("To", "सम्म")}
+        <Input type="date" aria-label={t("Range end", "अवधि अन्त्य")} max={todayKey} required value={to}
+          onInput={(event) => setTo(event.currentTarget.value)} className="w-full min-w-0 sm:w-[150px]" />
+      </label>
+      <Button type="submit" variant="outline" disabled={!from || !to || reversed || to > todayKey || (from === fromKey && to === toKey)}>
+        {t("Apply dates", "मिति लागू गर्नुहोस्")}
+      </Button>
+      {reversed && <p role="alert" className="w-full text-xs text-destructive">{t("The end date must be on or after the start date.", "अन्तिम मिति सुरु मिति वा त्यसपछि हुनुपर्छ।")}</p>}
+    </form>
+  );
+}
 
 /**
  * Reports navigation: day stepping (prev/next/pick/Today) plus range presets
@@ -116,16 +149,16 @@ export default function DateNav({ view, preserveClosing }: { view: ReportsView; 
   const prev = lastMonthRange(today);
 
   const presets = [
-    { label: "This week", from: thisWeekFrom, to: today },
-    { label: "This month", from: thisMonthFrom, to: today },
-    { label: "Last month", from: prev.from, to: prev.to },
-    { label: "Last 30 days", from: new Date(today.getTime() - 29 * 86400000), to: today },
+    { label: t("This week", "यो हप्ता"), from: thisWeekFrom, to: today },
+    { label: t("This month", "यो महिना"), from: thisMonthFrom, to: today },
+    { label: t("Last month", "गत महिना"), from: prev.from, to: prev.to },
+    { label: t("Last 30 days", "पछिल्ला ३० दिन"), from: new Date(today.getTime() - 29 * 86400000), to: today },
   ];
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="outline" onClick={() => goDay(today)}>
-        <X /> Day view
+      <Button variant="outline" onClick={() => goDay(to)}>
+        <X /> {t("Day view", "दैनिक दृश्य")}
       </Button>
       {presets.map((p) => {
         const active = key(p.from) === view.fromKey && key(p.to) === view.toKey;
@@ -140,26 +173,8 @@ export default function DateNav({ view, preserveClosing }: { view: ReportsView; 
           </Button>
         );
       })}
-      <div className="flex items-center gap-1.5">
-        <Input
-          type="date"
-          value={view.fromKey}
-          max={view.toKey}
-          onChange={(e) => e.target.value && goRange(new Date(e.target.value + "T00:00:00"), to)}
-          aria-label="Range start"
-          className="w-[150px]"
-        />
-        <span className="text-sm text-muted-foreground">→</span>
-        <Input
-          type="date"
-          value={view.toKey}
-          min={view.fromKey}
-          max={key(today)}
-          onChange={(e) => e.target.value && goRange(from, new Date(e.target.value + "T00:00:00"))}
-          aria-label="Range end"
-          className="w-[150px]"
-        />
-      </div>
+      <RangeDates key={view.fromKey + view.toKey} fromKey={view.fromKey} toKey={view.toKey} todayKey={key(today)}
+        onApply={(start, end) => router.push(`/reports?from=${start}&to=${end}${closingQuery}`)} />
       <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted sm:ml-auto">
         <span className="font-medium text-ink">
           {t("Showing", "देखाइँदै")} {describeRange(view.fromKey, view.toKey)}
