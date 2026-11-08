@@ -93,12 +93,19 @@ test("bulk products keep carton quantities in the entry table after reload", asy
   await cell("Product").fill("KitKat");
   await cell("Buy each (Rs.)").fill("35");
   await cell("Sell each (Rs.)").fill("50");
+  await page.getByRole("button", { name: "Add carton or pack details" }).click();
   await cell("Pieces per pack").fill("24");
   await cell("Opening stock").fill("5");
   const stockUnit = table.getByRole("combobox", { name: "Row 1, Stock unit", exact: true });
   await stockUnit.click();
   await page.getByRole("option", { name: "Carton", exact: true }).click();
   await expect(cell("Sell / pack (Rs.)")).toHaveAttribute("placeholder", "1200");
+  await expect(table.getByText("120 pcs total", { exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(cell("Opening stock")).toBeVisible();
+  expect(await table.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1366, height: 850 });
 
   await page.reload();
   await openBulk();
@@ -110,4 +117,34 @@ test("bulk products keep carton quantities in the entry table after reload", asy
   await expect(cell("Product", 2)).toBeFocused();
   await page.getByRole("button", { name: "Save products", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: "KitKat" }).getByText("120 pcs", { exact: true })).toBeVisible();
+});
+
+test("receive stock without a supplier and find both receipts in history", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/inventory");
+  const name = `Receive test ${Date.now()}`;
+  const openReceipt = () => page.getByRole("button", { name: "Receive delivery", exact: true }).click();
+  await openReceipt();
+  await page.getByRole("combobox", { name: "Product 1", exact: true }).fill(name);
+  await page.getByRole("spinbutton", { name: "Quantity", exact: true }).fill("10");
+  await page.getByRole("spinbutton", { name: "Retail per unit (Rs.)", exact: true }).fill("50");
+  await page.getByRole("button", { name: "Save stock", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Receive a delivery" })).toBeHidden();
+
+  await openReceipt();
+  await page.getByRole("combobox", { name: "Product 1", exact: true }).fill(name);
+  await page.getByRole("option", { name, exact: true }).click();
+  const quantity = page.getByRole("spinbutton", { name: "Quantity", exact: true });
+  await expect(quantity).toBeFocused();
+  await quantity.fill("5");
+  await expect(page.getByText("On hand 10 pcs · Receiving 5 pcs")).toBeVisible();
+  await quantity.press("Enter");
+  await expect(page.getByRole("combobox", { name: "Product 2", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Save stock", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Receive a delivery" })).toBeHidden();
+
+  await page.goto(`/inventory/history?q=${encodeURIComponent(name)}`);
+  const receipts = page.getByRole("list", { name: "Stock movement history" }).getByRole("listitem").filter({ hasText: name });
+  await expect(receipts).toHaveCount(2);
+  await expect(receipts.first()).toContainText("+5 pcs");
 });

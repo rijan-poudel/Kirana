@@ -799,6 +799,7 @@ export async function receiveStock(
     note?: string | null;
     supplierId?: string | null;
     supplierBillNo?: string | null;
+    operationId?: string;
     bill?: { operationId: string; raw?: string; total?: number };
 
   },
@@ -815,8 +816,12 @@ export async function receiveStock(
     const supplierBillNo = (batch?.supplierBillNo ?? "").trim() || null;
 
     const bill = batch?.bill;
+    const operationId = bill?.operationId ?? batch?.operationId;
     if (bill && (!supplierId || !/^[a-f0-9]{32}$/.test(bill.operationId))) {
       throw new Error("Choose a supplier before saving a purchase bill.");
+    }
+    if (operationId !== undefined && !/^[a-f0-9]{32}$/.test(operationId)) {
+      throw new Error("Invalid delivery receipt ID.");
     }
     if (bill?.raw && bill.raw.length > 16_000) throw new Error("That QR is too long.");
     const qr = bill?.raw ? parseVatQr(bill.raw) : null;
@@ -825,7 +830,7 @@ export async function receiveStock(
     if (bill?.total !== undefined && (!Number.isFinite(bill.total) || bill.total < 0)) {
       throw new Error("Enter a valid bill total.");
     }
-    const fingerprint = bill ? createHash("sha256").update(JSON.stringify([items, batch])).digest("hex") : null;
+    const fingerprint = operationId ? createHash("sha256").update(JSON.stringify([items, batch])).digest("hex") : null;
     const receive = (billNumber?: string) => prisma.$transaction(async (tx) => {
       let received = 0;
       let newProducts = 0;
@@ -835,8 +840,8 @@ export async function receiveStock(
         ? await tx.supplier.findUnique({ where: { id: supplierId }, select: { id: true, name: true } })
         : null;
       if (supplierId && !supplier) throw new Error("That supplier no longer exists.");
-      const previous = bill ? await tx.stockMove.findUnique({
-        where: { id: bill.operationId }, select: { refType: true, refId: true },
+      const previous = operationId ? await tx.stockMove.findUnique({
+        where: { id: operationId }, select: { refType: true, refId: true },
       }) : null;
       if (previous) {
         if (previous.refType !== "DELIVERY_RECEIPT" || previous.refId !== fingerprint) {
@@ -878,8 +883,8 @@ export async function receiveStock(
       }
 
       for (const [index, raw] of items.entries()) {
-        const receiptRef = index === 0 && bill ? {
-          id: bill.operationId, refType: "DELIVERY_RECEIPT", refId: fingerprint,
+        const receiptRef = index === 0 && operationId ? {
+          id: operationId, refType: "DELIVERY_RECEIPT", refId: fingerprint,
         } : {};
         const displayName = (raw.name ?? "").trim() || "Unknown product";
         const quantity = Number(raw.quantity);
@@ -923,7 +928,7 @@ export async function receiveStock(
               supplierBillNo: moveBillNo,
               purchaseBillId,
               ...receiptRef,
-              costTotal: costTotalFor(moveSupplierId, raw.costTotal),
+              costTotal: round2(costTotal) || null,
             },
           });
 
@@ -990,9 +995,9 @@ export async function receiveStock(
                   quantity,
                   supplierId: moveSupplierId,
                   supplierBillNo: moveBillNo,
-              purchaseBillId,
-              ...receiptRef,
-                  costTotal: costTotalFor(moveSupplierId, raw.costTotal),
+                  purchaseBillId,
+                  ...receiptRef,
+                  costTotal: newCost || null,
                 },
               },
             },

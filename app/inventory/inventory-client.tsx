@@ -44,6 +44,7 @@ import { ReceiveDeliveryDialog } from "./receive-delivery-dialog";
 import { ProductDialog } from "./product-dialog";
 import { StockAdjustDialog } from "./stock-adjust-dialog";
 import { BarcodeLabelsDialog } from "./barcode-labels-dialog";
+import ScanDialog from "@/app/scan-dialog";
 import { Tag } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -71,9 +72,10 @@ export default function InventoryClient({
   const { lang, t } = useLanguage();
 
   const [query, setQuery] = useState(initialSearch || "");
+  const [scannedBarcode, setScannedBarcode] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
-  const [stockFilter, setStockFilter] = useState<"all" | "ok" | "low" | "out" | "expiring">(
-    (["all", "ok", "low", "out", "expiring"].includes(initialFilter)
+  const [stockFilter, setStockFilter] = useState<"all" | "ok" | "low" | "out" | "expiring" | "restock">(
+    (["all", "ok", "low", "out", "expiring", "restock"].includes(initialFilter)
       ? initialFilter
       : "all") as any
   );
@@ -81,6 +83,7 @@ export default function InventoryClient({
   // Dialog targets
   const [deliveryOpen, setDeliveryOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [stockScanOpen, setStockScanOpen] = useState(false);
   const [productFormTarget, setProductFormTarget] = useState<"new" | ProductCardData | null>(null);
   const [stockAdjustTarget, setStockAdjustTarget] = useState<{ product: ProductCardData; workflow: "receive" | "adjust" } | null>(null);
   const [labelsDialogOpen, setLabelsDialogOpen] = useState(false);
@@ -147,10 +150,12 @@ export default function InventoryClient({
     const q = query.trim().toLowerCase();
     const in15Days = Date.now() + 15 * 86400000;
     return products.filter((p) => {
+      if (scannedBarcode && p.barcode !== scannedBarcode) return false;
       if (selectedCategory !== "all" && p.category !== selectedCategory) return false;
       if (stockFilter === "low" && (p.stockQuantity > p.lowStockAt || p.stockQuantity <= 0)) return false;
       if (stockFilter === "out" && p.stockQuantity > 0) return false;
       if (stockFilter === "ok" && p.stockQuantity <= p.lowStockAt) return false;
+      if (stockFilter === "restock" && p.stockQuantity > 0 && p.stockQuantity > p.lowStockAt) return false;
       if (stockFilter === "expiring") {
         if (!p.expiryDate) return false;
         if (new Date(p.expiryDate).getTime() > in15Days) return false;
@@ -163,7 +168,18 @@ export default function InventoryClient({
         (p.barcode ?? "").toLowerCase().includes(q)
       );
     });
-  }, [products, selectedCategory, stockFilter, query]);
+  }, [products, scannedBarcode, selectedCategory, stockFilter, query]);
+
+  function changeStockSearch(value: string) {
+    setQuery(value);
+    setScannedBarcode("");
+  }
+
+  function clearStockFilters() {
+    changeStockSearch("");
+    setStockFilter("all");
+    setSelectedCategory("all");
+  }
 
   async function handleDeleteProduct(p: ProductCardData) {
     if (!confirm(lang === "ne" ? `के तपाईं ${p.name} क्याटलगबाट मेटाउन चाहनुहुन्छ?` : `Delete ${p.name} from inventory?`)) return;
@@ -326,40 +342,25 @@ export default function InventoryClient({
           <span>{lang === "ne" ? "बारकोड स्टिकर" : "Print Labels"}</span>
         </Button>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div
+          <StatCard
+            label={lang === "ne" ? "कुल सामान संख्या" : "Total Products"}
+            value={`${totalProducts} Items`}
+            subtitle={`${existingCategories.length} Categories`}
+            icon={Boxes}
+            variant="default"
+            onClick={clearStockFilters}
+          />
+          <StatCard
+            label={lang === "ne" ? "कम / सकिएको स्टक" : "Stock Alerts"}
+            value={`${lowStockProducts + outOfStockProducts} Items`}
+            subtitle={`${outOfStockProducts} Out of stock, ${lowStockProducts} Low`}
+            icon={TriangleAlert}
+            variant={lowStockProducts + outOfStockProducts > 0 ? "warning" : "success"}
             onClick={() => {
-              setStockFilter("all");
-              setSelectedCategory("all");
-              setQuery("");
+              clearStockFilters();
+              setStockFilter("restock");
             }}
-            className="cursor-pointer transition-transform hover:scale-[1.01] active:scale-[0.99]"
-            title="Click to reset filters and view all products"
-          >
-            <StatCard
-              label={lang === "ne" ? "कुल सामान संख्या" : "Total Products"}
-              value={`${totalProducts} Items`}
-              subtitle={`${existingCategories.length} Categories`}
-              icon={Boxes}
-              variant="default"
-            />
-          </div>
-          <div
-            onClick={() => {
-              setStockFilter(
-                stockFilter === "low" ? "out" : stockFilter === "out" ? "all" : "low"
-              );
-            }}
-            className="cursor-pointer transition-transform hover:scale-[1.01] active:scale-[0.99]"
-            title="Click to filter by low stock or out of stock"
-          >
-            <StatCard
-              label={lang === "ne" ? "कम / सकिएको स्टक" : "Stock Alerts"}
-              value={`${lowStockProducts + outOfStockProducts} Items`}
-              subtitle={`${outOfStockProducts} Out of stock, ${lowStockProducts} Low`}
-              icon={TriangleAlert}
-              variant={lowStockProducts + outOfStockProducts > 0 ? "warning" : "success"}
-            />
-          </div>
+          />
           <StatCard
             label={lang === "ne" ? "कुल खुद्रा स्टक मूल्य" : "Retail Valuation"}
             value={<Amount value={totalRetailValuation} size="xl" color="brand" weight="bold" />}
@@ -381,29 +382,36 @@ export default function InventoryClient({
       <div className="flex flex-col gap-3 rounded-[24px] border border-border bg-surface p-3 sm:p-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Search Box */}
-          <div className="relative flex-1 min-w-[240px]">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
-            <input
-              type="text"
-              aria-label={lang === "ne" ? "सामान खोज्नुहोस्" : "Search stock"}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={
-                lang === "ne"
-                  ? "सामानको नाम, बारकोड वा वर्ग खोज्नुहोस्..."
-                  : "Search products by name, barcode or category..."
-              }
-              className="h-10 w-full rounded-full border border-border bg-surface-muted/50 pl-10 pr-9 text-xs font-semibold text-ink placeholder:text-ink-muted/60 transition-all outline-none focus:border-brand focus:bg-surface focus:ring-3 focus:ring-brand/20"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
+          <div className="flex w-full min-w-0 items-center gap-2 lg:w-auto lg:flex-1">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
+              <input
+                type="text"
+                aria-label={lang === "ne" ? "सामान खोज्नुहोस्" : "Search stock"}
+                value={query}
+                onChange={(e) => changeStockSearch(e.target.value)}
+                placeholder={
+                  lang === "ne"
+                    ? "सामानको नाम, बारकोड वा वर्ग खोज्नुहोस्..."
+                    : "Search products by name, barcode or category..."
+                }
+                className="h-10 w-full rounded-full border border-border bg-surface-muted/50 pl-10 pr-9 text-xs font-semibold text-ink placeholder:text-ink-muted/60 transition-all outline-none focus:border-brand focus:bg-surface focus:ring-3 focus:ring-brand/20"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => changeStockSearch("")}
+                  aria-label={lang === "ne" ? "खोज हटाउनुहोस्" : "Clear stock search"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            <Button variant="outline" size="icon" aria-label={lang === "ne" ? "बारकोडबाट सामान खोज्नुहोस्" : "Find stock by barcode"}
+              title={lang === "ne" ? "बारकोडबाट सामान खोज्नुहोस्" : "Find stock by barcode"} onClick={() => setStockScanOpen(true)}>
+              <Camera size={16} />
+            </Button>
           </div>
 
           {/* Stock Level Chips */}
@@ -411,6 +419,9 @@ export default function InventoryClient({
             <Chip pressed={stockFilter === "all"} onClick={() => setStockFilter("all")}>
               {lang === "ne" ? "सबै" : "All"} ({products.length})
             </Chip>
+            {stockFilter === "restock" && <Chip pressed tone="danger" onClick={() => setStockFilter("all")}>
+              {lang === "ne" ? "थप्नुपर्ने स्टक" : "Needs restock"} ({lowStockProducts + outOfStockProducts})
+            </Chip>}
             <Chip pressed={stockFilter === "ok"} onClick={() => setStockFilter("ok")}>
               {lang === "ne" ? "स्टकमा छ" : "In Stock"}
             </Chip>
@@ -459,6 +470,17 @@ export default function InventoryClient({
         </div>
       </div>
 
+      {products.length > 0 && (query || stockFilter !== "all" || selectedCategory !== "all") && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-ink-muted" role="status">
+            {lang === "ne" ? `${products.length} मध्ये ${filteredProducts.length} सामान` : `Showing ${filteredProducts.length} of ${products.length} products`}
+          </p>
+          <Button variant="ghost" size="sm" onClick={clearStockFilters}>
+            {lang === "ne" ? "फिल्टर हटाउनुहोस्" : "Clear filters"}
+          </Button>
+        </div>
+      )}
+
       {filteredProducts.length > 0 && (
         <ul aria-label={lang === "ne" ? "सामानको स्टक" : "Product stock"} className="space-y-2 md:hidden">
           {filteredProducts.map((product) => (
@@ -467,6 +489,9 @@ export default function InventoryClient({
                 <div className="min-w-0">
                   <h2 className="font-semibold text-ink [overflow-wrap:anywhere]">{product.name}</h2>
                   <p className="text-xs text-ink-muted">{product.category}</p>
+                  {product.units.length > 0 && <p className="mt-1 break-words text-xs text-ink-muted">
+                    {product.units.map((unit) => `${unit.name} × ${unit.factor}`).join(" · ")}
+                  </p>}
                 </div>
                 {stockBalance(product)}
               </div>
@@ -479,6 +504,13 @@ export default function InventoryClient({
       <div className={filteredProducts.length > 0 ? "hidden md:block" : undefined}>
         <DataTable
           data={filteredProducts}
+          emptyIcon={<Package />}
+          emptyTitle={products.length ? (lang === "ne" ? "मिल्ने सामान भेटिएन" : "No matching products") : (lang === "ne" ? "स्टक सूची खाली छ" : "Stock is empty")}
+          emptyDescription={products.length ? (lang === "ne" ? "खोज वा फिल्टर परिवर्तन गर्नुहोस्।" : "Try another search or clear the filters.") : (lang === "ne" ? "सुरु गर्न सामान थप्नुहोस्।" : "Add your first product or enter a batch.")}
+          emptyAction={products.length ? undefined : <>
+            <Button onClick={() => setProductFormTarget("new")}>{lang === "ne" ? "एउटा सामान थप्नुहोस्" : "Add one product"}</Button>
+            <Button variant="outline" onClick={() => setBulkOpen(true)}>{lang === "ne" ? "धेरै सामान थप्नुहोस्" : "Add multiple products"}</Button>
+          </>}
           keyExtractor={(p) => p.id}
           caption="Kirana Product Catalog and Stock"
           columns={[
@@ -579,6 +611,12 @@ export default function InventoryClient({
       </div>
 
       {/* ── DIALOGS ── */}
+      {stockScanOpen && <ScanDialog open onOpenChange={setStockScanOpen} onDetected={(code) => {
+        clearStockFilters();
+        setQuery(code);
+        setScannedBarcode(code);
+        setStockScanOpen(false);
+      }} />}
       {deliveryOpen && <ReceiveDeliveryDialog products={products} suppliers={suppliers}
         onClose={() => setDeliveryOpen(false)} onSaved={() => router.refresh()} />}
       <ProductDialog

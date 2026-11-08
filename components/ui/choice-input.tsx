@@ -5,7 +5,7 @@ import { Combobox } from "@base-ui/react/combobox";
 import { ChevronDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
 
-export function ChoiceInput({ id, value, onChange, options, label, placeholder, disabled }: {
+export function ChoiceInput({ id, value, onChange, options, label, placeholder, disabled, matchesOption, autoFocus }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
@@ -13,11 +13,13 @@ export function ChoiceInput({ id, value, onChange, options, label, placeholder, 
   label?: string;
   placeholder?: string;
   disabled?: boolean;
+  matchesOption?: (option: string, term: string) => boolean;
+  autoFocus?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const term = value.trim().toLowerCase();
   const exact = options.find((option) => option.toLowerCase() === term);
-  const matches = options.filter((option) => !editing || option.toLowerCase().includes(term));
+  const matches = options.filter((option) => !editing || option.toLowerCase().includes(term) || matchesOption?.(option, term));
   const create = Boolean(term && !exact);
   if (editing && exact) {
     matches.splice(matches.indexOf(exact), 1);
@@ -43,7 +45,7 @@ export function ChoiceInput({ id, value, onChange, options, label, placeholder, 
       }}
     >
       <Combobox.InputGroup className="relative">
-        <Combobox.Input id={id} aria-label={label} placeholder={placeholder} render={<Input className="pr-10" />} />
+        <Combobox.Input id={id} aria-label={label} placeholder={placeholder} autoFocus={autoFocus} render={<Input className="pr-10" />} />
         <Combobox.Trigger tabIndex={-1} aria-label={label ? `Show ${label.toLowerCase()} options` : "Show options"} className="absolute inset-y-0 right-0 grid w-10 place-items-center text-ink-muted">
           <ChevronDown size={16} />
         </Combobox.Trigger>

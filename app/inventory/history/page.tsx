@@ -92,6 +92,7 @@ export default async function StockHistoryPage({ searchParams }: {
         supplierName: move.supplier?.name ?? null,
         supplierBillNo: move.supplierBillNo,
         purchaseBillId: move.purchaseBillId,
+        costTotal: move.costTotal,
         createdAt: move.createdAt.toISOString(),
       }))} />
       {(page > 1 || rows.length > PAGE_SIZE) && (

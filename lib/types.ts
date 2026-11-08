@@ -252,6 +252,7 @@ export type StockMoveData = {
   supplierName: string | null; // set on PURCHASE rows bought from a supplier
   purchaseBillId?: string | null;
   supplierBillNo: string | null;
+  costTotal?: number | null;
   createdAt: string;
 };
 
