@@ -271,7 +271,9 @@ export function ReceiveDeliveryDialog({ products, suppliers, onClose, onSaved }:
           </fieldset>
           {!supplierId && hasBillDetails && <p className="text-sm text-ink-muted">Choose a supplier to save the bill details.</p>}
           {activeLines.some((line) => line.name.trim() && !(Number(line.cost) > 0)) && (
-            <p className="text-sm text-ink-muted">Items without a purchase cost are recorded with unknown cost.</p>
+            <p className="rounded-lg border border-status-warning-border bg-status-warning-bg p-2.5 text-sm text-status-warning-text">
+              Items saved without a purchase cost stay in Stock, but sales are paused until their cost is entered.
+            </p>
           )}
           {error && invalidItem === null && <p role="alert" className="text-destructive">{error}</p>}
           <DialogFooter showCloseButton={!saving} className="sticky -bottom-6 z-10 bg-surface">
