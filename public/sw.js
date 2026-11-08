@@ -1,13 +1,13 @@
 /* Milan Grocery service worker — the offline shell.
  *
  * Deliberately tiny and conservative:
- *  - static build assets and the app icon: cache-first (they are content-hashed);
+ *  - content-hashed static build assets and the app icon: cache-first;
  *  - page navigations: network-first, falling back to a friendly /offline page
  *    when the shop PC is unreachable — never serving a stale billing screen;
  *  - /api/* and everything else: untouched, so books data is never cached.
  */
 const CACHE_PREFIX = "milan-grocery-";
-const CACHE = CACHE_PREFIX + "v2";
+const CACHE = CACHE_PREFIX + "v3";
 const OFFLINE_URL = "/offline";
 
 self.addEventListener("install", (event) => {
@@ -35,7 +35,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return; // books data — never cached
 
-  if (url.pathname.startsWith("/_next/static/") || url.pathname === "/icon.svg") {
+  const hashedAsset = url.pathname.startsWith("/_next/static/") && /[.-][a-f\d]{8,}\.[a-z\d]+$/i.test(url.pathname);
+  if (hashedAsset || url.pathname === "/icon.svg") {
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE).catch(() => null);

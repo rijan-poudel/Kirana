@@ -1,6 +1,24 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Offline & Zero-External-Asset Verification", () => {
+  test("bypasses cached scripts without a content hash", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+
+    const status = await page.evaluate(async () => {
+      const cache = await caches.open("milan-grocery-v3");
+      const script = "/_next/static/qa-unhashed.js";
+      await cache.put(script, new Response("old script", { status: 200 }));
+      try {
+        return (await fetch(script)).status;
+      } finally {
+        await cache.delete(script);
+      }
+    });
+
+    expect(status).toBe(404);
+  });
+
   test("shows a recovery page when the shop PC is unreachable and retries when it reconnects", async ({ page, context }) => {
     await page.goto("/");
     await page.evaluate(() => navigator.serviceWorker.ready);
