@@ -800,6 +800,7 @@ export async function receiveStock(
     supplierId?: string | null;
     supplierBillNo?: string | null;
     operationId?: string;
+    useCurrentCost?: boolean;
     bill?: { operationId: string; raw?: string; total?: number };
 
   },
@@ -911,6 +912,10 @@ export async function receiveStock(
           if (!Number.isFinite(costTotal) || costTotal < 0) {
             throw new Error(`Cost for “${displayName}” must be zero or more.`);
           }
+          const costEstimate = batch?.useCurrentCost === true && raw.costTotal === undefined && product.costPrice > 0;
+          const movementNote = costEstimate
+            ? [note, `Stock cost estimated at ${formatNPR(product.costPrice)} per ${product.baseUnit}. Purchase cost not entered.`].filter(Boolean).join(" · ")
+            : stockCostNote(note, landedCost);
 
           await tx.product.update({
             where: { id: product.id },
@@ -921,7 +926,7 @@ export async function receiveStock(
               productId: product.id,
               delta,
               reason: "PURCHASE",
-              note: stockCostNote(note, landedCost),
+              note: movementNote,
               unitName,
               quantity,
               supplierId: moveSupplierId,
@@ -938,7 +943,7 @@ export async function receiveStock(
               : weightedStockCost(product.stockQuantity, product.costPrice, delta, round2(round2(costTotal) + landedCost));
             await tx.product.update({ where: { id: product.id }, data: { costPrice: newCost } });
             payableAdded += costTotalFor(moveSupplierId, costTotal) ?? 0;
-          } else if (product.costPrice > 0) {
+          } else if (product.costPrice > 0 && !costEstimate) {
             await tx.product.update({ where: { id: product.id }, data: { costPrice: 0 } });
           }
 

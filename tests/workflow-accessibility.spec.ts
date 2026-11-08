@@ -128,6 +128,8 @@ test("receive stock without a supplier and find both receipts in history", async
   await page.getByRole("combobox", { name: "Product 1", exact: true }).fill(name);
   await page.getByRole("spinbutton", { name: "Quantity", exact: true }).fill("10");
   await page.getByRole("spinbutton", { name: "Retail per unit (Rs.)", exact: true }).fill("50");
+  await page.getByText("Add purchase cost", { exact: true }).click();
+  await page.getByRole("spinbutton", { name: "Total cost for this item (Rs.)", exact: true }).fill("100");
   await page.getByRole("button", { name: "Save stock", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Receive a delivery" })).toBeHidden();
 
@@ -140,6 +142,7 @@ test("receive stock without a supplier and find both receipts in history", async
   await expect(page.getByText("On hand 10 pcs · Receiving 5 pcs")).toBeVisible();
   await quantity.press("Enter");
   await expect(page.getByRole("combobox", { name: "Product 2", exact: true })).toBeFocused();
+  await page.getByRole("checkbox", { name: /Use existing stock costs as estimates/ }).check();
   await page.getByRole("button", { name: "Save stock", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Receive a delivery" })).toBeHidden();
 
@@ -147,4 +150,5 @@ test("receive stock without a supplier and find both receipts in history", async
   const receipts = page.getByRole("list", { name: "Stock movement history" }).getByRole("listitem").filter({ hasText: name });
   await expect(receipts).toHaveCount(2);
   await expect(receipts.first()).toContainText("+5 pcs");
+  await expect(receipts.first()).toContainText("Stock cost estimated");
 });

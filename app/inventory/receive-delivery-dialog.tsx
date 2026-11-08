@@ -22,6 +22,7 @@ import { parseVatQr } from "@/lib/vat-qr";
 
 const emptyLine = { name: "", quantity: "", unit: "", cost: "", retail: "" };
 const initial = { supplierId: "", number: "", raw: "", total: "", lines: [emptyLine], operationId: "" };
+type DeliveryDraft = typeof initial & { useCurrentCost?: boolean };
 const MAX_ITEMS = 50;
 
 function hasItemDetails(line: typeof emptyLine) {
@@ -46,8 +47,8 @@ export function ReceiveDeliveryDialog({ products, suppliers, onClose, onSaved }:
       : product.name,
     product,
   ]));
-  const draft = useEntryDraft("receive-delivery", initial);
-  const { supplierId, number, raw, total, lines, operationId } = draft.value;
+  const draft = useEntryDraft<DeliveryDraft>("receive-delivery", initial);
+  const { supplierId, number, raw, total, lines, operationId, useCurrentCost } = draft.value;
   const [scan, setScan] = useState(false);
   const [scanItem, setScanItem] = useState<number | null>(null);
   const [showBillDetails, setShowBillDetails] = useState(false);
@@ -67,6 +68,11 @@ export function ReceiveDeliveryDialog({ products, suppliers, onClose, onSaved }:
     return productByName.get(value.trim()) ?? productByBarcode.get(value.trim()) ?? products.find((item) =>
       nameCounts.get(name) === 1 && item.name.toLowerCase() === name);
   }
+
+  const missingCosts = activeLines.filter((line) => line.name.trim() && !(Number(line.cost) > 0));
+  const canEstimateCost = (line: typeof emptyLine) => !line.cost.trim() && (findProduct(line.name)?.costPrice ?? 0) > 0;
+  const canEstimateAnyCost = missingCosts.some(canEstimateCost);
+  const unknownCosts = missingCosts.some((line) => !useCurrentCost || !canEstimateCost(line));
 
   function setLine(index: number, change: Partial<typeof emptyLine>) {
     draft.update({ ...draft.value, lines: lines.map((line, row) => index === row ? { ...line, ...change } : line) });
@@ -122,7 +128,8 @@ export function ReceiveDeliveryDialog({ products, suppliers, onClose, onSaved }:
         supplierId,
         supplierBillNo: number,
         bill: { operationId: attemptId, raw, total: total.trim() ? Number(total) : undefined },
-      } : { operationId: attemptId });
+        ...(useCurrentCost ? { useCurrentCost: true } : {}),
+      } : { operationId: attemptId, ...(useCurrentCost ? { useCurrentCost: true } : {}) });
       if (!result.ok) return setError(result.error);
       draft.clear(initial);
       toast.success(supplierId ? "Stock and purchase bill saved." : "Stock received. See Stock history for the receipt.");
@@ -270,7 +277,17 @@ export function ReceiveDeliveryDialog({ products, suppliers, onClose, onSaved }:
             </div>
           </fieldset>
           {!supplierId && hasBillDetails && <p className="text-sm text-ink-muted">Choose a supplier to save the bill details.</p>}
-          {activeLines.some((line) => line.name.trim() && !(Number(line.cost) > 0)) && (
+          {canEstimateAnyCost && (
+            <label className="flex items-start gap-2 rounded-lg border border-border p-2.5 text-sm">
+              <input type="checkbox" checked={useCurrentCost === true} disabled={saving} className="mt-0.5 size-4 shrink-0 accent-brand"
+                onChange={(event) => draft.set("useCurrentCost", event.target.checked)} />
+              <span>
+                <strong>Use existing stock costs as estimates</strong>
+                <span className="block text-xs text-ink-muted">Applies to items with a known stock cost and a blank purchase cost. Estimates appear in Stock History and don’t add to the supplier balance.</span>
+              </span>
+            </label>
+          )}
+          {unknownCosts && (
             <p className="rounded-lg border border-status-warning-border bg-status-warning-bg p-2.5 text-sm text-status-warning-text">
               Items saved without a purchase cost stay in Stock, but sales are paused until their cost is entered.
             </p>
