@@ -295,7 +295,7 @@ export function ReceiveDeliveryDialog({ products, suppliers, onClose, onSaved }:
           {error && invalidItem === null && <p role="alert" className="text-destructive">{error}</p>}
           <DialogFooter showCloseButton={!saving} className="sticky -bottom-6 z-10 bg-surface">
             <span className="self-center text-sm text-ink-muted sm:mr-auto">{itemCount} {itemCount === 1 ? "item" : "items"} to receive</span>
-            <Button type="submit" disabled={saving || !activeLines.length || (!supplierId && hasBillDetails)}>
+            <Button type="submit" aria-busy={saving} disabled={saving || !activeLines.length || (!supplierId && hasBillDetails)}>
               {saving ? "Saving…" : supplierId ? "Save stock and bill" : "Save stock"}
             </Button>
           </DialogFooter>

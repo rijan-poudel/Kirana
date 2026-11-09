@@ -321,7 +321,7 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
               {kind === "products" && <Button type="button" variant="ghost" disabled={saving} onClick={() => { setPasteMode(!pasteMode); setPasteReview(null); setError(""); setErrorRow(null); }}>
                 {pasteMode ? "Back to table" : pasted.trim() ? "Open pasted draft" : "Paste from spreadsheet"}
               </Button>}
-              <Button type="submit" disabled={saving || !hasRows}>{saving ? "Saving…" : pasteMode && !pasteReview ? "Review rows" : `Save ${kind}`}</Button>
+              <Button type="submit" aria-busy={saving} disabled={saving || !hasRows}>{saving ? "Saving…" : pasteMode && !pasteReview ? "Review rows" : `Save ${kind}`}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

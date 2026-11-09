@@ -1099,6 +1099,7 @@ export function PaymentPanel({
             )}
             <Button
               size="lg"
+              aria-busy={loading}
               disabled={
                 loading || pricingBlocked ||
                 ((paymentMethod === "UDHARO" || (paymentMethod === "CASH" && udharoAdded > 0)) && !selectedCustomerId) ||

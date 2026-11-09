@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import { pillControl, pillTrack } from "@/lib/pill-styles";
+import { pillControl, pillTrack, pressFeedback } from "@/lib/pill-styles";
 import { cn } from "@/lib/utils";
 
 /* ── Chip — the one filter/category pill ───────────────────────────────────
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
    pressed chips fill with brand deep green. `tone="danger"` keeps a filter
    legible when it means "something needs attention" (e.g. Overdue). */
 const chipVariants = cva(
-  [pillControl, "inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap transition-colors select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0"],
+  [pillControl, pressFeedback, "inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0"],
   {
     variants: {
       pressed: {
@@ -121,8 +121,9 @@ function SegmentedItem({
       aria-checked={checked ?? false}
       tabIndex={checked ? 0 : -1}
       className={cn(
-        "inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap transition-colors select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+        "inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
         pillControl,
+        pressFeedback,
         checked
           ? "bg-brand text-brand-foreground shadow-xs"
           : "text-ink-muted hover:bg-surface hover:text-ink",
