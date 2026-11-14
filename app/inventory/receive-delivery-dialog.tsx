@@ -1,5 +1,7 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
+
 import { useId, useState } from "react";
 import { Camera, Plus, ScanLine, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -144,17 +146,18 @@ export function ReceiveDeliveryDialog({ products, suppliers, onClose, onSaved }:
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
-      <DialogContent glance>
-        <form className="space-y-5" onSubmit={save}>
-          <DialogHeader>
+      <DialogContent glance="workspace">
+        <form className="bulk-entry-workspace" onSubmit={save}>
+          <DialogHeader className="bulk-entry-header">
             <DialogTitle>Receive a delivery</DialogTitle>
             <DialogDescription>Find or scan each product and enter what arrived. Add supplier or bill details when you have them.</DialogDescription>
           </DialogHeader>
+          <div className="delivery-entry-body">
           {draft.saved && <Button type="button" variant="outline" onClick={() => {
             setShowBillDetails(Boolean(draft.saved?.supplierId || draft.saved?.number || draft.saved?.raw || draft.saved?.total));
             draft.resume();
           }}>Continue draft</Button>}
-          <fieldset disabled={saving} className="space-y-5">
+          <fieldset disabled={saving} className="min-w-0 space-y-5">
             <div className="space-y-3">
               <h3 className="font-semibold">Items received</h3>
               {lines.map((line, index) => {
@@ -164,9 +167,9 @@ export function ReceiveDeliveryDialog({ products, suppliers, onClose, onSaved }:
                 const isNew = !product && Boolean(line.name.trim());
                 const rowId = `${id}-${index}`;
                 return (
-                  <div key={index} className="space-y-3 rounded-xl border border-border p-3">
+                  <div key={index} className="min-w-0 space-y-3 rounded-xl border border-border p-3">
                     <div className="flex items-end gap-2">
-                      <FormField className="flex-1" label={`Product ${index + 1}`} htmlFor={`${rowId}-product`}>
+                      <FormField className="min-w-0 flex-1" label={`Product ${index + 1}`} htmlFor={`${rowId}-product`}>
                         <ChoiceInput id={`${rowId}-product`} value={line.name} options={names} autoFocus={index === 0}
                           placeholder="Search name or barcode"
                           matchesOption={(option, term) => Boolean(productByName.get(option)?.barcode?.includes(term))}
@@ -195,18 +198,19 @@ export function ReceiveDeliveryDialog({ products, suppliers, onClose, onSaved }:
                         <Input id={`${rowId}-qty`} data-after-choice={`${rowId}-product`} type="number" inputMode="decimal" min="0" step="any"
                           value={line.quantity} onChange={(event) => setLine(index, { quantity: event.target.value })}
                           onKeyDown={(event) => {
-                            if (event.key !== "Enter") return;
+                            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                            if (event.repeat) { event.preventDefault(); return; }
                             event.preventDefault();
                             if (checkItem(line, index)) addItem();
                           }} />
                       </FormField>
                       <FormField label="Unit" htmlFor={`${rowId}-unit`}>
                         {product ? (
-                          <select id={`${rowId}-unit`} value={line.unit || product.baseUnit} className="h-10 w-full rounded-xl border border-border bg-surface px-3"
+                          <NativeSelect id={`${rowId}-unit`} value={line.unit || product.baseUnit} className="h-10 w-full rounded-xl border border-control-border bg-surface px-3"
                             onChange={(event) => setLine(index, { unit: event.target.value })}>
                             <option value={product.baseUnit}>{product.baseUnit}</option>
                             {product.units.map((unit) => <option key={unit.id} value={unit.name}>{unit.name} (×{unit.factor})</option>)}
-                          </select>
+                          </NativeSelect>
                         ) : <ChoiceInput id={`${rowId}-unit`} value={line.unit || "pcs"} options={BASE_UNITS} onChange={(unit) => setLine(index, { unit })} />}
                       </FormField>
                       {isNew && (
@@ -293,7 +297,8 @@ export function ReceiveDeliveryDialog({ products, suppliers, onClose, onSaved }:
             </p>
           )}
           {error && invalidItem === null && <p role="alert" className="text-destructive">{error}</p>}
-          <DialogFooter showCloseButton={!saving} className="sticky -bottom-6 z-10 bg-surface">
+          </div>
+          <DialogFooter showCloseButton={!saving} className="bulk-entry-footer">
             <span className="self-center text-sm text-ink-muted sm:mr-auto">{itemCount} {itemCount === 1 ? "item" : "items"} to receive</span>
             <Button type="submit" aria-busy={saving} disabled={saving || !activeLines.length || (!supplierId && hasBillDetails)}>
               {saving ? "Saving…" : supplierId ? "Save stock and bill" : "Save stock"}

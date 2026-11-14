@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type AriaAttributes } from "react";
 import { Loader2, Star, UserPlus, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import type { CustomerOption } from "@/lib/types";
@@ -25,8 +25,10 @@ export default function CustomerPicker({
   allowClear = false,
   inputId,
   onEscape,
-  label = "Pick a customer",
+  label,
   popoverWidth,
+  "aria-describedby": describedBy,
+  "aria-invalid": invalid,
 }: {
   customers: CustomerOption[];
   selectedId: string | null;
@@ -37,8 +39,11 @@ export default function CustomerPicker({
   onEscape?: () => void;
   label?: string;
   popoverWidth?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: AriaAttributes["aria-invalid"];
 }) {
   const { t } = useLanguage();
+  const inputLabel = label ?? t("Pick a customer", "ग्राहक छान्नुहोस्");
   const [open, setOpen] = useState(false);
   const listId = useId();
   const [query, setQuery] = useState("");
@@ -160,12 +165,12 @@ export default function CustomerPicker({
   }, [highlight, open, listId]);
 
   function handleKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing || (event.key === "Enter" && event.repeat)) return;
     if (!open && (event.key === "ArrowDown" || event.key === "Enter")) {
       event.preventDefault();
       setOpen(true);
       return;
     }
-    const exact = options.find((option) => option.name.toLowerCase() === query.trim().toLowerCase());
     const canAdd = query.trim() && !hasExactMatch;
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -179,7 +184,7 @@ export default function CustomerPicker({
       onEscape?.();
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const target = (highlight === 0 ? exact : undefined) ?? options[highlight];
+      const target = options[highlight];
       if (target) {
         onSelect(target.id);
         setOpen(false);
@@ -193,9 +198,9 @@ export default function CustomerPicker({
       <div className="relative">
         <UserRound size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-muted" />
         <Input onBlur={(event) => { if (!rootRef.current?.contains(event.relatedTarget)) setOpen(false); }} id={inputId} ref={searchRef} value={open ? query : selected?.name ?? query}
-          role="combobox" aria-expanded={open} aria-autocomplete="list" aria-controls={open ? listId : undefined}
+          role="combobox" aria-describedby={describedBy} aria-invalid={invalid} aria-expanded={open} aria-autocomplete="list" aria-controls={open ? listId : undefined}
           aria-activedescendant={open && (options[highlight] || (query.trim() && !hasExactMatch)) ? `${listId}-${highlight}` : undefined}
-          placeholder={label} aria-label={label} className="pl-9 pr-9"
+          placeholder={inputLabel} aria-label={inputLabel} className="pl-9 pr-9"
           onFocus={() => { if (!creatingCustomer) setOpen(true); }}
           onChange={(event) => { setQuery(event.target.value); setHighlight(0); setOpen(true); }}
           onKeyDown={handleKey} />
@@ -209,9 +214,9 @@ export default function CustomerPicker({
       </div>
       {open && !creatingCustomer && (
         <div className="absolute inset-x-0 top-full z-40 mt-1.5 overflow-hidden rounded-xl border border-border bg-surface text-ink shadow-xl">
-          <ul id={listId} role="listbox" className="max-h-44 w-full overflow-y-auto p-1.5">
+          <ul id={listId} role="listbox" aria-label={t("Customers", "ग्राहकहरू")} className="max-h-44 w-full overflow-y-auto p-1.5">
             {options.length === 0 && (
-              <li className="px-3 py-3 text-sm text-muted-foreground">No customer matches “{query}”.</li>
+              <li className="px-3 py-3 text-sm text-muted-foreground">{t(`No customer matches “${query}”.`, `“${query}” सँग मिल्ने ग्राहक भेटिएन।`)}</li>
             )}
             {options.map((c, index) => (
               <li key={c.id} id={`${listId}-${index}`} role="option" aria-selected={index === highlight}>
@@ -257,7 +262,7 @@ export default function CustomerPicker({
                 <button type="button" tabIndex={-1} onMouseDown={(event) => event.preventDefault()}
                   onMouseEnter={() => setHighlight(options.length)} onClick={() => handleOpenNewCustomer(query.trim())}
                   className={cn("flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold",
-                    highlight === options.length ? "bg-accent text-accent-foreground" : "text-brand")}>
+                    highlight === options.length ? "bg-accent text-accent-foreground" : "text-brand-ink")}>
                   <UserPlus size={15} /> {t(`Add “${query.trim()}”`, `“${query.trim()}” थप्नुहोस्`)}
                 </button>
               </li>
@@ -266,13 +271,13 @@ export default function CustomerPicker({
           {(draft.saved || newName) && <Button type="button" variant="ghost" onClick={() => {
             draft.resume(); setOpen(false); setCreatingCustomer(true);
             requestAnimationFrame(() => phoneRef.current?.focus());
-          }}>Continue draft</Button>}
+          }}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
         </div>
       )}
 
       {creatingCustomer && (
         <div className="absolute inset-x-0 top-full z-40 mt-1.5 max-h-[min(42vh,22rem)] overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-xl"
-          onKeyDown={(event) => { if (event.key === "Escape" && !savingCust) { setCreatingCustomer(false); searchRef.current?.focus(); } }}>
+          onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (!savingCust) { setCreatingCustomer(false); searchRef.current?.focus(); } } }}>
           <h3 className="font-semibold">{t("New customer", "नयाँ ग्राहक")}</h3>
           <form onSubmit={handleSaveCustomer} className="space-y-3.5 py-2">
             <div className="space-y-2">
@@ -316,6 +321,7 @@ export default function CustomerPicker({
                   onChange={(e) => draft.update({ ...draft.value, newCreditLimit: e.target.value })}
                   placeholder="0 (Unlimited)"
                   type="number"
+                  step="0.01"
                   min={0}
                   className="h-10 text-sm"
                 />

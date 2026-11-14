@@ -179,8 +179,8 @@ function parseProductInput(input: ProductInput) {
     if (units.some((x) => x.name.toLowerCase() === unitName.toLowerCase())) {
       throw new Error(`Unit "${unitName}" is listed twice.`);
     }
-    if (!Number.isFinite(factor) || factor <= 0 || factor === 1) {
-      throw new Error(`Unit "${unitName}" needs a conversion factor greater than 0 (and not 1).`);
+    if (!Number.isFinite(factor) || factor <= 0) {
+      throw new Error(`Enter how many ${baseUnit} are in one "${unitName}". The amount must be greater than zero.`);
     }
     const usage = PACK_USES.find((value) => value === u.usage) ?? null;
     if (u.usage != null && !usage) throw new Error(`Choose how "${unitName}" is used.`);
@@ -190,7 +190,10 @@ function parseProductInput(input: ProductInput) {
     if ([retailPackPrice, wholesalePackPrice].some((price) => price !== null && (!Number.isFinite(price) || price <= 0))) {
       throw new Error(`Enter a valid price for "${unitName}".`);
     }
-    if (effectiveUse && (!Number.isSafeInteger(factor) || factor < 2)) {
+    if (factor === 1 && effectiveUse !== "PURCHASE") {
+      throw new Error(`"${unitName}" contains one ${baseUnit}. Use the stock unit directly, or keep this pack for buying only.`);
+    }
+    if (effectiveUse && effectiveUse !== "PURCHASE" && (!Number.isSafeInteger(factor) || factor < 2)) {
       throw new Error(`Pack "${unitName}" needs a whole pack size of at least 2.`);
     }
     const allowsRetail = effectiveUse === "RETAIL" || effectiveUse === "BOTH";

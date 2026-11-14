@@ -10,6 +10,7 @@ export interface CartLine {
   rate: number;
   priceSelection?: { kind: "manual"; reason?: string } | { kind: "suggested"; token: string } | { kind: "standard" };
   quote?: PricingQuote;
+  displayQuote?: PricingQuote; // Display only; never authorizes checkout.
   suggestionExpired?: boolean;
 }
 import { CART_STORAGE_KEY, PINNED_CUSTOMER_STORAGE_KEY } from "@/lib/constants";

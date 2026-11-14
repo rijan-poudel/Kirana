@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import {
   AlertTriangle,
   ChevronLeft,
@@ -41,11 +42,11 @@ import { formatNPR, formatQuantity, formatTime } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
 import { receiptLabel } from "@/lib/bill-number";
 import { useLanguage } from "@/components/language";
-import type { CustomerOption, ProductCardData, ReportRowData } from "@/lib/types";
+import type { CustomerOption, ProductCardData, ReportRowData, ReceiptData } from "@/lib/types";
 import { isMoneyIn, isMoneyMovement, isMoneyOut, isSaleType } from "@/lib/transaction-types";
 import Receipt from "../receipt";
 import ReceiptPrintPortal from "../receipt-print";
-import EditBillDialog from "./edit-bill-dialog";
+const EditBillDialog = dynamic(() => import("./edit-bill-dialog"));
 
 const moneyBadgeVariant = (typeLabel: string) =>
   isMoneyOut(typeLabel) ? "info" : isMoneyIn(typeLabel) ? "success" : typeLabel === "WHOLESALE" ? "wholesale" : "muted";
@@ -81,6 +82,8 @@ export default function TransactionsTable({
   const [editTarget, setEditTarget] = useState<ReportRowData | null>(null);
   const [busy, setBusy] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [displayLimit, setDisplayLimit] = useState(60);
   const [typeFilter, setTypeFilter] = useState<"ALL" | "SALES" | "UDHARO" | "PAYMENTS">("ALL");
 
   const salesCount = useMemo(() => rows.filter((r) => isSaleType(r.typeLabel)).length, [rows]);
@@ -105,7 +108,8 @@ export default function TransactionsTable({
         return false;
       if (q) {
         const matchCust = row.customerName?.toLowerCase().includes(q);
-        const matchBill = row.billNumber?.toString().includes(q);
+        const billTerm = q.replace(/^#\s*/, "");
+        const matchBill = Boolean(billTerm && row.billNumber?.toLowerCase().includes(billTerm));
         const matchType = row.typeLabel.toLowerCase().includes(q);
         const matchItem = row.items.some((i) => i.name.toLowerCase().includes(q));
         if (!matchCust && !matchBill && !matchType && !matchItem) return false;
@@ -113,6 +117,19 @@ export default function TransactionsTable({
       return true;
     });
   }, [rows, typeFilter, q]);
+
+  useEffect(() => { setDisplayLimit(60); }, [searchQuery, typeFilter, rows]);
+  const displayedRows = useMemo(() => visibleRows.slice(0, displayLimit), [visibleRows, displayLimit]);
+  const receiptData: ReceiptData | null = printTarget ? {
+    id: printTarget.id, billNumber: printTarget.billNumber,
+    isPanBill: printTarget.isPanBill, taxableAmount: printTarget.taxableAmount,
+    vatAmount: printTarget.vatAmount, operatorName: printTarget.operatorName,
+    logoUrl: receiptLogoUrl, createdAt: printTarget.time, type: printTarget.typeLabel,
+    totalAmount: printTarget.totalAmount, discountAmount: printTarget.discountAmount,
+    discountNote: printTarget.discountNote, paidAmount: printTarget.paidAmount, advanceApplied: printTarget.advanceApplied,
+    paymentStatus: printTarget.paymentStatus, customerLabel: printTarget.customerName,
+    items: printTarget.items, payments: printTarget.payments,
+  } : null;
 
   const printIndex = useMemo(() => {
     if (!printTarget) return -1;
@@ -127,7 +144,7 @@ export default function TransactionsTable({
     if (!printTarget) return;
 
     function handleKeyDown(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null;
+      const target = e.target instanceof HTMLElement ? e.target : null;
       if (target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.isContentEditable) return;
 
       if (e.key === "ArrowLeft" && hasPrev) {
@@ -142,6 +159,16 @@ export default function TransactionsTable({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [printTarget, printIndex, hasPrev, hasNext, visibleRows]);
+
+  function receiptButton(row: ReportRowData, mobile = false) {
+    const reference = row.billNumber ? `#${row.billNumber}` : formatTime(row.time);
+    return <button type="button"
+      aria-label={t(`View receipt ${reference}`, `${reference} को रसिद हेर्नुहोस्`)}
+      onClick={(event) => { event.stopPropagation(); setPrintTarget(row); }}
+      className={`rounded-md font-semibold text-brand-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:text-accent ${mobile ? "min-h-10 text-xs" : "py-1 text-xs coarse:min-h-11"}`}>
+      {mobile ? t("View receipt", "रसिद हेर्नुहोस्") : row.billNumber ?? t("View receipt", "रसिद हेर्नुहोस्")}
+    </button>;
+  }
 
   async function handleVoid() {
     if (!voidTarget) return;
@@ -174,6 +201,9 @@ export default function TransactionsTable({
           <div className="relative min-w-[200px] flex-1">
             <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
             <Input
+              ref={searchRef}
+              autoComplete="off"
+              spellCheck={false}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("Search by customer, bill number, or item…", "ग्राहक, बिल नं. वा सामानले खोज्नुहोस्…")}
@@ -183,8 +213,8 @@ export default function TransactionsTable({
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 p-0.5 text-muted-foreground hover:text-foreground"
+                onClick={() => { setSearchQuery(""); searchRef.current?.focus(); }}
+                className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground"
                 aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
               >
                 <X size={14} />
@@ -235,6 +265,8 @@ export default function TransactionsTable({
         </div>
       </div>
 
+      <p role="status" className="my-3 text-sm text-ink-muted">{t(`Showing ${displayedRows.length} of ${visibleRows.length} transactions`, `${visibleRows.length} मध्ये ${displayedRows.length} कारोबार`)}</p>
+
       {visibleRows.length === 0 ? (
         <EmptyState
           icon={<Search size={22} />}
@@ -248,6 +280,7 @@ export default function TransactionsTable({
             onClick={() => {
               setSearchQuery("");
               setTypeFilter("ALL");
+              searchRef.current?.focus({ preventScroll: true });
             }}
             className="coarse:min-h-10"
           >
@@ -258,12 +291,12 @@ export default function TransactionsTable({
         <>
           {/* Mobile list for phones (< 768px) */}
           <div className="divide-y divide-border/40 md:hidden">
-            {visibleRows.map((row) => (
-              <div
+            {displayedRows.map((row) => (
+              <article
                 key={row.id}
                 onClick={() => setPrintTarget(row)}
                 className="p-3.5 space-y-2 hover:bg-muted/15 cursor-pointer transition-colors"
-                title={t("Click to view receipt", "रसिद हेर्न क्लिक गर्नुहोस्")}
+                title={t("View receipt", "रसिद हेर्नुहोस्")}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -328,14 +361,15 @@ export default function TransactionsTable({
                       {row.paymentStatus}
                     </Badge>
                     {row.discountAmount > 0 && (
-                      <span className="text-xs font-semibold text-rose-600">
-                        Disc −<Amount value={row.discountAmount} size="xs" color="danger" />
+                      <span className="text-xs font-semibold text-status-danger-text">
+                        {t("Discount", "छुट")} −<Amount value={row.discountAmount} size="xs" color="danger" />
                       </span>
                     )}
                   </div>
                   <Amount value={row.totalAmount} size="md" color="default" weight="bold" />
                 </div>
-              </div>
+                {receiptButton(row, true)}
+              </article>
             ))}
           </div>
 
@@ -359,16 +393,16 @@ export default function TransactionsTable({
                 </tr>
               </thead>
               <tbody>
-                {visibleRows.map((row) => (
+                {displayedRows.map((row) => (
                   <tr
                     key={row.id}
                     onClick={() => setPrintTarget(row)}
                     className="border-b border-border/40 last:border-0 hover:bg-muted/30 cursor-pointer transition-colors"
-                    title={t("Click to view receipt", "रसिद हेर्न क्लिक गर्नुहोस्")}
+                    title={t("View receipt", "रसिद हेर्नुहोस्")}
                   >
                     <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">{formatTime(row.time)}</td>
                     <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap text-muted-foreground">
-                      {row.billNumber ?? <span className="text-muted-foreground/60">—</span>}
+                      {receiptButton(row)}
                     </td>
                     <td className="px-4 py-2.5">
                       <Badge variant={moneyBadgeVariant(row.typeLabel)}>
@@ -446,7 +480,11 @@ export default function TransactionsTable({
       )}
 
       {/* Edit bill — fixes lines in place, same receipt number */}
-      <EditBillDialog
+      {displayedRows.length < visibleRows.length && <div className="my-4 flex justify-center">
+        <Button variant="outline" onClick={() => setDisplayLimit((limit) => limit + 60)}>{t(`Show more transactions (${visibleRows.length - displayedRows.length} remaining)`, `थप कारोबार देखाउनुहोस् (${visibleRows.length - displayedRows.length} बाँकी)`)}</Button>
+      </div>}
+
+      {editTarget && <EditBillDialog
         open={!!editTarget}
         bill={editTarget}
         products={products}
@@ -457,7 +495,7 @@ export default function TransactionsTable({
           router.refresh();
         }}
         run={books.run}
-      />
+      />}
 
       {/* Void confirmation */}
       <Dialog open={!!voidTarget} onOpenChange={(next) => !next && setVoidTarget(null)}>
@@ -530,53 +568,17 @@ export default function TransactionsTable({
               {t("Print this saved bill or edit lines.", "सुरक्षित बिलको रसिद छाप्नुहोस् वा सम्पादन गर्नुहोस्.")}
             </DialogDescription>
           </DialogHeader>
-          {printTarget && (
+          {printTarget && receiptData && (
             <>
               <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-border bg-white p-3 shadow-inner">
                 {/* Screen preview; the print copy goes through ReceiptPrintPortal so
                     long receipts paginate instead of being cut off. */}
                 <div>
-                  <Receipt
-                    data={{
-                      id: printTarget.id,
-                      billNumber: printTarget.billNumber,
-                      isPanBill: printTarget.isPanBill,
-                      createdAt: printTarget.time,
-                      type: printTarget.typeLabel,
-                      totalAmount: printTarget.totalAmount,
-                      discountAmount: printTarget.discountAmount,
-                      discountNote: printTarget.discountNote,
-                      paidAmount: printTarget.paidAmount,
-                      paymentStatus: printTarget.paymentStatus,
-                      customerLabel: printTarget.customerName,
-                      items: printTarget.items,
-                    }}
-                  />
+                  <Receipt paymentQrDataUrl={paymentQrDataUrl} data={receiptData} />
                 </div>
               </div>
               <ReceiptPrintPortal widthMm={receiptWidthMm}>
-                <Receipt
-                  paymentQrDataUrl={paymentQrDataUrl}
-                  data={{
-                    id: printTarget.id,
-                    billNumber: printTarget.billNumber,
-                    isPanBill: printTarget.isPanBill,
-                    taxableAmount: printTarget.taxableAmount,
-                    vatAmount: printTarget.vatAmount,
-                    operatorName: printTarget.operatorName,
-                    logoUrl: receiptLogoUrl,
-                    createdAt: printTarget.time,
-                    type: printTarget.typeLabel,
-                    totalAmount: printTarget.totalAmount,
-                    discountAmount: printTarget.discountAmount,
-                    discountNote: printTarget.discountNote,
-                    paidAmount: printTarget.paidAmount,
-                    paymentStatus: printTarget.paymentStatus,
-                    customerLabel: printTarget.customerName,
-                    items: printTarget.items,
-                    payments: printTarget.payments,
-                  }}
-                />
+                <Receipt paymentQrDataUrl={paymentQrDataUrl} data={receiptData} />
               </ReceiptPrintPortal>
               <DialogFooter className="flex-wrap gap-2 sm:justify-between">
                 <div className="flex items-center gap-1.5">

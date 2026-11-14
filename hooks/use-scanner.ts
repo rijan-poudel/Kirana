@@ -116,7 +116,7 @@ export function useScanner({
     }
 
     function handleKeyDown(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null;
+      const target = e.target instanceof HTMLElement ? e.target : null;
       if (
         e.defaultPrevented ||
         e.isComposing ||

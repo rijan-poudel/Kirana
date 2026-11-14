@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import crypto from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -52,7 +53,7 @@ function calculateSha256(buffer: Buffer): string {
 
 /**
  * Creates a comprehensive 3-2-1 backup archive containing:
- * - The checkpointed SQLite database (`shop.db`)
+ * - A consistent SQLite database snapshot (`shop.db`)
  * - All vendor bill photos (`data/bill-photos/*`)
  * - All uploaded product shelf images (`uploads/products/*`)
  * - An integrity manifest with SHA-256 checksums and table row counts
@@ -65,37 +66,38 @@ export async function create321BackupArchive(
     throw new Error(`Cannot backup: database not found at ${dbPath}`);
   }
 
-  // 1. Flush WAL to ensure full database state is consolidated
-  try {
-    const db = new DatabaseSync(dbPath);
-    db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
-    db.close();
-  } catch (err) {
-    console.warn("WAL checkpoint warning (continuing with vacuum snapshot):", err);
-  }
-
-  const dbBuffer = fs.readFileSync(dbPath);
-  const dbSha256 = calculateSha256(dbBuffer);
-
-  // 2. Query table counts for the manifest
+  // VACUUM INTO includes committed WAL records even when a reader prevents
+  // checkpointing. Read both bytes and manifest counts from that same snapshot.
+  const snapshotDir = fs.mkdtempSync(path.join(os.tmpdir(), "kirana-full-backup-"));
+  const snapshotPath = path.join(snapshotDir, "shop.db");
+  let dbBuffer: Buffer;
   let productCount = 0;
   let customerCount = 0;
   let transactionCount = 0;
   let stockMoveCount = 0;
-
   try {
-    const readDb = new DatabaseSync(dbPath, { readOnly: true });
+    // Use the shop's existing SQLite engine for the live file. Opening and
+    // closing another SQLite implementation in this process can release WAL
+    // locks still owned by Prisma and break concurrent shop requests.
+    const { default: prisma, prismaReady } = await import("./prisma");
+    await prismaReady;
+    const sqlPath = snapshotPath.split(path.sep).join("/").replace(/'/g, "''");
+    await prisma.$executeRawUnsafe(`VACUUM INTO '${sqlPath}'`);
+
+    const integrity = verifyDatabaseIntegrity(snapshotPath);
+    if (!integrity.ok) throw new Error(`Backup snapshot failed integrity check: ${integrity.message}`);
+    dbBuffer = fs.readFileSync(snapshotPath);
+    const snapshot = new DatabaseSync(snapshotPath, { readOnly: true });
     try {
-      productCount = (readDb.prepare(`SELECT count(*) as c FROM "Product";`).get() as { c: number })?.c || 0;
-      customerCount = (readDb.prepare(`SELECT count(*) as c FROM "Customer";`).get() as { c: number })?.c || 0;
-      transactionCount = (readDb.prepare(`SELECT count(*) as c FROM "Transaction";`).get() as { c: number })?.c || 0;
-      stockMoveCount = (readDb.prepare(`SELECT count(*) as c FROM "StockMove";`).get() as { c: number })?.c || 0;
-    } finally {
-      readDb.close();
-    }
-  } catch (err) {
-    console.warn("Could not query table row counts for backup manifest:", err);
+      productCount = Number((snapshot.prepare('SELECT count(*) as c FROM "Product"').get() as { c: number }).c);
+      customerCount = Number((snapshot.prepare('SELECT count(*) as c FROM "Customer"').get() as { c: number }).c);
+      transactionCount = Number((snapshot.prepare('SELECT count(*) as c FROM "Transaction"').get() as { c: number }).c);
+      stockMoveCount = Number((snapshot.prepare('SELECT count(*) as c FROM "StockMove"').get() as { c: number }).c);
+    } finally { snapshot.close(); }
+  } finally {
+    fs.rmSync(snapshotDir, { recursive: true, force: true });
   }
+  const dbSha256 = calculateSha256(dbBuffer);
 
   // 3. Collect bill photos
   const billPhotosDir = getBillPhotosDir();
@@ -176,7 +178,8 @@ export async function create321BackupArchive(
 
   const pad = (n: number) => String(n).padStart(2, "0");
   const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-  const fileName = `kirana-321-backup-${stamp}.kirana`;
+  // Independent downloads must never overwrite an earlier archive from the same second.
+  const fileName = `kirana-321-backup-${stamp}-${crypto.randomUUID()}.kirana`;
   const filePath = path.join(targetDir, fileName);
 
   packTarGz(tarEntries, filePath);

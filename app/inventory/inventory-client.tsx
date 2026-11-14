@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -26,7 +27,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { BulkEntryDialog } from "@/components/bulk-entry-dialog";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { SummaryDisclosure } from "@/components/summary-disclosure";
@@ -40,13 +40,19 @@ import { getCategoryTheme } from "@/lib/category-colors";
 import { useLanguage } from "@/components/language";
 import { deleteProduct } from "@/actions/shop-actions";
 import { useBooksAction } from "@/components/use-books-action";
-import { ReceiveDeliveryDialog } from "./receive-delivery-dialog";
-import { ProductDialog } from "./product-dialog";
-import { StockAdjustDialog } from "./stock-adjust-dialog";
-import { BarcodeLabelsDialog } from "./barcode-labels-dialog";
-import ScanDialog from "@/app/scan-dialog";
 import { Tag } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+const BulkEntryDialog = dynamic(() => import("@/components/bulk-entry-dialog").then((module) => module.BulkEntryDialog));
+const ReceiveDeliveryDialog = dynamic(() => import("./receive-delivery-dialog").then((module) => module.ReceiveDeliveryDialog));
+const ProductDialog = dynamic(() => import("./product-dialog").then((module) => module.ProductDialog));
+const StockAdjustDialog = dynamic(() => import("./stock-adjust-dialog").then((module) => module.StockAdjustDialog));
+const BarcodeLabelsDialog = dynamic(() => import("./barcode-labels-dialog").then((module) => module.BarcodeLabelsDialog));
+const ScanDialog = dynamic(() => import("@/app/scan-dialog"));
+
+const STOCK_FILTERS = ["all", "ok", "low", "out", "expiring", "restock"] as const;
+type StockFilter = typeof STOCK_FILTERS[number];
+const PAGE_SIZE = 60;
 
 export default function InventoryClient({
   products,
@@ -74,11 +80,13 @@ export default function InventoryClient({
   const [query, setQuery] = useState(initialSearch || "");
   const [scannedBarcode, setScannedBarcode] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
-  const [stockFilter, setStockFilter] = useState<"all" | "ok" | "low" | "out" | "expiring" | "restock">(
-    (["all", "ok", "low", "out", "expiring", "restock"].includes(initialFilter)
-      ? initialFilter
-      : "all") as any
+  const [stockFilter, setStockFilter] = useState<StockFilter>(
+    STOCK_FILTERS.find((filter) => filter === initialFilter) ?? "all"
   );
+  const [displayLimit, setDisplayLimit] = useState(PAGE_SIZE);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { setDisplayLimit(PAGE_SIZE); }, [query, scannedBarcode, selectedCategory, stockFilter]);
 
   // Dialog targets
   const [deliveryOpen, setDeliveryOpen] = useState(false);
@@ -170,6 +178,9 @@ export default function InventoryClient({
     });
   }, [products, scannedBarcode, selectedCategory, stockFilter, query]);
 
+  const visibleProducts = useMemo(() => filteredProducts.slice(0, displayLimit), [filteredProducts, displayLimit]);
+  const hasFilters = Boolean(query || stockFilter !== "all" || selectedCategory !== "all");
+
   function changeStockSearch(value: string) {
     setQuery(value);
     setScannedBarcode("");
@@ -179,6 +190,7 @@ export default function InventoryClient({
     changeStockSearch("");
     setStockFilter("all");
     setSelectedCategory("all");
+    searchRef.current?.focus({ preventScroll: true });
   }
 
   async function handleDeleteProduct(p: ProductCardData) {
@@ -215,7 +227,7 @@ export default function InventoryClient({
         <Link
           href={`/inventory/history?product=${encodeURIComponent(p.id)}`}
           prefetch={false}
-          className="text-xs font-medium text-brand underline-offset-4 hover:underline"
+          className="text-xs font-medium text-brand-ink underline-offset-4 hover:underline"
         >
           {lang === "ne" ? "स्टक इतिहास" : "Stock history"}
         </Link>
@@ -293,7 +305,7 @@ export default function InventoryClient({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <BulkEntryDialog kind="products" categories={existingCategories} units={products.map((product) => product.baseUnit)} packs={products.flatMap((product) => product.units.map((unit) => unit.name))} controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />
+            {bulkOpen && <BulkEntryDialog kind="products" categories={existingCategories} units={products.map((product) => product.baseUnit)} packs={products.flatMap((product) => product.units.map((unit) => unit.name))} controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />}
           </div>
         }
       />
@@ -302,7 +314,7 @@ export default function InventoryClient({
       {returnTo && (
         <div className="flex items-center justify-between rounded-2xl border border-brand/30 bg-brand/5 px-4 py-2.5 shadow-2xs">
           <div className="flex items-center gap-2.5 text-xs font-semibold text-ink">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand/10 text-brand">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand/10 text-brand-ink">
               <Boxes className="h-4 w-4" />
             </span>
             <div>
@@ -320,7 +332,7 @@ export default function InventoryClient({
             size="sm"
             variant="outline"
             onClick={() => router.push(returnTo)}
-            className="h-8 gap-1.5 rounded-full border-brand/40 text-xs font-bold text-brand hover:bg-brand hover:text-brand-foreground cursor-pointer"
+            className="h-8 gap-1.5 rounded-full border-brand/40 text-xs font-bold text-brand-ink hover:bg-brand hover:text-brand-foreground cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>{lang === "ne" ? "← पुनः अर्डरमा फर्कनुहोस्" : "← Back to Reorder"}</span>
@@ -338,7 +350,7 @@ export default function InventoryClient({
             setLabelsDialogOpen(true);
           }}
         >
-          <Tag className="h-4 w-4 text-brand" />
+          <Tag className="h-4 w-4 text-brand-ink" />
           <span>{lang === "ne" ? "बारकोड स्टिकर" : "Print Labels"}</span>
         </Button>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -386,7 +398,10 @@ export default function InventoryClient({
             <div className="relative min-w-0 flex-1">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
               <input
-                type="text"
+                ref={searchRef}
+                type="search"
+                autoComplete="off"
+                spellCheck={false}
                 aria-label={lang === "ne" ? "सामान खोज्नुहोस्" : "Search stock"}
                 value={query}
                 onChange={(e) => changeStockSearch(e.target.value)}
@@ -395,14 +410,14 @@ export default function InventoryClient({
                     ? "सामानको नाम, बारकोड वा वर्ग खोज्नुहोस्..."
                     : "Search products by name, barcode or category..."
                 }
-                className="h-10 w-full rounded-full border border-border bg-surface-muted/50 pl-10 pr-9 text-xs font-semibold text-ink placeholder:text-ink-muted/60 transition-all outline-none focus:border-brand focus:bg-surface focus:ring-3 focus:ring-brand/20"
+                className="h-10 w-full rounded-full border border-border bg-surface-muted/50 pl-10 pr-9 text-xs font-semibold text-ink placeholder:text-ink-muted transition-all outline-none focus:border-ring focus:bg-surface focus:ring-3 focus:ring-ring/20"
               />
               {query && (
                 <button
                   type="button"
-                  onClick={() => changeStockSearch("")}
+                  onClick={() => { changeStockSearch(""); searchRef.current?.focus(); }}
                   aria-label={lang === "ne" ? "खोज हटाउनुहोस्" : "Clear stock search"}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink cursor-pointer"
+                  className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:bg-surface hover:text-ink"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -470,20 +485,20 @@ export default function InventoryClient({
         </div>
       </div>
 
-      {products.length > 0 && (query || stockFilter !== "all" || selectedCategory !== "all") && (
+      {products.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-ink-muted" role="status">
-            {lang === "ne" ? `${products.length} मध्ये ${filteredProducts.length} सामान` : `Showing ${filteredProducts.length} of ${products.length} products`}
+            {lang === "ne" ? `${filteredProducts.length} मध्ये ${visibleProducts.length} सामान${hasFilters ? ` (जम्मा ${products.length})` : ""}` : `Showing ${visibleProducts.length} of ${filteredProducts.length} products${hasFilters ? ` (${products.length} in catalog)` : ""}`}
           </p>
-          <Button variant="ghost" size="sm" onClick={clearStockFilters}>
+          {hasFilters && <Button variant="ghost" size="sm" onClick={clearStockFilters}>
             {lang === "ne" ? "फिल्टर हटाउनुहोस्" : "Clear filters"}
-          </Button>
+          </Button>}
         </div>
       )}
 
       {filteredProducts.length > 0 && (
         <ul aria-label={lang === "ne" ? "सामानको स्टक" : "Product stock"} className="space-y-2 md:hidden">
-          {filteredProducts.map((product) => (
+          {visibleProducts.map((product) => (
             <li key={product.id} className="min-w-0 space-y-2 rounded-xl border border-border bg-surface p-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -495,6 +510,10 @@ export default function InventoryClient({
                 </div>
                 {stockBalance(product)}
               </div>
+              <dl className="grid grid-cols-2 gap-3 rounded-lg bg-surface-muted/50 px-2.5 py-2">
+                <div><dt className="text-xs text-ink-muted">{t("Retail", "खुद्रा")}</dt><dd><Amount value={product.retailPrice} size="sm" color="brand" /></dd></div>
+                <div><dt className="text-xs text-ink-muted">{t("Wholesale", "थोक")}</dt><dd><Amount value={product.wholesalePrice} size="sm" /></dd></div>
+              </dl>
               {stockActions(product)}
             </li>
           ))}
@@ -503,11 +522,11 @@ export default function InventoryClient({
 
       <div className={filteredProducts.length > 0 ? "hidden md:block" : undefined}>
         <DataTable
-          data={filteredProducts}
+          data={visibleProducts}
           emptyIcon={<Package />}
           emptyTitle={products.length ? (lang === "ne" ? "मिल्ने सामान भेटिएन" : "No matching products") : (lang === "ne" ? "स्टक सूची खाली छ" : "Stock is empty")}
           emptyDescription={products.length ? (lang === "ne" ? "खोज वा फिल्टर परिवर्तन गर्नुहोस्।" : "Try another search or clear the filters.") : (lang === "ne" ? "सुरु गर्न सामान थप्नुहोस्।" : "Add your first product or enter a batch.")}
-          emptyAction={products.length ? undefined : <>
+          emptyAction={products.length ? <Button variant="outline" onClick={clearStockFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button> : <>
             <Button onClick={() => setProductFormTarget("new")}>{lang === "ne" ? "एउटा सामान थप्नुहोस्" : "Add one product"}</Button>
             <Button variant="outline" onClick={() => setBulkOpen(true)}>{lang === "ne" ? "धेरै सामान थप्नुहोस्" : "Add multiple products"}</Button>
           </>}
@@ -549,7 +568,7 @@ export default function InventoryClient({
                         </span>
                         {p.barcode && <span className="font-mono">#{p.barcode}</span>}
                         {p.units.length > 0 && (
-                          <span className="font-mono text-brand font-medium">
+                          <span className="font-mono text-brand-ink font-medium">
                             [{p.units.map((u) => `${u.name}×${u.factor}`).join(", ")}]
                           </span>
                         )}
@@ -594,7 +613,7 @@ export default function InventoryClient({
                       )}
                     </div>
                     {margin !== null && (
-                      <span className="inline-block rounded-full bg-status-success-bg text-status-success-text px-2 py-0.5 text-xs font-semibold">
+                      <span className={cn("inline-block rounded-full px-2 py-0.5 text-xs font-semibold", margin < 0 ? "bg-status-danger-bg text-status-danger-text" : "bg-status-success-bg text-status-success-text")}>
                         {margin}% margin
                       </span>
                     )}
@@ -610,6 +629,14 @@ export default function InventoryClient({
         />
       </div>
 
+      {visibleProducts.length < filteredProducts.length && (
+        <div className="flex justify-center py-2">
+          <Button variant="outline" onClick={() => setDisplayLimit((limit) => limit + PAGE_SIZE)}>
+            {t(`Show more products (${filteredProducts.length - visibleProducts.length} remaining)`, `थप सामान देखाउनुहोस् (${filteredProducts.length - visibleProducts.length} बाँकी)`)}
+          </Button>
+        </div>
+      )}
+
       {/* ── DIALOGS ── */}
       {stockScanOpen && <ScanDialog open onOpenChange={setStockScanOpen} onDetected={(code) => {
         clearStockFilters();
@@ -619,14 +646,14 @@ export default function InventoryClient({
       }} />}
       {deliveryOpen && <ReceiveDeliveryDialog products={products} suppliers={suppliers}
         onClose={() => setDeliveryOpen(false)} onSaved={() => router.refresh()} />}
-      <ProductDialog
+      {productFormTarget && <ProductDialog
         target={productFormTarget}
         existingCategories={existingCategories}
         existingUnits={[...new Set(products.map((product) => product.baseUnit))]}
         existingPacks={[...new Set(products.flatMap((product) => product.units.map((unit) => unit.name)))]}
         onClose={() => setProductFormTarget(null)}
         onSaved={() => router.refresh()}
-      />
+      />}
 
       {stockAdjustTarget && (
         <StockAdjustDialog
@@ -645,7 +672,7 @@ export default function InventoryClient({
 
       {books.prompt}
 
-      <BarcodeLabelsDialog
+      {labelsDialogOpen && <BarcodeLabelsDialog
         products={products}
         open={labelsDialogOpen}
         initialProductId={selectedLabelProductId}
@@ -653,7 +680,7 @@ export default function InventoryClient({
           setLabelsDialogOpen(false);
           setSelectedLabelProductId(null);
         }}
-      />
+      />}
     </div>
   );
 }

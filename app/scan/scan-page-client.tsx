@@ -1,23 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
   Barcode,
   Camera,
   CameraOff,
-  CheckCircle2,
   Flashlight,
   FlashlightOff,
-  History,
   Laptop,
   Loader2,
-  Package,
-  Plus,
   RefreshCw,
   Search,
-  ShoppingCart,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -26,12 +28,23 @@ import { Button } from "@/components/ui/button";
 import { useCameraSupport } from "@/hooks/use-camera-support";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/components/language";
-import { cn } from "@/lib/utils";
-import type { ProductCardData } from "@/lib/types";
-import { formatNPR } from "@/lib/format";
 
-type BarcodeDetectorLike = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
-type BarcodeDetectorCtor = new (options: { formats: string[] }) => BarcodeDetectorLike;
+import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
+import { phoneConnectionUrls } from "@/lib/network-addresses";
+import {
+  ScanResults,
+  type ScannerProduct,
+  type RecentScan,
+  type DeliveryState,
+} from "./scan-results";
+
+type BarcodeDetectorLike = {
+  detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]>;
+};
+type BarcodeDetectorCtor = new (options: {
+  formats: string[];
+}) => BarcodeDetectorLike;
 
 const PREFERRED_FORMATS = [
   "ean_13",
@@ -46,44 +59,67 @@ const PREFERRED_FORMATS = [
 
 const REPRESENCE_DELAY_MS = 650;
 
-interface RecentScan {
-  code: string;
-  product: ProductCardData | null;
-  time: string;
-  sentToPc: boolean;
-}
-
-export default function ScanPageClient({ products }: { products: ProductCardData[] }) {
+export default function ScanPageClient({
+  products,
+}: {
+  products: ScannerProduct[];
+}) {
   const { lang, t } = useLanguage();
 
   const { secure, engine } = useCameraSupport();
 
-  const [status, setStatus] = useState<"starting" | "scanning" | "error">("starting");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [status, setStatus] = useState<"starting" | "scanning" | "error">(
+    "starting",
+  );
+  const [cameraError, setCameraError] = useState<
+    "insecure" | "denied" | "missing" | "unavailable" | null
+  >(null);
+  const [cameraAttempt, setCameraAttempt] = useState(0);
+  const [delivery, setDelivery] = useState<DeliveryState>("local");
   const [torchOn, setTorchOn] = useState(false);
   const [hasTorch, setHasTorch] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [beamToPc, setBeamToPc] = useState(true);
 
   const [activeCode, setActiveCode] = useState<string | null>(null);
-  const [activeProduct, setActiveProduct] = useState<ProductCardData | null>(null);
+  const [activeProduct, setActiveProduct] = useState<ScannerProduct | null>(
+    null,
+  );
   const [recentScans, setRecentScans] = useState<RecentScan[]>([]);
   const [manualCode, setManualCode] = useState("");
   const [totalScannedCount, setTotalScannedCount] = useState(0);
+
+  const scanSequence = useRef(0);
+  const soundRef = useRef(soundOn);
+  const productsByBarcode = useMemo(
+    () =>
+      new Map(
+        products
+          .filter((product) => product.barcode?.trim())
+          .map((product) => [product.barcode!.trim(), product]),
+      ),
+    [products],
+  );
+  const detectionRef = useRef<(code: string) => void>(() => {});
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
   const torchTrackRef = useRef<MediaStreamTrack | null>(null);
-  const seenRef = useRef<{ code: string; absentAt: number }>({ code: "", absentAt: 0 });
+  const seenRef = useRef<{ code: string; absentAt: number }>({
+    code: "",
+    absentAt: 0,
+  });
   const audioCtxRef = useRef<AudioContext | null>(null);
 
   const playBeep = useCallback(() => {
-    if (!soundOn) return;
+    if (!soundRef.current) return;
     try {
       navigator.vibrate?.(40);
       const Ctor =
-        window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
       if (!Ctor) return;
       audioCtxRef.current ??= new Ctor();
       const ctx = audioCtxRef.current;
@@ -100,7 +136,7 @@ export default function ScanPageClient({ products }: { products: ProductCardData
     } catch {
       /* ignore audio errors */
     }
-  }, [soundOn]);
+  }, []);
 
   // Beam scan event to the computer counter via local LAN API
   const beamBarcodeToPc = useCallback(async (code: string) => {
@@ -110,7 +146,9 @@ export default function ScanPageClient({ products }: { products: ProductCardData
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ barcode: code }),
       });
-      return res.ok;
+      if (!res.ok) return false;
+      const result = await res.json();
+      return result.ok === true;
     } catch {
       return false;
     }
@@ -120,50 +158,78 @@ export default function ScanPageClient({ products }: { products: ProductCardData
     async (raw: string) => {
       const code = raw.trim();
       if (!code) return;
-
+      const id = ++scanSequence.current;
       playBeep();
       seenRef.current = { code, absentAt: 0 };
-      setTotalScannedCount((c) => c + 1);
-
-      // Find in product database
-      const match = products.find((p) => p.barcode && p.barcode.trim() === code);
+      const match = productsByBarcode.get(code) ?? null;
+      const state: DeliveryState = beamToPc ? "sending" : "local";
+      setTotalScannedCount((count) => count + 1);
       setActiveCode(code);
-      setActiveProduct(match ?? null);
-
-      let sent = false;
-      if (beamToPc) {
-        sent = await beamBarcodeToPc(code);
-        if (sent) {
-          toast.success(
-            match
-              ? `${match.name} → Beamed to PC Counter!`
-              : `Barcode #${code} → Beamed to PC Counter!`,
-            { duration: 1800 },
-          );
-        } else {
-          toast.warning("Could not reach PC Counter over network");
-        }
-      }
-
-      setRecentScans((prev) => [
-        {
-          code,
-          product: match ?? null,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-          sentToPc: sent,
-        },
-        ...prev.slice(0, 24),
-      ]);
+      setActiveProduct(match);
+      setDelivery(state);
+      setRecentScans((previous) =>
+        [
+          {
+            id,
+            code,
+            product: match,
+            time: new Date().toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+            }),
+            delivery: state,
+          },
+          ...previous,
+        ].slice(0, 25),
+      );
+      if (!beamToPc) return;
+      const sent = await beamBarcodeToPc(code);
+      const completed = sent ? "sent" : "failed";
+      if (scanSequence.current === id) setDelivery(completed);
+      setRecentScans((previous) =>
+        previous.map((item) =>
+          item.id === id ? { ...item, delivery: completed } : item,
+        ),
+      );
+      if (sent)
+        toast.success(t("Scan sent to counter", "स्क्यान काउन्टरमा पठाइयो"), {
+          id: "remote-scan-status",
+          duration: 1800,
+        });
+      else
+        toast.warning(
+          t(
+            "Scan could not be sent. Check the connection.",
+            "स्क्यान पठाउन सकिएन। जडान जाँच्नुहोस्।",
+          ),
+          { id: "remote-scan-status" },
+        );
     },
-    [products, playBeep, beamToPc, beamBarcodeToPc],
+    [productsByBarcode, playBeep, beamToPc, beamBarcodeToPc, t],
+  );
+
+  useLayoutEffect(() => {
+    soundRef.current = soundOn;
+    detectionRef.current = handleBarcodeDetected;
+  }, [handleBarcodeDetected, soundOn]);
+  useEffect(
+    () => () => {
+      void audioCtxRef.current?.close().catch(() => {});
+    },
+    [],
   );
 
   // Initialize camera
   useEffect(() => {
     if (!engine) return;
+    setStatus("starting");
+    setCameraError(null);
+    setHasTorch(false);
+    setTorchOn(false);
     if (!secure) {
       setStatus("error");
-      setErrorMessage("Camera requires a secure HTTPS connection.");
+      setCameraError("insecure");
       return;
     }
 
@@ -173,14 +239,17 @@ export default function ScanPageClient({ products }: { products: ProductCardData
     function handleDetection(code: string) {
       const seen = seenRef.current;
       if (seen.code === code) {
-        if (seen.absentAt > 0 && Date.now() - seen.absentAt >= REPRESENCE_DELAY_MS) {
-          handleBarcodeDetected(code);
+        if (
+          seen.absentAt > 0 &&
+          Date.now() - seen.absentAt >= REPRESENCE_DELAY_MS
+        ) {
+          detectionRef.current(code);
           return;
         }
         seen.absentAt = 0;
         return;
       }
-      handleBarcodeDetected(code);
+      detectionRef.current(code);
     }
 
     function handleMiss() {
@@ -212,21 +281,31 @@ export default function ScanPageClient({ products }: { products: ProductCardData
 
           const track = stream.getVideoTracks()[0];
           torchTrackRef.current = track;
-          const capabilities = track.getCapabilities?.() as { torch?: boolean } | undefined;
+          const capabilities = track.getCapabilities?.() as
+            | { torch?: boolean }
+            | undefined;
           if (capabilities?.torch) setHasTorch(true);
 
           let formats = PREFERRED_FORMATS;
           try {
             const supported = await (
-              window as unknown as { BarcodeDetector: { getSupportedFormats: () => Promise<string[]> } }
+              window as unknown as {
+                BarcodeDetector: {
+                  getSupportedFormats: () => Promise<string[]>;
+                };
+              }
             ).BarcodeDetector.getSupportedFormats();
-            const usable = PREFERRED_FORMATS.filter((f) => supported.includes(f));
+            const usable = PREFERRED_FORMATS.filter((f) =>
+              supported.includes(f),
+            );
             if (usable.length > 0) formats = usable;
           } catch {
             /* ignore */
           }
 
-          const detector = new (window as unknown as { BarcodeDetector: BarcodeDetectorCtor }).BarcodeDetector({
+          const detector = new (
+            window as unknown as { BarcodeDetector: BarcodeDetectorCtor }
+          ).BarcodeDetector({
             formats,
           });
 
@@ -237,7 +316,11 @@ export default function ScanPageClient({ products }: { products: ProductCardData
           let inFlight = false;
           const loop = (now: number) => {
             if (cancelled) return;
-            if (!inFlight && now - lastDetect >= DETECT_INTERVAL_MS && videoRef.current?.readyState! >= 2) {
+            if (
+              !inFlight &&
+              now - lastDetect >= DETECT_INTERVAL_MS &&
+              videoRef.current?.readyState! >= 2
+            ) {
               const video = videoRef.current!;
               inFlight = true;
               lastDetect = now;
@@ -259,7 +342,9 @@ export default function ScanPageClient({ products }: { products: ProductCardData
         } else {
           const { Html5Qrcode } = await import("html5-qrcode");
           if (cancelled) return;
-          const scanner = new Html5Qrcode("phone-scan-region", { verbose: false });
+          const scanner = new Html5Qrcode("phone-scan-region", {
+            verbose: false,
+          });
           const start = scanner.start(
             { facingMode: "environment" },
             { fps: 14 },
@@ -270,7 +355,12 @@ export default function ScanPageClient({ products }: { products: ProductCardData
               if (!cancelled) handleMiss();
             },
           );
-          stopFallback = () => { void start.then(() => scanner.stop()).then(() => scanner.clear()).catch(() => {}); };
+          stopFallback = () => {
+            void start
+              .then(() => scanner.stop())
+              .then(() => scanner.clear())
+              .catch(() => {});
+          };
           await start;
           if (cancelled) return;
           setStatus("scanning");
@@ -280,11 +370,11 @@ export default function ScanPageClient({ products }: { products: ProductCardData
         setStatus("error");
         const name = err instanceof DOMException ? err.name : "";
         if (name === "NotAllowedError" || /permission/i.test(String(err))) {
-          setErrorMessage("Camera permission was denied. Tap the 🔒 icon in the address bar to allow Camera.");
+          setCameraError("denied");
         } else if (name === "NotFoundError") {
-          setErrorMessage("No usable camera was found on this phone.");
+          setCameraError("missing");
         } else {
-          setErrorMessage("Camera could not start. Please ensure no other app is using it and refresh.");
+          setCameraError("unavailable");
         }
       }
     })();
@@ -299,17 +389,24 @@ export default function ScanPageClient({ products }: { products: ProductCardData
         streamRef.current = null;
       }
     };
-  }, [secure, engine, handleBarcodeDetected]);
+  }, [secure, engine, cameraAttempt]);
 
   async function toggleTorch() {
     const track = torchTrackRef.current;
     if (!track) return;
     const next = !torchOn;
     try {
-      await track.applyConstraints({ advanced: [{ torch: next }] } as unknown as MediaTrackConstraints);
+      await track.applyConstraints({
+        advanced: [{ torch: next }],
+      } as unknown as MediaTrackConstraints);
       setTorchOn(next);
     } catch {
-      toast.error("Torch not supported on this camera");
+      toast.error(
+        t(
+          "Torch is not available on this camera.",
+          "यो क्यामेरामा फ्ल्यास उपलब्ध छैन।",
+        ),
+      );
     }
   }
 
@@ -320,292 +417,240 @@ export default function ScanPageClient({ products }: { products: ProductCardData
     setManualCode("");
   }
 
+  const cameraMessage = cameraError
+    ? {
+        insecure: t(
+          "Open the secure phone connection to use the camera. Manual barcode entry still works here.",
+          "क्यामेरा प्रयोग गर्न सुरक्षित फोन जडान खोल्नुहोस्। यहाँ बारकोड नम्बर लेख्न भने मिल्छ।",
+        ),
+        denied: t(
+          "Camera access is blocked. Allow Camera in this site’s browser permissions, then try again.",
+          "क्यामेराको अनुमति बन्द छ। ब्राउजरमा यो साइटलाई क्यामेराको अनुमति दिएर फेरि प्रयास गर्नुहोस्।",
+        ),
+        missing: t(
+          "No camera was found. You can still enter a barcode below.",
+          "क्यामेरा भेटिएन। तल बारकोड नम्बर लेख्न सक्नुहुन्छ।",
+        ),
+        unavailable: t(
+          "The camera could not start. Close other apps using it, then try again.",
+          "क्यामेरा खुल्न सकेन। क्यामेरा प्रयोग गर्ने अरू एप बन्द गरेर फेरि प्रयास गर्नुहोस्।",
+        ),
+      }[cameraError]
+    : "";
+
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col bg-slate-950 text-white pb-10">
-      {/* ── Top Header ── */}
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-800 bg-slate-950/95 px-4 py-3 backdrop-blur-md">
-        <Link
-          href="/"
-          className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition-colors"
+    <div className="mx-auto w-full max-w-4xl space-y-5 text-ink">
+      <PageHeader
+        title={t("Phone scanner", "फोन स्क्यानर")}
+        subtitle={t(
+          "Check a product or send its barcode to the shop counter.",
+          "सामान जाँच्नुहोस् वा यसको बारकोड पसलको काउन्टरमा पठाउनुहोस्।",
+        )}
+        icon={<Barcode />}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={
+                soundOn
+                  ? t("Mute scan sound", "स्क्यान आवाज बन्द")
+                  : t("Enable scan sound", "स्क्यान आवाज खोल्नुहोस्")
+              }
+              aria-pressed={soundOn}
+              onClick={() => setSoundOn((value) => !value)}
+            >
+              {soundOn ? <Volume2 /> : <VolumeX />}
+            </Button>
+            <Button variant="outline" render={<Link href="/" />}>
+              <ArrowLeft />
+              {t("Counter", "काउन्टर")}
+            </Button>
+          </div>
+        }
+      />
+      <section
+        aria-label={t("Scanner mode", "स्क्यानर मोड")}
+        className="space-y-3 rounded-2xl border border-border bg-surface p-4"
+      >
+        <div
+          role="group"
+          aria-label={t("Scan destination", "स्क्यानको गन्तव्य")}
+          className="grid gap-2 sm:grid-cols-2"
         >
-          <ArrowLeft size={16} />
-          <span>{lang === "ne" ? "काउन्टर" : "Full POS"}</span>
-        </Link>
-        <div className="flex items-center gap-2">
-          <span className="flex size-2 rounded-full bg-emerald-400 animate-pulse" />
-          <h1 className="text-sm font-bold tracking-tight text-white flex items-center gap-1.5">
-            <Barcode size={17} className="text-emerald-400" />
-            {lang === "ne" ? "बारकोड स्क्यानर" : "Barcode Scanner"}
-          </h1>
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setSoundOn(!soundOn)}
-            className="flex size-8 items-center justify-center rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-            title={soundOn ? "Mute beep" : "Unmute beep"}
-          >
-            {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
-          </button>
-        </div>
-      </header>
-
-      {/* ── Mode Banner: Beam to PC vs Standalone ── */}
-      <div className="border-b border-slate-800/80 bg-slate-900/60 px-4 py-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <div className={cn("flex size-7 items-center justify-center rounded-lg shadow-xs", beamToPc ? "bg-emerald-500/20 text-emerald-400" : "bg-slate-800 text-slate-400")}>
-              <Laptop size={15} />
-            </div>
-            <div>
-              <p className="text-xs font-bold leading-none text-white">
-                {beamToPc
-                  ? lang === "ne"
-                    ? "कम्प्युटर बिलमा सिधै पठाउने (सक्रिय)"
-                    : "Beam to PC Counter (Active)"
-                  : lang === "ne"
-                    ? "मूल्य तथा विवरण मात्र हेर्ने"
-                    : "Price Check Only"}
-              </p>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {beamToPc
-                  ? lang === "ne"
-                    ? "स्क्यान गर्दा सिधै पसलको कम्प्युटर बिलमा थपिन्छ"
-                    : "Each scan instantly drops onto the PC's live bill"
-                  : lang === "ne"
-                    ? "सामानको विवरण र स्टक मात्र देखाउँछ"
-                    : "Shows details without modifying PC bill"}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setBeamToPc(!beamToPc)}
-            className={cn(
-              "rounded-full px-2.5 py-1 text-xs font-bold transition-all cursor-pointer",
-              beamToPc
-                ? "bg-emerald-500 text-slate-950 hover:bg-emerald-400"
-                : "bg-slate-800 text-slate-300 hover:bg-slate-700",
-            )}
-          >
-            {beamToPc ? "ON" : "OFF"}
-          </button>
-        </div>
-      </div>
-
-      {/* ── Camera Viewfinder Container ── */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-black border-b border-slate-800 shadow-inner">
-        {engine === "native" ? (
-          <video
-            ref={videoRef}
-            playsInline
-            muted
-            autoPlay
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <div id="phone-scan-region" className="h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover" />
-        )}
-
-        {status === "starting" && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-950/90 text-slate-300">
-            <Loader2 size={24} className="animate-spin text-emerald-400" />
-            <p className="text-xs font-semibold">{lang === "ne" ? "क्यामेरा खुल्दै…" : "Starting camera…"}</p>
-          </div>
-        )}
-
-        {status === "error" && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-6 text-center bg-slate-950/95 text-slate-300">
-            <CameraOff size={28} className="text-rose-400" />
-            <p className="text-xs leading-relaxed max-w-xs">{errorMessage}</p>
-            {engine && !secure && (
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={() => {
-                  window.location.href = `https://${window.location.hostname}:3443/scan`;
-                }}
-                className="mt-2 text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400"
-              >
-                {t("Open HTTPS Barcode Scanner (:3443)", "HTTPS क्यामेरा मोड खोल्नुहोस् (:3443)")}
-              </Button>
-            )}
-          </div>
-        )}
-
-        {status === "scanning" && (
-          <>
-            {/* Viewfinder Target Reticle */}
-            <div className="pointer-events-none absolute inset-x-8 top-1/2 h-28 -translate-y-1/2 rounded-2xl border-2 border-emerald-400/80 shadow-[0_0_20px_rgba(52,211,153,0.3)]">
-              {/* Laser Line Animation */}
-              <div className="absolute inset-x-0 top-1/2 h-0.5 bg-emerald-400 shadow-[0_0_8px_#34d399] opacity-80 animate-pulse" />
-            </div>
-
-            <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center">
-              <span className="rounded-full bg-slate-950/70 px-3 py-1 text-xs font-semibold text-slate-300 backdrop-blur-md border border-white/10">
-                {lang === "ne" ? "कुनै पनि बारकोडमा देखाउनुहोस्" : "Point camera at any barcode"}
-              </span>
-            </div>
-
-            {hasTorch && (
-              <button
-                type="button"
-                aria-label={torchOn ? "Torch off" : "Torch on"}
-                onClick={toggleTorch}
-                className={cn(
-                  "absolute top-3 right-3 flex size-9 items-center justify-center rounded-full backdrop-blur-md transition-all cursor-pointer",
-                  torchOn ? "bg-amber-400 text-slate-950" : "bg-slate-900/80 text-white hover:bg-slate-800",
-                )}
-              >
-                {torchOn ? <FlashlightOff size={16} /> : <Flashlight size={16} />}
-              </button>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* ── Active Scanned Result Card ── */}
-      <div className="p-4">
-        {activeProduct ? (
-          <div className="rounded-2xl border border-emerald-500/40 bg-slate-900 p-4 shadow-xl shadow-emerald-950/20 animate-in fade-in slide-in-from-bottom-2 duration-150">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-xs font-bold text-emerald-400">
-                    {activeProduct.category}
-                  </span>
-                  <span className="font-mono text-xs text-slate-400">#{activeProduct.barcode}</span>
-                </div>
-                <h2 className="mt-1 text-base font-bold text-white truncate">{activeProduct.name}</h2>
-              </div>
-              <div className="text-right shrink-0">
-                <span className="text-xs text-slate-400 block">{lang === "ne" ? "खुद्रा मूल्य" : "Retail Price"}</span>
-                <span className="font-mono text-lg font-extrabold text-emerald-400">
-                  {formatNPR(activeProduct.retailPrice)}
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-2.5 text-xs">
-              <div className="flex items-center gap-3">
-                <span className="text-slate-400">
-                  {lang === "ne" ? "स्टक:" : "Stock:"}{" "}
-                  <strong className={cn(activeProduct.stockQuantity <= (activeProduct.lowStockAt ?? 5) ? "text-amber-400" : "text-slate-200")}>
-                    {activeProduct.stockQuantity} {activeProduct.baseUnit}
-                  </strong>
-                </span>
-                {activeProduct.wholesalePrice && (
-                  <span className="text-slate-400">
-                    {lang === "ne" ? "होलसेल:" : "Wholesale:"}{" "}
-                    <strong className="text-slate-200">{formatNPR(activeProduct.wholesalePrice)}</strong>
-                  </span>
-                )}
-              </div>
-
-              {beamToPc && (
-                <span className="flex items-center gap-1 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                  <CheckCircle2 size={12} />
-                  <span>{lang === "ne" ? "कम्प्युटरमा थपियो" : "Sent to PC Bill"}</span>
-                </span>
-              )}
-            </div>
-          </div>
-        ) : activeCode ? (
-          <div className="rounded-2xl border border-amber-500/30 bg-slate-900 p-4 shadow-lg animate-in fade-in">
-            <div className="flex items-center gap-2">
-              <Package size={18} className="text-amber-400" />
-              <div>
-                <p className="text-xs font-bold text-white">
-                  {lang === "ne" ? "नयाँ बारकोड भेटियो" : "Uncataloged Barcode"}
-                </p>
-                <p className="font-mono text-sm font-semibold text-amber-300">#{activeCode}</p>
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-slate-400">
-              {lang === "ne"
-                ? "यो बारकोड स्टकमा छैन। कम्प्युटरको काउन्टरमा क्विक-एड डायलग खुल्नेछ।"
-                : "This barcode is not in your catalog. If PC Counter is open, the Quick Add popup is ready there."}
-            </p>
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-5 text-center text-slate-400">
-            <Camera size={24} className="mx-auto mb-1.5 opacity-50" />
-            <p className="text-xs font-semibold text-slate-300">
-              {lang === "ne" ? "कुनै पनि सामानको बारकोड स्क्यान गर्नुहोस्" : "Ready to scan items"}
-            </p>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {beamToPc
-                ? lang === "ne"
-                  ? "सामान देखाउनासाथ पसलको कम्प्युटरमा बिल बन्दै जान्छ"
-                  : "Scanned items will appear automatically on the shop counter"
-                : lang === "ne"
-                  ? "सामानको मूल्य र स्टक तुरुन्तै स्क्रिनमा देखिनेछ"
-                  : "View item price and stock instantaneously"}
-            </p>
-          </div>
-        )}
-
-        {/* ── Manual Barcode Entry ── */}
-        <form onSubmit={handleManualSubmit} className="mt-4 flex gap-2">
-          <Input
-            aria-label={t("Barcode number", "बारकोड नम्बर")}
-            value={manualCode}
-            onChange={(e) => setManualCode(e.target.value)}
-            inputMode="numeric"
-            placeholder={lang === "ne" ? "बारकोड नम्बर टाइप गर्नुहोस्…" : "Type barcode digits…"}
-            className="h-10 border-slate-800 bg-slate-900 text-white placeholder:text-slate-500 text-xs"
-          />
           <Button
-            type="submit"
-            disabled={!manualCode.trim()}
-            className="h-10 bg-emerald-500 text-slate-950 hover:bg-emerald-400 font-bold px-4 text-xs"
+            variant={beamToPc ? "default" : "outline"}
+            aria-pressed={beamToPc}
+            onClick={() => setBeamToPc(true)}
           >
-            {lang === "ne" ? "जाँच" : "Scan"}
+            <Laptop />
+            {t("Send to counter", "काउन्टरमा पठाउनुहोस्")}
           </Button>
-        </form>
-
-        {/* ── Scan Session Counter & History ── */}
-        <div className="mt-6">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
-              <History size={14} className="text-slate-400" />
-              <span>{lang === "ne" ? "भर्खरै स्क्यान गरिएका सामानहरू" : "Scanned This Session"}</span>
+          <Button
+            variant={!beamToPc ? "default" : "outline"}
+            aria-pressed={!beamToPc}
+            onClick={() => setBeamToPc(false)}
+          >
+            <Search />
+            {t("Price check only", "मूल्य जाँच मात्र")}
+          </Button>
+        </div>
+        <p className="text-sm text-ink-muted">
+          {beamToPc
+            ? t(
+                "Keep the counter open on the shop computer to receive scans.",
+                "स्क्यान पाउन पसलको कम्प्युटरमा काउन्टर खुला राख्नुहोस्।",
+              )
+            : t(
+                "Look up price and stock without sending anything to the counter.",
+                "काउन्टरमा केही नपठाई मूल्य र स्टक हेर्नुहोस्।",
+              )}
+        </p>
+      </section>
+      <div className="grid items-start gap-5 md:grid-cols-2">
+        <div className="min-w-0 space-y-4">
+          <section
+            aria-label={t("Barcode camera", "बारकोड क्यामेरा")}
+            className="overflow-hidden rounded-2xl border border-border bg-surface"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+              <h2 className="flex items-center gap-2 font-semibold">
+                <Camera className="size-4 text-ink-muted" />
+                {t("Camera", "क्यामेरा")}
+              </h2>
+              <Badge variant={status === "scanning" ? "success" : "muted"}>
+                {status === "scanning"
+                  ? t("Scanning", "स्क्यान हुँदै")
+                  : status === "starting"
+                    ? t("Starting…", "खुल्दै…")
+                    : t("Unavailable", "उपलब्ध छैन")}
+              </Badge>
             </div>
-            <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs font-mono font-bold text-slate-400">
-              {totalScannedCount} {lang === "ne" ? "वटा" : "items"}
-            </span>
-          </div>
-
-          <div className="mt-2.5 space-y-1.5">
-            {recentScans.length === 0 ? (
-              <p className="py-4 text-center text-xs text-slate-500">
-                {lang === "ne" ? "अहिलेसम्म कुनै सामान स्क्यान गरिएको छैन।" : "Nothing scanned yet this session."}
-              </p>
-            ) : (
-              recentScans.map((item, idx) => (
+            <div
+              className={`relative w-full overflow-hidden bg-surface-muted ${status === "error" ? "min-h-64" : "aspect-[4/3]"}`}
+            >
+              {engine === "native" ? (
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  autoPlay
+                  className="h-full w-full bg-black object-cover"
+                />
+              ) : (
                 <div
-                  key={`${item.code}-${idx}`}
-                  className="flex items-center justify-between rounded-xl border border-slate-800/80 bg-slate-900/60 px-3 py-2 text-xs"
+                  id="phone-scan-region"
+                  className="h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover"
+                />
+              )}
+              {status === "starting" && (
+                <div
+                  role="status"
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface-muted p-5 text-center text-ink-muted"
                 >
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-slate-200 truncate">
-                      {item.product ? item.product.name : `#${item.code}`}
-                    </p>
-                    <p className="font-mono text-xs text-slate-500">
-                      {item.time} {item.product ? `• ${formatNPR(item.product.retailPrice)}` : "• Uncataloged"}
-                    </p>
-                  </div>
-                  {item.sentToPc && (
-                    <span className="ml-2 shrink-0 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-xs font-bold text-emerald-400">
-                      ✓ PC
-                    </span>
+                  <Loader2 className="size-6 animate-spin" />
+                  <p className="text-sm">
+                    {t("Starting camera…", "क्यामेरा खुल्दै…")}
+                  </p>
+                </div>
+              )}
+              {status === "error" && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface-muted p-5 text-center">
+                  <CameraOff className="size-7 text-ink-muted" />
+                  <p
+                    role="status"
+                    className="max-w-xs text-sm leading-relaxed text-ink-muted"
+                  >
+                    {cameraMessage}
+                  </p>
+                  {cameraError === "insecure" ? (
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        window.location.assign(
+                          phoneConnectionUrls(
+                            window.location.host,
+                            window.location.protocol.replace(":", ""),
+                          ).scannerUrl,
+                        )
+                      }
+                    >
+                      {t("Open secure scanner", "सुरक्षित स्क्यानर खोल्नुहोस्")}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCameraAttempt((attempt) => attempt + 1)}
+                    >
+                      <RefreshCw />
+                      {t("Try camera again", "क्यामेरा फेरि खोल्नुहोस्")}
+                    </Button>
                   )}
                 </div>
-              ))
-            )}
-          </div>
+              )}
+              {status === "scanning" && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-6 top-1/2 h-24 -translate-y-1/2 rounded-xl border-2 border-white/80"
+                  />
+                  <p className="absolute inset-x-3 bottom-3 rounded-xl bg-black/70 px-3 py-2 text-center text-xs text-white">
+                    {t(
+                      "Point the camera at a barcode",
+                      "बारकोडतर्फ क्यामेरा देखाउनुहोस्",
+                    )}
+                  </p>
+                  {hasTorch && (
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      className="absolute top-3 right-3"
+                      aria-label={
+                        torchOn
+                          ? t("Turn torch off", "फ्ल्यास बन्द")
+                          : t("Turn torch on", "फ्ल्यास खोल्नुहोस्")
+                      }
+                      onClick={toggleTorch}
+                    >
+                      {torchOn ? <FlashlightOff /> : <Flashlight />}
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+          <form
+            onSubmit={handleManualSubmit}
+            className="space-y-2 rounded-2xl border border-border bg-surface p-4"
+          >
+            <label htmlFor="phone-barcode" className="text-sm font-semibold">
+              {t("Enter a barcode", "बारकोड लेख्नुहोस्")}
+            </label>
+            <div className="flex gap-2">
+              <Input
+                id="phone-barcode"
+                aria-label={t("Barcode number", "बारकोड नम्बर")}
+                value={manualCode}
+                onChange={(event) => setManualCode(event.target.value)}
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder={t("Barcode number", "बारकोड नम्बर")}
+                className="min-w-0 flex-1"
+              />
+              <Button type="submit" disabled={!manualCode.trim()}>
+                {t("Scan", "स्क्यान")}
+              </Button>
+            </div>
+          </form>
         </div>
+        <ScanResults
+          code={activeCode}
+          product={activeProduct}
+          delivery={delivery}
+          history={recentScans}
+          count={totalScannedCount}
+        />
       </div>
     </div>
   );

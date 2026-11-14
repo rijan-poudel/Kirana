@@ -1,0 +1,89 @@
+import fs from "node:fs/promises";
+import { gunzipSync } from "node:zlib";
+import { expect, test } from "@playwright/test";
+
+test.use({ serviceWorkers: "block" });
+
+test("settings shows the automatic snapshot on its first render", async ({ page }, testInfo) => {
+  await page.goto("/settings");
+  await expect(page.getByRole("list", { name: "Saved backups", exact: true }).getByRole("listitem").first()).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Latest saved snapshot" })).toBeVisible();
+  await expect(page.getByText("Database downloads contain the shop records. Full backups also include bill photos and product images.", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("backups-phone.png") });
+});
+
+test("database and full downloads are valid files and never leave page progress running", async ({ page }) => {
+  await page.goto("/settings");
+  for (const [name, extension] of [["Download database", ".db"], ["Download full backup", ".kirana"]]) {
+    const link = page.getByRole("button", { name, exact: true });
+    await expect(link).toHaveAttribute("download", "");
+    const downloading = page.waitForEvent("download");
+    await link.click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toMatch(new RegExp(`${extension.replace(".", "\\.")}$`));
+    const bytes = await fs.readFile((await download.path())!);
+    if (extension === ".db") expect(bytes.subarray(0, 16).toString()).toBe("SQLite format 3\0");
+    else expect(gunzipSync(bytes).includes(Buffer.from("backup-manifest.json"))).toBe(true);
+    // The old indicator appeared 150ms after the download and never stopped.
+    await page.waitForTimeout(250);
+    await expect(page.getByRole("progressbar", { name: "Loading page", exact: true })).toBeHidden();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByRole("heading", { name: "Shop settings", exact: true })).toBeVisible();
+  }
+  await page.getByRole("link", { name: "Stock", exact: true }).first().locator("svg").click();
+  await expect(page.getByRole("heading", { name: "Stock & Inventory", exact: true })).toBeVisible();
+});
+
+test("saving a snapshot disables conflicting controls and ignores duplicate clicks", async ({ page }) => {
+  await page.goto("/settings");
+  let saves = 0;
+  await page.route("**/settings", async (route) => {
+    if (route.request().method() === "POST") {
+      saves += 1;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    await route.continue();
+  });
+  await page.evaluate(() => {
+    const save = Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Save backup");
+    save?.click();
+    save?.click();
+  });
+  await expect(page.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Restore", exact: true }).first()).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Download database", exact: true })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("button", { name: "Save backup", exact: true })).toBeEnabled();
+  expect(saves).toBe(1);
+});
+
+test("repeated full downloads keep the live shop database available", async ({ page }) => {
+  for (let run = 0; run < 3; run += 1) {
+    await page.goto("/settings");
+    const downloading = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download full backup", exact: true }).click();
+    const download = await downloading;
+    expect(await download.failure()).toBeNull();
+    for (const path of ["/inventory", "/reports", "/khata"]) {
+      const response = await page.goto(path);
+      expect(response?.status(), `${path} after full backup ${run + 1}`).toBe(200);
+      await expect(page.locator("main")).toBeVisible();
+    }
+  }
+});
+
+test("a failed save releases the controls and restore can be canceled without changing records", async ({ page }) => {
+  await page.goto("/settings");
+  await page.route("**/settings", async (route) => {
+    if (route.request().method() === "POST") await route.abort("connectionfailed");
+    else await route.continue();
+  });
+  await page.getByRole("button", { name: "Save backup", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Save backup", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Restore", exact: true }).first().click();
+  await expect(page.getByText("Replace the current records with this backup?", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Restore backup", exact: true })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Shop settings", exact: true })).toBeVisible();
+});

@@ -5,7 +5,7 @@ import { pressFeedback } from "@/lib/pill-styles"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  [pressFeedback, "group/button inline-flex shrink-0 items-center justify-center rounded-full border bg-clip-padding text-sm font-semibold whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-brand/25 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 cursor-pointer"],
+  [pressFeedback, "group/button inline-flex shrink-0 items-center justify-center rounded-full border bg-clip-padding text-sm font-semibold whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 cursor-pointer"],
   {
     variants: {
       variant: {
@@ -34,7 +34,7 @@ const buttonVariants = cva(
         "destructive-solid":
           "border-transparent bg-status-danger-text text-white hover:bg-red-700",
         link:
-          "border-transparent text-brand underline-offset-4 hover:underline",
+          "border-transparent text-brand-ink underline-offset-4 hover:underline",
       },
       size: {
         default:

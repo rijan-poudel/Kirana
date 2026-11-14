@@ -474,7 +474,7 @@ export default async function ReportsPage({
       value: cashFromSales,
       sub: `${sales.length} ${t("bills", "बिल")}`,
       icon: <Banknote size={20} />,
-      iconClass: "bg-brand/10 text-brand",
+      iconClass: "bg-brand/10 text-brand-ink",
       valueClass: "text-ink",
     },
     {
@@ -535,7 +535,7 @@ export default async function ReportsPage({
       sub: isRange ? t("cash received less cash paid out", "प्राप्त नगदबाट भुक्तानी घटाएर") : t("before opening drawer cash", "सुरुको दराज नगद बाहेक"),
       icon: <CircleDollarSign size={20} />,
       iconClass: "bg-accent text-accent-foreground",
-      valueClass: "text-brand",
+      valueClass: "text-brand-ink",
     },
   ];
 
@@ -619,11 +619,11 @@ export default async function ReportsPage({
             </p>
           </div>
           <div className="flex items-center gap-4 text-xs">
-            <span className="flex items-center gap-1.5 font-semibold text-brand">
-              <span className="h-2 w-2 rounded-full bg-brand" /> {t("Sales", "बिक्री")}
+            <span className="flex items-center gap-1.5 font-semibold text-brand-ink">
+              <span className="h-2 w-2 rounded-full bg-brand-ink" /> {t("Sales", "बिक्री")}
             </span>
-            <span className="flex items-center gap-1.5 font-semibold text-accent-foreground">
-              <span className="h-2 w-2 rounded-full bg-accent" /> {t("Profit", "नाफा")}
+            <span className="flex items-center gap-1.5 font-semibold text-status-success-text">
+              <span className="h-2 w-2 rounded-full bg-status-success-text" /> {t("Profit", "नाफा")}
             </span>
           </div>
         </div>
@@ -646,11 +646,11 @@ export default async function ReportsPage({
                   key={`${p.name}-${i}`}
                   className="flex items-center gap-2 rounded-full border border-border bg-surface-muted/50 px-3 py-1.5 text-xs"
                 >
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand/10 font-mono text-xs font-bold text-brand">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand/10 font-mono text-xs font-bold text-brand-ink">
                     {i + 1}
                   </span>
                   <span className="font-semibold text-ink">{p.name}</span>
-                  <span className="font-mono font-bold text-brand">{formatNPR(p.revenue)}</span>
+                  <span className="font-mono font-bold text-brand-ink">{formatNPR(p.revenue)}</span>
                 </span>
               ))}
             </div>
@@ -924,7 +924,7 @@ export default async function ReportsPage({
         {/* Prominent Expected Drawer Cash Card */}
         <div className="rounded-2xl border-2 border-brand/30 bg-brand/5 p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-brand">
+            <span className="text-xs font-bold uppercase tracking-wider text-brand-ink">
               {t("Net cash movement", "खुद नगद कारोबार")}
             </span>
             <div className="mt-0.5">
@@ -978,10 +978,10 @@ export default async function ReportsPage({
         actions={<DateNav view={view} />}
       />
       <div id="backup" className="mb-3 flex flex-wrap justify-end gap-4">
-        <Link href="/closing" className="text-sm font-semibold text-brand underline-offset-4 hover:underline">
+        <Link href="/closing" className="text-sm font-semibold text-brand-ink underline-offset-4 hover:underline">
           {t("Close the day", "दिनको हिसाब बन्द गर्नुहोस्")}
         </Link>
-        <Link href="/settings" className="text-sm font-semibold text-brand underline-offset-4 hover:underline">
+        <Link href="/settings" className="text-sm font-semibold text-brand-ink underline-offset-4 hover:underline">
           {t("Shop settings", "पसलको सेटिङ")}
         </Link>
       </div>

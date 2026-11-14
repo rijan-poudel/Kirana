@@ -1,8 +1,11 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
+
 import { useBooksAction } from "@/components/use-books-action";
-import { useState, useMemo, useRef } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { formatNPR, formatDateTime } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
 import { cn, errorMessage } from "@/lib/utils";
@@ -21,14 +24,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { DispatchForm } from "./dispatch-form";
 import {
-  ProofDialog,
-  SettleDialog,
-  ReturnDialog,
-  DeleteDeliveryDialog,
-} from "./delivery-dialogs";
-import {
+  Loader2,
   Truck,
   Bike,
   Search,
@@ -52,6 +49,12 @@ import {
 import { buildDeliveryDispatchText, buildDeliveryCustomerNoticeText, whatsappLink } from "@/lib/statement";
 import { toast } from "sonner";
 
+const DispatchForm = dynamic(() => import("./dispatch-form").then((module) => module.DispatchForm));
+const ProofDialog = dynamic(() => import("./delivery-dialogs").then((module) => module.ProofDialog));
+const SettleDialog = dynamic(() => import("./delivery-dialogs").then((module) => module.SettleDialog));
+const ReturnDialog = dynamic(() => import("./delivery-dialogs").then((module) => module.ReturnDialog));
+const DeleteDeliveryDialog = dynamic(() => import("./delivery-dialogs").then((module) => module.DeleteDeliveryDialog));
+
 type StatusFilter =
   | "ACTIVE"
   | "HISTORY"
@@ -67,13 +70,6 @@ type StatusFilter =
   | "SETTLED"
   | "RETURNED"
   | "CANCELLED";
-
-function phoneToWa(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.startsWith("977")) return digits;
-  if (digits.length === 10) return `977${digits}`;
-  return digits;
-}
 
 const NEXT_ACTION: Record<string, { status: string; label: string } | undefined> = {
   PENDING: { status: "ASSIGNED", label: "Assign Driver" },
@@ -106,6 +102,7 @@ function isToday(log: DeliveryLogData): boolean {
 }
 
 function isUpcoming(log: DeliveryLogData): boolean {
+  if (!ACTIVE_STATUSES.has(log.status)) return false;
   if (!log.scheduledAt) return false;
   const d = new Date(log.scheduledAt);
   const now = new Date();
@@ -128,6 +125,10 @@ export default function DeliveryClient({
   const books = useBooksAction();
   const [filter, setFilter] = useState<StatusFilter>("ACTIVE");
   const [search, setSearch] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [displayLimit, setDisplayLimit] = useState(60);
+  const [advancingId, setAdvancingId] = useState<string | null>(null);
+  useEffect(() => { setDisplayLimit(60); }, [filter, search]);
   const [isNewDialogOpen, setIsNewDialogOpen] = useState(false);
   const [dispatchBusy, setDispatchBusy] = useState(false);
 
@@ -262,11 +263,14 @@ export default function DeliveryClient({
     );
   }, [logs, filter, search]);
 
+  const displayed = useMemo(() => visible.slice(0, displayLimit), [visible, displayLimit]);
+
   const advanceBusyRef = useRef<string | null>(null);
 
   async function advance(log: DeliveryLogData, status: string) {
     if (advanceBusyRef.current) return;
     advanceBusyRef.current = log.id;
+    setAdvancingId(log.id);
     try {
       const response = await updateDeliveryStatus(log.id, status);
       if (response.ok) toast.success(`${log.destinationClient} → ${getStatusLabel(status)}`);
@@ -276,6 +280,7 @@ export default function DeliveryClient({
       toast.error(errorMessage(error));
     } finally {
       advanceBusyRef.current = null;
+      setAdvancingId(null);
     }
   }
 
@@ -369,6 +374,9 @@ export default function DeliveryClient({
                 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted"
               />
               <Input
+                ref={searchRef}
+                autoComplete="off"
+                spellCheck={false}
                 aria-label={t("Search deliveries", "ढुवानी खोज्नुहोस्")}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -382,8 +390,8 @@ export default function DeliveryClient({
                 <button
                   type="button"
                   aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
-                  onClick={() => setSearch("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink"
+                  onClick={() => { setSearch(""); searchRef.current?.focus(); }}
+                  className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink"
                 >
                   <X size={15} />
                 </button>
@@ -406,18 +414,22 @@ export default function DeliveryClient({
                 {status === "DELIVERED" ? t("Awaiting payment", "भुक्तानी बाँकी") : getStatusLabel(status)} ({counts[status]})
               </button>
             ))}
-            <select
+            <NativeSelect
               aria-label={t("Filter by delivery stage", "ढुवानी अवस्था छान्नुहोस्")}
               value={DELIVERY_STAGE_FILTERS.some((status) => status === filter) ? filter : ""}
               onChange={(event) => setFilter((event.target.value || "ACTIVE") as StatusFilter)}
-              className="min-h-9 max-w-full rounded-xl border border-border bg-surface px-2 text-xs text-ink"
+              className="min-h-9 max-w-full rounded-xl border border-control-border bg-surface px-2 text-xs text-ink"
             >
               <option value="">{t("More stages", "थप अवस्था")}</option>
               {DELIVERY_STAGE_FILTERS.map((status) => (
                 <option key={status} value={status}>{getStatusLabel(status)} ({counts[status]})</option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
+
+          {logs.length > 0 && <p role="status" className="text-sm text-ink-muted">
+            {t(`Showing ${displayed.length} of ${visible.length} deliveries`, `${visible.length} मध्ये ${displayed.length} ढुवानी`)}
+          </p>}
 
           {/* List of Deliveries */}
           {visible.length === 0 ? (
@@ -435,21 +447,28 @@ export default function DeliveryClient({
                       ? t("No deliveries at this stage", "यो अवस्थामा कुनै ढुवानी छैन")
                       : t("No deliveries yet", "अहिलेसम्म ढुवानी छैन")
                 }
-                description={t(
-                  "Log a dispatch to track orders from shop floor to verified customer settlement.",
-                  "थोक ढुवानी दर्ता गरेर सामान र नगद ट्र्याक गर्नुहोस्।"
-                )}
-              />
+                description={logs.length > 0
+                  ? t("Try another search or look across all delivery stages.", "अर्को शब्द खोज्नुहोस् वा सबै अवस्थाका ढुवानी हेर्नुहोस्।")
+                  : t("Create a delivery to start tracking stock and payment.", "सामान र भुक्तानी ट्र्याक गर्न ढुवानी दर्ता गर्नुहोस्।")}
+              >
+                {logs.length > 0 && filter !== "ALL" && <Button variant="outline" onClick={() => setFilter("ALL")}>
+                  {search ? t("Search all stages", "सबै अवस्थामा खोज्नुहोस्") : t("View all deliveries", "सबै ढुवानी हेर्नुहोस्")}
+                </Button>}
+                {search && <Button variant="ghost" onClick={() => { setSearch(""); searchRef.current?.focus(); }}>
+                  {t("Clear search", "खोजी खाली गर्नुहोस्")}
+                </Button>}
+              </EmptyState>
             </div>
           ) : (
             <div className="space-y-3">
-              {visible.map((log) => {
+              {displayed.map((log) => {
                 const next = NEXT_ACTION[log.status];
                 const expanded = itemsExpanded[log.id] ?? log.items.length <= 2;
                 const overdue = isOverdue(log);
 
                 return (
-                  <div
+                  <article
+                    aria-label={t(`Delivery to ${log.destinationClient}`, `${log.destinationClient} को ढुवानी`)}
                     key={log.id}
                     className={`rounded-2xl border bg-surface p-5 shadow-xs transition-shadow hover:shadow-sm ${
                       overdue ? "border-danger/40 bg-danger/5" : "border-border"
@@ -487,6 +506,7 @@ export default function DeliveryClient({
                           </div>
                         )}
                         <RowActionsMenu
+                          label={t(`More actions for delivery to ${log.destinationClient}`, `${log.destinationClient} को ढुवानीका थप काम`)}
                           actions={[
                             ...(log.driverPhone
                               ? [
@@ -577,6 +597,8 @@ export default function DeliveryClient({
                         <button
                           type="button"
                           className="flex items-center gap-1 text-xs font-semibold text-ink-muted hover:text-ink py-1"
+                          aria-expanded={expanded}
+                          aria-controls={expanded ? `delivery-items-${log.id}` : undefined}
                           onClick={() =>
                             setItemsExpanded((prev) => ({ ...prev, [log.id]: !expanded }))
                           }
@@ -587,8 +609,8 @@ export default function DeliveryClient({
                         </button>
 
                         {expanded && (
-                          <div className="mt-2 overflow-hidden rounded-xl border border-border">
-                            <table className="w-full text-xs">
+                          <div id={`delivery-items-${log.id}`} role="region" aria-label={t(`Items for ${log.destinationClient}`, `${log.destinationClient} का सामान`)} tabIndex={0} className="mt-2 max-w-full overflow-x-auto rounded-xl border border-border focus-visible:ring-2 focus-visible:ring-ring">
+                            <table className="w-full min-w-[480px] text-xs">
                               <thead>
                                 <tr className="border-b border-border bg-surface-muted text-left text-ink-muted">
                                   <th className="px-3 py-2 font-medium">{t("Product", "सामान")}</th>
@@ -625,11 +647,11 @@ export default function DeliveryClient({
                         )}
                         {log.deliveredAt && (
                           <span className="flex items-center gap-1">
-                            <CheckCircle2 size={12} className="text-brand" /> {t("Delivered", "पुग्यो")}: {formatDateTime(log.deliveredAt)}
+                            <CheckCircle2 size={12} className="text-brand-ink" /> {t("Delivered", "पुग्यो")}: {formatDateTime(log.deliveredAt)}
                           </span>
                         )}
                         {log.proofOfDelivery && (
-                          <span className="flex items-center gap-1 font-semibold text-brand">
+                          <span className="flex items-center gap-1 font-semibold text-brand-ink">
                             <CheckCircle2 size={12} /> {t("Proof recorded", "प्रमाण सुरक्षित")}
                           </span>
                         )}
@@ -657,10 +679,11 @@ export default function DeliveryClient({
                           variant="default"
                           size="sm"
                           className="text-xs"
+                          disabled={advancingId !== null}
                           onClick={() => advance(log, next.status)}
                         >
-                          <PackageCheck size={14} />
-                          {getNextActionLabel(next.status)}
+                          {advancingId === log.id ? <Loader2 size={14} className="animate-spin" /> : <PackageCheck size={14} />}
+                          {advancingId === log.id ? t("Updating…", "अद्यावधिक हुँदैछ…") : getNextActionLabel(next.status)}
                         </Button>
                       )}
 
@@ -670,6 +693,7 @@ export default function DeliveryClient({
                             variant="default"
                             size="sm"
                             className="text-xs"
+                            disabled={advancingId !== null}
                             onClick={() => setProofTarget(log)}
                           >
                             <CheckCircle2 size={14} /> {t("Deliver with Proof", "प्रमाणसहित डेलिभर")}
@@ -678,6 +702,7 @@ export default function DeliveryClient({
                             variant="outline"
                             size="sm"
                             className="text-xs"
+                            disabled={advancingId !== null}
                             onClick={() => advance(log, "DELIVERED")}
                           >
                             <PackageCheck size={14} /> {t("Quick Deliver", "छिटो डेलिभर")}
@@ -690,7 +715,8 @@ export default function DeliveryClient({
                           variant="default"
                           size="sm"
                           className="text-xs"
-                          onClick={() => setSettleTarget(log)}
+                          disabled={advancingId !== null}
+                            onClick={() => setSettleTarget(log)}
                         >
                           <Banknote size={14} /> {t("Settle Payment", "भुक्तानी मिलाउनुहोस्")}
                         </Button>
@@ -701,13 +727,14 @@ export default function DeliveryClient({
                           variant="outline"
                           size="sm"
                           className="text-xs text-danger hover:border-danger/40"
-                          onClick={() => setReturnTarget(log)}
+                          disabled={advancingId !== null}
+                            onClick={() => setReturnTarget(log)}
                         >
                           <RotateCcw size={13} /> {t("Return", "फिर्ता")}
                         </Button>
                       )}
                     </div>
-                  </div>
+                  </article>
                 );
               })}
             </div>
@@ -715,12 +742,18 @@ export default function DeliveryClient({
         </div>
       </section>
 
+      {displayed.length < visible.length && <div className="flex justify-center">
+        <Button variant="outline" onClick={() => setDisplayLimit((limit) => limit + 60)}>
+          {t(`Show more deliveries (${visible.length - displayed.length} remaining)`, `थप ढुवानी देखाउनुहोस् (${visible.length - displayed.length} बाँकी)`)}
+        </Button>
+      </div>}
+
       {/* Create Delivery Dialog */}
-      <Dialog open={isNewDialogOpen} onOpenChange={(next) => { if (!dispatchBusy) setIsNewDialogOpen(next); }}>
-        <DialogContent glance>
-          <DialogHeader>
+      {isNewDialogOpen && <Dialog open={isNewDialogOpen} onOpenChange={(next) => { if (!dispatchBusy) setIsNewDialogOpen(next); }}>
+        <DialogContent glance="workspace">
+          <DialogHeader className="bulk-entry-header">
             <DialogTitle className="flex items-center gap-2">
-              <Truck size={20} className="text-brand" /> {t("Log New Dispatch", "नयाँ ढुवानी दर्ता")}
+              <Truck size={20} className="text-brand-ink" /> {t("Log New Dispatch", "नयाँ ढुवानी दर्ता")}
             </DialogTitle>
             <DialogDescription>
               {t(
@@ -729,7 +762,7 @@ export default function DeliveryClient({
               )}
             </DialogDescription>
           </DialogHeader>
-          <div className="py-2">
+          <div className="flex min-h-0 flex-1 flex-col">
             <DispatchForm
               onBusyChange={setDispatchBusy}
               customers={customers}
@@ -742,7 +775,7 @@ export default function DeliveryClient({
             />
           </div>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
       {/* Proof Dialog */}
       {proofTarget && (
@@ -784,12 +817,12 @@ export default function DeliveryClient({
       )}
 
       {/* Delete Dialog */}
-      <DeleteDeliveryDialog
+      {deleteTarget && <DeleteDeliveryDialog
         target={deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
         busy={deleteBusy}
-      />
+      />}
     </div>
   );
 }

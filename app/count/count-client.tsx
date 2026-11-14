@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -60,6 +60,9 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   const [term, setTerm] = useState("");
   const [filter, setFilter] = useState<"all" | "uncounted" | "diffs">("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [visibleLimit, setVisibleLimit] = useState(60);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const pendingFocus = useRef<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [focusedRow, setFocusedRow] = useState<string | null>(null);
@@ -92,7 +95,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
     mismatches.reduce((sum, m) => sum + (m.counted - m.row.expected) * m.row.retailPrice, 0),
   );
 
-  const visible = useMemo(() => {
+  const matching = useMemo(() => {
     const needle = term.trim().toLowerCase();
     return products.filter((p) => {
       if (selectedCategory !== "all" && p.category !== selectedCategory) return false;
@@ -109,31 +112,46 @@ export default function CountClient({ products }: { products: CountRow[] }) {
     });
   }, [products, countedIds, focusedRow, term, filter, mismatchIds, selectedCategory]);
 
-  // A barcode scanner types fast and ends with Enter, so Enter means "next
-  // uncounted product" — that is what makes the walk fast.
-  const focusNext = useCallback(
-    (fromId: string) => {
-      const order = visible.map((p) => p.id);
-      const at = order.indexOf(fromId);
-      for (let i = at + 1; i < order.length; i += 1) {
-        const id = order[i];
-        if (!countedIds.has(id)) {
-          inputs.current.get(id)?.focus();
-          inputs.current.get(id)?.select();
-          return;
+  const visible = matching.slice(0, visibleLimit);
+
+  useLayoutEffect(() => {
+    if (!pendingFocus.current) return;
+    const input = inputs.current.get(pendingFocus.current);
+    if (input) {
+      pendingFocus.current = null;
+      input.focus();
+      input.select();
+    }
+  });
+
+  function resetFilters() {
+    setTerm("");
+    setFilter("all");
+    setSelectedCategory("all");
+    setVisibleLimit(60);
+    searchRef.current?.focus();
+  }
+
+  // Enter advances through the full filtered sheet, revealing the next batch
+  // when needed so keyboard counting never stops at a rendering boundary.
+  const focusNext = useCallback((fromId: string) => {
+    const at = matching.findIndex((row) => row.id === fromId);
+    for (let offset = 1; offset <= matching.length; offset += 1) {
+      const index = (at + offset) % matching.length;
+      const row = matching[index];
+      if (!countedIds.has(row.id)) {
+        pendingFocus.current = row.id;
+        setVisibleLimit((limit) => Math.max(limit, Math.ceil((index + 1) / 60) * 60));
+        const input = inputs.current.get(row.id);
+        if (input) {
+          pendingFocus.current = null;
+          input.focus();
+          input.select();
         }
+        return;
       }
-      for (let i = 0; i <= at; i += 1) {
-        const id = order[i];
-        if (!countedIds.has(id)) {
-          inputs.current.get(id)?.focus();
-          inputs.current.get(id)?.select();
-          return;
-        }
-      }
-    },
-    [visible, countedIds],
-  );
+    }
+  }, [matching, countedIds]);
 
   function setEntry(id: string, value: string) {
     setEntries((prev) => ({ ...prev, [id]: value }));
@@ -162,7 +180,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
 
     function handleKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
-      if (event.defaultPrevented || event.isComposing || target?.closest("input, textarea, select, [role='menu']") || target?.isContentEditable) {
+      if (event.defaultPrevented || event.isComposing || event.repeat || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') || target?.closest("input, textarea, select, [role='menu']") || target?.isContentEditable) {
         buffer = "";
         return;
       }
@@ -202,17 +220,28 @@ export default function CountClient({ products }: { products: CountRow[] }) {
       toast.error(t("Stock changed since this count started. Recount the affected products.", "गणना सुरु भएपछि स्टक बदलियो। प्रभावित सामान फेरि गन्नुहोस्।"));
       return;
     }
-    if (counted.length === 0) {
-      toast.error(t("Enter at least one counted quantity first.", "पहिले कम्तीमा एक गणित मात्रा लेख्नुहोस्."));
-      return;
-    }
     const uncertain = products.filter((p) => {
       const raw = entries[p.id];
       return raw !== undefined && raw.trim() !== "" && (!Number.isFinite(Number(raw)) || Number(raw) < 0);
     });
     if (uncertain.length > 0) {
       toast.error(t(`${uncertain[0].name} needs a number of zero or more.`, `${uncertain[0].name} मा शून्य वा बढी संख्या चाहिन्छ.`));
-      inputs.current.get(uncertain[0].id)?.focus();
+      setTerm("");
+      setFilter("all");
+      setSelectedCategory("all");
+      const index = products.findIndex((row) => row.id === uncertain[0].id);
+      setVisibleLimit(Math.ceil((index + 1) / 60) * 60);
+      pendingFocus.current = uncertain[0].id;
+      const input = inputs.current.get(uncertain[0].id);
+      if (input) {
+        pendingFocus.current = null;
+        input.focus();
+        input.select();
+      }
+      return;
+    }
+    if (counted.length === 0) {
+      toast.error(t("Enter at least one counted quantity first.", "पहिले कम्तीमा एक गणित मात्रा लेख्नुहोस्."));
       return;
     }
     if (counted.length > 500) {
@@ -263,7 +292,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (!submitting && !reviewOpen) openReview();
+        if (!submitting && !reviewOpen && !document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) openReview();
       }
     }
     window.addEventListener("keydown", onKey);
@@ -280,7 +309,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
         icon={<ClipboardList size={22} />}
         actions={
           <>
-            <Button onClick={openReview} disabled={submitting || counted.length === 0}>
+            <Button onClick={openReview} disabled={submitting || !Object.values(entries).some((value) => value.trim())}>
               <Save /> {t("Review count", "गणना समीक्षा")}
             </Button>
             <DropdownMenu>
@@ -321,11 +350,12 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
           />
           <Input
+            ref={searchRef}
             aria-label={t("Find a product to count", "गन्ने सामान खोज्नुहोस्")}
             value={term}
-            onChange={(e) => setTerm(e.target.value)}
+            onChange={(e) => { setTerm(e.target.value); setVisibleLimit(60); }}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing && recordScan(term.trim())) {
+              if (event.key === "Enter" && !event.repeat && !event.nativeEvent.isComposing && recordScan(term.trim())) {
                 event.preventDefault();
                 setTerm("");
               }
@@ -339,11 +369,11 @@ export default function CountClient({ products }: { products: CountRow[] }) {
           <Chip
             type="button"
             pressed={filter === "all"}
-            onClick={() => setFilter("all")}
+            onClick={() => { setFilter("all"); setVisibleLimit(60); }}
             className="shrink-0 font-bold"
           >
             {t("All items", "सबै सामान")}
-            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "all" ? "bg-white/25 text-white" : "bg-surface-muted text-ink-muted")}>
+            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "all" ? "bg-black/15 text-brand-foreground" : "bg-surface-muted text-ink-muted")}>
               {products.length}
             </span>
           </Chip>
@@ -351,11 +381,11 @@ export default function CountClient({ products }: { products: CountRow[] }) {
           <Chip
             type="button"
             pressed={filter === "uncounted"}
-            onClick={() => setFilter("uncounted")}
+            onClick={() => { setFilter("uncounted"); setVisibleLimit(60); }}
             className={cn("shrink-0 font-bold", filter !== "uncounted" && uncounted > 0 && "border-status-warning-border bg-status-warning-bg text-status-warning-text")}
           >
             {t("Uncounted", "नगनिएको")}
-            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "uncounted" ? "bg-white/25 text-white" : "bg-status-warning-bg text-status-warning-text")}>
+            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "uncounted" ? "bg-black/15 text-brand-foreground" : "bg-status-warning-bg text-status-warning-text")}>
               {uncounted}
             </span>
           </Chip>
@@ -363,11 +393,11 @@ export default function CountClient({ products }: { products: CountRow[] }) {
           <Chip
             type="button"
             pressed={filter === "diffs"}
-            onClick={() => setFilter("diffs")}
+            onClick={() => { setFilter("diffs"); setVisibleLimit(60); }}
             className={cn("shrink-0 font-bold", filter !== "diffs" && mismatches.length > 0 && "border-status-danger-border bg-status-danger-bg text-status-danger-text")}
           >
             {t("Differences", "फरक परेको")}
-            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "diffs" ? "bg-white/25 text-white" : "bg-status-danger-bg text-status-danger-text")}>
+            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "diffs" ? "bg-black/15 text-brand-foreground" : "bg-status-danger-bg text-status-danger-text")}>
               {mismatches.length}
             </span>
           </Chip>
@@ -378,7 +408,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             <Chip
               type="button"
               pressed={selectedCategory === "all"}
-              onClick={() => setSelectedCategory("all")}
+              onClick={() => { setSelectedCategory("all"); setVisibleLimit(60); }}
               className="shrink-0 text-xs font-semibold"
             >
               {t("All Categories", "सबै वर्ग")}
@@ -388,7 +418,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                 key={cat}
                 type="button"
                 pressed={selectedCategory === cat}
-                onClick={() => setSelectedCategory(cat)}
+                onClick={() => { setSelectedCategory(cat); setVisibleLimit(60); }}
                 className="shrink-0 text-xs font-semibold"
               >
                 {cat}
@@ -421,18 +451,14 @@ export default function CountClient({ products }: { products: CountRow[] }) {
           {filter !== "all" || term || selectedCategory !== "all" ? (
             <Button
               variant="outline"
-              onClick={() => {
-                setFilter("all");
-                setTerm("");
-                setSelectedCategory("all");
-              }}
+              onClick={resetFilters}
             >
               {t("Show all products", "सबै सामान देखाउनुहोस्")}
             </Button>
           ) : null}
         </EmptyState>
       ) : (
-        <ul className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/60 bg-card">
+        <ul aria-label={t("Stock count sheet", "स्टक गणना पाना")} className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/60 bg-card">
           {visible.map((p) => {
             const raw = entries[p.id] ?? "";
             const value = raw.trim() === "" ? null : Number(raw);
@@ -472,7 +498,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                   onBlur={() => setFocusedRow((current) => current === p.id ? null : current)}
                   onChange={(e) => setEntry(p.id, e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") {
+                    if (e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       if (!invalid) focusNext(p.id);
                     }
@@ -508,6 +534,19 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             );
           })}
         </ul>
+      )}
+
+      {matching.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p role="status" className="text-sm text-ink-muted">
+            {t(`Showing ${visible.length} of ${matching.length} products`, `${matching.length} मध्ये ${visible.length} सामान देखाइएको`)}
+          </p>
+          {visible.length < matching.length && (
+            <Button variant="outline" onClick={() => setVisibleLimit((limit) => limit + 60)}>
+              {t(`Show more products (${matching.length - visible.length} remaining)`, `थप सामान देखाउनुहोस् (${matching.length - visible.length} बाँकी)`)}
+            </Button>
+          )}
+        </div>
       )}
 
       <Dialog open={reviewOpen} onOpenChange={(open) => { if (!submitting) setReviewOpen(open); }}>

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { NativeSelect } from "@/components/ui/native-select";
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -117,6 +119,7 @@ export function PaymentPanel({
   className?: string;
 }) {
   const { lang, t } = useLanguage();
+  const paymentId = useId();
 
   const billDiscount = pendingCheckout?.input.discount ?? initialDiscount;
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(
@@ -468,14 +471,15 @@ export function PaymentPanel({
     }
   }
 
-  // Handle keyboard shortcuts for rapid checkout & new sale
-  useEffect(() => {
+  // Update shortcuts with the rendered payment method before another key can
+  // use stale cash/QR verification state.
+  useLayoutEffect(() => {
     if (!isOpen) return;
 
     function onKeyDown(e: KeyboardEvent) {
       if (pendingCheckout || submitting.current || e.defaultPrevented || e.isComposing || e.repeat) return;
-      if ((e.target as HTMLElement | null)?.closest("[role=dialog]")) return;
-      const target = e.target as HTMLElement | null;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (target?.closest("[role=dialog]")) return;
       const isTyping = target?.tagName === "TEXTAREA" || target?.tagName === "INPUT" || target?.isContentEditable;
 
       // When completed: Enter, Space, Escape, or 'N' starts a New Sale
@@ -664,7 +668,7 @@ export function PaymentPanel({
                 type="button"
                 onClick={onClose}
                 disabled={loading}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-ink-muted hover:text-ink cursor-pointer"
+                className="flex size-9 coarse:size-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-ink-muted hover:text-ink cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={lang === "ne" ? "चालु बिलमा फर्कनुहोस्" : "Back to bill items"}
               >
                 <ArrowLeft className="h-4 w-4" />
@@ -679,21 +683,14 @@ export function PaymentPanel({
               onClick={onClose}
               disabled={loading}
               aria-label={lang === "ne" ? "भुक्तानी बन्द गर्नुहोस्" : "Close checkout"}
-              className="rounded-full p-1 text-ink-muted hover:text-ink cursor-pointer"
+              className="grid size-9 coarse:size-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto my-2 space-y-2.5 pr-1 scrollbar-thin [scrollbar-gutter:stable]">
-            {hasPaymentDraft && (
-              <Button type="button" variant="outline" onClick={() => {
-                onPanModeChange(paymentDraft.saved!.pan);
-                paymentDraft.resume();
-              }}>{t("Continue payment draft", "भुक्तानीको मस्यौदा जारी राख्नुहोस्")}</Button>
-            )}
             {/* Compact Net Total Summary Card */}
-            <div className="rounded-2xl border border-brand/20 bg-brand/5 px-3.5 py-2 flex items-center justify-between">
+            <div className="rounded-2xl border border-brand/20 bg-brand/5 mt-3 shrink-0 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-ink-muted uppercase tracking-wider">
                   {lang === "ne" ? "भुक्तानी गर्नुपर्ने कुल रकम" : "Total Amount to Pay"}
@@ -712,6 +709,13 @@ export function PaymentPanel({
               <Amount value={netTotal} size="2xl" color="brand" weight="bold" animated />
             </div>
 
+          <div inert={loading} aria-busy={loading} className="min-h-0 flex-1 overflow-y-auto my-2 space-y-2.5 pr-1 scrollbar-thin [scrollbar-gutter:stable]">
+            {hasPaymentDraft && (
+              <Button type="button" variant="outline" onClick={() => {
+                onPanModeChange(paymentDraft.saved!.pan);
+                paymentDraft.resume();
+              }}>{t("Continue payment draft", "भुक्तानीको मस्यौदा जारी राख्नुहोस्")}</Button>
+            )}
             <label className="flex min-h-9 cursor-pointer items-center gap-2 px-1 text-sm text-ink">
               <input
                 type="checkbox"
@@ -732,7 +736,7 @@ export function PaymentPanel({
               <label className="text-xs font-bold text-ink-muted uppercase">
                 {lang === "ne" ? "भुक्तानी विधि" : "Payment Method"}
               </label>
-              <Segmented aria-label="Payment Method" className="w-full">
+              <Segmented aria-label="Payment Method" aria-describedby={`${paymentId}-method-help`} className="grid w-full grid-cols-2 sm:flex">
                 <SegmentedItem
                   checked={paymentMethod === "CASH"}
                   onClick={() => setPaymentMethod("CASH")}
@@ -762,6 +766,12 @@ export function PaymentPanel({
                   {lang === "ne" ? "छुट्टाछुट्टै" : "Split"}
                 </SegmentedItem>
               </Segmented>
+              <p id={`${paymentId}-method-help`} className="min-h-9 text-xs leading-relaxed text-ink-muted">
+                {paymentMethod === "CASH" ? t("Enter the cash received. Any change or unpaid balance is shown below.", "प्राप्त नगद लेख्नुहोस्। फिर्ता वा तिर्न बाँकी रकम तल देखिन्छ।")
+                  : paymentMethod === "QR" ? t("Check the payment in your banking app, then confirm it below.", "बैंकिङ एपमा भुक्तानी जाँचेर तल पुष्टि गर्नुहोस्।")
+                  : paymentMethod === "UDHARO" ? t("Choose a customer to record this bill in their khata.", "यो बिल खातामा राख्न ग्राहक छान्नुहोस्।")
+                  : t("Divide the total between methods. The amounts must add up to the bill.", "जम्मा रकम विभिन्न विधिमा बाँड्नुहोस्। बाँडिएको रकम बिलसँग मिल्नुपर्छ।")}
+              </p>
             </div>
 
             {/* Customer Picker */}
@@ -819,9 +829,9 @@ export function PaymentPanel({
                   {creditLimitStatus.isExceeded && (
                     <div className="mt-2 border-t border-danger/20 pt-2">
                       {creditOverridePin ? (
-                        <div className="flex items-center justify-between text-brand font-semibold">
+                        <div className="flex items-center justify-between text-brand-ink font-semibold">
                           <span className="flex items-center gap-1.5 text-xs">
-                            <CheckCircle2 size={14} className="text-brand" />
+                            <CheckCircle2 size={14} className="text-brand-ink" />
                             {lang === "ne" ? "मालिकको PIN द्वारा ओभरराइड स्वीकृत" : "Owner PIN Override Approved"}
                           </span>
                           <button
@@ -908,7 +918,7 @@ export function PaymentPanel({
                         if (/^\d*(?:\.\d{0,2})?$/.test(event.target.value)) setTenderedStr(event.target.value);
                       }}
                       onKeyDown={(event) => {
-                        if (event.key === "Enter" && !event.repeat) {
+                        if (event.key === "Enter" && !event.repeat && !event.nativeEvent.isComposing) {
                           event.preventDefault();
                           void handleCompleteSale();
                         }
@@ -924,7 +934,7 @@ export function PaymentPanel({
                         type="button"
                         aria-label={k === "CLEAR" ? t("Clear cash amount", "नगद रकम खाली गर्नुहोस्") : undefined}
                         onClick={() => handleKeypadPress(k)}
-                        className="h-8 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-8 coarse:min-h-11 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k === "CLEAR" ? "C" : k}
                       </button>
@@ -935,7 +945,7 @@ export function PaymentPanel({
                         type="button"
                         aria-label={k === "BACK" ? t("Delete last digit", "अन्तिम अङ्क हटाउनुहोस्") : undefined}
                         onClick={() => handleKeypadPress(k)}
-                        className="h-8 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-8 coarse:min-h-11 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k === "BACK" ? "⌫" : k}
                       </button>
@@ -945,7 +955,7 @@ export function PaymentPanel({
                         key={k}
                         type="button"
                         onClick={() => handleKeypadPress(k)}
-                        className="h-8 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-8 coarse:min-h-11 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k}
                       </button>
@@ -959,7 +969,7 @@ export function PaymentPanel({
                           if (k === "EXACT") setTenderedStr(String(netTotal));
                           else handleKeypadPress(k);
                         }}
-                        className="h-8 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className="h-8 coarse:min-h-11 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
                       >
                         {k === "EXACT" ? "=" : k}
                       </button>
@@ -988,59 +998,50 @@ export function PaymentPanel({
 
                 <div className="space-y-2">
                   {splitLines.map((line, idx) => (
-                    <div
-                      key={idx}
-                      className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-2"
-                    >
-                      <select
-                        aria-label={t(`Payment method ${idx + 1}`, `भुक्तानी विधि ${idx + 1}`)}
-                        value={line.method}
-                        onChange={(e) =>
-                          updateSplitLine(idx, { method: e.target.value as SplitPaymentMethod })
-                        }
-                        className="rounded-lg border border-border bg-surface px-2 py-1 text-xs font-semibold text-ink"
-                      >
-                        <option value="CASH">Cash (नगद)</option>
-                        <option value="FONEPAY">Fonepay QR</option>
-                        <option value="ESEWA">eSewa</option>
-                        <option value="KHALTI">Khalti</option>
-                        <option value="CARD">POS Card</option>
-                        <option value="BANK">Bank Transfer</option>
-                        <option value="UDHARO">Udharo (Khata)</option>
-                      </select>
-
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        min="0"
-                        step="0.01"
-                        aria-label={t(`Payment amount ${idx + 1}`, `भुक्तानी रकम ${idx + 1}`)}
-                        value={line.amount}
-                        onChange={(e) => updateSplitLine(idx, { amount: e.target.value })}
-                        placeholder="Amount"
-                        className="h-9 min-w-16 flex-1 rounded-lg border border-border bg-surface px-2 text-right font-mono text-xs font-bold text-ink"
-                      />
-
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        aria-label={t(`Fill remaining on payment ${idx + 1}`, `बाँकी रकम भुक्तानी ${idx + 1} मा राख्नुहोस्`)}
-                        onClick={() => updateSplitLine(idx, { amount: String(Math.max(0, round2(splitRemaining + (splitAmounts[idx]?.value || 0)))) })}
-                      >
-                        {t("Fill balance", "बाँकी राख्नुहोस्")}
-                      </Button>
-                      {splitLines.length > 1 && (
-                        <button
-                          type="button"
+                    <fieldset key={idx} className="grid min-w-0 grid-cols-2 gap-3 rounded-xl border border-border bg-surface p-3">
+                      <legend className="px-1 text-xs font-semibold text-ink-muted">{t(`Payment ${idx + 1}`, `भुक्तानी ${idx + 1}`)}</legend>
+                      <label className="grid min-w-0 content-start gap-1.5 text-xs font-medium">
+                        {t("Method", "विधि")}
+                        <NativeSelect
+                          aria-label={t(`Payment method ${idx + 1}`, `भुक्तानी विधि ${idx + 1}`)}
+                          value={line.method}
+                          onChange={(e) => updateSplitLine(idx, { method: e.target.value as SplitPaymentMethod })}
+                          className="w-full"
+                        >
+                          <option value="CASH">{t("Cash", "नगद")}</option>
+                          <option value="FONEPAY">Fonepay QR</option>
+                          <option value="ESEWA">eSewa</option>
+                          <option value="KHALTI">Khalti</option>
+                          <option value="CARD">{t("POS Card", "POS कार्ड")}</option>
+                          <option value="BANK">{t("Bank Transfer", "बैंक ट्रान्सफर")}</option>
+                          <option value="UDHARO">{t("Udharo (Khata)", "उधारो (खाता)")}</option>
+                        </NativeSelect>
+                      </label>
+                      <label className="grid min-w-0 content-start gap-1.5 text-xs font-medium">
+                        {t("Amount (Rs.)", "रकम (रु.)")}
+                        <Input
+                          type="number" inputMode="decimal" min="0" step="0.01"
+                          aria-label={t(`Payment amount ${idx + 1}`, `भुक्तानी रकम ${idx + 1}`)}
+                          aria-invalid={!Number.isFinite(splitAmounts[idx].value) || Number(line.amount) < 0}
+                          aria-describedby={!Number.isFinite(splitAmounts[idx].value) || Number(line.amount) < 0 ? `${paymentId}-split-error-${idx}` : undefined}
+                          value={line.amount}
+                          onChange={(e) => updateSplitLine(idx, { amount: e.target.value })}
+                          placeholder="0.00" className="text-right tabular-nums"
+                        />
+                      </label>
+                      {(!Number.isFinite(splitAmounts[idx].value) || Number(line.amount) < 0) && <p id={`${paymentId}-split-error-${idx}`} className="col-span-2 text-xs text-status-danger-text">{t("Enter zero or a positive amount.", "शून्य वा धनात्मक रकम लेख्नुहोस्।")}</p>}
+                      <div className="col-span-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+                        <Button type="button" variant="outline" size="sm"
+                          aria-label={t(`Fill remaining on payment ${idx + 1}`, `बाँकी रकम भुक्तानी ${idx + 1} मा राख्नुहोस्`)}
+                          onClick={() => updateSplitLine(idx, { amount: String(Math.max(0, round2(splitRemaining + (splitAmounts[idx]?.value || 0)))) })}>
+                          {t("Fill balance", "बाँकी राख्नुहोस्")}
+                        </Button>
+                        {splitLines.length > 1 && <Button type="button" variant="ghost" size="icon-sm"
                           onClick={() => removeSplitLine(idx)}
                           aria-label={t(`Remove payment ${idx + 1}`, `भुक्तानी ${idx + 1} हटाउनुहोस्`)}
-                          className="text-danger hover:opacity-80 p-1"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      )}
-                    </div>
+                          className="text-status-danger-text"><Trash2 size={15} /></Button>}
+                      </div>
+                    </fieldset>
                   ))}
                 </div>
 
@@ -1118,7 +1119,7 @@ export function PaymentPanel({
               ) : (
                 <>
                   <span>{lang === "ne" ? "बिक्री पूरा गर्नुहोस्" : "Complete Sale"}</span>
-                  <span className="pointer-coarse:hidden font-mono text-xs opacity-70">(Enter)</span>
+                  <span className="pointer-coarse:hidden font-mono text-xs">(Enter)</span>
                 </>
               )}
             </Button>
@@ -1127,7 +1128,7 @@ export function PaymentPanel({
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="w-full text-center text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer py-1"
+              className="min-h-10 w-full rounded-xl text-center text-xs font-semibold text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {lang === "ne" ? "रद्द गर्नुहोस् / फिर्ता" : "Cancel / Return to cart"}
             </button>
@@ -1140,7 +1141,7 @@ export function PaymentPanel({
         <DialogContent className="sm:max-w-xs">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-sm font-bold">
-              <LockKeyhole size={16} className="text-brand" />
+              <LockKeyhole size={16} className="text-brand-ink" />
               {lang === "ne" ? "मालिकको PIN प्रविष्ट गर्नुहोस्" : "Enter Owner PIN"}
             </DialogTitle>
             <DialogDescription className="text-xs text-ink-muted">

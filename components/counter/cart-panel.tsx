@@ -1,5 +1,7 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -301,7 +303,7 @@ export function CartPanel({
                     "rounded-full px-2 py-0.5 text-xs font-semibold uppercase",
                     mode === "wholesale"
                       ? "bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300"
-                      : "bg-brand/10 text-brand"
+                      : "bg-brand/10 text-brand-ink"
                   )}
                 >
                   {mode === "wholesale"
@@ -326,7 +328,7 @@ export function CartPanel({
               >
                 <Pause className="h-3 w-3" />
                 <span>{lang === "ne" ? "थाँती" : "Hold"}</span>
-                <span className="pointer-coarse:hidden font-mono text-xs opacity-70">(F8)</span>
+                <span className="pointer-coarse:hidden font-mono text-xs">(F8)</span>
               </button>
 
               <button
@@ -349,10 +351,11 @@ export function CartPanel({
       </div>
 
       {/* ── 2. CART ITEMS REGISTER (Independently Scrollable with Auto-Scroll) ── */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-3 space-y-2 pr-1.5 scrollbar-thin [scrollbar-gutter:stable]">
-        {!pricingReady && cart.length > 0 && (
+      <div role="region" aria-label={lang === "ne" ? "हालको बिलका सामान" : "Current bill items"} aria-busy={!pricingReady && cart.length > 0 && !pricingError}
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-3 space-y-2 pr-1.5 scrollbar-thin [scrollbar-gutter:stable]">
+        {pricingError && cart.length > 0 && (
           <div className="flex items-center gap-2 text-xs text-ink-muted" role="status">
-            {pricingError ?? "Checking current prices…"}
+            {pricingError}
             {pricingError && <Button type="button" variant="outline" size="sm" onClick={onRefreshPricing}>Retry</Button>}
           </div>
         )}
@@ -366,7 +369,7 @@ export function CartPanel({
           const selectedUnit = options.find((unit) => unit.name === line.unitName);
           const wholePack = !!selectedUnit && packUse(selectedUnit) !== null;
           const lineTotal = cartLineTotal(line);
-          const quote = line.quote;
+          const quote = line.quote ?? line.displayQuote;
           const candidate = quote?.suggestedRate ?? null;
           const suggestedTotal = candidate === null ? lineTotal : cartLineTotal({ ...line, rate: candidate });
           const proposedGross = round2(grossAmount - lineTotal + suggestedTotal);
@@ -427,17 +430,18 @@ export function CartPanel({
               <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-border/40 pt-1.5 text-xs">
                 {/* Unit Selector */}
                 {options.length > 1 ? (
-                  <select
+                  <NativeSelect
+                    aria-label={lang === "ne" ? `${product.name} को बिक्री एकाइ` : `Selling unit for ${product.name}`}
                     value={line.unitName}
                     onChange={(e) => onChangeUnit(line.productId, line.unitName, e.target.value)}
-                    className="h-7 rounded-full border border-border bg-surface-muted/60 px-2.5 text-xs font-bold text-ink outline-none hover:border-brand/40 cursor-pointer"
+                    className="h-7 rounded-full bg-surface-muted/60 px-2.5 py-0.5 text-xs font-bold hover:border-brand/40 cursor-pointer"
                   >
                     {options.map((u) => (
                       <option key={u.name} value={u.name}>
                         {u.name} {u.factor !== 1 ? `(×${u.factor})` : ""}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 ) : (
                   <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs font-semibold text-ink-muted">
                     {line.unitName}
@@ -487,7 +491,7 @@ export function CartPanel({
                     setPortionMode("quantity");
                     setPortionValue("");
                   }}
-                  className="flex h-6.5 w-6.5 items-center justify-center rounded-full border border-border bg-surface text-ink-muted hover:text-brand hover:border-brand/40 transition-colors cursor-pointer"
+                  className="flex h-6.5 w-6.5 items-center justify-center rounded-full border border-border bg-surface text-ink-muted hover:text-brand-ink hover:border-brand/40 transition-colors cursor-pointer"
                   aria-label={lang === "ne" ? "तौल वा रकम लेख्नुहोस्" : "Enter weight or amount"}
                   title={lang === "ne" ? "तौल वा रकम लेख्नुहोस्" : "Enter weight or amount"}
                 >
@@ -502,6 +506,7 @@ export function CartPanel({
                     min="0"
                     step="any"
                     value={line.rate}
+                    aria-label={lang === "ne" ? `${product.name} को प्रति ${line.unitName} बिक्री मूल्य` : `Selling price per ${line.unitName} for ${product.name}`}
                     onFocus={(e) => e.target.select()}
                     onChange={(e) => {
                       const val = parseFloat(e.target.value);
@@ -509,7 +514,7 @@ export function CartPanel({
                         onUpdateRate(line.productId, line.unitName, val);
                       }
                     }}
-                    className="w-14 rounded-md border border-border/80 bg-surface px-1.5 py-0.5 font-mono text-xs font-semibold text-ink text-right outline-none focus:border-brand"
+                    className="w-14 rounded-md border border-border/80 bg-surface px-1.5 py-0.5 font-mono text-xs font-semibold text-ink text-right outline-none focus:border-ring"
                   />
                 </div>
 
@@ -517,19 +522,21 @@ export function CartPanel({
                 <Amount value={lineTotal} size="md" color="brand" weight="bold" />
               </div>
               {quote && (
-                <div className="space-y-1 border-t border-border pt-1.5 text-xs">
+                <div data-price-details className="space-y-1 border-t border-border pt-1.5 text-xs">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <button
                       type="button"
-                      className="font-semibold underline-offset-2 hover:underline"
+                      className="font-semibold underline-offset-2 hover:underline disabled:cursor-wait"
+                      disabled={!line.quote || !pricingReady}
                       onClick={() => onUpdateRate(line.productId, line.unitName, quote.normalRate, { kind: "standard" })}
                     >
                       {quote.source} · {formatNPR(quote.normalRate)}
                     </button>
-                    {suggestionSafe && candidate !== null && (
+                    {candidate !== null && (
                       <button
                         type="button"
                         aria-pressed={line.priceSelection?.kind === "suggested"}
+                        disabled={!line.quote || !pricingReady || !suggestionSafe}
                         title={quote.suggestionBasis ?? undefined}
                         className="rounded-md bg-status-success-surface px-2 py-1 font-semibold text-status-success-text"
                         onClick={() => onUpdateRate(line.productId, line.unitName, candidate, { kind: "suggested", token: quote.token })}
@@ -541,7 +548,7 @@ export function CartPanel({
                   </div>
                   {quote.issue && <p className="text-danger">{quote.issue}</p>}
                   {line.suggestionExpired && <p className="text-ink-muted">The previous suggestion expired. The normal price is selected.</p>}
-                  {candidate !== null && !suggestionSafe && <p className="text-ink-muted">Suggestion unavailable with the current bill prices and discount.</p>}
+                  {line.quote && pricingReady && candidate !== null && !suggestionSafe && <p className="text-ink-muted">Suggestion unavailable with the current bill prices and discount.</p>}
                   {line.priceSelection?.kind === "manual" && (
                     <input
                       aria-label={`Reason for changing ${product.name}'s price`}
@@ -592,7 +599,7 @@ export function CartPanel({
                   pillControl,
                   "flex items-center gap-1.5 transition-colors cursor-pointer",
                   discountAmount > 0
-                    ? "border-accent bg-accent/15 text-accent-foreground font-bold"
+                    ? "border-accent bg-accent/15 text-brand-ink font-bold"
                     : "border-border bg-surface text-ink-muted hover:border-brand/40 hover:text-ink"
                 )}
               >
@@ -619,7 +626,7 @@ export function CartPanel({
                 <button
                   type="button"
                   onClick={handleApplyRoundOff}
-                  className="rounded-full border border-dashed border-border bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink-muted hover:border-brand hover:text-brand transition-colors cursor-pointer"
+                  className="rounded-full border border-dashed border-border bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink-muted hover:border-brand hover:text-brand-ink transition-colors cursor-pointer"
                   title="Round off to nearest denomination"
                 >
                   {lang === "ne" ? `राउन्ड अफ (-रु. ${roundOffDiscount})` : `Round (-Rs. ${roundOffDiscount})`}
@@ -696,9 +703,10 @@ export function CartPanel({
                     min="0"
                     step="any"
                     placeholder="Amount"
+                    aria-label={lang === "ne" ? "बिल छुटको रकम" : "Bill discount amount"}
                     value={customDiscountVal}
                     onChange={(e) => setCustomDiscountVal(e.target.value)}
-                    className="flex-1 h-8 rounded-lg border border-border bg-surface px-2 text-xs font-mono font-bold text-ink outline-none focus:border-brand"
+                    className="flex-1 h-8 rounded-lg border border-border bg-surface px-2 text-xs font-mono font-bold text-ink outline-none focus:border-ring"
                   />
                   <Button
                     size="sm"
@@ -739,14 +747,14 @@ export function CartPanel({
           size="lg"
           disabled={cart.length === 0 || !pricingReady}
           onClick={onOpenCheckout}
-          className="min-h-12 w-full justify-between shadow-2xs font-bold"
+          className={cn("min-h-12 w-full justify-between shadow-2xs font-bold", cart.length > 0 && !pricingError && "disabled:opacity-100 disabled:cursor-wait")}
         >
           <div className="flex items-center gap-2">
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold text-xs">
               <ArrowRight className="h-3.5 w-3.5" />
             </span>
             <span>{lang === "ne" ? "बिल भुक्तानी गर्नुहोस्" : "Proceed to Payment"}</span>
-            <span className="hidden [@media(min-width:640px)_and_(pointer:fine)]:inline rounded-full bg-white/20 px-1.5 py-0.5 text-xs font-mono font-semibold">
+            <span className="hidden [@media(min-width:640px)_and_(pointer:fine)]:inline rounded-full bg-black/15 px-1.5 py-0.5 text-xs font-mono font-semibold">
               F2
             </span>
           </div>
@@ -754,7 +762,7 @@ export function CartPanel({
         </Button>
 
         {/* Subtle Hotkeys Helper Strip */}
-        <div className="hidden [@media(min-width:640px)_and_(pointer:fine)]:flex items-center justify-between text-xs font-semibold text-ink-muted/70 px-1 pt-0.5">
+        <div className="hidden [@media(min-width:640px)_and_(pointer:fine)]:flex items-center justify-between text-xs font-semibold text-ink-muted px-1 pt-0.5">
           <span><kbd className="font-mono">F2</kbd> {lang === "ne" ? "भुक्तानी" : "Pay"}</span>
           <span>•</span>
           <span><kbd className="font-mono">F4</kbd> {lang === "ne" ? "मोड फेर्नुहोस्" : "Mode"}</span>
@@ -772,7 +780,7 @@ export function CartPanel({
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <Scale className="h-5 w-5 text-brand" />
+                <Scale className="h-5 w-5 text-brand-ink" />
                 <span>{lang === "ne" ? "तौल तथा मूल्य क्यालकुलेटर" : "Weight & Price Calculator"}</span>
               </DialogTitle>
               <DialogDescription>

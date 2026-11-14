@@ -50,7 +50,7 @@ export function DataTable<T>({
       role="region"
       aria-label={caption ?? "Data table"}
       className={cn(
-        "relative w-full overflow-x-auto rounded-[22px] border border-border bg-surface shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+        "relative w-full overflow-x-auto rounded-[22px] border border-border bg-surface shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
         className
       )}
     >

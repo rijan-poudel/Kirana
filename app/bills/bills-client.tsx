@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Camera,
   Download,
@@ -45,8 +46,8 @@ import { cn, errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { parseVatQr, type VatQrFields } from "@/lib/vat-qr";
 import type { BillData } from "@/lib/types";
-import BillReviewDialog from "./bill-review-dialog";
-import ScanBillDialog from "./scan-bill-dialog";
+const BillReviewDialog = dynamic(() => import("./bill-review-dialog"));
+const ScanBillDialog = dynamic(() => import("./scan-bill-dialog"));
 
 type ReviewState =
   | { mode: "create"; fields: VatQrFields | null; raw: string | null; photoFile: File | null }
@@ -79,6 +80,8 @@ export default function BillsClient({
   const { t } = useLanguage();
   const books = useBooksAction();
   const [query, setQuery] = useState("");
+  const [displayLimit, setDisplayLimit] = useState(60);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [fyFilter, setFyFilter] = useState("all");
   const [vatOnly, setVatOnly] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
@@ -127,6 +130,15 @@ export default function BillsClient({
         .some((field) => String(field).toLowerCase().includes(needle));
     });
   }, [bills, query, fyFilter, vatOnly]);
+
+  useEffect(() => { setDisplayLimit(60); }, [query, fyFilter, vatOnly]);
+  const visibleBills = useMemo(() => filtered.slice(0, displayLimit), [filtered, displayLimit]);
+  function clearFilters() {
+    setQuery("");
+    setFyFilter("all");
+    setVatOnly(false);
+    searchRef.current?.focus({ preventScroll: true });
+  }
 
   const totals = useMemo(
     () => ({
@@ -280,6 +292,9 @@ export default function BillsClient({
         <div className="relative min-w-[200px] flex-1">
           <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
           <Input
+            ref={searchRef}
+            autoComplete="off"
+            spellCheck={false}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("Search vendor, bill number, or product…", "बिक्रेता, बिल नं. वा सामान खोज्नुहोस्…")}
@@ -290,8 +305,8 @@ export default function BillsClient({
             <button
               type="button"
               aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
-              onClick={() => setQuery("")}
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              onClick={() => { setQuery(""); searchRef.current?.focus(); }}
+              className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground"
             >
               <X size={16} />
             </button>
@@ -329,6 +344,10 @@ export default function BillsClient({
         </Button>
       </div>
 
+      {bills.length > 0 && <p role="status" className="mt-3 text-sm text-ink-muted">
+        {t(`Showing ${visibleBills.length} of ${filtered.length} bills`, `${filtered.length} मध्ये ${visibleBills.length} बिल`)}
+      </p>}
+
       {/* ── List ────────────────────────────────────────────────────────── */}
       {filtered.length === 0 ? (
         <EmptyState
@@ -342,11 +361,7 @@ export default function BillsClient({
           className="mt-4"
         >
           {bills.length > 0 && (
-            <Button variant="outline" onClick={() => {
-              setQuery("");
-              setFyFilter("all");
-              setVatOnly(false);
-            }}>
+            <Button variant="outline" onClick={clearFilters}>
               {t("Clear filters", "फिल्टर हटाउनुहोस्")}
             </Button>
           )}
@@ -368,7 +383,7 @@ export default function BillsClient({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((bill) => (
+                {visibleBills.map((bill) => (
                   <TableRow
                     key={bill.id}
                     className="cursor-pointer outline-none focus-visible:bg-surface-muted"
@@ -418,12 +433,12 @@ export default function BillsClient({
 
           {/* Mobile cards */}
           <div className="mt-4 space-y-2.5 md:hidden">
-            {filtered.map((bill) => (
+            {visibleBills.map((bill) => (
               <button
                 key={bill.id}
                 type="button"
                 onClick={() => setDetailId(bill.id)}
-                className="w-full rounded-2xl border border-border bg-card p-3.5 text-left transition-colors active:bg-accent"
+                className="w-full rounded-2xl border border-border bg-card p-3.5 text-left transition-colors active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -438,7 +453,7 @@ export default function BillsClient({
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <BillBadges bill={bill} />
                   {bill.isVatBill && (
-                    <p className="text-xs font-bold text-brand">VAT {formatNPR(bill.vatAmount)}</p>
+                    <p className="text-xs font-bold text-brand-ink">VAT {formatNPR(bill.vatAmount)}</p>
                   )}
                 </div>
               </button>
@@ -447,7 +462,13 @@ export default function BillsClient({
         </>
       )}
 
-      <ScanBillDialog open={scanOpen} onOpenChange={setScanOpen} onCaptured={handleQrCaptured} />
+      {visibleBills.length < filtered.length && <div className="mt-4 flex justify-center">
+        <Button variant="outline" onClick={() => setDisplayLimit((limit) => limit + 60)}>
+          {t(`Show more bills (${filtered.length - visibleBills.length} remaining)`, `थप बिल देखाउनुहोस् (${filtered.length - visibleBills.length} बाँकी)`)}
+        </Button>
+      </div>}
+
+      {scanOpen && <ScanBillDialog open onOpenChange={setScanOpen} onCaptured={handleQrCaptured} />}
 
       {review && (
         <BillReviewDialog
@@ -570,7 +591,7 @@ function BillDetailDialog({
             </div>
             <div>
               <p className="text-xs font-bold text-muted-foreground uppercase">VAT 13%</p>
-              <p className="text-sm font-bold tabular-nums text-brand">{bill.isVatBill ? formatNPR(bill.vatAmount) : "—"}</p>
+              <p className="text-sm font-bold tabular-nums text-brand-ink">{bill.isVatBill ? formatNPR(bill.vatAmount) : "—"}</p>
             </div>
             <div>
               <p className="text-xs font-bold text-muted-foreground uppercase">Total</p>

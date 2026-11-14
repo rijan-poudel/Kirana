@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { parseCalendarDate } from "@/lib/calendar-date";
 import { formatDate } from "@/lib/format";
 import { adToBs } from "@/lib/nepali-date";
 import { describeRange, startOfToday, toDateKey } from "@/lib/utils";
@@ -37,11 +38,12 @@ function lastMonthRange(date: Date) {
 
 export type ReportsView = { mode: "day"; dateKey: string } | { mode: "range"; fromKey: string; toKey: string };
 
-function RangeDates({ fromKey, toKey, todayKey, onApply }: {
+function RangeDates({ fromKey, toKey, todayKey, onApply, disabled }: {
   fromKey: string;
   toKey: string;
   todayKey: string;
   onApply: (from: string, to: string) => void;
+  disabled: boolean;
 }) {
   const { t } = useLanguage();
   const [from, setFrom] = useState(fromKey);
@@ -54,15 +56,15 @@ function RangeDates({ fromKey, toKey, todayKey, onApply }: {
     }}>
       <label className="grid min-w-0 flex-1 gap-1 text-xs font-medium text-ink-muted sm:flex-none">
         {t("From", "देखि")}
-        <Input type="date" aria-label={t("Range start", "अवधि सुरु")} max={todayKey} required value={from}
+        <Input type="date" aria-label={t("Range start", "अवधि सुरु")} max={todayKey} disabled={disabled} required value={from}
           onInput={(event) => setFrom(event.currentTarget.value)} className="w-full min-w-0 sm:w-[150px]" />
       </label>
       <label className="grid min-w-0 flex-1 gap-1 text-xs font-medium text-ink-muted sm:flex-none">
         {t("To", "सम्म")}
-        <Input type="date" aria-label={t("Range end", "अवधि अन्त्य")} max={todayKey} required value={to}
+        <Input type="date" aria-label={t("Range end", "अवधि अन्त्य")} max={todayKey} disabled={disabled} required value={to}
           onInput={(event) => setTo(event.currentTarget.value)} className="w-full min-w-0 sm:w-[150px]" />
       </label>
-      <Button type="submit" variant="outline" disabled={!from || !to || reversed || to > todayKey || (from === fromKey && to === toKey)}>
+      <Button type="submit" variant="outline" disabled={disabled || !from || !to || reversed || to > todayKey || (from === fromKey && to === toKey)}>
         {t("Apply dates", "मिति लागू गर्नुहोस्")}
       </Button>
       {reversed && <p role="alert" className="w-full text-xs text-destructive">{t("The end date must be on or after the start date.", "अन्तिम मिति सुरु मिति वा त्यसपछि हुनुपर्छ।")}</p>}
@@ -76,17 +78,32 @@ function RangeDates({ fromKey, toKey, todayKey, onApply }: {
  */
 export default function DateNav({ view }: { view: ReportsView }) {
   const { t, lang } = useLanguage();
-  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    const reset = () => setPending(false);
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
+  const disabled = pending;
+  const [dateError, setDateError] = useState(false);
+  function navigate(url: string) {
+    if (pending) return;
+    setDateError(false);
+    setPending(true);
+    // Reports are a fresh server snapshot. A document navigation also works
+    // when the initial streamed page is still completing its client setup.
+    window.location.assign(url);
+  }
 
   const tab = useSearchParams().get("tab");
   const tabQuery = tab === "closing" || tab === "transactions" ? `&tab=${tab}` : "";
 
   function goDay(next: Date) {
-    router.push(`/reports?date=${key(next)}${tabQuery}`);
+    navigate(`/reports?date=${key(next)}${tabQuery}`);
   }
 
   function goRange(from: Date, to: Date) {
-    router.push(`/reports?from=${key(from)}&to=${key(to)}${tabQuery}`);
+    navigate(`/reports?from=${key(from)}&to=${key(to)}${tabQuery}`);
   }
 
   const today = startOfToday();
@@ -96,11 +113,13 @@ export default function DateNav({ view }: { view: ReportsView }) {
     const isToday = view.dateKey === key(today);
     const canGoNext = picked.getTime() < today.getTime();
     return (
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="icon" aria-label={t("Previous day", "अघिल्लो दिन")} onClick={() => goDay(new Date(picked.getTime() - 86400000))}>
+      <div className="flex flex-wrap items-center gap-2" aria-busy={pending}>
+        {pending && <span role="status" className="w-full text-sm text-ink-muted">{t("Loading report…", "रिपोर्ट खोलिँदैछ…")}</span>}
+        {dateError && <p role="alert" className="w-full text-sm text-destructive">{t("Choose today or an earlier date.", "आज वा अघिल्लो मिति छान्नुहोस्।")}</p>}
+        <Button variant="outline" size="icon" aria-label={t("Previous day", "अघिल्लो दिन")} disabled={disabled} onClick={() => goDay(new Date(picked.getTime() - 86400000))}>
           <ChevronLeft />
         </Button>
-        <Button variant="outline" size="icon" aria-label={t("Next day", "अर्को दिन")} disabled={!canGoNext} onClick={() => goDay(new Date(picked.getTime() + 86400000))}>
+        <Button variant="outline" size="icon" aria-label={t("Next day", "अर्को दिन")} disabled={disabled || !canGoNext} onClick={() => goDay(new Date(picked.getTime() + 86400000))}>
           <ChevronRight />
         </Button>
         <div className="relative">
@@ -109,7 +128,15 @@ export default function DateNav({ view }: { view: ReportsView }) {
             type="date"
             max={key(today)}
             value={view.dateKey}
-            onChange={(e) => e.target.value && goDay(new Date(e.target.value + "T00:00:00"))}
+            onChange={(e) => {
+              const value = e.target.value;
+              if (!value) return;
+              try {
+                if (!parseCalendarDate(value) || value > key(today)) { setDateError(true); return; }
+                goDay(new Date(value + "T00:00:00"));
+              } catch { setDateError(true); }
+            }}
+            disabled={disabled}
             aria-label={t("Pick a day", "मिति छान्नुहोस्")}
             className="w-[170px] pl-8"
           />
@@ -117,18 +144,18 @@ export default function DateNav({ view }: { view: ReportsView }) {
         {isToday ? (
           <span className="rounded-lg bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground">{t("Today", "आज")}</span>
         ) : (
-          <Button variant="outline" onClick={() => goDay(today)} className="font-semibold">
+          <Button variant="outline" disabled={disabled} onClick={() => goDay(today)} className="font-semibold">
             {t("Today", "आज")}
           </Button>
         )}
-        <Button variant="outline" onClick={() => goRange(startOfWeek(picked), picked)}>
+        <Button variant="outline" disabled={disabled} onClick={() => goRange(startOfWeek(picked), picked)}>
           <CalendarRange /> {t("Range view", "अवधि दृश्य")}
         </Button>
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted sm:ml-auto">
           {(() => {
             const bs = adToBs(picked);
             return bs ? (
-              <span className="font-semibold text-brand bg-brand/10 px-2.5 py-1 rounded-full">
+              <span className="font-semibold text-brand-ink bg-brand/10 px-2.5 py-1 rounded-full">
                 {lang === "ne" ? bs.formattedNe : bs.formattedEn}
               </span>
             ) : null;
@@ -157,8 +184,9 @@ export default function DateNav({ view }: { view: ReportsView }) {
   ];
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button variant="outline" onClick={() => goDay(to)}>
+    <div className="flex flex-wrap items-center gap-2" aria-busy={pending}>
+      {pending && <span role="status" className="w-full text-sm text-ink-muted">{t("Loading report…", "रिपोर्ट खोलिँदैछ…")}</span>}
+      <Button variant="outline" disabled={disabled} onClick={() => goDay(to)}>
         <X /> {t("Day view", "दैनिक दृश्य")}
       </Button>
       {presets.map((p) => {
@@ -169,13 +197,14 @@ export default function DateNav({ view }: { view: ReportsView }) {
             variant={active ? "default" : "outline"}
             onClick={() => goRange(p.from, p.to)}
             aria-pressed={active}
+            disabled={disabled}
           >
             {p.label}
           </Button>
         );
       })}
-      <RangeDates key={view.fromKey + view.toKey} fromKey={view.fromKey} toKey={view.toKey} todayKey={key(today)}
-        onApply={(start, end) => router.push(`/reports?from=${start}&to=${end}${tabQuery}`)} />
+      <RangeDates disabled={disabled} key={view.fromKey + view.toKey} fromKey={view.fromKey} toKey={view.toKey} todayKey={key(today)}
+        onApply={(start, end) => navigate(`/reports?from=${start}&to=${end}${tabQuery}`)} />
       <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted sm:ml-auto">
         <span className="font-medium text-ink">
           {t("Showing", "देखाइँदै")} {describeRange(view.fromKey, view.toKey)}
@@ -185,7 +214,7 @@ export default function DateNav({ view }: { view: ReportsView }) {
           const bsTo = adToBs(to);
           if (!bsFrom || !bsTo) return null;
           return (
-            <span className="font-semibold text-brand bg-brand/10 px-2.5 py-1 rounded-full">
+            <span className="font-semibold text-brand-ink bg-brand/10 px-2.5 py-1 rounded-full">
               {lang === "ne"
                 ? `${bsFrom.formattedNe.split(",")[0]} देखि ${bsTo.formattedNe.split(",")[0]} सम्म`
                 : `${bsFrom.formattedEn.split(",")[0]} to ${bsTo.formattedEn.split(",")[0]}`}

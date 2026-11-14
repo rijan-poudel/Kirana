@@ -97,7 +97,12 @@ function QuickAddForm({
     if (addToBill && !(Number(openingStock) > 0)) errs.stock = t("Enter the stock available to sell.", "बेच्न मिल्ने स्टक लेख्नुहोस्।");
     if (errs.wholesale) setShowMore(true);
     setErrors(errs);
-    return Object.keys(errs).length === 0;
+    const firstError = Object.keys(errs)[0];
+    if (firstError) requestAnimationFrame(() => {
+      const fieldIds: Record<string, string> = { name: "quick-name", retail: "quick-price", cost: "quick-cost", wholesale: "quick-wholesale", stock: "quick-stock" };
+      document.getElementById(fieldIds[firstError])?.focus();
+    });
+    return !firstError;
   }
 
   async function submit(addToBill: boolean) {
@@ -170,15 +175,15 @@ function QuickAddForm({
     >
       <DialogContent glance>
         <DialogHeader>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-bold text-ink">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand shrink-0">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand-ink shrink-0">
                 <Plus size={18} strokeWidth={2.5} />
               </span>
               <span>{t("Quick Add Item", "नयाँ सामान थप्नुहोस्")}</span>
             </DialogTitle>
             {barcode && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-muted px-2 py-0.5 font-mono text-xs font-semibold text-ink-muted shrink-0">
+              <span className="inline-flex max-w-full items-center gap-1 break-all rounded-md border border-border bg-surface-muted px-2 py-0.5 font-mono text-xs font-semibold text-ink-muted">
                 <ScanBarcode size={12} className="text-ink-muted" />
                 {barcode}
               </span>
@@ -205,6 +210,8 @@ function QuickAddForm({
             </label>
             <Input
               id="quick-name"
+              aria-invalid={Boolean(errors.name)}
+              aria-describedby={errors.name ? "quick-name-error" : undefined}
               ref={nameRef}
               value={name}
               onChange={(e) => {
@@ -212,20 +219,21 @@ function QuickAddForm({
                 if (errors.name) setErrors((prev) => ({ ...prev, name: "" }));
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  if (e.repeat) { e.preventDefault(); return; }
                   e.preventDefault();
                   priceRef.current?.focus();
                 }
               }}
               placeholder={t("e.g. Wai Wai Chicken, Sunlight Soap…", "जस्तै: वाइवाइ चाउचाउ, साबुन…")}
-              className="h-11 text-base font-medium rounded-xl border-border focus:border-brand"
+              className="h-11 text-base font-medium rounded-xl border-border focus:border-ring"
               required
             />
-            {errors.name && <p className="text-xs font-semibold text-rose-600">{errors.name}</p>}
+            {errors.name && <p id="quick-name-error" role="alert" className="text-xs font-semibold text-status-danger-text">{errors.name}</p>}
           </div>
 
           {/* ── 2. Selling Price & Quick Unit Selection ── */}
-          <div className="grid grid-cols-[1fr_auto] gap-2.5 items-end">
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2 sm:items-start">
             <div className="space-y-2 min-w-0">
               <label htmlFor="quick-price" className="text-sm font-medium text-ink flex items-center justify-between">
                 <span>{t("Selling Price", "बिक्री मूल्य")} (रु.)</span>
@@ -237,6 +245,8 @@ function QuickAddForm({
                 </span>
                 <Input
                   id="quick-price"
+                  aria-invalid={Boolean(errors.retail)}
+                  aria-describedby={errors.retail ? "quick-price-error" : undefined}
                   ref={priceRef}
                   type="number"
                   min={0}
@@ -248,16 +258,17 @@ function QuickAddForm({
                     if (errors.retail) setErrors((prev) => ({ ...prev, retail: "" }));
                   }}
                   placeholder="0.00"
-                  className="h-11 pl-11 text-base font-bold text-ink rounded-xl border-border focus:border-brand"
+                  className="h-11 pl-11 text-base font-bold text-ink rounded-xl border-border focus:border-ring"
                   required
                 />
               </div>
-              {errors.retail && <p className="text-xs font-semibold text-rose-600">{errors.retail}</p>}
+              {errors.retail && <p id="quick-price-error" role="alert" className="text-xs font-semibold text-status-danger-text">{errors.retail}</p>}
             </div>
 
             <div className="space-y-2">
               <label htmlFor="quick-unit" className="block text-sm font-medium">{t("Base unit", "मुख्य एकाइ")}</label>
-              <ChoiceInput id="quick-unit" value={baseUnit} options={BASE_UNITS} onChange={(value) => set("baseUnit", value)} />
+              <ChoiceInput id="quick-unit" aria-describedby="quick-unit-help" value={baseUnit} options={BASE_UNITS} onChange={(value) => set("baseUnit", value)} />
+              <p id="quick-unit-help" className="text-xs text-ink-muted">{t("Type any stock unit, such as packet, bottle or tray.", "प्याकेट, बोतल वा ट्रे जस्ता कुनै पनि स्टक एकाइ लेख्नुहोस्।")}</p>
             </div>
           </div>
 

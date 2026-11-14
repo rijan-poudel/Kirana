@@ -377,7 +377,7 @@ export default function ScanBillDialog({
                   e.target.value = "";
                 }}
               />
-              {photoBusy ? <Loader2 className="animate-spin text-brand" /> : <ImagePlus size={24} className="text-brand" />}
+              {photoBusy ? <Loader2 className="animate-spin text-brand-ink" /> : <ImagePlus size={24} className="text-brand-ink" />}
               <span className="text-sm font-bold">{photoBusy ? "Looking for the QR…" : "Choose a photo of the bill"}</span>
               <span className="text-xs text-muted-foreground">The QR must be square-on and fully visible</span>
             </label>

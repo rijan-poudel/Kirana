@@ -15,7 +15,7 @@ function MovementProduct({ move, lang }: { move: StockMoveData; lang: "en" | "ne
       {move.supplierName && <p className="text-xs text-ink-muted">{move.supplierName}{move.supplierBillNo && ` · ${move.supplierBillNo}`}</p>}
       {move.costTotal != null && <p className="text-xs text-ink-muted">{lang === "ne" ? "खरिद लागत" : "Purchase cost"} {formatNPR(move.costTotal)}</p>}
       {move.purchaseBillId && (
-        <Link href={`/bills?bill=${encodeURIComponent(move.purchaseBillId)}`} className="text-xs font-medium text-brand underline underline-offset-2">
+        <Link href={`/bills?bill=${encodeURIComponent(move.purchaseBillId)}`} className="text-xs font-medium text-brand-ink underline underline-offset-2">
           {lang === "ne" ? "खरिद बिल हेर्नुहोस्" : "View purchase bill"}
         </Link>
       )}

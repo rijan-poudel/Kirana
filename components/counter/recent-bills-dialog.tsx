@@ -65,6 +65,8 @@ export function RecentBillsDialog({
   const [query, setQuery] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
   const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
+  const [billsQuery, setBillsQuery] = useState<string | null>(null);
+  const hasCurrentResults = billsQuery === query.trim();
   const [refresh, setRefresh] = useState(0);
   const [printTarget, setPrintTarget] = useState<ReceiptData | null>(null);
   const [voidTarget, setVoidTarget] = useState<ReceiptData | null>(null);
@@ -74,6 +76,7 @@ export function RecentBillsDialog({
     if (!open) {
       setQuery("");
       setLoadedQuery(null);
+      setBillsQuery(null);
       setBills([]);
       setLoadError("");
       return;
@@ -86,11 +89,12 @@ export function RecentBillsDialog({
       try {
         const result = await getRecentSalesBills(20, term);
         if (!active) return;
-        setBills(result.ok ? result.data : []);
-        if (!result.ok) setLoadError(result.error);
+        if (result.ok) {
+          setBills(result.data);
+          setBillsQuery(term);
+        } else setLoadError(result.error);
       } catch {
         if (active) {
-          setBills([]);
           setLoadError(t("Couldn’t load bills.", "बिलहरू लोड गर्न सकिएन।"));
         }
       } finally {
@@ -141,7 +145,7 @@ export function RecentBillsDialog({
     const firstMethod = b.payments?.[0]?.method;
     if (firstMethod && firstMethod !== "CASH" && firstMethod !== "UDHARO") {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 text-brand px-2 py-0.5 text-[11px] font-bold">
+        <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 text-brand-ink px-2 py-0.5 text-[11px] font-bold">
           <QrCode size={11} /> {firstMethod}
         </span>
       );
@@ -156,22 +160,20 @@ export function RecentBillsDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={(val) => !val && onClose()}>
-        <DialogContent initialFocus={searchInput} className="sm:max-w-xl max-h-[85dvh] flex flex-col p-0 overflow-hidden">
+        <DialogContent initialFocus={searchInput} glance="workspace">
           {/* Header */}
-          <div className="border-b border-border/80 px-5 pt-5 pb-3">
-            <div className="flex items-center gap-2 pr-10">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand/10 text-brand">
-                  <ReceiptText size={18} />
-                </span>
-                <div>
-                  <DialogTitle className="text-base font-bold text-ink">
-                    {t("Recent Counter Bills", "हालैका काउन्टर बिलहरू")}
-                  </DialogTitle>
-                  <DialogDescription className="text-xs text-ink-muted mt-0.5">
-                    {t("Find a sale to reprint, return items, or void a mistake.", "सम्पन्न भइसकेका बिलहरू हेर्नुहोस् वा पुनः रसिद छाप्नुहोस्।")}
-                  </DialogDescription>
-                </div>
+          <div className="shrink-0 border-b border-border px-5 pb-3 pt-5">
+            <div className="flex min-w-0 items-center gap-2 pr-24">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand-ink">
+                <ReceiptText size={18} />
+              </span>
+              <DialogTitle className="min-w-0 break-words text-base font-bold text-ink">
+                {t("Recent Counter Bills", "हालैका काउन्टर बिलहरू")}
+              </DialogTitle>
             </div>
+            <DialogDescription className="mt-2 text-xs leading-relaxed text-ink-muted">
+              {t("Find a sale to reprint, return items, or void a mistake.", "बिल खोजेर पुनः छाप्नुहोस्, सामान फिर्ता लिनुहोस् वा गल्ती भएको बिल रद्द गर्नुहोस्।")}
+            </DialogDescription>
             <div className="mt-3 flex items-center gap-2">
               <div className="relative min-w-0 flex-1">
                 <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
@@ -181,7 +183,7 @@ export function RecentBillsDialog({
                   onChange={(e) => setQuery(e.target.value)}
                   aria-label={t("Find a sale", "बिक्री खोज्नुहोस्")}
                   placeholder={t("Bill number, customer, phone, or amount…", "बिल नं., ग्राहक, फोन वा रकम…")}
-                  className="h-9 pl-9 pr-8 text-xs bg-surface-muted/50 border-border"
+                  className="pl-9 pr-11 bg-surface-muted/50 border-border"
                 />
                 {query && (
                   <button
@@ -191,7 +193,7 @@ export function RecentBillsDialog({
                       setQuery("");
                       searchInput.current?.focus();
                     }}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink p-0.5 rounded-full"
+                    className="absolute right-0.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <X size={13} />
                   </button>
@@ -209,16 +211,27 @@ export function RecentBillsDialog({
               </Button>
             </div>
 
+            <p role="status" aria-live="polite" className="mt-2 min-h-10 text-xs text-ink-muted">
+              {loading || loadedQuery !== query.trim()
+                ? hasCurrentResults ? t("Refreshing bills…", "बिलहरू अद्यावधिक हुँदैछ…") : t("Finding bills…", "बिलहरू खोज्दैछ…")
+                : loadError ? t("Refresh unavailable", "अद्यावधिक गर्न सकिएन")
+                : t(`${bills.length} bills shown · Latest 20 matches`, `${bills.length} बिल देखाइएका छन् · पछिल्ला २० नतिजा`)}
+            </p>
           </div>
 
-          {/* Bills List */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-            {loading || loadedQuery !== query.trim() ? (
+          {/* Preserve the last successful list while the same search refreshes. */}
+          <div role="region" aria-label={t("Recent bill results", "हालैका बिलका नतिजा")} aria-busy={loading || loadedQuery !== query.trim()} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+          <div className="mx-auto w-full max-w-6xl space-y-2.5">
+            {loadError && hasCurrentResults && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg p-3">
+              <div><p role="alert" className="text-sm text-status-warning-text">{loadError}</p><p className="mt-1 text-xs text-ink-muted">{t("Showing the last loaded bills. Refresh before returning items or voiding a bill.", "पछिल्लो पटक लोड भएका बिल देखाइएका छन्। सामान फिर्ता वा बिल रद्द गर्नुअघि अद्यावधिक गर्नुहोस्।")}</p></div>
+              <Button variant="outline" size="sm" onClick={() => setRefresh((value) => value + 1)}>{t("Try again", "फेरि प्रयास गर्नुहोस्")}</Button>
+            </div>}
+            {!hasCurrentResults && (loading || loadedQuery !== query.trim()) ? (
               <div className="flex flex-col items-center justify-center py-12 text-ink-muted gap-2">
-                <Loader2 className="h-6 w-6 animate-spin text-brand" />
+                <Loader2 className="h-6 w-6 animate-spin text-brand-ink" />
                 <p className="text-xs font-medium">{t("Loading recent bills…", "बिलहरू लोड हुँदैछ…")}</p>
               </div>
-            ) : loadError ? (
+            ) : loadError && !hasCurrentResults ? (
               <div className="rounded-xl border border-border p-4 text-center">
                 <p role="alert" className="mb-2 text-sm text-destructive">{loadError}</p>
                 <Button variant="outline" size="sm" onClick={() => setRefresh((value) => value + 1)}>{t("Try again", "फेरि प्रयास गर्नुहोस्")}</Button>
@@ -288,13 +301,13 @@ export function RecentBillsDialog({
                         onClick={() => setPrintTarget(b)}
                         className="rounded-full gap-1.5 h-8 px-3 text-xs"
                       >
-                        <Printer size={13} className="text-brand" />
+                        <Printer size={13} className="text-brand-ink" />
                         <span>{t("Reprint", "रसिद")}</span>
                       </Button>
-                      <Button size="xs" variant="outline" onClick={() => onReturnBill(b.id)}>
+                      <Button size="xs" variant="outline" disabled={loading || Boolean(loadError)} onClick={() => onReturnBill(b.id)}>
                         {t("Return items", "सामान फिर्ता")}
                       </Button>
-                      <Button size="xs" variant="ghost" onClick={() => setVoidTarget(b)} className="text-status-danger-text">
+                      <Button size="xs" variant="ghost" disabled={loading || Boolean(loadError)} onClick={() => setVoidTarget(b)} className="text-status-danger-text">
                         {t("Void bill", "बिल रद्द")}
                       </Button>
                     </div>
@@ -304,7 +317,8 @@ export function RecentBillsDialog({
             )}
           </div>
 
-          <DialogFooter className="mx-0 mb-0 border-t border-border p-3 sm:p-4 bg-surface-muted/30">
+          </div>
+          <DialogFooter className="bulk-entry-footer p-3 sm:p-4">
             <Button variant="outline" size="sm" onClick={onClose} className="w-full sm:w-auto">
               {t("Close", "बन्द गर्नुहोस्")}
             </Button>
@@ -332,7 +346,7 @@ export function RecentBillsDialog({
         <DialogContent className="sm:max-w-sm max-h-[90vh] flex flex-col p-4">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-sm font-bold">
-              <Printer className="h-4 w-4 text-brand" />
+              <Printer className="h-4 w-4 text-brand-ink" />
               <span>
                 {printTarget ? `Receipt #${receiptLabel(printTarget.billNumber, printTarget.id)}` : ""}
               </span>

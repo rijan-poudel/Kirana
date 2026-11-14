@@ -162,7 +162,7 @@ export function BarcodeLabelsDialog({
         <DialogContent className="sm:max-w-3xl max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Tag className="h-5 w-5 text-brand" />
+              <Tag className="h-5 w-5 text-brand-ink" />
               <span>{lang === "ne" ? "बारकोड तथा मूल्य स्टिकर प्रिन्ट" : "Print Barcode & Price Labels"}</span>
             </DialogTitle>
             <DialogDescription>
@@ -266,7 +266,7 @@ export function BarcodeLabelsDialog({
                       ) : (
                         <button
                           type="button"
-                          className="h-6 w-6 flex items-center justify-center rounded-lg border border-border bg-surface text-ink-muted hover:text-brand"
+                          className="h-6 w-6 flex items-center justify-center rounded-lg border border-border bg-surface text-ink-muted hover:text-brand-ink"
                         >
                           <Plus className="h-3.5 w-3.5" />
                         </button>
@@ -283,7 +283,7 @@ export function BarcodeLabelsDialog({
                 <span className="text-xs font-bold text-ink-muted uppercase">
                   {lang === "ne" ? "स्टिकर नमुना (Live Preview)" : "Label Preview"}
                 </span>
-                <span className="text-xs font-bold text-brand">
+                <span className="text-xs font-bold text-brand-ink">
                   {totalStickersCount} {lang === "ne" ? "स्टिकरहरू" : "labels total"}
                 </span>
               </div>
@@ -291,7 +291,7 @@ export function BarcodeLabelsDialog({
               <div className="flex-1 overflow-y-auto py-3 flex flex-col items-center justify-center">
                 {itemsToPrint.length === 0 ? (
                   <div className="text-center text-ink-muted text-xs p-6">
-                    <Tag className="h-8 w-8 mx-auto mb-2 opacity-40 text-brand" />
+                    <Tag className="h-8 w-8 mx-auto mb-2 opacity-40 text-brand-ink" />
                     <p>{lang === "ne" ? "प्रिन्ट गर्न देब्रेपट्टीबाट सामान छान्नुहोस्।" : "Select products on the left to preview labels."}</p>
                   </div>
                 ) : (
@@ -401,7 +401,7 @@ function SingleLabelPreview({
       </div>
       <div className="flex justify-between items-baseline border-t border-border/40 pt-1">
         <span className="text-[10px] text-ink-muted">Per {product.baseUnit}</span>
-        <span className="text-sm font-extrabold text-brand font-mono">
+        <span className="text-sm font-extrabold text-brand-ink font-mono">
           {formatNPR(product.retailPrice)}
         </span>
       </div>

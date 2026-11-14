@@ -4,6 +4,19 @@ import { revalidatePath } from "next/cache";
 import prisma from "@/lib/prisma";
 import { round2 } from "@/lib/format";
 import type { ActionResult } from "@/lib/types";
+import { readSupplierOrderHistory } from "@/lib/supplier-order-history";
+
+export async function getSupplierOrderHistory(query: string, offset = 0): Promise<ActionResult<Awaited<ReturnType<typeof readSupplierOrderHistory>>>> {
+  if (typeof query !== "string" || query.length > 100 || !Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
+    return { ok: false, error: "Invalid history search." };
+  }
+  try {
+    return { ok: true, data: await readSupplierOrderHistory(query, offset) };
+  } catch (error) {
+    console.error("Reading supplier order history failed:", error);
+    return { ok: false, error: "Couldn’t load order history. Try again." };
+  }
+}
 
 export async function saveSupplierOrder(input: {
   id: string;

@@ -3,7 +3,7 @@
 import { catalogSellingRate, preferredSellingUnit } from "@/lib/selling-units";
 import { newOperationId } from "@/lib/operation-id";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
-import { useState, useMemo, type FormEvent } from "react";
+import { useState, useMemo, useRef, useEffect, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { formatNPR, round2 } from "@/lib/format";
 import { errorMessage } from "@/lib/utils";
@@ -14,6 +14,7 @@ import type { CustomerOption, ProductCardData } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { DialogFooter } from "@/components/ui/dialog";
 import { NprFlow } from "@/components/number-flow";
 import CustomerPicker from "@/app/customer-picker";
 import {
@@ -47,9 +48,13 @@ export function DispatchForm({
   const draft = useEntryDraft("delivery-dispatch", initial);
   const { driverName, driverPhone, vehicleNumber, customerId, manualDestination, useManual, scheduledAt, itemsSummary, totalValue, selectedItems } = draft.value;
   const [productSearch, setProductSearch] = useState("");
+  const [activeProduct, setActiveProduct] = useState<number | null>(null);
+  const productSearchRef = useRef<HTMLInputElement>(null);
+  const saveErrorRef = useRef<HTMLParagraphElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState("");
+  useEffect(() => { if (saveError) saveErrorRef.current?.focus(); }, [saveError]);
   const [addedCustomers, setAddedCustomers] = useState<CustomerOption[]>([]);
 
   const customerOptions = useMemo(() => [...customers, ...addedCustomers.filter((added) =>
@@ -81,16 +86,28 @@ export function DispatchForm({
       },
     ]);
     setProductSearch("");
+    setActiveProduct(null);
+    setErrors((current) => ({ ...current, items: "" }));
+    requestAnimationFrame(() => productSearchRef.current?.focus());
   }
 
   function removeItem(idx: number) {
     draft.set("selectedItems", (prev) => prev.filter((_, i) => i !== idx));
+    setErrors((current) => ({ ...current, items: "" }));
+    requestAnimationFrame(() => productSearchRef.current?.focus());
   }
 
   function updateItemQty(idx: number, qty: string) {
     draft.set("selectedItems", (prev) =>
       prev.map((item, i) => (i === idx ? { ...item, quantity: qty } : item))
     );
+  }
+
+  function itemQuantityError(item: (typeof selectedItems)[number]) {
+    const quantity = parseInputNumber(item.quantity);
+    if ("error" in quantity || quantity.value <= 0) return t("Enter a quantity greater than zero.", "शून्यभन्दा बढी मात्रा लेख्नुहोस्।");
+    if (item.wholePack && !Number.isSafeInteger(quantity.value)) return t("Use a whole number of packs.", "प्याकको पूरा सङ्ख्या लेख्नुहोस्।");
+    return null;
   }
 
   function computeTotal(): number {
@@ -139,7 +156,14 @@ export function DispatchForm({
       else if (parsed.value < 0) errs.value = t("Value cannot be negative.", "मूल्य ऋणात्मक हुनुहुँदैन।");
     }
     setErrors(errs);
-    return Object.keys(errs).length === 0;
+    const first = Object.keys(errs)[0];
+    if (first) requestAnimationFrame(() => {
+      const invalidItem = selectedItems.find((item) => itemQuantityError(item));
+      const id = first === "driver" ? "d-driver" : first === "destination" ? "d-destination"
+        : first === "value" ? "d-value" : invalidItem ? `d-qty-${invalidItem.productId}` : "d-items";
+      document.getElementById(id)?.focus();
+    });
+    return !first;
   }
 
   async function handleSubmit(event: FormEvent, andAnother = false) {
@@ -220,12 +244,15 @@ export function DispatchForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="bulk-entry-workspace">
+      <div className="product-entry-body">
+      <fieldset disabled={submitting} className="product-entry-fields min-w-0 space-y-4 border-0 p-0">
       {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
       {/* Driver */}
       <FormField label={t("Driver name *", "चालकको नाम *")} htmlFor="d-driver" error={errors.driver}>
         <Input
           id="d-driver"
+          autoFocus
           value={driverName}
           onChange={(e) => {
             draft.set("driverName", e.target.value);
@@ -244,6 +271,7 @@ export function DispatchForm({
             id="d-phone"
             value={driverPhone}
             onChange={(e) => draft.set("driverPhone", e.target.value)}
+            type="tel"
             inputMode="tel"
             placeholder={t("Optional", "ऐच्छिक")}
           />
@@ -259,7 +287,7 @@ export function DispatchForm({
       </div>
 
       {/* Destination */}
-      <FormField label={t("Destination *", "गन्तव्य *")} error={errors.destination}>
+      <FormField label={t("Destination *", "गन्तव्य *")} htmlFor="d-destination" error={errors.destination}>
         {customerOptions.length > 0 && (
           <div className="mb-2 flex items-center gap-2">
             <Button
@@ -291,6 +319,7 @@ export function DispatchForm({
 
         {!manualMode ? (
           <CustomerPicker customers={customerOptions} selectedId={customerId} inputId="d-destination" allowClear
+            aria-invalid={Boolean(errors.destination)} aria-describedby={errors.destination ? "d-destination-message" : undefined}
             label={t("Find a customer by name or phone", "नाम वा फोनबाट ग्राहक खोज्नुहोस्")}
             onCustomerCreated={(customer) => setAddedCustomers((previous) => [...previous, customer])}
             onSelect={(value) => {
@@ -308,6 +337,7 @@ export function DispatchForm({
             }}
             placeholder={t("e.g., Bishal Store, Gaindakot-4", "जस्तै, विशाल स्टोर, गैंडाकोट-४")}
             aria-invalid={!!errors.destination}
+            aria-describedby={errors.destination ? "d-destination-message" : undefined}
           />
         )}
 
@@ -342,14 +372,30 @@ export function DispatchForm({
       {/* Products picker */}
       <FormField label={t("Add wholesale products", "सामान थप्नुहोस्")}>
         <Input
+          ref={productSearchRef}
+          role="combobox" aria-autocomplete="list"
+          aria-expanded={filteredProducts.length > 0}
+          aria-controls={filteredProducts.length > 0 ? "dispatch-product-matches" : undefined}
+          aria-activedescendant={activeProduct !== null && filteredProducts[activeProduct] ? `dispatch-match-${filteredProducts[activeProduct].id}` : undefined}
           value={productSearch}
-          onChange={(e) => setProductSearch(e.target.value)}
+          onChange={(e) => { setProductSearch(e.target.value); setActiveProduct(null); }}
           onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            if (event.nativeEvent.isComposing) return;
+            if ((event.key === "ArrowDown" || event.key === "ArrowUp") && filteredProducts.length) {
+              event.preventDefault();
+              const next = activeProduct === null ? (event.key === "ArrowDown" ? 0 : filteredProducts.length - 1)
+                : (activeProduct + (event.key === "ArrowDown" ? 1 : -1) + filteredProducts.length) % filteredProducts.length;
+              setActiveProduct(next);
+              document.getElementById(`dispatch-match-${filteredProducts[next].id}`)?.scrollIntoView({ block: "nearest" });
+              return;
+            }
+            if (event.key === "Escape" && productSearch) { event.preventDefault(); event.stopPropagation(); setProductSearch(""); setActiveProduct(null); return; }
+            if (event.key !== "Enter") return;
             event.preventDefault();
+            if (event.repeat) return;
             const term = productSearch.trim().toLowerCase();
             const exact = filteredProducts.find((product) => product.barcode?.toLowerCase() === term);
-            const product = exact ?? (filteredProducts.length === 1 ? filteredProducts[0] : undefined);
+            const product = activeProduct !== null ? filteredProducts[activeProduct] : exact ?? (filteredProducts.length === 1 ? filteredProducts[0] : undefined);
             if (product) addItem(product);
           }}
           placeholder={t("Search by name or barcode", "नाम वा बारकोड खोज्नुहोस्")}
@@ -359,15 +405,15 @@ export function DispatchForm({
           <p role="status" className="mt-1 text-xs text-ink-muted">{t("No matching wholesale products to add.", "थप्न मिल्ने थोक सामान भेटिएन।")}</p>
         )}
         {filteredProducts.length > 0 && (
-          <div className="mt-1.5 rounded-xl border border-border bg-surface shadow-md max-h-40 overflow-y-auto">
-            {filteredProducts.map((p) => (
+          <div id="dispatch-product-matches" role="listbox" aria-label={t("Wholesale product matches", "मिल्ने थोक सामान")} className="mt-1.5 max-h-52 overflow-y-auto rounded-xl border border-border bg-surface shadow-md">
+            {filteredProducts.map((p, index) => (
               <button
-                key={p.id}
-                type="button"
-                className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-surface-muted transition-colors border-b border-border/40 last:border-0"
+                key={p.id} id={`dispatch-match-${p.id}`} role="option" aria-selected={activeProduct === index}
+                type="button" tabIndex={-1}
+                className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 border-b border-border/40 px-3 py-2 text-left text-sm transition-colors last:border-0 hover:bg-surface-muted aria-selected:bg-brand-soft aria-selected:text-brand-ink"
                 onClick={() => addItem(p)}
               >
-                <span className="font-semibold text-ink">{p.name}</span>
+                <span className="min-w-0 break-words font-semibold text-ink">{p.name}</span>
                 <span className="text-ink-muted">
                   {formatNPR(catalogSellingRate(p, preferredSellingUnit(p, "wholesale"), "wholesale"))} / {preferredSellingUnit(p, "wholesale")} · Stock: {p.stockQuantity} {p.baseUnit}
                 </span>
@@ -379,9 +425,10 @@ export function DispatchForm({
 
       {/* Selected items list */}
       {selectedItems.length > 0 && (
-        <div className="rounded-xl border border-border overflow-hidden">
-          <table className="w-full text-xs">
-            <thead>
+        <div className="min-w-0 rounded-xl border border-border">
+          <table className="block w-full text-sm sm:table">
+            <caption className="sr-only">{t("Selected dispatch products", "ढुवानीका लागि छानिएका सामान")}</caption>
+            <thead className="hidden sm:table-header-group">
               <tr className="border-b border-border bg-surface-muted text-left text-ink-muted">
                 <th className="px-3 py-2 font-medium">{t("Product", "सामान")}</th>
                 <th className="px-3 py-2 w-20 text-right font-medium">{t("Qty", "परिमाण")}</th>
@@ -389,28 +436,33 @@ export function DispatchForm({
                 <th className="px-2 py-2 w-8"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
+            <tbody className="block divide-y divide-border/60 sm:table-row-group">
               {selectedItems.map((item, idx) => (
-                <tr key={item.productId} className="bg-surface hover:bg-surface-muted/30">
-                  <td className="px-3 py-2 font-medium text-ink">{item.productName}</td>
-                  <td className="px-3 py-2 text-right">
+                <tr key={item.productId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 bg-surface p-3 hover:bg-surface-muted/30 sm:table-row sm:p-0">
+                  <td className="col-span-2 min-w-0 break-words font-semibold text-ink sm:px-3 sm:py-2">{item.productName}</td>
+                  <td className="min-w-0 sm:px-3 sm:py-2 sm:text-right">
+                    <label htmlFor={`d-qty-${item.productId}`} className="mb-1 block text-xs text-ink-muted sm:sr-only">{t("Quantity", "मात्रा")} · {item.unit}</label>
                     <Input
+                      id={`d-qty-${item.productId}`}
+                      aria-invalid={Boolean(itemQuantityError(item))}
+                      aria-describedby={itemQuantityError(item) ? `d-qty-error-${item.productId}` : undefined}
                       type="number"
                       inputMode="decimal"
                       min={item.wholePack ? 1 : 0.01}
                       step={item.wholePack ? 1 : "any"}
                       value={item.quantity}
-                      onChange={(e) => updateItemQty(idx, e.target.value)}
-                      aria-label={`Quantity of ${item.productName}`}
-                      className="h-7 w-18 rounded-lg border border-border text-right text-xs"
+                      onChange={(e) => { updateItemQty(idx, e.target.value); setErrors((current) => ({ ...current, items: "" })); }}
+                      aria-label={t(`Quantity of ${item.productName}`, `${item.productName} को मात्रा`)}
+                      className="w-full text-right sm:w-24"
                     />
+                    {itemQuantityError(item) && <p id={`d-qty-error-${item.productId}`} className="mt-1 text-left text-xs text-status-danger-text">{itemQuantityError(item)}</p>}
                   </td>
-                  <td className="px-3 py-2 text-right text-ink-muted">{formatNPR(item.price)} / {item.unit}</td>
-                  <td className="px-2 py-2 text-center">
+                  <td className="text-right text-xs text-ink-muted sm:px-3 sm:py-2">{formatNPR(item.price)} / {item.unit}</td>
+                  <td className="col-span-2 flex justify-end sm:table-cell sm:px-2 sm:py-2 sm:text-center">
                     <button
                       type="button"
-                      aria-label={`Remove line ${idx + 1}`}
-                      className="text-danger hover:opacity-80 p-1"
+                      aria-label={t(`Remove line ${idx + 1}`, `पङ्क्ति ${idx + 1} हटाउनुहोस्`)}
+                      className="grid size-10 place-items-center rounded-full text-status-danger-text hover:bg-status-danger-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       onClick={() => removeItem(idx)}
                     >
                       <XCircle size={15} />
@@ -422,7 +474,7 @@ export function DispatchForm({
           </table>
           <div className="flex justify-between border-t border-border bg-surface-muted px-3 py-2 text-xs font-bold text-ink">
             <span>{t("Total", "जम्मा")}</span>
-            <NprFlow value={computeTotal()} className="text-xs font-bold text-brand" willChange />
+            <NprFlow value={computeTotal()} className="text-xs font-bold text-brand-ink" willChange />
           </div>
         </div>
       )}
@@ -431,7 +483,7 @@ export function DispatchForm({
       <FormField
         label={selectedItems.length ? t("Additional items or notes (optional)", "थप सामान वा टिप्पणी (ऐच्छिक)") : t("Items summary *", "सामानको विवरण *")}
         htmlFor="d-items"
-        error={errors.items}
+        error={selectedItems.length ? undefined : errors.items}
       >
         <Textarea
           id="d-items"
@@ -446,7 +498,7 @@ export function DispatchForm({
               ? t("Auto-filled from products above", "माथिको सामानबाट स्वतः भरिएको")
               : "e.g., 5 sacks rice, 2 cartons oil"
           }
-          aria-invalid={!!errors.items}
+          aria-invalid={!selectedItems.length && Boolean(errors.items)}
         />
       </FormField>
 
@@ -478,8 +530,19 @@ export function DispatchForm({
         />
       </FormField>
 
-      {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
-      <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
+      {saveError && <p ref={saveErrorRef} role="alert" tabIndex={-1} className="rounded-xl border border-status-danger-border bg-status-danger-bg p-3 text-sm text-status-danger-text outline-none focus-visible:ring-2 focus-visible:ring-ring">{saveError}</p>}
+      </fieldset>
+      <aside className="product-entry-summary" aria-label={t("Dispatch preview", "ढुवानीको पूर्वावलोकन")}>
+        <div className="space-y-4 rounded-2xl border border-border bg-surface-muted/40 p-4 text-sm">
+          <div className="border-b border-border pb-3"><p className="text-xs font-semibold text-brand-ink">{t("DISPATCH PREVIEW", "ढुवानीको पूर्वावलोकन")}</p><h3 className="mt-2 break-words text-lg font-bold">{getDestination() || t("Choose a destination", "गन्तव्य छान्नुहोस्")}</h3></div>
+          <div><p className="text-xs text-ink-muted">{t("Driver", "चालक")}</p><p className="mt-1 font-semibold">{driverName.trim() || "—"}</p></div>
+          <div><p className="text-xs text-ink-muted">{t("Vehicle", "गाडी")}</p><p className="mt-1 font-semibold">{vehicleNumber.trim() || "—"}</p></div>
+          <div><p className="text-xs text-ink-muted">{t("Products selected", "छानिएका सामान")}</p><p className="mt-1 font-semibold">{selectedItems.length}</p></div>
+          <div className="rounded-xl bg-surface p-3"><p className="text-xs text-ink-muted">{t("Estimated value", "अनुमानित मूल्य")}</p><p className="mt-1 text-xl font-bold tabular-nums text-brand-ink">{formatNPR(selectedItems.length ? computeTotal() : num(totalValue))}</p></div>
+        </div>
+      </aside>
+      </div>
+      <DialogFooter className="bulk-entry-footer">
         <Button
           type="button"
           variant="secondary"
@@ -502,7 +565,7 @@ export function DispatchForm({
           )}
           <span>{t("Log Dispatch", "ढुवानी दर्ता गर्नुहोस्")}</span>
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }

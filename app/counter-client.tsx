@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   Boxes,
@@ -29,15 +30,16 @@ import { ProductShelf } from "@/components/counter/product-shelf";
 import { CartPanel } from "@/components/counter/cart-panel";
 import { PaymentPanel } from "@/components/counter/payment-panel";
 import { HeldBillsBar } from "@/components/counter/held-bills";
-import { ScannerSheet } from "@/components/counter/scanner-sheet";
-import { CounterReturnDialog } from "@/components/counter/return-dialog";
-import { RecentBillsDialog } from "@/components/counter/recent-bills-dialog";
-import ProductQuickAddDialog from "./product-quick-add";
 import { playSuccessChime } from "@/lib/scan-sound";
 import { cn } from "@/lib/utils";
 import { round2 } from "@/lib/format";
 import { readPendingCheckout, storePendingCheckout, type PendingCheckout } from "@/lib/pending-checkout";
 import { CART_STORAGE_KEY, PINNED_CUSTOMER_STORAGE_KEY } from "@/lib/constants";
+
+const ScannerSheet = dynamic(() => import("@/components/counter/scanner-sheet").then((module) => module.ScannerSheet));
+const CounterReturnDialog = dynamic(() => import("@/components/counter/return-dialog").then((module) => module.CounterReturnDialog));
+const RecentBillsDialog = dynamic(() => import("@/components/counter/recent-bills-dialog").then((module) => module.RecentBillsDialog));
+const ProductQuickAddDialog = dynamic(() => import("./product-quick-add"));
 
 export default function CounterClient({
   products: initialProducts,
@@ -311,15 +313,19 @@ export default function CounterClient({
     if (checkoutOpen) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let polling = false;
+    const isVisible = () => document.visibilityState !== "hidden";
 
     async function poll() {
+      if (polling || controller.signal.aborted || !isVisible()) return;
+      polling = true;
       try {
         const cursor = phoneScanCursor.current;
         const query = cursor === null ? "?start=1" : `?since=${cursor}`;
         const res = await fetch(`/api/remote-scan${query}`, { signal: controller.signal });
         if (!res.ok) return;
         const data = await res.json();
-        if (controller.signal.aborted || !data.ok || !Array.isArray(data.scans)) return;
+        if (controller.signal.aborted || !isVisible() || !data.ok || !Array.isArray(data.scans)) return;
 
         phoneScanCursor.current = data.serverTime;
         for (const scan of data.scans) {
@@ -329,14 +335,21 @@ export default function CounterClient({
       } catch {
         // A disconnected phone or server can recover on the next poll.
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(poll, 1000);
+        polling = false;
+        if (!controller.signal.aborted && isVisible()) timer = setTimeout(poll, 1000);
       }
     }
 
+    function onVisibilityChange() {
+      clearTimeout(timer);
+      if (isVisible()) void poll();
+    }
     void poll();
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       controller.abort();
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [checkoutOpen]);
 
@@ -366,8 +379,12 @@ export default function CounterClient({
       setCartDiscount({ type: "none", value: 0 });
       toast.info(
         lang === "ne"
-          ? `बिल थाँती राखियो (${held.label})`
-          : `Parked bill (${held.label})`
+          ? "बिल थाँती राखियो"
+          : "Bill put on hold",
+        {
+          id: "held-bill-status",
+          description: lang === "ne" ? `${held.label} · थाँती बिलबाट फेरि खोल्नुहोस्।` : `${held.label} · Open it again from Held bills.`,
+        }
       );
     }
   }
@@ -390,7 +407,8 @@ export default function CounterClient({
       toast.success(
         lang === "ne"
           ? `बिल पुन: लोड गरियो (${restored.label})`
-          : `Restored bill (${restored.label})`
+          : `Restored bill (${restored.label})`,
+        { id: "held-bill-status" }
       );
     }
   }
@@ -425,10 +443,12 @@ export default function CounterClient({
     return () => cancelAnimationFrame(frame);
   }, [checkoutOpen, counterDialogOpen]);
 
-  useEffect(() => {
+  // Keep shortcuts synchronized with the rendered payment readiness before
+  // the browser can accept another key after a price response.
+  useLayoutEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (checkoutOpen || counterDialogOpen || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey) return;
-      const target = event.target as HTMLElement | null;
+      const target = event.target instanceof HTMLElement ? event.target : null;
       if (target?.closest("[role='dialog'], [role='menu']")) return;
       const editing = target?.closest("input, textarea, select, [contenteditable=true]");
       const emptySearch = target instanceof HTMLInputElement && target.id === "pos-search-input" && target.value === "";
@@ -690,7 +710,7 @@ export default function CounterClient({
 
       {/* Floating Checkout Bar for Mobile when Shelf tab is visible */}
       {mobileTab === "shelf" && cart.length > 0 && !checkoutOpen && (
-        <div className="md:hidden fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-[calc(0.75rem+env(safe-area-inset-left))] right-[calc(0.75rem+env(safe-area-inset-right))] z-20">
+        <div className="mobile-checkout-shortcut md:hidden fixed left-[calc(0.75rem+env(safe-area-inset-left))] right-[calc(0.75rem+env(safe-area-inset-right))] z-20">
           <Button
             size="lg"
             disabled={!pricing.ready && !pricing.error}
@@ -711,7 +731,7 @@ export default function CounterClient({
       )}
 
       {/* Camera Barcode Scanner Sheet */}
-      <ScannerSheet
+      {scanDialogOpen && <ScannerSheet
         open={scanDialogOpen}
         onOpenChange={(v) => {
           setScanDialogOpen(v);
@@ -732,10 +752,10 @@ export default function CounterClient({
           const match = products.find((p) => p.barcode && p.barcode.trim() === code.trim());
           return match?.name ?? null;
         }}
-      />
+      />}
 
       {/* Quick Add Product Dialog (for unknown scanned barcodes or manual counter addition) */}
-      <ProductQuickAddDialog
+      {(quickAddBarcode !== null || quickAddName !== null) && <ProductQuickAddDialog
         open={quickAddBarcode !== null || quickAddName !== null}
         barcode={quickAddBarcode ?? ""}
         initialName={quickAddName ?? ""}
@@ -757,18 +777,18 @@ export default function CounterClient({
           setQuickAddName(null);
         }}
         resumeScan={false}
-      />
+      />}
 
       {/* Quick Return & Exchange Dialog */}
-      <CounterReturnDialog
+      {returnDialogOpen && <CounterReturnDialog
         isOpen={returnDialogOpen}
         initialBillId={returnBillId}
         onClose={() => { setReturnDialogOpen(false); setReturnBillId(null); }}
         onSuccess={() => router.refresh()}
-      />
+      />}
 
       {/* Recent Counter Bills Recall & Reprint Dialog */}
-      <RecentBillsDialog
+      {recentBillsOpen && <RecentBillsDialog
         open={recentBillsOpen}
         onReturnBill={(id) => {
           setRecentBillsOpen(false);
@@ -779,7 +799,7 @@ export default function CounterClient({
         paymentQrDataUrl={paymentQrDataUrl}
         receiptWidthMm={receiptWidthMm}
         receiptLogoUrl={receiptLogoUrl}
-      />
+      />}
     </div>
   );
 }

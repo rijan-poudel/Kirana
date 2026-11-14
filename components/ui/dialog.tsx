@@ -47,7 +47,7 @@ function DialogContent({
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
-  glance?: boolean
+  glance?: boolean | "workspace"
 }) {
   const [expanded, setExpanded] = React.useState(false)
   const { t } = useLanguage()
@@ -57,6 +57,8 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        data-glance={glance === "workspace" ? "workspace" : undefined}
+        data-expanded={expanded || undefined}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[28px] border border-border bg-surface p-6 text-sm text-ink shadow-2xl outline-none duration-150 sm:max-w-md motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-open:zoom-in-95 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0 motion-safe:data-closed:zoom-out-95",
           className,
@@ -65,7 +67,7 @@ function DialogContent({
         )}
         {...props}
       >
-        <div className={glance ? "pointer-events-none sticky top-2 z-20 -mb-4 flex h-0 items-start justify-end gap-1" : "absolute right-4 top-4 z-10"}>
+        <div className={glance === "workspace" ? "absolute right-4 top-4 z-30 flex items-center gap-1" : glance ? "pointer-events-none sticky top-2 z-20 -mb-4 flex h-0 items-start justify-end gap-1" : "absolute right-4 top-4 z-10"}>
           {glance && (
             <Button type="button" variant="ghost" size="icon" className="pointer-events-auto bg-surface shadow-xs"
               aria-label={expandLabel} aria-pressed={expanded} title={expandLabel} onClick={() => setExpanded((value) => !value)}>

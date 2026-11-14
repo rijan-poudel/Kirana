@@ -27,7 +27,7 @@ export function PageHeader({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3.5">
           {icon && (
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand dark:bg-brand-soft/30 dark:text-accent shadow-xs">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand-ink dark:bg-brand-soft/30 dark:text-accent shadow-xs">
               {icon}
             </span>
           )}

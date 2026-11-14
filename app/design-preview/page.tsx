@@ -132,7 +132,7 @@ export default function DesignPreviewPage() {
         <div className="rounded-[24px] border border-border bg-surface p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between border-b border-border/60 pb-3">
             <span className="text-xs font-semibold text-ink-muted uppercase">Big Total (36-48px, bold)</span>
-            <span className="font-heading text-4xl sm:text-5xl font-bold tracking-tight text-brand">
+            <span className="font-heading text-4xl sm:text-5xl font-bold tracking-tight text-brand-ink">
               Rs. 48,250.00
             </span>
           </div>

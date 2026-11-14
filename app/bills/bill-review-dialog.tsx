@@ -110,7 +110,12 @@ export default function BillReviewDialog({
   const [wantsNewPhoto, setWantsNewPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
   const [duplicate, setDuplicate] = useState<{ match: "pan" | "name"; vendorName: string; billNumber: string | null } | null>(null);
+  const duplicateRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (duplicate) duplicateRef.current?.focus(); }, [duplicate]);
   const [formError, setFormError] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState<string | null>(null);
+  const formErrorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (formError && !errorField) formErrorRef.current?.focus(); }, [formError, errorField]);
   const [bsError, setBsError] = useState<string | null>(null);
   const [confirmPhoto, setConfirmPhoto] = useState(false);
   const [assignedNo, setAssignedNo] = useState<string | null>(null);
@@ -134,7 +139,22 @@ export default function BillReviewDialog({
   }, [open, mode]);
 
 
-  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => update((current) => ({ ...current, form: { ...current.form, [key]: value } }));
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    update((current) => ({ ...current, form: { ...current.form, [key]: value } }));
+    const ids: Partial<Record<keyof FormState, string>> = { vendorName: "bill-vendor", vendorPan: "bill-pan", billDateBs: "bill-bs", taxable: "bill-taxable", vat: "bill-vat", total: "bill-total" };
+    if (ids[key] === errorField) { setErrorField(null); setFormError(null); }
+  };
+
+  function rejectField(message: string, id: string) {
+    setFormError(message);
+    setErrorField(id);
+    requestAnimationFrame(() => document.getElementById(id)?.focus());
+    return null;
+  }
+
+  function previewAmount(raw: string) {
+    return raw.trim() && Number.isFinite(Number(raw)) && Number(raw) >= 0 ? formatNPR(Number(raw)) : "—";
+  }
 
   const vatCheck = useMemo(() => {
     if (!form.isVatBill) return null;
@@ -166,17 +186,14 @@ export default function BillReviewDialog({
 
   function validate(): BillInput | null {
     if (!form.vendorName.trim()) {
-      setFormError("Who is the bill from? Enter the vendor name.");
-      return null;
+      return rejectField("Who is the bill from? Enter the vendor name.", "bill-vendor");
     }
     const pan = form.vendorPan.trim();
     if (pan && !/^\d{6,12}$/.test(pan)) {
-      setFormError("A PAN is 9 digits — check the number printed on the bill.");
-      return null;
+      return rejectField("A PAN is 9 digits — check the number printed on the bill.", "bill-pan");
     }
     if (bsError) {
-      setFormError(bsError);
-      return null;
+      return rejectField(bsError, "bill-bs");
     }
     const taxable = form.isVatBill ? Number(form.taxable || 0) : 0;
     const vat = form.isVatBill ? Number(form.vat || 0) : 0;
@@ -187,19 +204,16 @@ export default function BillReviewDialog({
       ["Total amount", total, form.total],
     ] as const) {
       if (raw.trim() !== "" && (!Number.isFinite(value) || value < 0)) {
-        setFormError(`${label} must be a number, 0 or more.`);
-        return null;
+        return rejectField(`${label} must be a number, 0 or more.`, label === "Taxable amount" ? "bill-taxable" : label === "VAT amount" ? "bill-vat" : "bill-total");
       }
     }
     if (form.isVatBill && total <= 0 && taxable <= 0) {
-      setFormError("Enter at least the bill total (or taxable + VAT).");
-      return null;
+      return rejectField("Enter at least the bill total (or taxable + VAT).", "bill-total");
     }
     // A plain kachcha bill with no amount at all used to save as a Rs. 0
     // record — silent junk in the purchase register.
     if (!form.isVatBill && total <= 0) {
-      setFormError("Enter the bill total — even a plain bill records what the shop paid.");
-      return null;
+      return rejectField("Enter the bill total — even a plain bill records what the shop paid.", "bill-total");
     }
     return {
       vendorName: form.vendorName.trim(),
@@ -225,6 +239,9 @@ export default function BillReviewDialog({
   }
 
   async function handleSave(force = false, andAnother = false) {
+    if (saving) return;
+    setFormError(null);
+    setErrorField(null);
     const input = validate();
     if (!input) return;
     setSaving(true);
@@ -333,8 +350,9 @@ export default function BillReviewDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next); }}>
-      <DialogContent glance>
-        <DialogHeader>
+      <DialogContent glance="workspace">
+        <div className="product-entry-workspace">
+        <DialogHeader className="bulk-entry-header">
           <DialogTitle>{mode === "edit" ? t("Edit bill", "बिल सच्याउनुहोस्") : rawPayload ? t("Check the scanned bill", "स्क्यान गरेको बिल जाँच्नुहोस्") : t("New bill", "नयाँ बिल")}</DialogTitle>
           <DialogDescription>
             {mode === "edit"
@@ -344,10 +362,12 @@ export default function BillReviewDialog({
                 : "No QR? Type the details from the paper bill."}
           </DialogDescription>
         </DialogHeader>
+        <div className="product-entry-body">
+        <fieldset disabled={saving} className="product-entry-fields min-w-0 space-y-4 border-0 p-0">
         {draft.saved && <Button variant="outline" onClick={draft.resume}>Continue draft</Button>}
 
         {duplicate && (
-          <div className="rounded-xl border border-status-warning-border bg-status-warning-bg p-3 text-sm">
+          <div ref={duplicateRef} tabIndex={-1} className="rounded-xl border border-status-warning-border bg-status-warning-bg p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <p className="flex items-center gap-1.5 font-bold text-status-warning-text">
               <CircleAlert size={15} /> Already recorded?
             </p>
@@ -372,10 +392,12 @@ export default function BillReviewDialog({
         )}
 
         <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-          <FormField label={t("Vendor (bill from)", "बिक्रेता (बिल कसको)")} htmlFor="bill-vendor">
+          <FormField label={t("Vendor (bill from)", "बिक्रेता (बिल कसको)")} htmlFor="bill-vendor" error={errorField === "bill-vendor" ? formError : null}>
             <Input
               ref={vendorInputRef}
               id="bill-vendor"
+              aria-invalid={errorField === "bill-vendor"}
+              aria-describedby={errorField === "bill-vendor" ? "bill-vendor-message" : undefined}
               value={form.vendorName}
               onChange={(e) => set("vendorName", e.target.value)}
               list="vendor-name-options"
@@ -389,7 +411,7 @@ export default function BillReviewDialog({
             </datalist>
           </FormField>
 
-          <FormField label={t("Vendor PAN", "बिक्रेताको PAN")} htmlFor="bill-pan" hint={form.vendorPan ? undefined : t("9 digits, on the bill's header", "९ अंक, बिलको टाउकीमा")}>
+          <FormField label={t("Vendor PAN", "बिक्रेताको PAN")} htmlFor="bill-pan" error={errorField === "bill-pan" ? formError : null} hint={form.vendorPan ? undefined : t("9 digits, on the bill's header", "९ अंक, बिलको टाउकीमा")}>
             <Input
               id="bill-pan"
               value={form.vendorPan}
@@ -431,7 +453,7 @@ export default function BillReviewDialog({
           <FormField
             label={t("Bill date (as printed, BS)", "बिल मिति (छापिएको, बि.स.)")}
             htmlFor="bill-bs"
-            error={bsError}
+            error={errorField === "bill-bs" ? formError : bsError}
             hint={fyPreview ? `Fiscal year ${fyPreview}` : "Shrawan–Ashadh year, e.g. 2082.05.12"}
           >
             <Input
@@ -465,7 +487,7 @@ export default function BillReviewDialog({
 
           {form.isVatBill && (
             <>
-              <FormField label={t("Taxable amount (Rs.)", "करयोग्य रकम (रु.)")} htmlFor="bill-taxable">
+              <FormField label={t("Taxable amount (Rs.)", "करयोग्य रकम (रु.)")} htmlFor="bill-taxable" error={errorField === "bill-taxable" ? formError : null}>
                 <Input
                   id="bill-taxable"
                   value={form.taxable}
@@ -478,7 +500,7 @@ export default function BillReviewDialog({
               <FormField
                 label={t("VAT (Rs.)", "भ्याट (रु.)")}
                 htmlFor="bill-vat"
-                error={vatCheck && !vatCheck.ok ? vatCheck.message : null}
+                error={errorField === "bill-vat" ? formError : vatCheck && !vatCheck.ok ? vatCheck.message : null}
                 hint={vatCheck?.ok ? vatCheck.message : undefined}
               >
                 <Input
@@ -496,7 +518,7 @@ export default function BillReviewDialog({
           <FormField
             label={t("Bill total (Rs.)", "बिल जम्मा (रु.)")}
             htmlFor="bill-total"
-            error={totalCheck && !totalCheck.ok ? totalCheck.message : null}
+            error={errorField === "bill-total" ? formError : totalCheck && !totalCheck.ok ? totalCheck.message : null}
             hint={totalCheck?.ok ? totalCheck.message : undefined}
           >
             <Input
@@ -574,11 +596,23 @@ export default function BillReviewDialog({
           </details>
         )}
 
-        {formError && (
-          <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm font-semibold text-destructive">{formError}</p>
+        {formError && !errorField && (
+          <p ref={formErrorRef} role="alert" tabIndex={-1} className="rounded-xl border border-status-danger-border bg-status-danger-bg px-3 py-2 text-sm font-semibold text-status-danger-text outline-none focus-visible:ring-2 focus-visible:ring-ring">{formError}</p>
         )}
 
-        <DialogFooter className="flex-col-reverse sm:flex-row sm:justify-end gap-2">
+        </fieldset>
+        <aside className="product-entry-summary" aria-label={t("Purchase bill preview", "खरिद बिलको पूर्वावलोकन")}>
+          <div className="space-y-4 rounded-2xl border border-border bg-surface-muted/40 p-4 text-sm">
+            <div className="border-b border-border pb-3"><p className="text-xs font-semibold text-brand-ink">{t("BILL PREVIEW", "बिलको पूर्वावलोकन")}</p><h3 className="mt-2 break-words text-lg font-bold">{form.vendorName.trim() || t("Vendor name", "बिक्रेताको नाम")}</h3></div>
+            <div><p className="text-xs text-ink-muted">{t("Bill type", "बिलको प्रकार")}</p><p className="mt-1 font-semibold">{form.isVatBill ? t("VAT bill", "भ्याट बिल") : t("Plain bill", "साधारण बिल")}</p></div>
+            {form.vendorBillNo.trim() && <div><p className="text-xs text-ink-muted">{t("Vendor bill no.", "बिक्रेताको बिल नं.")}</p><p className="mt-1 break-words font-semibold">{form.vendorBillNo}</p></div>}
+            {form.isVatBill && <dl className="space-y-2"><div className="flex flex-wrap justify-between gap-1"><dt className="text-ink-muted">{t("Taxable amount", "करयोग्य रकम")}</dt><dd className="font-semibold">{previewAmount(form.taxable)}</dd></div><div className="flex flex-wrap justify-between gap-1"><dt className="text-ink-muted">VAT</dt><dd className="font-semibold">{previewAmount(form.vat)}</dd></div></dl>}
+            <div className="rounded-xl bg-surface p-3"><p className="text-xs text-ink-muted">{t("Bill total", "बिल जम्मा")}</p><p className="mt-1 text-xl font-bold tabular-nums text-brand-ink">{previewAmount(form.total)}</p></div>
+            <p className="text-xs text-ink-muted">{t("Review the amounts against the printed bill before saving.", "सुरक्षित गर्नुअघि छापिएको बिलसँग रकम मिलाउनुहोस्।")}</p>
+          </div>
+        </aside>
+        </div>
+        <DialogFooter className="bulk-entry-footer gap-2">
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
             {t("Cancel", "रद्द")}
           </Button>
@@ -599,6 +633,7 @@ export default function BillReviewDialog({
             {saving ? t("Saving…", "बचत हुँदैछ…") : mode === "edit" ? t("Save changes", "परिवर्तन बचत") : t("Save bill", "बिल बचत")}
           </Button>
         </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -16,6 +16,12 @@ export default async function CounterPage() {
     prisma.customer.findMany({ orderBy: [{ currentBalance: "desc" }, { name: "asc" }] }),
     prisma.transactionItem.groupBy({
       by: ["productId"],
+      where: {
+        transaction: {
+          type: { in: ["RETAIL", "WHOLESALE"] },
+          createdAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
+        },
+      },
       _sum: { quantity: true },
       orderBy: { _sum: { quantity: "desc" } },
       take: 8,

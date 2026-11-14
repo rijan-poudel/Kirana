@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type AriaAttributes } from "react";
+import { useLanguage } from "@/components/language";
 import { Combobox } from "@base-ui/react/combobox";
 import { ChevronDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
 
-export function ChoiceInput({ id, value, onChange, options, label, placeholder, disabled, matchesOption, autoFocus }: {
+export function ChoiceInput({ id, value, onChange, options, label, placeholder, disabled, matchesOption, autoFocus, "aria-describedby": describedBy, "aria-invalid": invalid }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
@@ -15,7 +16,10 @@ export function ChoiceInput({ id, value, onChange, options, label, placeholder, 
   disabled?: boolean;
   matchesOption?: (option: string, term: string) => boolean;
   autoFocus?: boolean;
+  "aria-describedby"?: string;
+  "aria-invalid"?: AriaAttributes["aria-invalid"];
 }) {
+  const { t } = useLanguage();
   const [editing, setEditing] = useState(false);
   const term = value.trim().toLowerCase();
   const exact = options.find((option) => option.toLowerCase() === term);
@@ -45,8 +49,8 @@ export function ChoiceInput({ id, value, onChange, options, label, placeholder, 
       }}
     >
       <Combobox.InputGroup className="relative">
-        <Combobox.Input id={id} aria-label={label} placeholder={placeholder} autoFocus={autoFocus} render={<Input className="pr-10" />} />
-        <Combobox.Trigger tabIndex={-1} aria-label={label ? `Show ${label.toLowerCase()} options` : "Show options"} className="absolute inset-y-0 right-0 grid w-10 place-items-center text-ink-muted">
+        <Combobox.Input id={id} aria-label={label} aria-describedby={describedBy} aria-invalid={invalid} placeholder={placeholder} autoFocus={autoFocus} render={<Input className="pr-10" />} />
+        <Combobox.Trigger tabIndex={-1} aria-label={label ? t(`Show ${label.toLowerCase()} options`, `${label} का विकल्पहरू`) : t("Show options", "विकल्प देखाउनुहोस्")} className="absolute inset-y-0 right-0 grid w-10 place-items-center text-ink-muted">
           <ChevronDown size={16} />
         </Combobox.Trigger>
       </Combobox.InputGroup>
@@ -55,8 +59,8 @@ export function ChoiceInput({ id, value, onChange, options, label, placeholder, 
           <Combobox.Popup className="max-h-[min(15rem,var(--available-height))] overflow-auto rounded-xl border border-border bg-surface p-1 text-sm shadow-lg">
             <Combobox.List>
               {(item: string) => (
-                <Combobox.Item key={item} value={item} className="cursor-default rounded-lg px-3 py-2 text-ink data-highlighted:bg-accent data-highlighted:text-accent-foreground">
-                  {create && item === value.trim() ? `Add “${item}”` : item}
+                <Combobox.Item key={item} value={item} className="cursor-default min-h-10 rounded-lg px-3 py-2 text-ink coarse:min-h-11 data-highlighted:bg-accent data-highlighted:text-accent-foreground">
+                  {create && item === value.trim() ? t(`Use “${item}”`, `“${item}” प्रयोग गर्नुहोस्`) : item}
                 </Combobox.Item>
               )}
             </Combobox.List>

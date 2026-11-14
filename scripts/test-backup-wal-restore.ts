@@ -8,7 +8,7 @@ import { PrismaClient } from "@prisma/client";
 // Set isolated scratch database for WAL backup & restore test
 const scratch = path.join(os.tmpdir(), `kirana-wal-test-${process.pid}.db`);
 process.env.DATABASE_URL = `file:${scratch}`;
-execSync("npx prisma db push --skip-generate", {
+execSync("node scripts/db-push.mjs --skip-generate", {
   cwd: path.resolve(import.meta.dirname, ".."),
   stdio: "pipe",
   env: process.env,

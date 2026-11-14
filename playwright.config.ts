@@ -1,8 +1,9 @@
 import { defineConfig } from "@playwright/test";
+const port = process.env.KIRANA_E2E_PORT ?? "3317";
 
 /**
  * Playwright Configuration for Milan Grocery POS
- * Runs against a dedicated dev server on port 3310.
+ * Runs against a dedicated isolated server on port 3317.
  */
 export default defineConfig({
   testDir: "./tests",
@@ -15,16 +16,16 @@ export default defineConfig({
   workers: 2,
   reporter: [["list"]],
   use: {
-    baseURL: "http://localhost:3310",
+    baseURL: `http://127.0.0.1:${port}`,
     locale: "en-US",
     actionTimeout: 15_000,
     navigationTimeout: 60_000,
     viewport: { width: 1366, height: 850 },
   },
   webServer: {
-    command: "npm run dev -- -p 3310",
-    url: "http://localhost:3310",
-    reuseExistingServer: true,
+    command: "node scripts/e2e-server.mjs",
+    url: `http://127.0.0.1:${port}`,
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });

@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Search, Truck } from "lucide-react";
 import { toast } from "sonner";
-import { closeSupplierOrder } from "@/actions/supplier-order-actions";
-import { StockAdjustDialog } from "@/app/inventory/stock-adjust-dialog";
+import { closeSupplierOrder, getSupplierOrderHistory } from "@/actions/supplier-order-actions";
+import dynamic from "next/dynamic";
 import { useLanguage } from "@/components/language";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -16,22 +16,20 @@ import { useBooksAction } from "@/components/use-books-action";
 import { formatDate, formatDateTime, formatQuantity, round2 } from "@/lib/format";
 import type { ProductCardData, SupplierOption } from "@/lib/types";
 
+import type { SupplierOrderData, readSupplierOrderHistory } from "@/lib/supplier-order-history";
+
+const StockAdjustDialog = dynamic(() => import("@/app/inventory/stock-adjust-dialog").then((module) => module.StockAdjustDialog));
+
 type OrderLine = {
   id: string;
   quantity: number;
   receivedQuantity: number;
   product: Pick<ProductCardData, "id" | "name" | "stockQuantity" | "baseUnit" | "units">;
 };
-type Order = {
-  id: string;
-  status: string;
-  createdAt: string;
-  closedAt: string | null;
-  supplier: SupplierOption;
-  lines: OrderLine[];
-};
+type Order = SupplierOrderData;
+type HistoryPage = Awaited<ReturnType<typeof readSupplierOrderHistory>>;
 
-export default function SupplierOrdersClient({ open, history }: { open: Order[]; history: Order[] }) {
+export default function SupplierOrdersClient({ open, history }: { open: Order[]; history: HistoryPage }) {
   const { t } = useLanguage();
   const router = useRouter();
   const books = useBooksAction();
@@ -39,11 +37,73 @@ export default function SupplierOrdersClient({ open, history }: { open: Order[];
   const [close, setClose] = useState<Order | null>(null);
   const [closing, setClosing] = useState(false);
   const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
   const term = query.trim().toLowerCase();
   const matches = (order: Order) => !term || order.supplier.name.toLowerCase().includes(term) ||
     order.lines.some((line) => line.product.name.toLowerCase().includes(term));
   const visibleOpen = open.filter(matches);
-  const visibleHistory = history.filter(matches);
+  const [historyResult, setHistoryResult] = useState({ ...history, term: "" });
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyRequest = useRef(0);
+  const historyBusy = useRef(false);
+  const currentTerm = useRef(term);
+  currentTerm.current = term;
+  const visibleHistory = historyResult.term === term ? historyResult.orders : [];
+  const historyCurrent = historyResult.term === term;
+
+  async function loadHistory(offset: number, request: number, search: string) {
+    historyBusy.current = true;
+    setHistoryLoading(true);
+    setHistoryError(false);
+    try {
+      const result = await getSupplierOrderHistory(search, offset);
+      if (request !== historyRequest.current || search !== currentTerm.current) return;
+      if (!result.ok) {
+        setHistoryError(true);
+        return;
+      }
+      setHistoryResult((previous) => ({
+        ...result.data,
+        term: search,
+        orders: offset === 0 ? result.data.orders : [
+          ...previous.orders,
+          ...result.data.orders.filter((order) => !previous.orders.some((existing) => existing.id === order.id)),
+        ],
+      }));
+    } catch {
+      if (request === historyRequest.current && search === currentTerm.current) setHistoryError(true);
+    } finally {
+      if (request === historyRequest.current && search === currentTerm.current) {
+        historyBusy.current = false;
+        setHistoryLoading(false);
+      }
+    }
+  }
+
+  useEffect(() => {
+    const request = ++historyRequest.current;
+    historyBusy.current = false;
+    setHistoryError(false);
+    if (!term) {
+      setHistoryResult({ ...history, term: "" });
+      setHistoryLoading(false);
+      return () => { historyRequest.current += 1; };
+    }
+    setHistoryOpen(true);
+    setHistoryLoading(true);
+    const timer = setTimeout(() => { void loadHistory(0, request, term); }, 250);
+    return () => {
+      clearTimeout(timer);
+      historyRequest.current += 1;
+    };
+  }, [term, history]);
+
+  function requestHistory(offset: number) {
+    if (historyBusy.current) return;
+    void loadHistory(offset, ++historyRequest.current, term);
+  }
 
   async function closeRemainder() {
     if (!close || closing) return;
@@ -120,15 +180,15 @@ export default function SupplierOrdersClient({ open, history }: { open: Order[];
         subtitle={t("See what’s due and receive stock as it arrives.", "आउन बाँकी हेर्नुहोस् र सामान आएपछि स्टक थप्नुहोस्।")}
         icon={<Truck size={20} />}
         actions={<Link href="/reorder" className="inline-flex min-h-12 items-center rounded-full border border-border bg-surface px-4 text-sm font-semibold hover:bg-surface-muted">{t("Plan a reorder", "पुनः अर्डर योजना")}</Link>} />
-      {open.length + history.length > 0 && (
+      {(open.length + history.orders.length > 0 || history.hasMore) && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 flex-1 sm:max-w-sm">
             <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
-            <Input value={query} onChange={(event) => setQuery(event.target.value)} className="pl-9"
+            <Input ref={searchRef} maxLength={100} autoComplete="off" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)} className="pl-9"
               aria-label={t("Find a supplier order", "सप्लायर अर्डर खोज्नुहोस्")}
               placeholder={t("Search by supplier or product", "सप्लायर वा सामान खोज्नुहोस्")} />
           </div>
-          {query && <Button variant="ghost" size="sm" onClick={() => setQuery("")}>{t("Clear search", "खोजी खाली गर्नुहोस्")}</Button>}
+          {query && <Button variant="ghost" size="sm" onClick={() => { setQuery(""); searchRef.current?.focus(); }}>{t("Clear search", "खोजी खाली गर्नुहोस्")}</Button>}
         </div>
       )}
       <section className="space-y-3" aria-labelledby="open-orders">
@@ -140,10 +200,34 @@ export default function SupplierOrdersClient({ open, history }: { open: Order[];
           </p>
         )}
       </section>
-      {visibleHistory.length > 0 && (
-        <details open={term ? true : undefined} className="space-y-3">
-          <summary className="min-h-12 cursor-pointer py-3 font-heading text-lg font-bold">{t("Recent closed orders", "हालै बन्द भएका अर्डर")} ({visibleHistory.length})</summary>
-          <div className="space-y-3">{visibleHistory.map(orderCard)}</div>
+      {(history.orders.length > 0 || history.hasMore || term) && (
+        <details open={historyOpen}
+          onToggle={(event) => setHistoryOpen(event.currentTarget.open)} className="space-y-3">
+          <summary className="min-h-12 cursor-pointer py-3 font-heading text-lg font-bold">
+            {t("Recent closed orders", "हालै बन्द भएका अर्डर")} ({visibleHistory.length}{historyCurrent && historyResult.hasMore ? "+" : ""})
+          </summary>
+          <div className="space-y-3" aria-busy={historyLoading || (!historyCurrent && !historyError)}>
+            {visibleHistory.map(orderCard)}
+            {(historyLoading || (!historyCurrent && !historyError)) && (
+              <p role="status" className="text-sm text-ink-muted">{t("Searching order history…", "अर्डर इतिहास खोजिँदै…")}</p>
+            )}
+            {historyError && (
+              <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg p-3">
+                <p className="text-sm">{t("Couldn’t load order history. Try again.", "अर्डर इतिहास लोड भएन। फेरि प्रयास गर्नुहोस्।")}</p>
+                <Button variant="outline" onClick={() => requestHistory(historyCurrent ? historyResult.nextOffset : 0)}>
+                  {t("Retry history", "इतिहास फेरि लोड गर्नुहोस्")}
+                </Button>
+              </div>
+            )}
+            {historyCurrent && !historyLoading && !historyError && visibleHistory.length === 0 && (
+              <p role="status" className="text-sm text-ink-muted">{t("No closed orders match your search.", "खोजीसँग मिल्ने बन्द अर्डर छैन।")}</p>
+            )}
+            {historyCurrent && historyResult.hasMore && !historyError && (
+              <Button variant="outline" disabled={historyLoading} onClick={() => requestHistory(historyResult.nextOffset)}>
+                {t("Load older orders", "पुराना अर्डर लोड गर्नुहोस्")}
+              </Button>
+            )}
+          </div>
         </details>
       )}
 

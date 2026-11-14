@@ -15,8 +15,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { parseOptionalNumber } from "@/components/form-field";
+import { FormField, parseOptionalNumber } from "@/components/form-field";
 import type { CustomerOption } from "@/lib/types";
+import { formatNPR } from "@/lib/format";
 import { useLanguage } from "@/components/language";
 import { createCustomer, updateCustomer } from "@/actions/shop-actions";
 
@@ -49,26 +50,22 @@ function EntryForm({
   const { name, phone, address, creditLimitStr } = draft.value;
   const [saving, setSaving] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
-
-
+  const [errors, setErrors] = useState<Partial<Record<"name" | "phone" | "limit", string>>>({});
 
   async function saveCustomer(keepOpen = false) {
     if (saving || !target) return;
-    if (!name.trim()) {
-      toast.error(t("Enter the customer’s name.", "ग्राहकको नाम लेख्नुहोस्।"));
-      nameInputRef.current?.focus();
-      return;
-    }
-
-    if (!phone.trim()) {
-      toast.error(t("Enter the customer’s phone number.", "ग्राहकको फोन नम्बर लेख्नुहोस्।"));
-      return;
-    }
+    const nextErrors: typeof errors = {};
+    if (!name.trim()) nextErrors.name = t("Enter the customer’s name.", "ग्राहकको नाम लेख्नुहोस्।");
+    if (!phone.trim()) nextErrors.phone = t("Enter the customer’s phone number.", "ग्राहकको फोन नम्बर लेख्नुहोस्।");
     const limit = parseOptionalNumber(creditLimitStr);
-    if ("error" in limit) {
-      toast.error(t("Enter a valid credit limit, or leave it blank.", "मान्य उधारो सीमा लेख्नुहोस् वा खाली राख्नुहोस्।"));
+    if ("error" in limit) nextErrors.limit = t("Enter a valid credit limit, or leave it blank.", "मान्य उधारो सीमा लेख्नुहोस् वा खाली राख्नुहोस्।");
+    setErrors(nextErrors);
+    const invalid = (["name", "phone", "limit"] as const).find((field) => nextErrors[field]);
+    if (invalid) {
+      requestAnimationFrame(() => document.getElementById(`${fieldId}-${invalid}`)?.focus());
       return;
     }
+    if ("error" in limit) return;
 
     setSaving(true);
     try {
@@ -85,7 +82,7 @@ function EntryForm({
           toast.success(target.mode === "new" ? t(`${input.name} added to khata.`, `${input.name} खातामा थपियो।`) : t("Customer updated.", "ग्राहक विवरण अद्यावधिक भयो।"));
           onSaved();
           if (!keepOpen) onClose();
-          else nameInputRef.current?.focus();
+          else requestAnimationFrame(() => nameInputRef.current?.focus());
         } },
       );
       if (!result.ok) {
@@ -106,9 +103,9 @@ function EntryForm({
 
   return (
     <Dialog open={Boolean(target)} onOpenChange={(open) => !open && !saving && onClose()}>
-      <DialogContent glance>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <DialogHeader>
+      <DialogContent glance="workspace">
+        <form noValidate onSubmit={handleSubmit} className="product-entry-workspace">
+          <DialogHeader className="bulk-entry-header">
             <DialogTitle>
               {target.mode === "new"
                 ? lang === "ne" ? "नयाँ ग्राहक दर्ता" : "Add New Customer"
@@ -120,73 +117,41 @@ function EntryForm({
                 : "Enter a name and phone number. The address and credit limit are optional."}
             </DialogDescription>
           </DialogHeader>
+          <div className="product-entry-body">
+          <fieldset disabled={saving} className="product-entry-fields min-w-0 space-y-4 border-0 p-0">
           {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
 
-          <div className="space-y-3">
-            <div className="space-y-2">
-              <label htmlFor={`${fieldId}-name`} className="block text-sm font-medium text-ink">
-                {t("Customer name", "ग्राहकको नाम")}
-              </label>
-              <Input
-                id={`${fieldId}-name`}
-                ref={nameInputRef}
-                autoFocus
-                required
-                value={name}
-                onChange={(e) => draft.set("name", e.target.value)}
-                placeholder="e.g. Ram Bahadur Thapa"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label htmlFor={`${fieldId}-phone`} className="block text-sm font-medium text-ink">
-                {t("Phone number", "फोन नम्बर")}
-              </label>
-              <Input
-                id={`${fieldId}-phone`}
-                type="tel"
-                required
-                value={phone}
-                onChange={(e) => draft.set("phone", e.target.value)}
-                placeholder="98XXXXXXXX"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label htmlFor={`${fieldId}-address`} className="block text-sm font-medium text-ink">
-                {t("Address (optional)", "ठेगाना (वैकल्पिक)")}
-              </label>
-              <Input
-                id={`${fieldId}-address`}
-                value={address}
-                onChange={(e) => draft.set("address", e.target.value)}
-                placeholder="e.g. Gaindakot Ward No. 1, Milan Chowk"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label htmlFor={`${fieldId}-limit`} className="block text-sm font-medium text-ink">
-                  {t("Credit limit (Rs.)", "उधारो सीमा (रु.)")}
-                </label>
-                <span className="text-xs text-ink-muted">
-                  {lang === "ne" ? "ऐच्छिक" : "Optional"}
-                </span>
-              </div>
-              <Input
-                id={`${fieldId}-limit`}
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="any"
-                value={creditLimitStr}
-                onChange={(e) => draft.set("creditLimitStr", e.target.value)}
-                placeholder={lang === "ne" ? "जस्तै, ५००० (८०% मा सतर्क, १००% मा रोक्छ)" : "e.g. 5000 (Warns @ 80%, blocks @ 100%)"}
-              />
-            </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField htmlFor={`${fieldId}-name`} label={t("Customer name", "ग्राहकको नाम")} error={errors.name}>
+              <Input id={`${fieldId}-name`} ref={nameInputRef} autoFocus required autoComplete="name" value={name}
+                onChange={(event) => { draft.set("name", event.target.value); setErrors((current) => ({ ...current, name: undefined })); }}
+                placeholder={t("e.g. Ram Bahadur Thapa", "जस्तै राम बहादुर थापा")} />
+            </FormField>
+            <FormField htmlFor={`${fieldId}-phone`} label={t("Phone number", "फोन नम्बर")} error={errors.phone}>
+              <Input id={`${fieldId}-phone`} type="tel" autoComplete="tel" required value={phone}
+                onChange={(event) => { draft.set("phone", event.target.value); setErrors((current) => ({ ...current, phone: undefined })); }} placeholder="98XXXXXXXX" />
+            </FormField>
+            <FormField className="sm:col-span-2" htmlFor={`${fieldId}-address`} label={t("Address (optional)", "ठेगाना (वैकल्पिक)")}>
+              <Input id={`${fieldId}-address`} autoComplete="street-address" value={address}
+                onChange={(event) => draft.set("address", event.target.value)} placeholder={t("e.g. Gaindakot Ward No. 1, Milan Chowk", "जस्तै गैँडाकोट वडा नं. १, मिलन चोक")} />
+            </FormField>
+            <FormField className="sm:col-span-2" htmlFor={`${fieldId}-limit`} label={t("Credit limit (Rs.)", "उधारो सीमा (रु.)")} error={errors.limit}
+              hint={t("Optional. Set the maximum credit for this customer, or leave blank for no limit.", "वैकल्पिक। यो ग्राहकको अधिकतम उधारो सीमा राख्नुहोस् वा सीमा नराख्न खाली छोड्नुहोस्।")}>
+              <Input id={`${fieldId}-limit`} type="number" inputMode="decimal" min="0" step="any" value={creditLimitStr}
+                onChange={(event) => { draft.set("creditLimitStr", event.target.value); setErrors((current) => ({ ...current, limit: undefined })); }} placeholder="5000" />
+            </FormField>
           </div>
-
-          <DialogFooter showCloseButton>
+          </fieldset>
+          <aside className="product-entry-summary" aria-label={t("Customer preview", "ग्राहकको पूर्वावलोकन")}>
+            <div className="space-y-4 rounded-2xl border border-border bg-surface-muted/40 p-4 text-sm">
+              <div className="border-b border-border pb-3"><p className="text-xs font-semibold text-brand-ink">{t("CUSTOMER DETAILS", "ग्राहकको विवरण")}</p><h3 className="mt-2 break-words text-lg font-bold">{name.trim() || t("New customer", "नयाँ ग्राहक")}</h3></div>
+              <div><p className="text-xs text-ink-muted">{t("Phone number", "फोन नम्बर")}</p><p className="mt-1 break-words font-semibold">{phone.trim() || "—"}</p></div>
+              <div><p className="text-xs text-ink-muted">{t("Address", "ठेगाना")}</p><p className="mt-1 break-words font-semibold">{address.trim() || "—"}</p></div>
+              <div><p className="text-xs text-ink-muted">{t("Credit limit", "उधारो सीमा")}</p><p className="mt-1 font-semibold">{!creditLimitStr.trim() || Number(creditLimitStr) === 0 ? t("No limit", "सीमा छैन") : Number(creditLimitStr) >= 0 && Number.isFinite(Number(creditLimitStr)) ? formatNPR(Number(creditLimitStr)) : "—"}</p></div>
+            </div>
+          </aside>
+          </div>
+          <DialogFooter showCloseButton={!saving} className="bulk-entry-footer">
             {target.mode === "new" && (
               <Button
                 type="button"

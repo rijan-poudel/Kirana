@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import { whatsappLink } from "@/lib/statement";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Chip } from "@/components/ui/chip";
+import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { StatusPill } from "@/components/status-pill";
@@ -35,10 +35,20 @@ import { useLanguage } from "@/components/language";
 import { getCategoryTheme } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
 import { useBooksAction } from "@/components/use-books-action";
-import { StockAdjustDialog } from "@/app/inventory/stock-adjust-dialog";
-import SupplierPicker from "@/app/supplier-picker";
+import dynamic from "next/dynamic";
 import { saveSupplierOrder } from "@/actions/supplier-order-actions";
 import { newOperationId } from "@/lib/operation-id";
+
+const StockAdjustDialog = dynamic(() => import("@/app/inventory/stock-adjust-dialog").then((module) => module.StockAdjustDialog));
+
+const SupplierPicker = dynamic(() => import("@/app/supplier-picker"), {
+  loading: SupplierPickerLoading,
+});
+
+function SupplierPickerLoading() {
+  const { t } = useLanguage();
+  return <p role="status" className="py-2 text-sm text-ink-muted">{t("Loading suppliers…", "सप्लायर लोड हुँदै…")}</p>;
+}
 
 const LEAD_TIME_DAYS = 7;
 
@@ -77,6 +87,8 @@ export default function ReorderClient({
   const books = useBooksAction();
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [visibleLimit, setVisibleLimit] = useState(60);
   const [reorderOnly, setReorderOnly] = useState(true);
   const [viewMode, setViewMode] = useState<"by-supplier" | "all">("by-supplier");
   const [severity, setSeverity] = useState<"all" | "out" | "low">("all");
@@ -288,7 +300,7 @@ export default function ReorderClient({
           href={`/inventory?search=${encodeURIComponent(product.name)}&returnTo=/reorder`}
           prefetch={false}
           aria-label={t(`View ${product.name} in stock`, `${product.name} को स्टक हेर्नुहोस्`)}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ExternalLink size={14} />
         </Link>
@@ -296,9 +308,24 @@ export default function ReorderClient({
     );
   }
 
-  const displayGroups = viewMode === "by-supplier"
+  const orderedGroups = viewMode === "by-supplier"
     ? supplierGroups
     : [{ supplierId: "all", supplierName: "", supplierPhone: null, items: itemsToDisplay }];
+  let remaining = visibleLimit;
+  const displayGroups = orderedGroups.map((group) => {
+    const visibleItems = group.items.slice(0, Math.max(0, remaining));
+    remaining -= visibleItems.length;
+    return { ...group, visibleItems };
+  }).filter((group) => group.visibleItems.length > 0);
+  const visibleCount = Math.min(visibleLimit, itemsToDisplay.length);
+
+  function resetFilters() {
+    setQuery("");
+    setCategory("all");
+    setSeverity("all");
+    setVisibleLimit(60);
+    searchRef.current?.focus();
+  }
 
   return (
     <div className="space-y-6">
@@ -310,7 +337,7 @@ export default function ReorderClient({
             ? "कम स्टक भएका सामान र आपूर्तिकर्ता अनुसार WhatsApp अर्डर सूची।"
             : "Review low stock, choose what to order, and track it until it arrives."
         }
-        icon={<Boxes className="h-5 w-5 text-brand" />}
+        icon={<Boxes className="h-5 w-5 text-brand-ink" />}
         actions={
           <Button disabled={reorderList.length === 0} onClick={() => openReview(reorderList)}>
             <ClipboardCheck size={16} /> {t("Review order", "अर्डर समीक्षा")} ({reorderList.length})
@@ -327,129 +354,73 @@ export default function ReorderClient({
       <div className="flex flex-col gap-3 rounded-[24px] border border-border bg-surface p-3 sm:p-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Search Box */}
-          <div className="relative min-w-[220px] flex-1">
+          <div className="relative min-w-0 basis-56 flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
-            <input
+            <Input
+              ref={searchRef}
               type="text"
               aria-label={t("Search products to reorder", "अर्डर गर्ने सामान खोज्नुहोस्")}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={lang === "ne" ? "अर्डर गर्ने सामान खोज्नुहोस्..." : "Search products to reorder..."}
-              className="h-10 w-full rounded-full border border-border bg-surface-muted/50 pl-10 pr-9 text-xs font-semibold text-ink placeholder:text-ink-muted/60 transition-all outline-none focus:border-brand focus:bg-surface focus:ring-3 focus:ring-brand/20"
+              onChange={(e) => { setQuery(e.target.value); setVisibleLimit(60); }}
+              placeholder={t("Search products to reorder…", "अर्डर गर्ने सामान खोज्नुहोस्…")}
+              className="pl-10 pr-12"
             />
             {query && (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon"
                 aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
-                onClick={() => setQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink cursor-pointer"
+                onClick={() => { setQuery(""); setVisibleLimit(60); searchRef.current?.focus(); }}
+                className="absolute right-0 top-1/2 -translate-y-1/2"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             )}
           </div>
 
-          {/* Group View Toggle */}
-          <div className="flex items-center gap-1.5 rounded-full border border-border bg-surface-muted/60 p-1">
-            <button
-              type="button"
-              onClick={() => setViewMode("by-supplier")}
-              className={cn(
-                "rounded-full px-3 py-1 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5",
-                viewMode === "by-supplier"
-                  ? "bg-brand text-brand-foreground shadow-2xs"
-                  : "text-ink-muted hover:text-ink"
-              )}
-            >
-              <Truck className="h-3.5 w-3.5" />
-              <span>{lang === "ne" ? "आपूर्तिकर्ता अनुसार" : "By Supplier"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("all")}
-              className={cn(
-                "rounded-full px-3 py-1 text-xs font-bold transition-all cursor-pointer",
-                viewMode === "all"
-                  ? "bg-brand text-brand-foreground shadow-2xs"
-                  : "text-ink-muted hover:text-ink"
-              )}
-            >
-              {lang === "ne" ? "एकमुष्ट सूची" : "All Items"}
-            </button>
-          </div>
+          <Segmented aria-label={t("Reorder view", "अर्डर दृश्य")}>
+            <SegmentedItem checked={viewMode === "by-supplier"} onClick={() => { setViewMode("by-supplier"); setVisibleLimit(60); }}>
+              <Truck /> {t("By Supplier", "आपूर्तिकर्ता अनुसार")}
+            </SegmentedItem>
+            <SegmentedItem checked={viewMode === "all"} onClick={() => { setViewMode("all"); setVisibleLimit(60); }}>
+              {t("All Items", "एकमुष्ट सूची")}
+            </SegmentedItem>
+          </Segmented>
 
           {/* Reorder Threshold Filter */}
-          <div className="flex items-center gap-1.5">
-            <Chip pressed={reorderOnly} onClick={() => setReorderOnly(true)}>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Chip pressed={reorderOnly} onClick={() => { setReorderOnly(true); setVisibleLimit(60); }}>
               {lang === "ne" ? "अर्डर चाहिने" : "Needs Reorder"} ({reorderList.length})
             </Chip>
-            <Chip pressed={!reorderOnly} onClick={() => setReorderOnly(false)}>
+            <Chip pressed={!reorderOnly} onClick={() => { setReorderOnly(false); setVisibleLimit(60); }}>
               {lang === "ne" ? "सबै कम/सकिएको" : "All Low/Out"} ({filtered.length})
             </Chip>
           </div>
 
-          {/* Severity Pills */}
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSeverity((prev) => (prev === "out" ? "all" : "out"))}
-              className={cn(
-                "rounded-full px-2.5 py-1 text-xs font-bold transition-all cursor-pointer",
-                severity === "out"
-                  ? "bg-status-danger-text text-white shadow-xs"
-                  : outCount > 0
-                    ? "bg-status-danger-bg text-status-danger-text hover:brightness-95"
-                    : "bg-surface-muted text-ink-muted"
-              )}
-            >
-              {lang === "ne" ? "सकिएको:" : "Out:"} {outCount}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSeverity((prev) => (prev === "low" ? "all" : "low"))}
-              className={cn(
-                "rounded-full px-2.5 py-1 text-xs font-bold transition-all cursor-pointer",
-                severity === "low"
-                  ? "bg-status-warning-text text-white shadow-xs"
-                  : lowCount > 0
-                    ? "bg-status-warning-bg text-status-warning-text hover:brightness-95"
-                    : "bg-surface-muted text-ink-muted"
-              )}
-            >
-              {lang === "ne" ? "कम:" : "Low:"} {lowCount}
-            </button>
+            <Chip pressed={severity === "out"} tone="danger"
+              onClick={() => { setSeverity((prev) => prev === "out" ? "all" : "out"); setVisibleLimit(60); }}>
+              {t("Out:", "सकिएको:")} {outCount}
+            </Chip>
+            <Chip pressed={severity === "low"}
+              onClick={() => { setSeverity((prev) => prev === "low" ? "all" : "low"); setVisibleLimit(60); }}>
+              {t("Low:", "कम:")} {lowCount}
+            </Chip>
           </div>
         </div>
 
-        {/* Categories Strip */}
         {categories.length > 1 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin pt-1">
-            <button
-              type="button"
-              onClick={() => setCategory("all")}
-              className={cn(
-                "rounded-full px-3 py-1 text-xs font-semibold transition-all cursor-pointer shrink-0",
-                category === "all"
-                  ? "bg-ink text-surface font-bold shadow-2xs"
-                  : "bg-surface-muted text-ink-muted hover:text-ink"
-              )}
-            >
-              {lang === "ne" ? "सबै वर्ग" : "All categories"}
-            </button>
+          <div className="flex items-center gap-1.5 overflow-x-auto pt-1">
+            <Chip pressed={category === "all"} className="shrink-0"
+              onClick={() => { setCategory("all"); setVisibleLimit(60); }}>
+              {t("All categories", "सबै वर्ग")}
+            </Chip>
             {categories.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategory((prev) => (prev === cat ? "all" : cat))}
-                className={cn(
-                  "rounded-full px-3 py-1 text-xs font-semibold transition-all cursor-pointer shrink-0",
-                  category === cat
-                    ? "bg-ink text-surface font-bold shadow-2xs"
-                    : "bg-surface-muted text-ink-muted hover:text-ink"
-                )}
-              >
+              <Chip key={cat} pressed={category === cat} className="shrink-0"
+                onClick={() => { setCategory((prev) => prev === cat ? "all" : cat); setVisibleLimit(60); }}>
                 {cat}
-              </button>
+              </Chip>
             ))}
           </div>
         )}
@@ -481,14 +452,15 @@ export default function ReorderClient({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                setQuery("");
-                setCategory("all");
-                setSeverity("all");
-              }}
+              onClick={resetFilters}
               className="mt-2 rounded-full"
             >
               {lang === "ne" ? "फिल्टर खाली गर्नुहोस्" : "Clear filters"}
+            </Button>
+          )}
+          {filtered.length > 0 && reorderOnly && (
+            <Button variant="outline" onClick={() => { setReorderOnly(false); setVisibleLimit(60); }}>
+              {t("Show all low-stock products", "सबै कम स्टकका सामान देखाउनुहोस्")}
             </Button>
           )}
         </EmptyState>
@@ -504,7 +476,7 @@ export default function ReorderClient({
                 {viewMode === "by-supplier" && (
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-muted/40 p-4 sm:px-6">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand/10 text-brand">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand/10 text-brand-ink">
                         <Truck className="h-5 w-5" />
                       </div>
                       <div>
@@ -538,7 +510,7 @@ export default function ReorderClient({
                 )}
 
                 <ul className="divide-y divide-border md:hidden" aria-label={group.supplierName || t("Products to reorder", "पुनः अर्डरका सामान")}>
-                  {group.items.map(({ p, suggest }) => (
+                  {group.visibleItems.map(({ p, suggest }) => (
                     <li key={p.id} className="space-y-2 p-3">
                       <h3 className="font-semibold text-ink [overflow-wrap:anywhere]">{p.name}</h3>
                       <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted">
@@ -552,7 +524,7 @@ export default function ReorderClient({
                 </ul>
                 {/* Items Table */}
                 <div className="hidden overflow-x-auto md:block">
-                  <table className="w-full text-left text-xs">
+                  <table aria-label={t(`Reorder products — ${group.supplierName || "All items"}`, `अर्डरका सामान — ${group.supplierName || "सबै"}`)} className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-border/80 bg-surface-muted/20 text-xs font-bold text-ink-muted uppercase tracking-wider">
                         <th className="px-4 py-2.5 sm:px-6">{lang === "ne" ? "सामान" : "Product"}</th>
@@ -564,7 +536,7 @@ export default function ReorderClient({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/60">
-                      {group.items.map(({ p, daily, suggest }) => {
+                      {group.visibleItems.map(({ p, daily, suggest }) => {
                         const out = p.stockQuantity <= 0;
                         const low = !out && p.stockQuantity <= p.lowStockAt;
                         const theme = getCategoryTheme(p.category);
@@ -640,6 +612,19 @@ export default function ReorderClient({
           })}
         </div>
 
+      )}
+
+      {itemsToDisplay.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p role="status" className="text-sm text-ink-muted">
+            {t(`Showing ${visibleCount} of ${itemsToDisplay.length} products`, `${itemsToDisplay.length} मध्ये ${visibleCount} सामान देखाइएको`)}
+          </p>
+          {visibleCount < itemsToDisplay.length && (
+            <Button variant="outline" onClick={() => setVisibleLimit((limit) => limit + 60)}>
+              {t(`Show more products (${itemsToDisplay.length - visibleCount} remaining)`, `थप सामान देखाउनुहोस् (${itemsToDisplay.length - visibleCount} बाँकी)`)}
+            </Button>
+          )}
+        </div>
       )}
 
       {/* ── Portalled A4 print sheet ─────────────────────────────────── */}

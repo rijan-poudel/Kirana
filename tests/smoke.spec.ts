@@ -111,8 +111,8 @@ test("shop workflows keep everyday actions visible and secondary tools easy to f
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/inventory");
-  await navigation.getByRole("button", { name: "Workflows" }).click();
-  await page.getByRole("menuitem", { name: "Record purchase bills" }).click();
+  await navigation.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("dialog", { name: "More", exact: true }).getByRole("link", { name: "Purchase bills", exact: true }).click();
   await expect(page).toHaveURL(/\/bills$/);
 });
 

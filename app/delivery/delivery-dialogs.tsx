@@ -90,7 +90,7 @@ export function ProofDialog({
       <DialogContent glance>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <CheckCircle2 size={18} className="text-brand" />{" "}
+            <CheckCircle2 size={18} className="text-brand-ink" />{" "}
             {t("Confirm Delivery", "डेलिभरी पुष्टि")}
           </DialogTitle>
           <DialogDescription>

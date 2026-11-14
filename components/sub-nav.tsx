@@ -20,8 +20,8 @@ export function SubNav({ items }: { items: SubNavItem[] }) {
   const { lang } = useLanguage();
 
   return (
-    <nav aria-label="Secondary navigation" className="mb-6 flex flex-wrap items-center gap-1.5">
-      <div className={cn("inline-flex max-w-full flex-wrap items-center", pillTrack)}>
+    <nav aria-label="Secondary navigation" className="mb-5 max-w-full overflow-x-auto pb-1 sm:mb-6">
+      <div className={cn("inline-flex min-w-max items-center", pillTrack)}>
         {items.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;

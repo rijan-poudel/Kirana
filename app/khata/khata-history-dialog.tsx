@@ -19,6 +19,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -42,8 +43,10 @@ export function KhataHistoryDialog({
   onOpenPayment?: (c: CustomerOption) => void;
   onOpenPayout?: (c: CustomerOption) => void;
 }) {
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
   const [data, setData] = useState<CustomerHistoryData | null>(null);
+  const [dataCustomerId, setDataCustomerId] = useState<string | null>(null);
+  const currentData = dataCustomerId === customer?.id ? data : null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -61,7 +64,7 @@ export function KhataHistoryDialog({
     getCustomerHistory(customer.id)
       .then((res) => {
         if (!active) return;
-        if (res.ok) setData(res.data);
+        if (res.ok) { setData(res.data); setDataCustomerId(customer.id); }
         else setError(res.error);
       })
       .catch(() => {
@@ -73,52 +76,50 @@ export function KhataHistoryDialog({
 
   if (!customer) return null;
 
-  function copyReminder() {
-    if (!customer) return;
-    const txt = buildReminderText(customer);
-    navigator.clipboard.writeText(txt).then(() => {
-      toast.success(lang === "ne" ? "सचेत सन्देश प्रतिलिपि भयो।" : "Reminder message copied!");
-    });
+  async function copyReminder() {
+    try {
+      await navigator.clipboard.writeText(buildReminderText(customer!, lang));
+      toast.success(t("Reminder message copied!", "सन्देश कपी भयो।"));
+    } catch {
+      toast.error(t("Could not copy the reminder. Try again.", "सन्देश कपी गर्न सकिएन। फेरि प्रयास गर्नुहोस्।"));
+    }
+  }
+
+  async function copyStatement() {
+    if (!currentData || loading || error) return;
+    try {
+      await navigator.clipboard.writeText(buildStatementText(customer!, currentData.entries, currentData.totals));
+      toast.success(t("Statement summary copied.", "खाताको सारांश कपी भयो।"));
+    } catch {
+      toast.error(t("Could not copy the statement. Try again.", "खाता विवरण कपी गर्न सकिएन। फेरि प्रयास गर्नुहोस्।"));
+    }
   }
 
   function openWhatsApp() {
     if (!customer) return;
-    const txt = buildReminderText(customer);
+    const txt = buildReminderText(customer, lang);
     const link = whatsappLink(customer.phone, txt);
     if (link) {
-      window.open(link, "_blank");
+      window.open(link, "_blank", "noopener,noreferrer");
     }
   }
 
   return (
     <Dialog open={Boolean(customer)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-xl max-h-[85vh] flex flex-col">
-        <DialogHeader>
-          <div className="flex items-start justify-between">
-            <div>
-              <DialogTitle className="flex items-center gap-2">
-                <History className="h-5 w-5 text-brand" />
-                <span>{customer.name}</span>
-              </DialogTitle>
-              <DialogDescription>
-                {customer.phone ? `${customer.phone} • ` : ""}
-                {customer.address}
-              </DialogDescription>
-            </div>
-            <div className="text-right">
-              <span className="text-xs font-semibold text-ink-muted uppercase block">
-                {customer.currentBalance > 0 ? (lang === "ne" ? "तिर्न बाँकी" : "Owes") : customer.currentBalance < 0 ? (lang === "ne" ? "अग्रिम" : "Advance") : (lang === "ne" ? "चुक्ता" : "Settled")}
-              </span>
-              <Amount value={Math.abs(customer.currentBalance)} size="xl" color={customer.currentBalance > 0 ? "danger" : customer.currentBalance < 0 ? "success" : "muted"} weight="bold" />
-            </div>
-          </div>
+      <DialogContent glance="workspace">
+        <DialogHeader className="bulk-entry-header">
+          <DialogTitle className="flex min-w-0 items-center gap-2">
+            <History className="size-5 shrink-0 text-brand-ink" />
+            <span className="min-w-0 break-words">{customer.name}</span>
+          </DialogTitle>
+          <DialogDescription className="break-words">{[customer.phone, customer.address].filter(Boolean).join(" · ")}</DialogDescription>
         </DialogHeader>
 
         {/* WhatsApp & Reminder Toolbar */}
-        <div className="flex flex-wrap items-center gap-2 border-y border-border/70 py-2.5 my-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-5 py-3">
           {onOpenPayment && (
             <Button
-              size="xs"
+              size="sm"
               variant="default"
               onClick={() => {
                 onClose();
@@ -133,7 +134,7 @@ export function KhataHistoryDialog({
 
           {customer.currentBalance < -0.01 && onOpenPayout && (
             <Button
-              size="xs"
+              size="sm"
               variant="outline"
               onClick={() => {
                 onClose();
@@ -146,48 +147,53 @@ export function KhataHistoryDialog({
           )}
 
           {customer.currentBalance > 0 && customer.phone && (
-            <Button size="xs" variant="accent" onClick={openWhatsApp} className="cursor-pointer">
+            <Button size="sm" variant="accent" onClick={openWhatsApp} className="cursor-pointer">
               <MessageCircle className="h-3.5 w-3.5" />
               <span>{lang === "ne" ? "ह्वाट्सएपमा सम्झाउने" : "Send WhatsApp"}</span>
             </Button>
           )}
 
           {customer.currentBalance > 0 && (
-            <Button size="xs" variant="secondary" onClick={copyReminder} className="cursor-pointer">
+            <Button size="sm" variant="secondary" onClick={copyReminder} className="cursor-pointer">
               <Copy className="h-3.5 w-3.5" />
               <span>{lang === "ne" ? "सन्देश कपी" : "Copy Reminder"}</span>
             </Button>
           )}
 
-          {data && <StatementPrint
+          <Button size="sm" variant="outline" onClick={copyStatement} disabled={!currentData || loading || Boolean(error)}>
+            <Copy className="size-3.5" />{t("Copy statement summary", "खाताको सारांश कपी")}
+          </Button>
+          {currentData ? <StatementPrint
             customer={customer}
-            entries={data.entries}
-            totals={data.totals}
+            entries={currentData.entries}
+            totals={currentData.totals}
             trigger={(onPrint) => (
-              <Button size="xs" variant="outline" onClick={onPrint} className="cursor-pointer">
+              <Button size="sm" variant="outline" disabled={loading || Boolean(error)} onClick={onPrint} className="cursor-pointer">
                 <Printer className="h-3.5 w-3.5" />
                 <span>{lang === "ne" ? "स्टेटमेन्ट प्रिन्ट" : "Print Statement"}</span>
               </Button>
             )}
-          />}
+          /> : <Button size="sm" variant="outline" disabled><Printer className="size-3.5" />{t("Print Statement", "स्टेटमेन्ट प्रिन्ट")}</Button>}
         </div>
 
         {/* Timeline Content */}
-        <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 min-h-[220px]">
+        <p role="status" className="shrink-0 px-5 pt-3 text-xs text-ink-muted">{loading || (!error && !currentData) ? t("Loading statement…", "खाता विवरण लोड हुँदैछ…") : error ? t("Statement unavailable", "खाता विवरण उपलब्ध छैन") : t(`Latest ${currentData!.entries.length} entries · Totals cover the full account`, `पछिल्ला ${currentData!.entries.length} कारोबार · जम्मा हिसाब पूरा खाताको हो`)}</p>
+        <div className="product-entry-body">
+        <div role="region" aria-label={t("Customer statement history", "ग्राहकको कारोबार इतिहास")} aria-busy={loading} className="product-entry-fields min-w-0 space-y-2.5">
           {error ? (
             <div className="space-y-2 p-3">
               <p role="alert" className="text-sm text-destructive">{error}</p>
               <Button size="sm" variant="outline" onClick={() => setReload((value) => value + 1)}>{lang === "ne" ? "फेरि प्रयास गर्नुहोस्" : "Try again"}</Button>
             </div>
-          ) : loading || !data ? (
+          ) : loading || !currentData ? (
             <div className="flex h-36 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-brand" />
+              <Loader2 className="h-6 w-6 animate-spin text-brand-ink" />
             </div>
-          ) : data && data.entries.length > 0 ? (
-            data.entries.map((entry) => (
+          ) : currentData && currentData.entries.length > 0 ? (
+            currentData.entries.map((entry) => (
               <div
                 key={entry.id}
-                className="flex items-start justify-between rounded-2xl border border-border bg-surface p-3 text-xs transition-colors hover:border-brand/40"
+                className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-border bg-surface p-3 text-xs transition-colors hover:border-brand/40"
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
@@ -200,7 +206,7 @@ export function KhataHistoryDialog({
                     {formatDateTime(entry.createdAt)}
                   </p>
                   {entry.discountNote && (
-                    <p className="text-xs text-emerald-600 font-medium">
+                    <p className="break-words text-xs text-status-success-text font-medium">
                       Note: {entry.discountNote}
                     </p>
                   )}
@@ -209,7 +215,7 @@ export function KhataHistoryDialog({
                 <div className="text-right space-y-0.5">
                   <Amount value={entry.totalAmount} size="md" color="default" weight="bold" />
                   {entry.paidAmount > 0 && entry.type !== "PAYMENT" && (
-                    <div className="flex items-center justify-end gap-1 text-xs text-emerald-600 font-medium">
+                    <div className="flex items-center justify-end gap-1 text-xs text-status-success-text font-medium">
                       <span>Paid:</span>
                       <Amount value={entry.paidAmount} size="xs" color="success" />
                     </div>
@@ -223,6 +229,15 @@ export function KhataHistoryDialog({
             </div>
           )}
         </div>
+        <aside className="product-entry-summary" aria-label={t("Account totals", "खाताको जम्मा हिसाब")}>
+          <div className="space-y-4 rounded-2xl border border-border bg-surface-muted/40 p-4 text-sm">
+            <div className="border-b border-border pb-3"><p className="text-xs font-semibold text-ink-muted">{customer.currentBalance > 0 ? t("Owes", "तिर्न बाँकी") : customer.currentBalance < 0 ? t("Advance", "अग्रिम") : t("Settled", "चुक्ता")}</p><Amount value={Math.abs(customer.currentBalance)} size="xl" color={customer.currentBalance > 0 ? "danger" : customer.currentBalance < 0 ? "success" : "muted"} weight="bold" /></div>
+            <p className="text-xs font-semibold text-brand-ink">{t("LIFETIME TOTALS", "पूरा खाताको जम्मा")}</p>
+            {[[t("Billed", "बिल रकम"), currentData?.totals.billed], [t("Money received", "प्राप्त रकम"), currentData?.totals.paid], [t("Refunded", "फिर्ता रकम"), currentData?.totals.refunded]].map(([label, value]) => <div key={String(label)} className="flex flex-wrap justify-between gap-1"><span className="text-ink-muted">{label}</span><strong>{typeof value === "number" && !loading && !error ? formatNPR(value) : "—"}</strong></div>)}
+          </div>
+        </aside>
+        </div>
+        <DialogFooter className="bulk-entry-footer" showCloseButton />
       </DialogContent>
     </Dialog>
   );

@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert";
+import { mock } from "node:test";
+import { unpackTarGz } from "../lib/tar-archive.ts";
 import { DatabaseSync } from "node:sqlite";
 import { create321BackupArchive, restore321BackupArchive } from "../lib/backup-321.ts";
 import { getDatabasePath, getBillPhotosDir, getProductUploadsDir } from "../lib/paths.ts";
@@ -10,6 +12,7 @@ fs.rmSync(TEST_DIR, { recursive: true, force: true });
 fs.mkdirSync(TEST_DIR, { recursive: true });
 
 process.env.KIRANA_DATA_DIR = TEST_DIR;
+process.env.DATABASE_URL = `file:${path.join(TEST_DIR, "shop.db")}`;
 
 console.log("=== Testing Kirana 3-2-1 Backup & Disaster Recovery Engine ===");
 
@@ -48,6 +51,50 @@ assert.strictEqual(backup.manifest.database.customerCount, 1, "Manifest must ref
 assert.strictEqual(backup.manifest.billPhotosCount, 1, "Manifest must reflect 1 bill photo");
 assert.strictEqual(backup.manifest.productUploadsCount, 1, "Manifest must reflect 1 product upload");
 console.log(`   ✓ Archive created: ${backup.fileName} (${(backup.sizeBytes / 1024).toFixed(1)} KB)`);
+const { default: prisma } = await import("../lib/prisma.ts");
+await prisma.$disconnect();
+
+// Keep one reader on an older WAL snapshot while a second connection commits
+// a new product. Checkpointing cannot fold that write into the main file yet.
+console.log("-> Test 1b: Committed WAL data survives a blocked checkpoint");
+const originalArchive = fs.readFileSync(backup.filePath);
+const writer = new DatabaseSync(dbPath);
+writer.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;");
+const reader = new DatabaseSync(dbPath, { readOnly: true });
+try {
+  reader.exec("BEGIN;");
+  assert.strictEqual((reader.prepare('SELECT count(*) as c FROM "Product"').get() as { c: number }).c, 2);
+  writer.exec(`INSERT INTO "Product" VALUES ('p3', 'Fresh WAL product', 75.0);`);
+  assert(fs.statSync(`${dbPath}-wal`).size > 0, "The latest write must be in WAL");
+  assert.strictEqual((reader.prepare('SELECT count(*) as c FROM "Product"').get() as { c: number }).c, 2, "The reader must retain its older snapshot");
+  const latest = await create321BackupArchive();
+  assert.strictEqual(latest.manifest.database.productCount, 3);
+  const extracted = path.join(TEST_DIR, "wal-snapshot");
+  fs.mkdirSync(extracted);
+  unpackTarGz(latest.filePath, extracted);
+  const snapshot = new DatabaseSync(path.join(extracted, "db", "shop.db"), { readOnly: true });
+  try {
+    assert.strictEqual((snapshot.prepare('SELECT count(*) as c FROM "Product"').get() as { c: number }).c, 3);
+    assert.strictEqual((snapshot.prepare('SELECT name FROM "Product" WHERE id = ?').get("p3") as { name: string }).name, "Fresh WAL product");
+  } finally { snapshot.close(); }
+} finally {
+  await prisma.$disconnect();
+  reader.exec("ROLLBACK;");
+  reader.close();
+  writer.close();
+}
+
+console.log("-> Test 1c: Full archives never share a same-second filename");
+mock.timers.enable({ apis: ["Date"], now: Date.now() });
+try {
+  const first = await create321BackupArchive();
+  const firstBytes = fs.readFileSync(first.filePath);
+  const second = await create321BackupArchive();
+  assert.notStrictEqual(first.filePath, second.filePath, "Two exports in the same second need separate archives");
+  assert.deepStrictEqual(fs.readFileSync(first.filePath), firstBytes, "Later exports must not replace an earlier archive");
+} finally { mock.timers.reset(); }
+assert.deepStrictEqual(fs.readFileSync(backup.filePath), originalArchive, "The original recovery archive must remain intact");
+await prisma.$disconnect();
 
 // 4. Test Disaster Simulation: Corrupt live DB and delete photos
 console.log("-> Test 2: Disaster simulation and full recovery");

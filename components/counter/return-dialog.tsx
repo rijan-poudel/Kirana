@@ -193,7 +193,7 @@ export function CounterReturnDialog({
       <DialogContent glance>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-ink">
-            <RotateCcw className="h-5 w-5 text-brand" />
+            <RotateCcw className="h-5 w-5 text-brand-ink" />
             <span>{lang === "ne" ? "सामान फिर्ता तथा सट्टापट्टा" : "Return & Exchange"}</span>
           </DialogTitle>
           <DialogDescription>
@@ -465,7 +465,7 @@ export function CounterReturnDialog({
                 <span className="text-xs font-bold text-ink">
                   {lang === "ne" ? "कुल फिर्ता रकम:" : "Total Refund Due:"}
                 </span>
-                <span className="font-mono text-base font-bold text-brand">
+                <span className="font-mono text-base font-bold text-brand-ink">
                   {formatNPR(totalRefund)}
                 </span>
               </div>

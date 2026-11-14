@@ -156,7 +156,7 @@ export function ShiftDialog({
       <DialogContent glance>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-ink">
-            <Clock className="h-5 w-5 text-brand" />
+            <Clock className="h-5 w-5 text-brand-ink" />
             <span>
               {loading || loadError
                 ? t("Cashier shift", "क्यासियर सिफ्ट")
@@ -193,7 +193,7 @@ export function ShiftDialog({
 
           {loading ? (
             <div className="flex h-32 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-brand" />
+              <Loader2 className="h-6 w-6 animate-spin text-brand-ink" />
             </div>
           ) : loadError ? (
             <div className="space-y-2">

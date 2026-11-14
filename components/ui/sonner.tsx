@@ -10,10 +10,16 @@ const Toaster = ({ ...props }: ToasterProps) => {
   const { t } = useLanguage()
 
   return (
+    <div className="notification-dock">
     <Sonner
       theme={resolvedTheme === "dark" ? "dark" : "light"}
       closeButton
-      visibleToasts={2}
+      visibleToasts={1}
+      position="top-center"
+      duration={4000}
+      richColors={false}
+      swipeDirections={[]}
+      containerAriaLabel={t("Notifications", "सूचनाहरू")}
       className="toaster group"
       icons={{
         success: (
@@ -34,8 +40,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
+          "--normal-bg": "var(--surface)",
+          "--normal-text": "var(--ink)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
@@ -48,6 +54,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       {...props}
     />
+    </div>
   )
 }
 

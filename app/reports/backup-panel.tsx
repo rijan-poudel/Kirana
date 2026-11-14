@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { DatabaseBackup, Download, Loader2, RotateCcw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -10,67 +10,79 @@ import { restoreBackup } from "@/actions/backup-actions";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
+import type { KiranaDesktopAPI } from "@/electron/preload";
 import type { BackupInfo } from "@/lib/types";
 
 export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
   const { t } = useLanguage();
   const router = useRouter();
-  const [saving, setSaving] = useState(false);
-  // Two-step restore: pick a snapshot, then confirm it on the row itself —
-  // one mis-tap must never be able to replace the books.
+  const [operation, setOperation] = useState<"save" | "restore" | "export" | null>(null);
+  const busyRef = useRef(false);
+  const busy = operation !== null;
+  const saving = operation === "save";
+  const restoring = operation === "restore";
+  const exporting = operation === "export";
+  // Picking a snapshot never replaces the books without a second action.
   const [restoreTarget, setRestoreTarget] = useState<BackupInfo | null>(null);
-  const [restoring, setRestoring] = useState(false);
-
   const [isDesktop, setIsDesktop] = useState(false);
 
-  useEffect(() => {
-    if (typeof window !== "undefined" && (window as any).kiranaDesktop?.isDesktop) {
-      setIsDesktop(true);
-    }
-  }, []);
+  function desktopApi() {
+    return (window as Window & { kiranaDesktop?: KiranaDesktopAPI }).kiranaDesktop;
+  }
+
+  useEffect(() => { setIsDesktop(Boolean(desktopApi()?.isDesktop)); }, []);
+
+  function begin(next: NonNullable<typeof operation>) {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setOperation(next);
+    return true;
+  }
+  function finish() {
+    busyRef.current = false;
+    setOperation(null);
+  }
 
   async function onExportUsb() {
+    const api = desktopApi();
+    if (!api || !begin("export")) return;
     try {
-      const res = await (window as any).kiranaDesktop.exportBackupToUSB();
-      if (res.ok) {
-        toast.success(t(`Full 3-2-1 backup exported to: ${res.fileName}`, `पूर्ण ३-२-१ ब्याकअप सुरक्षित गरियो: ${res.fileName}`));
-      } else if (res.error && res.error !== "Export cancelled by user") {
-        toast.error(res.error);
+      const response = await api.exportBackupToUSB();
+      if (response.ok) {
+        toast.success(t(`Full backup exported to: ${response.fileName}`, `पूर्ण ब्याकअप सुरक्षित गरियो: ${response.fileName}`));
+        router.refresh();
+      } else if (response.error && response.error !== "Export cancelled by user") {
+        toast.error(response.error);
       }
-    } catch (err: any) {
-      toast.error(errorMessage(err));
-    }
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally { finish(); }
   }
 
   async function onSave() {
-    setSaving(true);
-    let response: Awaited<ReturnType<typeof saveBackup>>;
+    if (!begin("save")) return;
     try {
-      response = await saveBackup();
+      const response = await saveBackup();
+      if (response.ok) {
+        toast.success(t(`Backup saved: ${response.data.filename} (${formatBytes(response.data.sizeBytes)})`, `ब्याकअप सुरक्षित भयो: ${response.data.filename} (${formatBytes(response.data.sizeBytes)})`));
+        router.refresh();
+      } else {
+        toast.error(response.error);
+      }
     } catch (error) {
       toast.error(errorMessage(error));
-      setSaving(false);
-      return;
-    }
-    setSaving(false);
-    if (response.ok) {
-      toast.success(`Backup saved: ${response.data.filename} (${formatBytes(response.data.sizeBytes)})`);
-      router.refresh();
-    } else {
-      toast.error(response.error);
-    }
+    } finally { finish(); }
   }
 
   async function onRestore() {
-    if (!restoreTarget || restoring) return;
-    setRestoring(true);
+    if (!restoreTarget || !begin("restore")) return;
     try {
       const response = await restoreBackup(restoreTarget.filename);
       if (response.ok) {
-        toast.success(
-          `Books restored from ${response.data.restoredFrom}. The books as they were are saved as ${response.data.safetyCopy}. Restart the app to load them.`,
-          { duration: 12000 },
-        );
+        toast.success(t(
+          `Books restored from ${response.data.restoredFrom}. The previous records are saved as ${response.data.safetyCopy}. Restart the app to load the restored records.`,
+          `${response.data.restoredFrom} बाट रेकर्ड पुनर्स्थापित भयो। पहिलेको रेकर्ड ${response.data.safetyCopy} मा सुरक्षित छ। पुनर्स्थापित रेकर्ड खोल्न एप फेरि सुरु गर्नुहोस्।`
+        ), { duration: 12000 });
         setRestoreTarget(null);
         router.refresh();
       } else {
@@ -78,30 +90,37 @@ export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
       }
     } catch (error) {
       toast.error(errorMessage(error));
-    } finally {
-      setRestoring(false);
-    }
+    } finally { finish(); }
   }
 
   return (
-    <div className="mt-4">
+    <div className="mt-4" aria-busy={busy}>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={onSave} disabled={saving}>
+        <Button onClick={onSave} disabled={busy}>
           {saving ? <Loader2 className="animate-spin" /> : <DatabaseBackup />}
           {saving ? t("Saving…", "सुरक्षित हुँदै…") : t("Save backup", "ब्याकअप सुरक्षित गर्नुहोस्")}
         </Button>
-        <Button variant="outline" nativeButton={false} render={<a href="/api/backup" />}>
+        <Button variant="outline" nativeButton={false} disabled={busy} render={<a href="/api/backup" download />}>
           <Download /> {t("Download database", "डाटाबेस डाउनलोड")}
         </Button>
-        <Button variant="outline" nativeButton={false} render={<a href="/api/backup?full=true" />}>
+        <Button variant="outline" nativeButton={false} disabled={busy} render={<a href="/api/backup?full=true" download />}>
           <Download /> {t("Download full backup", "पूर्ण ब्याकअप डाउनलोड")}
         </Button>
         {isDesktop && (
-          <Button variant="secondary" onClick={onExportUsb}>
-            <DatabaseBackup /> {t("Export to USB Drive", "USB मा ब्याकअप पठाउनुहोस्")}
+          <Button variant="secondary" onClick={onExportUsb} disabled={busy}>
+            {exporting ? <Loader2 className="animate-spin" /> : <DatabaseBackup />} {exporting ? t("Exporting…", "पठाउँदै…") : t("Export to USB Drive", "USB मा ब्याकअप पठाउनुहोस्")}
           </Button>
         )}
       </div>
+
+      <p className="mt-3 text-sm text-ink-muted">
+        {t("Database downloads contain the shop records. Full backups also include bill photos and product images.", "डाटाबेस डाउनलोडमा पसलका रेकर्ड हुन्छन्। पूर्ण ब्याकअपमा बिलका फोटो र सामानका चित्र पनि हुन्छन्।")}
+      </p>
+      {backups[0] ? <p className="mt-2 text-sm font-medium text-ink" role="status">
+        {t("Latest saved snapshot", "पछिल्लो सुरक्षित ब्याकअप")}: {formatDateTime(backups[0].createdAt)}
+      </p> : <p className="mt-3 rounded-xl border border-dashed border-border p-4 text-sm text-ink-muted">
+        {t("No saved snapshots yet. Save a backup to keep a recovery copy of the shop’s records.", "सुरक्षित ब्याकअप छैन। पसलका रेकर्डको प्रति राख्न ब्याकअप सुरक्षित गर्नुहोस्।")}
+      </p>}
 
       {backups.length > 0 && (
         <div className="mt-4 min-w-0">
@@ -120,17 +139,17 @@ export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
                     <div className="w-full space-y-2 rounded-lg bg-status-warning-bg p-2 text-status-warning-text">
                       <p className="text-xs font-semibold">{t("Replace the current records with this backup?", "अहिलेको रेकर्ड यो ब्याकअपले फेर्ने?")}</p>
                       <div className="flex flex-wrap gap-2">
-                        <Button variant="destructive" size="sm" onClick={onRestore} disabled={restoring}>
+                        <Button variant="destructive" size="sm" onClick={onRestore} disabled={busy}>
                           {restoring ? <Loader2 className="animate-spin" /> : <TriangleAlert />}
                           {restoring ? t("Restoring…", "फेर्दै…") : t("Restore backup", "ब्याकअप पुनर्स्थापना गर्नुहोस्")}
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(null)} disabled={restoring}>
+                        <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(null)} disabled={busy}>
                           {t("Cancel", "रद्द गर्नुहोस्")}
                         </Button>
                       </div>
                     </div>
                   ) : (
-                    <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(backup)}>
+                    <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(backup)} disabled={busy}>
                       <RotateCcw /> {t("Restore", "फेर्नुहोस्")}
                     </Button>
                   )}

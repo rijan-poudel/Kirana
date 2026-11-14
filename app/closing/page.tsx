@@ -4,7 +4,7 @@ import { getCurrentShift } from "@/actions/shift-actions";
 import { PageHeader } from "@/components/page-header";
 import { getPinStatus } from "@/lib/pin";
 import { getLang, tFor } from "@/lib/server-lang";
-import { formatDateTime, formatNPR } from "@/lib/format";
+import { formatDateTime, formatNPR, round2 } from "@/lib/format";
 import prisma from "@/lib/prisma";
 import PinLockScreen from "../reports/pin-lock-screen";
 import { ShiftAction } from "./shift-action";
@@ -63,6 +63,11 @@ export default async function ClosingPage() {
                 </div>
               ))}
             </dl>
+            {last.variance != null && <p role="status" className={`mt-3 rounded-lg px-3 py-2 text-sm font-semibold ${round2(last.variance) === 0 ? "bg-status-success-bg text-status-success-text" : "bg-status-warning-bg text-status-warning-text"}`}>
+              {round2(last.variance) === 0 ? t("Cash matched the expected amount.", "गनिएको नगद अपेक्षित रकमसँग मिल्यो।") : last.variance < 0
+                ? t(`Cash was short by ${formatNPR(Math.abs(last.variance))}.`, `${formatNPR(Math.abs(last.variance))} नगद कम भयो।`)
+                : t(`Cash was over by ${formatNPR(last.variance)}.`, `${formatNPR(last.variance)} नगद बढी भयो।`)}
+            </p>}
           </section>
         )}
 
@@ -71,7 +76,7 @@ export default async function ClosingPage() {
           <p className="mt-1 text-sm text-ink-muted">
             {t("See sales and payment totals, or print the closing summary for your records.", "बिक्री र भुक्तानीको जम्मा हेर्नुहोस् वा रेकर्डका लागि बन्दी सारांश छाप्नुहोस्।")}
           </p>
-          <Link href="/reports?tab=closing" className="mt-4 inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-semibold text-brand hover:bg-surface-muted">
+          <Link href="/reports?tab=closing" className="mt-4 inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-semibold text-brand-ink hover:bg-surface-muted">
             <ReceiptText size={16} /> {t("Open closing summary", "बन्दी सारांश खोल्नुहोस्")}
           </Link>
         </section>

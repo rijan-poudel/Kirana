@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { FormField, parseInputNumber } from "@/components/form-field";
 import type { CustomerOption } from "@/lib/types";
 import { formatNPR, round2 } from "@/lib/format";
+import { errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { recordPayment, recordCustomerPayout } from "@/actions/shop-actions";
 
@@ -59,7 +60,7 @@ function EntryForm({
   const exceedsAdvance = type === "payout" && entered > fullAmount && !draft.value.operationId;
   const amountError = exceedsAdvance
     ? t(`The available advance is ${formatNPR(fullAmount)}.`, `उपलब्ध अग्रिम ${formatNPR(fullAmount)} छ।`)
-    : submitted && entered <= 0 ? t("Enter an amount greater than zero.", "शून्यभन्दा बढी रकम लेख्नुहोस्।") : null;
+    : (submitted || Boolean(amount.trim())) && entered <= 0 ? t("Enter an amount greater than zero.", "शून्यभन्दा बढी रकम लेख्नुहोस्।") : null;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -91,8 +92,8 @@ function EntryForm({
         if (result.code === "LOCKED") onClose();
         else toast.error(result.error);
       }
-    } catch (err: any) {
-      toast.error(err.message || "Operation failed");
+    } catch (err) {
+      toast.error(errorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -100,9 +101,9 @@ function EntryForm({
 
   return (
     <Dialog open={Boolean(customer)} onOpenChange={(open) => !open && !submitting && onClose()}>
-      <DialogContent glance>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <DialogHeader>
+      <DialogContent glance="workspace">
+        <form onSubmit={handleSubmit} className="product-entry-workspace">
+          <DialogHeader className="bulk-entry-header">
             <DialogTitle>
               {type === "payment"
                 ? customer.currentBalance > 0 ? t("Record payment", "भुक्तानी दाखिला") : t("Add advance", "अग्रिम दाखिला")
@@ -116,16 +117,21 @@ function EntryForm({
               </span>
             </DialogDescription>
           </DialogHeader>
+          <div className="product-entry-body">
+          <fieldset disabled={submitting} className="product-entry-fields min-w-0 space-y-4 border-0 p-0">
           {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
 
           <div className="space-y-3">
-            <FormField htmlFor={amountId} error={amountError} label={type === "payment" ? t("Amount received (Rs.)", "पाएको रकम (रु.)") : t("Amount to refund (Rs.)", "फिर्ता रकम (रु.)")}>
+            <FormField htmlFor={amountId} error={amountError} label={type === "payment" ? t("Amount received (Rs.)", "पाएको रकम (रु.)") : t("Amount to refund (Rs.)", "फिर्ता रकम (रु.)")}
+              hint={type === "payment" ? t("Money received from this customer.", "यो ग्राहकबाट प्राप्त रकम।") : t("Money returned to this customer.", "यो ग्राहकलाई फिर्ता दिने रकम।")}>
               <Input
                 id={amountId}
                 inputMode="decimal"
                 autoFocus
                 disabled={submitting}
                 type="number"
+                min="0"
+                className="h-12 text-lg font-semibold tabular-nums"
                 step="any"
                 value={amount}
                 onChange={(e) => draft.set("amount", e.target.value)}
@@ -133,16 +139,13 @@ function EntryForm({
               />
             </FormField>
             {fullAmount > 0 && (
-              <Button type="button" variant="outline" size="sm" disabled={submitting} onClick={() => draft.set("amount", String(fullAmount))}>
+              <Button type="button" variant="outline" size="sm" disabled={submitting} className="h-auto min-h-10 max-w-full whitespace-normal text-left" onClick={() => {
+                draft.set("amount", String(fullAmount));
+                document.getElementById(amountId)?.focus();
+              }}>
                 {type === "payment" ? t("Use full balance", "पूरै बाँकी रकम") : t("Use full advance", "पूरै अग्रिम रकम")} · {formatNPR(fullAmount)}
               </Button>
             )}
-            {entered > 0 && !exceedsAdvance && !draft.value.operationId && (
-              <p aria-live="polite" className="rounded-lg bg-surface-muted p-2.5 text-sm">
-                {t("After saving", "सुरक्षित गरेपछि")} <strong>{after > 0 ? t("Owes", "तिर्न बाँकी") : after < 0 ? t("Advance", "अग्रिम") : t("Settled", "चुक्ता")}{after !== 0 && ` ${formatNPR(Math.abs(after))}`}</strong>
-              </p>
-            )}
-
             <div className="space-y-2">
               <label htmlFor={noteId} className="block text-sm font-medium text-ink">
                 {t("Note (optional)", "कैफियत (वैकल्पिक)")}
@@ -157,8 +160,28 @@ function EntryForm({
             </div>
           </div>
 
-          <DialogFooter showCloseButton={!submitting}>
-            <Button type="submit" disabled={submitting}>
+          </fieldset>
+          <aside className="product-entry-summary" aria-label={t("Account balance preview", "खाताको मौज्दात पूर्वावलोकन")}>
+            <div className="space-y-4 rounded-2xl border border-border bg-surface-muted/40 p-4 text-sm">
+              <div className="border-b border-border pb-3">
+                <p className="text-xs font-semibold text-brand-ink">{t("BEFORE YOU SAVE", "सुरक्षित गर्नुअघि")}</p>
+                <h3 className="mt-2 break-words text-lg font-bold">{customer.name}</h3>
+              </div>
+              <div><p className="text-xs text-ink-muted">{t("Current balance", "हालको मौज्दात")}</p>
+                <p className="mt-1 font-semibold">{balance > 0 ? t("Owes", "तिर्न बाँकी") : balance < 0 ? t("Advance", "अग्रिम") : t("Settled", "चुक्ता")}{balance !== 0 && ` ${formatNPR(Math.abs(balance))}`}</p>
+              </div>
+              <div><p className="text-xs text-ink-muted">{type === "payment" ? t("Receiving", "प्राप्त हुने") : t("Refunding", "फिर्ता हुने")}</p><p className="mt-1 font-semibold">{entered > 0 && !amountError ? formatNPR(entered) : "—"}</p></div>
+              <p aria-live="polite" className="min-h-16 rounded-xl bg-surface p-3">
+                {t("After saving", "सुरक्षित गरेपछि")}{" "}
+                <strong className="mt-1 block">{entered > 0 && !amountError && !draft.value.operationId
+                  ? `${after > 0 ? t("Owes", "तिर्न बाँकी") : after < 0 ? t("Advance", "अग्रिम") : t("Settled", "चुक्ता")}${after !== 0 ? ` ${formatNPR(Math.abs(after))}` : ""}` : "—"}</strong>
+              </p>
+              <p className="text-xs text-ink-muted">{t("The account changes only when this entry is saved.", "यो विवरण सुरक्षित भएपछि मात्र खाता बदलिन्छ।")}</p>
+            </div>
+          </aside>
+          </div>
+          <DialogFooter showCloseButton={!submitting} className="bulk-entry-footer">
+            <Button type="submit" aria-busy={submitting} disabled={submitting}>
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               <span>{type === "payment" ? t("Save payment", "भुक्तानी सुरक्षित गर्नुहोस्") : t("Confirm refund", "फिर्ता पुष्टि गर्नुहोस्")}</span>
             </Button>

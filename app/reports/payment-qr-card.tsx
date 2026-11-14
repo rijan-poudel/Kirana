@@ -160,7 +160,7 @@ export default function PaymentQrCard({
       {/* Receipt Logo Upload Section */}
       <div className="mt-5 border-t border-border/70 pt-4">
         <h3 className="flex items-center gap-1.5 text-xs font-bold text-ink uppercase tracking-wider">
-          <Image size={14} className="text-brand" />
+          <Image size={14} className="text-brand-ink" />
           {t("Shop Brand Logo for Thermal Receipts", "थर्मल रसिदका लागि पसलको लोगो")}
         </h3>
         <p className="mt-0.5 text-xs text-muted-foreground">

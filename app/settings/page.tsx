@@ -1,5 +1,3 @@
-import { pillControl } from "@/lib/pill-styles";
-import Link from "next/link";
 import { Settings } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { getLang, tFor } from "@/lib/server-lang";
@@ -13,6 +11,7 @@ import PaymentQrCard from "../reports/payment-qr-card";
 import PinLockScreen from "../reports/pin-lock-screen";
 import SecurityCard from "../reports/security-card";
 import { DesktopUpdates } from "./desktop-updates";
+import { SettingsNavigation } from "./settings-navigation";
 import { PhoneSetup } from "./phone-setup";
 import PricingSettings from "./pricing-settings";
 
@@ -44,7 +43,7 @@ export default async function SettingsPage({ searchParams }: {
       content = <DesktopUpdates />;
       break;
     case "backups":
-      void autoBackupIfNeeded();
+      await autoBackupIfNeeded();
       content = (
         <section className="card p-5">
           <h2 className="text-lg font-bold text-foreground">{t("Back up the shop’s records", "पसलको रेकर्ड ब्याकअप गर्नुहोस्")}</h2>
@@ -84,19 +83,8 @@ export default async function SettingsPage({ searchParams }: {
         subtitle={t("Manage backups, owner access, receipts, and phone setup.", "ब्याकअप, मालिकको पहुँच, बिल र फोन सेटअप मिलाउनुहोस्।")}
         icon={<Settings size={22} />}
       />
-      <nav aria-label={t("Settings sections", "सेटिङका खण्डहरू")} className="mb-6 flex flex-wrap gap-2">
-        {sections.map((item) => (
-          <Link
-            key={item.id}
-            href={item.id === "backups" ? "/settings" : `/settings?section=${item.id}`}
-            prefetch={false}
-            aria-current={section.id === item.id ? "page" : undefined}
-            className={`${pillControl} inline-flex items-center border-border text-ink-muted hover:bg-surface-muted aria-[current=page]:border-brand aria-[current=page]:bg-brand aria-[current=page]:text-brand-foreground`}
-          >
-            {t(item.en, item.ne)}
-          </Link>
-        ))}
-      </nav>
+      <SettingsNavigation selected={section.id} label={t("Settings sections", "सेटिङका खण्डहरू")}
+        items={sections.map((item) => ({ id: item.id, label: t(item.en, item.ne) }))} />
       {content}
     </div>
   );

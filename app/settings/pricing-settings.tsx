@@ -1,3 +1,5 @@
+
+import { NativeSelect } from "@/components/ui/native-select";
 import type { ReactNode } from "react";
 import { formatNPR } from "@/lib/format";
 import prisma from "@/lib/prisma";
@@ -6,7 +8,7 @@ import { minimumLineRevenue } from "@/lib/pricing-policy";
 import { RULE_LABELS, type PricingRule } from "@/lib/pricing-types";
 import { PricingForm } from "./pricing-form";
 
-const control = "h-10 w-full rounded-xl border border-control-border bg-surface px-3 text-sm text-ink outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20";
+const control = "h-10 w-full rounded-xl border border-control-border bg-surface px-3 text-sm text-ink outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="grid min-w-32 gap-2 text-sm font-medium text-ink">{label}{children}</label>;
@@ -26,18 +28,18 @@ export default async function PricingSettings() {
     return (
       <>
         <Field label="Rule type">
-          <select name="kind" className={control} defaultValue={rule?.kind ?? "agreement"}>
+          <NativeSelect name="kind" className={control} defaultValue={rule?.kind ?? "agreement"}>
             {Object.entries(RULE_LABELS).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
-          </select>
+          </NativeSelect>
         </Field>
         <Field label="Product">
-          <select required name="productId" className={control} defaultValue={rule?.productId ?? ""}><option value="">Choose product</option>{productOptions}</select>
+          <NativeSelect required name="productId" className={control} defaultValue={rule?.productId ?? ""}><option value="">Choose product</option>{productOptions}</NativeSelect>
         </Field>
         <Field label="Customer (individual rules)">
-          <select name="customerId" className={control} defaultValue={rule?.targetId ?? ""}><option value="">Choose customer</option>{customerOptions}</select>
+          <NativeSelect name="customerId" className={control} defaultValue={rule?.targetId ?? ""}><option value="">Choose customer</option>{customerOptions}</NativeSelect>
         </Field>
         <Field label="Category (category rules)">
-          <select name="categoryId" className={control} defaultValue={rule?.targetId ?? ""}><option value="">Choose category</option>{categoryOptions}</select>
+          <NativeSelect name="categoryId" className={control} defaultValue={rule?.targetId ?? ""}><option value="">Choose category</option>{categoryOptions}</NativeSelect>
         </Field>
         <Field label="Price per base unit (Rs.)"><input required type="number" min="0" step="0.01" name="price" className={control} defaultValue={rule?.price} /></Field>
         <Field label="Minimum base units"><input type="number" min="0" step="0.01" name="minimumQuantity" className={control} defaultValue={rule?.minimumQuantity ?? 0} /></Field>
@@ -69,7 +71,7 @@ export default async function PricingSettings() {
           <Field label="Optional first-visit suggestion (%)"><input type="number" min="0" max="50" step="0.01" name="introductoryDiscountPercent" className={control} defaultValue={settings.policy.introductoryDiscountPercent ?? 0} /></Field>
         </PricingForm>
         <PricingForm action="saleCost">
-          <Field label="Product"><select required name="productId" className={control} defaultValue=""><option value="">Choose product</option>{productOptions}</select></Field>
+          <Field label="Product"><NativeSelect required name="productId" className={control} defaultValue=""><option value="">Choose product</option>{productOptions}</NativeSelect></Field>
           <Field label="Packaging or other sale cost per base unit (Rs.)"><input required type="number" min="0" step="0.01" name="amount" className={control} /></Field>
         </PricingForm>
         {products.some((product) => settings.saleCosts[product.id] > 0) && (
@@ -95,8 +97,8 @@ export default async function PricingSettings() {
           </div>
         ))}
         <PricingForm action="assignment" submitLabel="Update customer category">
-          <Field label="Customer"><select required name="customerId" className={control} defaultValue=""><option value="">Choose customer</option><option value="walk-in">Walk-in customers</option>{customerOptions}</select></Field>
-          <Field label="Pricing category"><select name="categoryId" className={control}><option value="">No category</option>{categoryOptions}</select></Field>
+          <Field label="Customer"><NativeSelect required name="customerId" className={control} defaultValue=""><option value="">Choose customer</option><option value="walk-in">Walk-in customers</option>{customerOptions}</NativeSelect></Field>
+          <Field label="Pricing category"><NativeSelect name="categoryId" className={control}><option value="">No category</option>{categoryOptions}</NativeSelect></Field>
         </PricingForm>
         {(settings.assignments["walk-in"] || customers.some((customer) => settings.assignments[customer.id])) && (
           <ul className="space-y-1 text-sm text-ink-muted">

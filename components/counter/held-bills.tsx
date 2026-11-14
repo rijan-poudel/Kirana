@@ -42,18 +42,18 @@ export function HeldBillsBar({
             <button
               type="button"
               onClick={() => onRestore(bill)}
-              className="flex items-center gap-1.5 font-semibold text-xs cursor-pointer hover:text-brand"
+              className="flex items-center gap-1.5 font-semibold text-xs cursor-pointer hover:text-brand-ink"
               title="Click to restore this bill"
             >
-              <RotateCcw className="h-3 w-3 text-status-warning-text group-hover:text-brand" />
+              <RotateCcw className="h-3 w-3 text-status-warning-text group-hover:text-brand-ink" />
               <span>{bill.label}</span>
               {bill.discount && bill.discount.type === "percent" && (
-                <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">
+                <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand-ink">
                   −{bill.discount.value}%
                 </span>
               )}
               {bill.discount && bill.discount.type === "flat" && (
-                <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">
+                <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand-ink">
                   −{formatNPR(bill.discount.value)}
                 </span>
               )}

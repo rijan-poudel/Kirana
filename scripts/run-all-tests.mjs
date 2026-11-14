@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 /**
  * Cross-platform test runner for Kirana POS & ERP.
- * Executes all 19 test suites across Windows, macOS, and Linux without shell divergence.
+ * Executes the core test suites across Windows, macOS, and Linux without shell divergence.
  */
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
@@ -13,9 +13,13 @@ const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const REGISTER_ALIAS = pathToFileURL(path.join(ROOT_DIR, "scripts", "register-alias.mjs")).href;
 
 const testSuites = [
+  { name: "Steady Counter Price Display", file: "scripts/test-cart-price-display.ts", alias: true },
+  { name: "Complete Supplier Order History", file: "scripts/test-supplier-order-history.ts", alias: true },
+  { name: "Shop Product Entry Conversions", file: "scripts/test-product-entry.ts", alias: false },
   { name: "VAT QR Parser & Validator", file: "scripts/test-vat-qr.ts", alias: false },
   { name: "Calendar Date & Bill Numbering", file: "scripts/test-calendar-date.ts", alias: false },
   { name: "Owner PIN Cryptography & Cookie", file: "scripts/test-pin-crypto.ts", alias: false },
+  { name: "Phone Connection Addresses", file: "scripts/test-network-addresses.ts", alias: false },
   { name: "Format & Rounding Helpers", file: "scripts/test-format.ts", alias: false },
   { name: "GS1 Price/Weight Barcode Parser", file: "scripts/test-barcode-parser.ts", alias: false },
   { name: "Multi-Tab Collision Lock Simulation", file: "scripts/test-tab-lock.ts", alias: false },
@@ -35,7 +39,7 @@ const testSuites = [
 ];
 
 console.log(`\n======================================================`);
-console.log(`  Starting Kirana Test Suite (19 Suites)`);
+console.log(`  Starting Kirana Test Suite (${testSuites.length} Suites)`);
 console.log(`  Platform: ${process.platform} (${process.arch})`);
 console.log(`======================================================\n`);
 

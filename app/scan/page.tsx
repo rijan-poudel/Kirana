@@ -1,36 +1,41 @@
 import prisma from "@/lib/prisma";
 import ScanPageClient from "./scan-page-client";
-import type { ProductCardData } from "@/lib/types";
+import type { ScannerProduct } from "./scan-results";
 
 export const dynamic = "force-dynamic";
-
-export const metadata = {
-  title: "Phone Barcode Scanner",
-};
+export const metadata = { title: "Phone Barcode Scanner" };
 
 export default async function ScanPage() {
   const products = await prisma.product.findMany({
     orderBy: [{ category: "asc" }, { name: "asc" }],
-    include: { units: { orderBy: { factor: "desc" } } },
+    select: {
+      id: true,
+      name: true,
+      category: true,
+      barcode: true,
+      retailPrice: true,
+      wholesalePrice: true,
+      sellAs: true,
+      stockQuantity: true,
+      baseUnit: true,
+      lowStockAt: true,
+      units: {
+        orderBy: { factor: "desc" },
+        select: {
+          id: true,
+          name: true,
+          factor: true,
+          wholesaleOnly: true,
+          wholesalePrice: true,
+          usage: true,
+          retailPrice: true,
+        },
+      },
+    },
   });
-
-  const productData: ProductCardData[] = products.map((p) => ({
-    id: p.id,
-    name: p.name,
-    category: p.category,
-    barcode: p.barcode,
-    retailPrice: p.retailPrice,
-    wholesalePrice: p.wholesalePrice,
-    costPrice: p.costPrice,
-    sellAs: p.sellAs as ProductCardData["sellAs"],
-    stockQuantity: p.stockQuantity,
-    baseUnit: p.baseUnit,
-    lowStockAt: p.lowStockAt,
-    manufacturingDate: p.manufacturingDate?.toISOString() ?? null,
-    expiryDate: p.expiryDate?.toISOString() ?? null,
-    units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor, wholesaleOnly: u.wholesaleOnly, wholesalePrice: u.wholesalePrice, usage: u.usage, retailPrice: u.retailPrice })),
-    imageUrl: p.imageUrl,
+  const productData: ScannerProduct[] = products.map((product) => ({
+    ...product,
+    sellAs: product.sellAs as ScannerProduct["sellAs"],
   }));
-
   return <ScanPageClient products={productData} />;
 }

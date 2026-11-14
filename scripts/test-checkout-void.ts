@@ -31,7 +31,7 @@ function eq(name: string, actual: unknown, expected: unknown) {
 
 const scratch = path.join(os.tmpdir(), `kirana-money-test-${process.pid}.db`);
 process.env.DATABASE_URL = `file:${scratch}`;
-execSync("npx prisma db push --skip-generate", { cwd: path.resolve(import.meta.dirname, ".."), stdio: "pipe", env: process.env });
+execSync("node scripts/db-push.mjs --skip-generate", { cwd: path.resolve(import.meta.dirname, ".."), stdio: "pipe", env: process.env });
 
 const prisma = (await import("@/lib/prisma")).default;
 const { checkout, createCustomer, createDeliveryLog, getCartPrices, importBulkEntries, voidTransaction, editTransaction, recordPayment, settleDelivery, recordSupplierPayment, adjustStock, countStock } = await import("@/actions/shop-actions");

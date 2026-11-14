@@ -92,7 +92,7 @@ export default function PriceEditorDialog({
       <DialogContent glance showCloseButton={!saving}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Tag size={16} className="text-brand" /> {product.name}
+            <Tag size={16} className="text-brand-ink" /> {product.name}
           </DialogTitle>
           <DialogDescription>
             {t("Per", "प्रति")} {product.baseUnit}. {t("Stock on hand:", "सेल्फमा:")} {product.stockQuantity} {product.baseUnit}.
@@ -144,7 +144,7 @@ export default function PriceEditorDialog({
             <div className="rounded-xl border border-border bg-surface-muted px-3 py-2.5 text-xs space-y-1.5">
               <div className="flex items-center justify-between font-bold text-ink">
                 <span>{t("New shelf price:", "नयाँ सेल्फ दर:")}</span>
-                <span className="text-sm font-bold text-brand">{formatNPR(retailValue)} / {product.baseUnit}</span>
+                <span className="text-sm font-bold text-brand-ink">{formatNPR(retailValue)} / {product.baseUnit}</span>
               </div>
               {product.costPrice > 0 && (
                 <>

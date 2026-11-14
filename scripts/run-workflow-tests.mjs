@@ -1,0 +1,29 @@
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+// Test the daily-use build, avoiding dev compilation and HMR interruptions.
+if (process.env.KIRANA_E2E_BUILD_READY !== "1") {
+  const build = spawnSync(process.execPath, [path.join(root, "node_modules/next/dist/bin/next"), "build"], { cwd: root, env: process.env, stdio: "inherit" });
+  if (build.error) console.error(build.error.message);
+  if (build.status !== 0) process.exit(build.status ?? 1);
+}
+const cleanEnv = { ...process.env, KIRANA_E2E_PRODUCTION: "1" };
+for (const key of ["KIRANA_E2E_LARGE_CATALOG", "KIRANA_E2E_CUSTOMERS", "KIRANA_E2E_OPERATIONS", "KIRANA_E2E_BROAD"]) delete cleanEnv[key];
+const groups = [
+  { name: "Daily billing, stock, settings and offline recovery", files: ["smoke", "workflow-accessibility", "counter-usability", "mobile-navigation", "scanner-consistency", "design-consistency", "product-entry", "bulk-entry-layout", "profile-popup", "backup-usability", "offline"] },
+  { name: "Large stock catalog", files: ["inventory-usability", "reorder-usability"], env: { KIRANA_E2E_LARGE_CATALOG: "1" } },
+  { name: "Customer selection and payments", files: ["customer-usability"], env: { KIRANA_E2E_CUSTOMERS: "1" } },
+  { name: "Purchase bills and deliveries", files: ["operations-usability"], env: { KIRANA_E2E_OPERATIONS: "1" } },
+  { name: "Suppliers, reports, closing and phone setup", files: ["broad-review"], env: { KIRANA_E2E_BROAD: "1" } },
+];
+for (const group of groups) {
+  console.log(`\nChecking: ${group.name}\n`);
+  const result = spawnSync(process.execPath, [path.join(root, "node_modules/@playwright/test/cli.js"), "test", ...group.files.map((name) => `tests/${name}.spec.ts`)], {
+    cwd: root, env: { ...cleanEnv, ...group.env }, stdio: "inherit",
+  });
+  if (result.error) console.error(result.error.message);
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}
+console.log("\nAll shop workflow groups passed using disposable databases.\n");

@@ -2,27 +2,27 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import type { KiranaDesktopAPI } from "@/electron/preload";
 import { useDesktopUpdate, desktopUpdateMessage } from "@/hooks/use-desktop-update";
 import { Button } from "@/components/ui/button";
+import { Toaster } from "@/components/ui/sonner";
+import { MobileNavigation } from "@/components/mobile-navigation";
+import { MAIN_NAV_ITEMS, WORKFLOW_GROUPS, isNavActive } from "@/components/navigation-items";
 import { pillControl } from "@/lib/pill-styles";
 import { InventorySubNav, SuppliersSubNav } from "@/components/sub-nav";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   AlertTriangle,
-  BarChart3,
   Barcode,
   Bell,
   BookUser,
   Calendar,
-  CalendarClock,
   Check,
   ChevronDown,
   ChevronRight,
   CircleHelp,
-  ClipboardList,
-  ReceiptText,
   Clock,
   Compass,
   Download,
@@ -31,22 +31,18 @@ import {
   Moon,
   Package,
   ShieldCheck,
-  ShoppingCart,
   Store,
   Volume2,
   VolumeX,
   Sun,
   Truck,
-  Warehouse,
   Wifi,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { APP_LOCATION, APP_NAME, APP_VERSION } from "@/lib/constants";
+import { APP_NAME, APP_VERSION } from "@/lib/constants";
 import { isScanSoundOn, setScanSound, subscribeScanSound } from "@/lib/scan-sound";
 import { getStoreCleanDate, getStoreCurrentDateHeader } from "@/lib/nepali-date";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
-import { ShiftDialog } from "@/components/shifts/shift-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -62,73 +58,27 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-export interface NavItem {
-  href: string;
-  label: string;
-  subLabel: string;
-  icon: LucideIcon;
-  shortcut: string;
-  exact?: boolean;
-}
+const ShiftDialog = dynamic(() => import("@/components/shifts/shift-dialog").then((module) => module.ShiftDialog));
 
-export const MAIN_NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "Counter", subLabel: "बिक्री", icon: ShoppingCart, shortcut: "1", exact: true },
-  { href: "/khata", label: "Khata", subLabel: "उधारो", icon: BookUser, shortcut: "2" },
-  { href: "/inventory", label: "Stock", subLabel: "स्टक", icon: Package, shortcut: "3" },
-  { href: "/suppliers", label: "Suppliers", subLabel: "खरिद", icon: Warehouse, shortcut: "4" },
-  { href: "/delivery", label: "Deliveries", subLabel: "डेलिभरी", icon: Truck, shortcut: "5" },
-  { href: "/reports", label: "Reports", subLabel: "हिसाब", icon: BarChart3, shortcut: "6" },
-];
-
-export function isNavActive(item: NavItem, pathname: string) {
-  if (item.href === "/inventory") {
-    return pathname === "/inventory" || pathname.startsWith("/inventory/") || pathname === "/count" || pathname === "/reorder" || pathname.startsWith("/reorder/");
-  }
-  if (item.href === "/suppliers") {
-    return pathname === "/suppliers" || pathname === "/bills";
-  }
-  return item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
-}
-
-const workflows = [
-  {
-    label: "Stock & purchasing", labelNe: "स्टक र खरिद",
-    links: [
-      { href: "/count", label: "Count stock", labelNe: "स्टक गन्नुहोस्", icon: ClipboardList },
-      { href: "/reorder", label: "Plan a reorder", labelNe: "पुनः अर्डर", icon: Package },
-      { href: "/suppliers", label: "Manage suppliers", labelNe: "सप्लायर", icon: Warehouse },
-      { href: "/bills", label: "Record purchase bills", labelNe: "खरिद बिल", icon: ReceiptText },
-    ],
-  },
-  {
-    label: "Deliver & review", labelNe: "डेलिभरी र हिसाब",
-    links: [
-      { href: "/delivery", label: "Dispatch & track deliveries", labelNe: "डेलिभरी पठाउनुहोस् र हेर्नुहोस्", icon: Truck },
-      { href: "/reports", label: "Review sales", labelNe: "बिक्री समीक्षा", icon: BarChart3 },
-      { href: "/closing", label: "Close the day", labelNe: "दिनको हिसाब बन्द गर्नुहोस्", icon: CalendarClock },
-    ],
-  },
-];
-
-function WorkflowMenu({ pathname, mobile = false }: { pathname: string; mobile?: boolean }) {
+function WorkflowMenu({ pathname }: { pathname: string }) {
   const { t } = useLanguage();
   const active = !isNavActive(MAIN_NAV_ITEMS[2], pathname) &&
-    workflows.some((group) => group.links.some((item) => item.href === pathname));
+    WORKFLOW_GROUPS.some((group) => group.links.some((item) => item.href === pathname));
 
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger className={cn(
         "flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-ring",
         pillControl,
-        mobile ? "min-h-10 flex-col justify-center px-2 py-1" : "h-10 hover:bg-surface",
+        "h-10 hover:bg-surface",
         active ? "bg-brand text-brand-foreground" : "text-ink-muted hover:text-ink"
       )}>
         <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
         {t("Workflows", "कामहरू")}
-        {!mobile && <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
+        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side={mobile ? "top" : "bottom"} className="w-64 p-2">
-        {workflows.map((group, index) => (
+      <DropdownMenuContent align="end" side="bottom" className="w-64 p-2">
+        {WORKFLOW_GROUPS.map((group, index) => (
           <DropdownMenuGroup key={group.label}>
             {index > 0 && <DropdownMenuSeparator />}
             <DropdownMenuLabel>{t(group.label, group.labelNe)}</DropdownMenuLabel>
@@ -201,22 +151,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
 
     function onKey(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey) {
+      if (event.defaultPrevented || event.isComposing || event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
         cancelPendingDigitNav();
         return;
       }
-      const target = event.target as HTMLElement | null;
+      const target = event.target instanceof HTMLElement ? event.target : null;
       if (target) {
         const tag = target.tagName;
-        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) {
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable || target.closest('[role="dialog"], [role="menu"], [role="listbox"], [role="combobox"]')) {
           cancelPendingDigitNav();
           return;
         }
       }
 
+      // Every subsequent key cancels a pending digit, including the Enter
+      // terminating a scanner barcode. Only an isolated digit navigates.
+      cancelPendingDigitNav();
       const match = MAIN_NAV_ITEMS.find((item) => item.shortcut === event.key);
       if (match) {
-        cancelPendingDigitNav();
         digitNavTimer.current = window.setTimeout(() => {
           digitNavTimer.current = null;
           router.push(match.href);
@@ -260,9 +212,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => {
+    const controller = new AbortController();
     async function loadAlerts() {
+      if (document.visibilityState === "hidden") return;
       try {
-        const res = await fetch("/api/alerts");
+        const res = await fetch("/api/alerts", { signal: controller.signal });
+        if (!res.ok) return;
         const data = await res.json();
         if (data.ok) {
           setAlerts(data);
@@ -273,7 +228,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     loadAlerts();
     const interval = setInterval(loadAlerts, 60000);
-    return () => clearInterval(interval);
+    document.addEventListener("visibilitychange", loadAlerts);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", loadAlerts);
+    };
   }, [pathname]);
 
   const isCounter = pathname === "/";
@@ -305,7 +265,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               href="/"
               prefetch={true}
-              className="group relative flex h-10 w-10 sm:h-10.5 sm:w-10.5 shrink-0 items-center justify-center rounded-2xl bg-brand text-accent shadow-xs transition-transform duration-100 hover:scale-[1.02] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="group relative flex h-11 w-11 sm:h-10.5 sm:w-10.5 shrink-0 items-center justify-center rounded-2xl bg-brand text-accent shadow-xs transition-transform duration-100 hover:scale-[1.02] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               title={lang === "ne" ? "मिलन मासु तथा किराना" : "Milan Meat & Grocery"}
               aria-label="Milan Meat & Grocery Home"
             >
@@ -323,6 +283,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {/* Right: Items (Counter, Dashboard, etc.) + Profile Icon */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <Link href="/scan" prefetch={false} aria-label={t("Phone scanner", "फोन स्क्यानर")} title={t("Phone scanner", "फोन स्क्यानर")}
+              aria-current={pathname === "/scan" ? "page" : undefined}
+              className="grid size-11 place-items-center rounded-full text-ink-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-ink dark:aria-[current=page]:text-accent lg:hidden">
+              <Barcode className="size-6" aria-hidden="true" />
+            </Link>
             {/* Desktop Nav Items (Clean, Instant, Tactile) */}
             <nav aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="hidden lg:flex items-center gap-1.5 xl:gap-2 min-w-0">
               {MAIN_NAV_ITEMS.slice(0, 3).map((item) => {
@@ -333,7 +298,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     key={item.href}
                     href={item.href}
                     prefetch={item.href === "/" || item.href === "/khata" ? true : undefined}
-                    aria-current={pathname === item.href ? "page" : undefined}
+                    aria-current={active ? "page" : undefined}
                     className={cn(
                       "group relative flex items-center gap-2 transition-colors duration-100 ease-out shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring select-none cursor-pointer",
                       pillControl,
@@ -358,8 +323,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       className={cn(
                         "hidden 2xl:flex h-5 w-5 items-center justify-center rounded-full text-xs font-mono font-semibold",
                         active
-                          ? "bg-white/20 text-brand-foreground"
-                          : "bg-surface-muted text-ink-muted/80 group-hover:bg-surface"
+                          ? "bg-black/15 text-brand-foreground"
+                          : "bg-surface-muted text-ink-muted group-hover:bg-surface"
                       )}
                     >
                       {item.shortcut}
@@ -374,7 +339,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Popover open={profileOpen} onOpenChange={setProfileOpen}>
               <PopoverTrigger
                 className={cn(
-                  "relative flex h-10.5 w-10.5 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full bg-surface hover:bg-surface-elevated text-ink transition-all duration-150 hover:scale-[1.02] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer",
+                  "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface hover:bg-surface-elevated text-ink transition-all duration-150 hover:scale-[1.02] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer",
                   profileOpen && "bg-surface-elevated shadow-xs ring-2 ring-brand/30"
                 )}
                 title={lang === "ne" ? "प्रोफाइल तथा सेटिङ" : "Profile & Quick Settings"}
@@ -414,7 +379,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {lang === "ne" ? "मासु तथा किराना स्टोर" : "Meat & Grocery Store"}
                     </p>
                     {mounted && cleanDate && (
-                      <div className="flex items-center gap-1.5 mt-0.5 text-xs text-brand font-semibold">
+                      <div className="flex items-center gap-1.5 mt-0.5 text-xs text-brand-ink font-semibold">
                         <Calendar className="h-3.5 w-3.5 shrink-0" />
                         <span>{cleanDate}</span>
                       </div>
@@ -431,7 +396,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       </Button>
                     )}
                     {desktopUpdate.status?.phase === "connection-required" && (
-                      <Link href="/settings?section=updates" className="text-sm font-semibold text-brand underline">
+                      <Link href="/settings?section=updates" className="text-sm font-semibold text-brand-ink underline">
                         {t("Connect updates in Settings", "सेटिङमा अपडेट जोड्नुहोस्")}
                       </Link>
                     )}
@@ -449,8 +414,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     className="group flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-muted/70 hover:bg-surface-muted p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     title="Switch Language / भाषा फेर्नुहोस्"
                   >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink-muted group-hover:text-brand shadow-2xs">
-                      <span className="text-xs font-bold text-brand">{lang === "en" ? "ने" : "EN"}</span>
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink-muted group-hover:text-brand-ink shadow-2xs">
+                      <span className="text-xs font-bold text-brand-ink">{lang === "en" ? "ने" : "EN"}</span>
                     </div>
                     <span className="text-xs font-semibold text-ink">
                       {lang === "ne" ? "भाषा" : "Language"}
@@ -500,7 +465,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <div
                       className={cn(
                         "flex h-8 w-8 items-center justify-center rounded-full shadow-2xs",
-                        scanSoundOn ? "bg-brand text-accent" : "bg-surface text-ink-muted group-hover:text-brand"
+                        scanSoundOn ? "bg-brand text-accent" : "bg-surface text-ink-muted group-hover:text-brand-ink"
                       )}
                     >
                       {scanSoundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
@@ -510,7 +475,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </span>
                     <span className={cn(
                       "rounded-md px-1.5 py-0.5 text-xs font-medium",
-                      scanSoundOn ? "bg-brand/15 text-brand" : "bg-surface text-ink-muted"
+                      scanSoundOn ? "bg-brand/15 text-brand-ink" : "bg-surface text-ink-muted"
                     )}>
                       {scanSoundOn ? (lang === "ne" ? "चालु" : "On") : (lang === "ne" ? "बन्द" : "Off")}
                     </span>
@@ -596,7 +561,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               {alerts.lowStockCount} {lang === "ne" ? "सामान कम स्टक वा सकियो" : "low stock items"}
                             </span>
                           </div>
-                          <span className="text-xs font-semibold text-brand shrink-0">
+                          <span className="text-xs font-semibold text-brand-ink shrink-0">
                             {lang === "ne" ? "हेर्नुहोस् →" : "View →"}
                           </span>
                         </Link>
@@ -615,7 +580,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               {alerts.expiringCount} {lang === "ne" ? "सामान १५ दिनमा म्याद सकिँदै" : "expiring within 15 days"}
                             </span>
                           </div>
-                          <span className="text-xs font-semibold text-brand shrink-0">
+                          <span className="text-xs font-semibold text-brand-ink shrink-0">
                             {lang === "ne" ? "हेर्नुहोस् →" : "View →"}
                           </span>
                         </Link>
@@ -634,7 +599,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               {alerts.khataExceededCount} {lang === "ne" ? "ग्राहकको सीमा नाघ्यो" : "customers over limit"}
                             </span>
                           </div>
-                          <span className="text-xs font-semibold text-brand shrink-0">
+                          <span className="text-xs font-semibold text-brand-ink shrink-0">
                             {lang === "ne" ? "हेर्नुहोस् →" : "View →"}
                           </span>
                         </Link>
@@ -648,12 +613,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-surface-muted p-2 transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <Truck className="h-3.5 w-3.5 shrink-0 text-brand" />
+                            <Truck className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
                             <span className="text-xs font-medium text-ink truncate">
                               {alerts.overduePayablesCount} {lang === "ne" ? "सप्लायर बाँकी रकम" : "overdue supplier bills"}
                             </span>
                           </div>
-                          <span className="text-xs font-semibold text-brand shrink-0">
+                          <span className="text-xs font-semibold text-brand-ink shrink-0">
                             {lang === "ne" ? "हेर्नुहोस् →" : "View →"}
                           </span>
                         </Link>
@@ -681,7 +646,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand/10 text-brand group-hover:bg-brand/20 transition-colors">
+                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand/10 text-brand-ink group-hover:bg-brand/20 transition-colors">
                         <Clock className="h-3.5 w-3.5" />
                       </div>
                       <div className="text-left">
@@ -714,7 +679,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           {lang === "ne" ? "किबोर्ड सर्टकटहरू" : "Keyboard Shortcuts"}
                         </p>
                         <p className="text-xs text-ink-muted">
-                          {lang === "ne" ? "छिटो चलाउन किबोर्ड" : "Keys 1-9, F1, F2, ⌘K, Esc"}
+                          {lang === "ne" ? "छिटो चलाउन किबोर्ड" : "Keys 1-6, F1, F2, ⌘K, Esc"}
                         </p>
                       </div>
                     </div>
@@ -751,15 +716,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
+      <Toaster />
+
       {/* ── MAIN CONTENT CANVAS ── */}
       <main
         id="main-content"
         tabIndex={-1}
         className={cn(
-          "mx-auto min-h-0 w-full max-w-[1520px] flex-1 px-3 pt-2 sm:px-6 sm:pt-3",
+          "app-main mx-auto min-h-0 w-full max-w-[1520px] flex-1 px-3 pt-2 sm:px-6 sm:pt-3",
           isCounter
-            ? "flex flex-col pb-[calc(5rem+env(safe-area-inset-bottom))] md:overflow-hidden md:pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-2"
-            : "pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-6"
+            ? "counter-main flex flex-col md:overflow-hidden"
+            : "standard-main"
         )}
       >
         <div
@@ -776,89 +743,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </main>
 
-      {/* ── MOBILE BOTTOM NAVIGATION BAR (Phones & Compact Viewports) ── */}
-      <nav aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-surface/95 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] pl-[calc(0.625rem+env(safe-area-inset-left))] pr-[calc(0.625rem+env(safe-area-inset-right))] backdrop-blur-lg">
-        <div className="flex items-center justify-around gap-1 max-w-md mx-auto">
-          {/* 1. Counter */}
-          <Link
-            href="/"
-            prefetch
-            aria-current={pathname === "/" ? "page" : undefined}
-            className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-semibold transition-colors",
-              pathname === "/"
-                ? "bg-brand text-brand-foreground"
-                : "text-ink-muted hover:text-ink active:bg-surface-muted"
-            )}
-          >
-            <ShoppingCart className={cn("h-4 w-4", pathname === "/" ? "text-accent" : "text-ink-muted")} />
-            <span className="whitespace-nowrap">
-              {lang === "ne" ? "बिक्री" : "Counter"}
-            </span>
-          </Link>
-
-          {/* 2. DEDICATED PHONE SCANNER */}
-          <Link
-            href="/scan"
-            aria-current={pathname === "/scan" ? "page" : undefined}
-            className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-bold transition-all relative",
-              pathname === "/scan"
-                ? "bg-emerald-600 text-white shadow-xs"
-                : "text-emerald-500 hover:text-emerald-400 active:bg-surface-muted"
-            )}
-          >
-            <Barcode className={cn("h-4 w-4", pathname === "/scan" ? "text-white" : "text-emerald-500")} />
-            <span className="whitespace-nowrap">
-              {lang === "ne" ? "स्क्यान" : "Scan"}
-            </span>
-          </Link>
-
-          {/* 3. Khata */}
-          <Link
-            href="/khata"
-            prefetch
-            aria-current={pathname === "/khata" ? "page" : undefined}
-            className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-semibold transition-colors",
-              pathname.startsWith("/khata")
-                ? "bg-brand text-brand-foreground"
-                : "text-ink-muted hover:text-ink active:bg-surface-muted"
-            )}
-          >
-            <BookUser className={cn("h-4 w-4", pathname.startsWith("/khata") ? "text-accent" : "text-ink-muted")} />
-            <span className="whitespace-nowrap">
-              {lang === "ne" ? "उधारो" : "Khata"}
-            </span>
-          </Link>
-
-          {/* 4. Stock */}
-          <Link
-            href="/inventory"
-            aria-current={pathname === "/inventory" ? "page" : undefined}
-            className={cn(
-              "flex flex-col items-center justify-center gap-1 rounded-2xl py-1 px-2 text-xs font-semibold transition-all",
-              isNavActive(MAIN_NAV_ITEMS[2], pathname)
-                ? "bg-brand text-brand-foreground"
-                : "text-ink-muted hover:text-ink active:bg-surface-muted"
-            )}
-          >
-            <Package className={cn("h-4 w-4", isNavActive(MAIN_NAV_ITEMS[2], pathname) ? "text-accent" : "text-ink-muted")} />
-            <span className="whitespace-nowrap">
-              {lang === "ne" ? "स्टक" : "Stock"}
-            </span>
-          </Link>
-
-          <WorkflowMenu pathname={pathname} mobile />
-        </div>
-      </nav>
+      <MobileNavigation pathname={pathname} />
 
       {/* Cashier Shift Modal */}
-      <ShiftDialog
+      {shiftDialogOpen && <ShiftDialog
         isOpen={shiftDialogOpen}
         onClose={() => setShiftDialogOpen(false)}
         onShiftChanged={() => router.refresh()}
-      />
+      />}
     </div>
   );
 }

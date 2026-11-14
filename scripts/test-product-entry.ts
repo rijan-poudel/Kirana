@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import { entryUnit, openingQuantity, purchaseUnitCost, stockEntryInUnit } from "../lib/product-entry.ts";
+
+const cartons = [{ name: "Carton", factor: "24" }];
+assert.equal(openingQuantity({ unit: "Carton", quantity: "2", loose: "3" }, "0", "pcs", cartons), 51);
+assert.equal(purchaseUnitCost({ unit: "Carton", amount: "960" }, "0", "pcs", cartons), 40);
+assert.deepEqual(stockEntryInUnit(51, entryUnit("pcs", cartons, "Carton"), "pcs"), { unit: "Carton", quantity: "2", loose: "3" });
+const rice = [{ name: "Bag", factor: "25" }];
+assert.equal(openingQuantity({ unit: "Bag", quantity: "2", loose: "3" }, "0", "kg", rice), 53);
+assert.equal(purchaseUnitCost({ unit: "Bag", amount: "2500" }, "0", "kg", rice), 100);
+const oil = [{ name: "Bottle", factor: "0.5" }];
+assert.equal(openingQuantity({ unit: "Bottle", quantity: "6", loose: "0.25" }, "0", "liter", oil), 3.25);
+assert.equal(purchaseUnitCost({ unit: "Bottle", amount: "50" }, "0", "liter", oil), 100);
+assert.deepEqual(stockEntryInUnit(3.25, entryUnit("liter", oil, "Bottle"), "liter"), { unit: "Bottle", quantity: "6", loose: "0.25" });
+assert.deepEqual(stockEntryInUnit(23.999999, { name: "Carton", factor: 24 }, "pcs"), { unit: "Carton", quantity: "0", loose: "23.999999" }, "A partial pack must never turn into a whole pack and negative loose stock");
+assert.deepEqual(stockEntryInUnit(0.3, { name: "Bottle", factor: 0.1 }, "liter"), { unit: "Bottle", quantity: "3", loose: "0" }, "Decimal conversion must not invent an extra loose pack");
+assert.equal(openingQuantity(undefined, "53", "kg", rice), 53, "Old drafts retain stock without conversion metadata");
+assert.equal(purchaseUnitCost(undefined, "100", "kg", rice), 100, "Old drafts retain per-stock-unit cost");
+assert.equal(purchaseUnitCost({ unit: "Carton", amount: "1000" }, "0", "pcs", cartons) * 24, 1000, "Do not round the cost of an individual item before saving");
+assert(Number.isNaN(openingQuantity({ unit: "Carton", quantity: "bad", loose: "0" }, "0", "pcs", cartons)));
+console.log("Product entry conversions passed: packets, loose weight, liquid, old drafts and cost precision.");

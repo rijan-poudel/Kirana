@@ -6,14 +6,14 @@ import assert from "node:assert/strict";
 
 const scratch = path.join(os.tmpdir(), `kirana-hardening-test-${process.pid}.db`);
 process.env.DATABASE_URL = `file:${scratch}`;
-execSync("npx prisma db push --skip-generate", {
+execSync("node scripts/db-push.mjs --skip-generate", {
   cwd: path.resolve(import.meta.dirname, ".."),
   stdio: "pipe",
   env: process.env,
 });
 
 const prisma = (await import("@/lib/prisma")).default;
-const { createProduct, deleteProduct } = await import("@/actions/shop-actions");
+const { createProduct, deleteProduct, adjustStock } = await import("@/actions/shop-actions");
 
 async function run() {
   console.log("hardening — sqlite WAL & barcode nullability");
@@ -77,6 +77,23 @@ async function run() {
   assert.equal(db1?.barcode, null, "p1 barcode in DB should be null");
   assert.equal(db2?.barcode, null, "p2 barcode in DB should be null");
   console.log("  ok   multiple empty-string barcodes saved as null without unique collision");
+
+  // Buying packages can contain fractional or exactly one stock unit: a
+  // 500 ml bottle of loose oil is 0.5 liter, not half a physical bottle.
+  for (const factor of [0.5, 1]) {
+    const item = await createProduct({ name: `Loose oil ${factor}`, category: "Test", barcode: "",
+      baseUnit: "liter", retailPrice: 140, wholesalePrice: 130, costPrice: 100,
+      sellAs: "BOTH", lowStockAt: 1, openingStock: 3.25,
+      units: [{ name: "Bottle", factor, usage: "PURCHASE" }],
+    });
+    if (!item.ok) throw new Error(`A buying pack of ${factor} liter should be valid: ${item.error}`);
+    const receipt = await adjustStock({ productId: item.data.id, mode: "PURCHASE", unitName: "Bottle", quantity: 2, costTotal: factor * 200 });
+    assert.equal(receipt.ok, true, "Receive whole buying packs using their actual contents");
+    const saved = await prisma.product.findUniqueOrThrow({ where: { id: item.data.id } });
+    assert.equal(saved.stockQuantity, 3.25 + factor * 2);
+    assert.equal(saved.costPrice, 100);
+  }
+  console.log("  ok   fractional and one-unit buying packs preserve stock and purchase cost");
 
   // Cleanup
   if (p1.ok && (p1 as any).data?.id) await deleteProduct((p1 as any).data.id);

@@ -8,7 +8,6 @@ import { PageProgress } from "@/components/page-progress";
 import { LanguageProvider } from "@/components/language";
 import PwaRegister from "@/components/pwa";
 import ShortcutHelp from "@/components/shortcut-help";
-import { Toaster } from "@/components/ui/sonner";
 import { APP_LOCATION, APP_NAME } from "@/lib/constants";
 
 export const metadata: Metadata = {
@@ -48,7 +47,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <CommandMenu />
             <PwaRegister />
             <ShortcutHelp />
-            <Toaster richColors position="top-center" />
           </LanguageProvider>
         </ThemeProvider>
       </body>

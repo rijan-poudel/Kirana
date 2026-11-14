@@ -36,7 +36,7 @@ const SIZE_CLASSES: Record<AmountSize, string> = {
 
 const COLOR_CLASSES: Record<AmountColor, string> = {
   default: "text-ink",
-  brand: "text-brand",
+  brand: "text-brand-ink",
   success: "text-status-success-text",
   danger: "text-status-danger-text",
   warning: "text-status-warning-text",

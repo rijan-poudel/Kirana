@@ -1,3 +1,5 @@
+
+import { NativeSelect } from "@/components/ui/native-select";
 import Link from "next/link";
 import { History } from "lucide-react";
 import type { Prisma } from "@prisma/client";
@@ -74,10 +76,10 @@ export default async function StockHistoryPage({ searchParams }: {
       <form action="/inventory/history" className="mb-4 flex flex-wrap items-center gap-2">
         {productId && <input type="hidden" name="product" value={productId} />}
         <Input name="q" defaultValue={query} placeholder={t("Search product or note", "सामान वा नोट खोज्नुहोस्")} aria-label={t("Search history", "इतिहास खोज्नुहोस्")} className="w-full sm:w-64" />
-        <select name="reason" defaultValue={reason} aria-label={t("Movement type", "कारोबारको प्रकार")} className="h-10 rounded-full border border-border bg-surface px-3 text-sm">
+        <NativeSelect name="reason" defaultValue={reason} aria-label={t("Movement type", "कारोबारको प्रकार")} className="h-10 rounded-full border border-control-border bg-surface px-3 text-sm">
           <option value="">{t("All movement types", "सबै प्रकार")}</option>
           {reasons.map(([value, en, ne]) => <option key={value} value={value}>{t(en, ne)}</option>)}
-        </select>
+        </NativeSelect>
         <Button type="submit" variant="outline">{t("Apply filters", "फिल्टर लगाउनुहोस्")}</Button>
       </form>
       <StockMovesTable moves={rows.slice(0, PAGE_SIZE).map((move) => ({
@@ -97,9 +99,9 @@ export default async function StockHistoryPage({ searchParams }: {
       }))} />
       {(page > 1 || rows.length > PAGE_SIZE) && (
         <nav aria-label={t("History pages", "इतिहासका पाना")} className="mt-4 flex flex-wrap items-center gap-3">
-          {page > 1 && <Link className="text-sm font-semibold text-brand underline" href={pageHref(page - 1)}>{t("Newer movements", "नयाँ कारोबार")}</Link>}
+          {page > 1 && <Link className="text-sm font-semibold text-brand-ink underline" href={pageHref(page - 1)}>{t("Newer movements", "नयाँ कारोबार")}</Link>}
           <span className="text-sm text-ink-muted">{t("Page", "पाना")} {page}</span>
-          {rows.length > PAGE_SIZE && page < 100000 && <Link className="text-sm font-semibold text-brand underline" href={pageHref(page + 1)}>{t("Older movements", "पुराना कारोबार")}</Link>}
+          {rows.length > PAGE_SIZE && page < 100000 && <Link className="text-sm font-semibold text-brand-ink underline" href={pageHref(page + 1)}>{t("Older movements", "पुराना कारोबार")}</Link>}
         </nav>
       )}
     </>

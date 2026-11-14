@@ -4,8 +4,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Banknote } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ShiftDialog } from "@/components/shifts/shift-dialog";
+import dynamic from "next/dynamic";
 import { useLanguage } from "@/components/language";
+
+const ShiftDialog = dynamic(() => import("@/components/shifts/shift-dialog").then((module) => module.ShiftDialog));
 
 export function ShiftAction({ hasOpenShift }: { hasOpenShift: boolean }) {
   const { t } = useLanguage();

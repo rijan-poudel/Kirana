@@ -338,7 +338,7 @@ function EditBillForm({
                               onFocus={(e) => e.currentTarget.select()}
                               onBlur={commit}
                               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                              className="h-9 w-14 border-x border-border text-center text-sm font-semibold text-ink focus:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/30"
+                              className="h-9 w-14 border-x border-border text-center text-sm font-semibold text-ink focus:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30"
                             />
                             <Button
                               type="button"
@@ -390,7 +390,7 @@ function EditBillForm({
                               onFocus={(e) => e.currentTarget.select()}
                               onBlur={commit}
                               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                              className="h-9 w-full rounded-lg border border-border bg-surface px-2 text-right text-sm font-bold text-ink tabular-nums focus:border-brand focus:outline-none"
+                              className="h-9 w-full rounded-lg border border-border bg-surface px-2 text-right text-sm font-bold text-ink tabular-nums focus:border-ring focus:outline-none"
                             />
                             <Button
                               type="button"
@@ -399,7 +399,7 @@ function EditBillForm({
                               aria-label={`Use shelf price for ${line.name}`}
                               title={`Shelf price: ${formatNPR(shelfRate)} per ${line.unitName}`}
                               onClick={() => setLineRate(line, round2(shelfRate))}
-                              className="shrink-0 text-ink-muted hover:text-brand"
+                              className="shrink-0 text-ink-muted hover:text-brand-ink"
                             >
                               <RotateCcw size={13} />
                             </Button>

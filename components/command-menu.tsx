@@ -65,7 +65,7 @@ const GROUPS = [
 export function CommandMenu() {
   const router = useRouter();
   const { lang, setLang, t } = useLanguage();
-  const { theme, setTheme, resolvedTheme } = useTheme();
+  const { setTheme, resolvedTheme } = useTheme();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -84,8 +84,8 @@ export function CommandMenu() {
       open={open}
       onOpenChange={setOpen}
       label={t("Jump to a screen", "स्क्रिनमा जानुहोस्")}
-      contentClassName="fixed inset-x-0 top-[10vh] z-[60] mx-auto flex w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl shadow-black/10"
-      overlayClassName="fixed inset-0 z-[60] bg-foreground/40 backdrop-blur-[2px]"
+      contentClassName="fixed inset-x-0 top-[10vh] z-[60] mx-auto flex w-[calc(100%-2rem)] max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl shadow-black/10"
+      overlayClassName="fixed inset-0 z-[60] bg-ink/30 dark:bg-black/60 backdrop-blur-xs"
     >
       <div className="flex items-center gap-2 border-b border-border px-4">
         <Search size={18} className="shrink-0 text-muted-foreground" />
@@ -117,10 +117,10 @@ export function CommandMenu() {
                     router.push(item.href);
                   }}
                   className={cn(
-                    "flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
+                    "flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left data-[selected=true]:bg-brand-soft data-[selected=true]:text-ink",
                   )}
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand ring-1 ring-brand/15">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand-ink ring-1 ring-brand/15">
                     <Icon size={17} />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -140,9 +140,9 @@ export function CommandMenu() {
               setLang(lang === "ne" ? "en" : "ne");
               setOpen(false);
             }}
-            className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
+            className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left data-[selected=true]:bg-brand-soft data-[selected=true]:text-ink"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand ring-1 ring-brand/15">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand-ink ring-1 ring-brand/15">
               <Languages size={17} />
             </span>
             <span className="min-w-0 flex-1">
@@ -161,9 +161,9 @@ export function CommandMenu() {
               setTheme(resolvedTheme === "dark" ? "light" : "dark");
               setOpen(false);
             }}
-            className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
+            className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left data-[selected=true]:bg-brand-soft data-[selected=true]:text-ink"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand ring-1 ring-brand/15">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand-ink ring-1 ring-brand/15">
               {resolvedTheme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
             </span>
             <span className="min-w-0 flex-1">

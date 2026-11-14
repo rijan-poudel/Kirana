@@ -12,18 +12,30 @@ WiFi can use it too (see *Using from a phone* below).
 
 ## Quick Start (first time)
 
-Requires Node.js 18.18+ (tested on Node 22+).
+Requires **Node.js 22.18 or newer** (the desktop backup engine uses Node's built-in SQLite).
 
 ```bash
-npm install        # installs deps and generates the Prisma client
-npm run db:push    # creates prisma/shop.db from the schema
-npm run db:seed    # fills in 20 staple products (Rice, Oil, Dal, Sugar, Soap, Chiyapati…)
-npm run dev        # start the app → http://localhost:3000
+npm ci
+npm run setup     # creates local settings and initializes the database
+npm run dev       # open http://localhost:3000
 ```
 
-Daily start afterwards: just `npm run dev` and open http://localhost:3000.
+For a demo catalog, use `npm run setup -- --demo`. Demo seeding skips a database that already has products. Setup preserves existing settings and never resets your database; schema changes that could lose data stop for review.
 
-## The Six Screens
+For faster daily use, build once and run production mode:
+
+```bash
+npm run build
+npm start
+```
+
+Keep the same `DATABASE_URL` in `.env` for development and production. Relative SQLite paths resolve from `prisma/`; the default `file:./shop.db` means `prisma/shop.db`. Packaged desktop installs manage their own persistent data directory automatically.
+
+Full developer check: `npm run verify` runs the correctness suites, desktop compilation, production build, type check, and all supported workflow groups. `npm run test:workflows` runs just the browser workflows. Individual checks remain available as `npm run typecheck`, `npm test`, and `npm run test:e2e`. Browser checks require `npx playwright install chromium` once. Browser checks automatically start an isolated server on port 3317 with a disposable demo database; your shop records are never used.
+
+The workflow checks include automated accessibility checks in light and dark mode at phone and desktop widths, populated billing states, product entry, missing-page recovery, keyboard receipt access and reduced-motion behavior. Shared controls use theme tokens; `brand-ink` is the readable brand text color, while `brand` remains the filled-button color. Plain dropdowns use `NativeSelect` to retain the device's own picker with consistent focus and touch styling. Accessibility checks use a development-only dependency and add no application download cost.
+
+## Main screens
 
 | Screen | Who / When | What it does |
 |---|---|---|
@@ -32,7 +44,38 @@ Daily start afterwards: just `npm run dev` and open http://localhost:3000.
 | **Udharo Khata** (`/khata`) | Credit tracking | Every customer's live outstanding balance, purchase history timeline, and a **Record Payment** modal for when they stop by to settle. |
 | **Deliveries** (`/delivery`) | Dispatch days | Log goods leaving the shop (client, items summary, value) and move them through **PENDING → DELIVERED → SETTLED**. |
 | **Bills** (`/bills`) | Whenever a vendor's bill arrives | **Scan the QR printed on the bill** (camera, or a photo already taken, or paste the QR text) — the vendor PAN, bill number, date, taxable/VAT/total fill themselves in from the QR's own data (pure deterministic parsing, **no AI**), you confirm once, and the record is kept forever. **Input VAT** totals per fiscal year (2082/83…), search, CSV export for the accountant, duplicate-bill guard, optional compressed photos. See *Bills & VAT records* below. |
-| **Reports** (`/reports`) | End of day | Today's cash from sales, udharo added, credit payments received, total cash in hand, full transaction list, stock health — plus the **phone QR code** and one-click database backups. |
+| **Reports** (`/reports`) | End of day | Today's cash from sales, udharo added, credit payments received, total cash in hand, full transaction list, stock health, and exports. Shop configuration lives in Settings. |
+| **Closing** (`/closing`) | Closing time | Count the cash drawer, compare it with the expected amount, and print the closing summary. |
+| **Settings** (`/settings`) | Owner setup & maintenance | Backups and restore, receipt printing, payment QR, pricing, owner PIN, updates, and phone setup. Open it from the profile menu. |
+
+
+## Phone navigation
+
+Phones use four bottom tabs: **Counter**, **Khata**, **Stock**, and **More**. The selected tab has an icon indicator and a short label. More opens a bottom sheet for purchasing, deliveries, reports, closing, settings and the phone scanner. The scanner is also available from the top bar. Its interface follows the selected light/dark theme. Choose **Price check only** to look up an item without sending anything, or **Send to counter** while the shop counter is open. A sent status means the local scan endpoint accepted the barcode; pending and failed sends are shown separately.
+
+Checkout stays above the tabs, with space for the phone’s safe area. When a typing field is focused and the visible viewport shrinks for a keyboard, the bottom tabs and floating checkout shortcut hide until there is room again. A small browser-toolbar resize does not hide navigation. Desktop navigation keeps its existing layout.
+
+## Reorder planning and supplier orders
+
+Reorder plans show 60 products at a time while searching all low-stock products. Reviews include every matching item for the selected supplier, including items beyond the visible batch. Use the view switch with arrow keys to move between supplier groups and the combined list.
+
+Supplier orders keep open deliveries visible and load closed history in pages of 20. Search by supplier or product to find matching orders anywhere in the archive; use **Load older orders** to browse further. A failed history search offers Retry and keeps the search text.
+
+## Adding products and stock
+
+Start with how the customer buys the product: **By item** for sealed packets, bottles and pieces; **By weight** for loose goods in kg; or **By volume** for loose liquids in liters. Keep different sealed sizes as separate products and include the size in the name. A sealed 500 g packet counts as one item.
+
+Define a buying pack only if you need it. Enter its actual contents; carton and sack sizes are specific to each product. You can enter current stock as whole buying packs plus loose stock and enter purchase cost per buying pack. The form calculates the stock-unit cost and shows a summary before saving.
+
+| Product | Current stock entered | Stock saved | Purchase cost entered | Calculated cost |
+|---|---|---|---|---|
+| Sealed packets | 2 cartons of 24 + 3 loose packets | 51 items | Rs. 960 per carton | Rs. 40 per item |
+| Loose rice | 2 bags of 25 kg + 3 loose kg | 53 kg | Rs. 2,500 per bag | Rs. 100 per kg |
+| Loose oil | 6 bottles of 0.5 liter + 0.25 loose liter | 3.25 liters | Rs. 50 per bottle | Rs. 100 per liter |
+
+Buying packs are receiving-only by default. If you also sell a full pack, choose its selling use and optionally enter a price for that whole pack. Wholesale options, category, barcode, photo and expiry are available without filling them for every ordinary product. Drafts retain pack quantities and the original purchase price.
+
+After creating a product, use **Receive stock** for purchases or **Count stock** for a shelf count. Editing product details preserves its stock unit and does not alter stock. The distinction between stock units and buying/selling conversions follows the approach described by [Odoo](https://www.odoo.com/documentation/19.0/applications/inventory_and_mrp/inventory/product_management/configure/uom.html) and [Zoho Inventory](https://www.zoho.com/en-fr/inventory/help/settings/uom.html).
 
 ## Bills & VAT records (why this stays small)
 
@@ -91,7 +134,7 @@ math always stays exact. Stock can also be *added* in packs (buy 2 Bora →
 | `npm run phone` | App (dev mode) behind a self-signed **HTTPS** proxy at `https://<PC-IP>:3443`. Accept the one-time certificate warning on the phone and camera scanning works. |
 | `npm run start:phone` | Same HTTPS proxy for the production build (`npm run build` first). |
 
-The Reports page shows a QR code with the LAN address — scan it from the phone
+Settings → Phone setup shows a QR code with the LAN address — scan it from the phone
 and open the counter there. The cart, stock and khata are shared live with the
 PC (same database).
 
@@ -100,7 +143,7 @@ PC (same database).
 - All data lives in **`prisma/shop.db`** (single SQLite file).
 - **Automatic daily backup**: opening the Reports page takes a safety snapshot
   if the last one is older than ~20 hours (the newest 30 backups are kept).
-- **Reports → "Save backup to backups/ folder"** writes a timestamped,
+- **Settings → Backups → "Save backup to backups/ folder"** writes a timestamped,
   consistent snapshot (`VACUUM INTO`) into **`backups/`** — even mid-sale.
 - **"Download database backup"** saves a copy into `backups/` *and* downloads
   it to the browser (API route `GET /api/backup`).
@@ -145,7 +188,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now milan-grocery-backup.timer
 ```
 
-Restoring: Reports → Backup tab → **Restore** on any snapshot. It verifies the
+Restoring: Settings → Backups → **Restore** on any snapshot. It verifies the
 file, keeps a `pre-restore-…` copy of the live books, swaps the snapshot in,
 and asks for one restart. To bring a copy from a pen drive, drop the `.db`
 file into the `backups/` folder first — it appears in the list.
@@ -158,9 +201,9 @@ order, on the shop PC:
 ```bash
 git pull                 # or copy the project folder from the dev machine
 npm install              # only if package.json changed
-npx prisma db push       # only if the schema changed (it says so)
+npm run db:push         # only if the schema changed (it says so)
 npm run build            # production build (dev-only changes skip this)
-sudo systemctl --user restart milan-grocery   # or just restart the running app
+systemctl --user restart milan-grocery   # or just restart the running app
 ```
 
 Never `git pull` over a running sale — finish the bill first, the cart
@@ -172,7 +215,7 @@ anything looks off. The version constant lives in `lib/constants.ts`
 
 | Command | Purpose |
 |---|---|
-| `npm run dev` | Start the app for daily use (http://localhost:3000) |
+| `npm run dev` | Start the app for development (http://localhost:3000) |
 | `npm run dev:lan` | Start reachable from other devices on the WiFi (HTTP) |
 | `npm run phone` | HTTPS for phones — camera scanning works (one-time cert warning) |
 | `npm run start:phone` | HTTPS for phones, production build |
@@ -182,11 +225,13 @@ anything looks off. The version constant lives in `lib/constants.ts`
 | `npm run db:studio` | Browse raw data in Prisma Studio (http://localhost:5555) |
 | `node scripts/clean-test-data.js` | Wipe test transactions/customers, keep products |
 | `node scripts/test-vat-qr.ts` | Run the deterministic bill-QR parser tests (plain node) |
-| `npm run test:e2e` | Playwright smoke: one full billing round-trip (sell → receipt → void) on a scratch dev server |
+| `npm run test:e2e` | Everyday shop smoke tests on a disposable database |
+| `npm run test:workflows` | Build once, then check all browser workflows with isolated large-list and recovery fixtures |
+| `npm run verify` | Core correctness, desktop compilation, production build, types and browser workflows |
 
 ## Troubleshooting
 
-- **"Table does not exist" or empty screens** → run `npm run db:push`.
+- **"Table does not exist" or empty screens** → run `npm run setup`.
 - **Weird Prisma errors after an update** → run `npm install` (regenerates the
   Prisma client), then restart.
 - **Slow first page load in dev** → normal; Next.js compiles each screen once.
