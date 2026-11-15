@@ -27,7 +27,7 @@ import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { StatusPill } from "@/components/status-pill";
-import { APP_LOCATION, APP_NAME } from "@/lib/constants";
+import { useShopProfile } from "@/components/shop-profile";
 import { formatDate, formatDateTime, formatQuantity, round2 } from "@/lib/format";
 import type { ProductCardData } from "@/lib/types";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
@@ -83,6 +83,7 @@ export default function ReorderClient({
   productSupplierMap?: Record<string, string>;
   onOrder: Record<string, number>;
 }) {
+  const shop = useShopProfile();
   const { lang, t } = useLanguage();
   const books = useBooksAction();
   const router = useRouter();
@@ -230,7 +231,7 @@ export default function ReorderClient({
   const supplierOptions = [...suppliers, ...addedSuppliers.filter((added) => !suppliers.some((supplier) => supplier.id === added.id))];
   const selectedSupplier = supplierOptions.find((supplier) => supplier.id === supplierId);
   const orderText = [
-    `${APP_NAME} · ${t("Purchase order", "खरिद अर्डर")} · ${formatDate(new Date())}`,
+    `${shop.name} · ${t("Purchase order", "खरिद अर्डर")} · ${formatDate(new Date())}`,
     ...(selectedSupplier ? [selectedSupplier.name] : []),
     ...orderItems.map((item, index) => `${index + 1}. ${item.p.name} — ${formatQuantity(item.suggest)} ${item.p.baseUnit}`),
   ].join("\n");
@@ -634,8 +635,8 @@ export default function ReorderClient({
           <div id="print-sheet" className="hidden font-sans text-black print:block">
             <div className="flex items-start justify-between border-b pb-4">
               <div>
-                <h1 className="text-xl font-bold tracking-tight">{APP_NAME}</h1>
-                <p className="text-xs text-gray-600">{APP_LOCATION}</p>
+                <h1 className="text-xl font-bold tracking-tight">{shop.name}</h1>
+                <p className="text-xs text-gray-600">{shop.address}</p>
                 <h2 className="mt-2 text-base font-bold">Stock Reorder Sheet (सामान अर्डर फारम)</h2>
               </div>
               <div className="text-right text-xs text-gray-600">
@@ -704,8 +705,8 @@ export default function ReorderClient({
           <div id="print-sheet" className="mx-auto hidden max-w-4xl bg-white p-8 font-sans text-black print:block">
             <div className="flex items-start justify-between border-b-2 border-black pb-4">
               <div>
-                <h1 className="text-xl font-bold tracking-tight">{APP_NAME}</h1>
-                <p className="text-xs text-gray-600">{APP_LOCATION}</p>
+                <h1 className="text-xl font-bold tracking-tight">{shop.name}</h1>
+                <p className="text-xs text-gray-600">{shop.address}</p>
                 <h2 className="mt-2 text-base font-bold">
                   Purchase Order — {printingGroup.supplierName}
                 </h2>

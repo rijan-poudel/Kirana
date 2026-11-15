@@ -15,7 +15,7 @@ function prepare(script, args = []) {
   }
 }
 prepare("scripts/db-push.mjs", ["--skip-generate"]);
-prepare("prisma/seed.js");
+if (process.env.KIRANA_E2E_SETUP !== "1") prepare("prisma/seed.js");
 if (process.env.KIRANA_E2E_LARGE_CATALOG === "1") {
   const { PrismaClient } = await import("@prisma/client");
   const prisma = new PrismaClient({ datasources: { db: { url: env.DATABASE_URL } } });

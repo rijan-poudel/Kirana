@@ -1,4 +1,6 @@
-import { APP_LOCATION, APP_NAME } from "@/lib/constants";
+"use client";
+
+import { useShopProfile } from "@/components/shop-profile";
 import { receiptLabel } from "@/lib/bill-number";
 import { formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { adToBs } from "@/lib/nepali-date";
@@ -23,6 +25,7 @@ export default function Receipt({
    *  customer can scan-to-pay at the till. */
   paymentQrDataUrl?: string | null;
 }) {
+  const shop = useShopProfile();
   const dueAmount = Math.max(data.totalAmount - data.paidAmount, 0);
   const advanceApplied = data.advanceApplied ?? 0;
   const received = Math.max(data.paidAmount - advanceApplied, 0);
@@ -35,8 +38,10 @@ export default function Receipt({
           <img src={data.logoUrl} alt="Logo" className="mx-auto max-h-12 max-w-[120px] object-contain" />
         </div>
       )}
-      <p className="text-center text-sm font-bold uppercase">{APP_NAME}</p>
-      <p className="text-center">{APP_LOCATION}</p>
+      <p className="text-center text-sm font-bold uppercase">{shop.name}</p>
+      <p className="text-center">{shop.address}</p>
+      {shop.phone && <p className="text-center">{shop.phone}</p>}
+      {shop.pan && <p className="text-center">PAN / VAT: {shop.pan}</p>}
       <p className="mt-1 text-center font-bold">
         {data.isPanBill ? "Tax Invoice (कर विजक)" : "Receipt"} #
         {receiptLabel(data.billNumber, data.id)}

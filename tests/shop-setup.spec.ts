@@ -1,0 +1,86 @@
+import { test, expect } from "@playwright/test";
+
+test.skip(process.env.KIRANA_E2E_SETUP !== "1", "Runs against a fresh disposable database with KIRANA_E2E_SETUP=1");
+
+test("fresh shop setup preserves a draft, previews branding and survives restart", async ({ page, browser }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "A little about your shop." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+  await page.getByLabel("Company / shop name").fill("Himalayan Mart");
+  await page.reload();
+  await expect(page.getByLabel("Company / shop name")).toHaveValue("Himalayan Mart");
+  await page.locator('#shop-logo').setInputFiles({ name: "bad.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg/>') });
+  await expect(page.getByRole("alert")).toContainText("Choose a PNG");
+  const logo = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 16;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#1e4d43";
+    ctx.fillRect(0, 0, 16, 16);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.locator('#shop-logo').setInputFiles({
+    name: "logo.png", mimeType: "image/png", buffer: Buffer.from(logo, "base64"),
+  });
+  await expect(page.getByAltText("Shop logo preview")).toBeVisible();
+  await page.getByRole("button", { name: "Preview my receipt", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Receipt preview", exact: true });
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText("Himalayan Mart");
+  await expect(preview.getByAltText("Shop logo preview")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(preview).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Preview my receipt", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("Shop address (optional)").fill("Gaindakot, Nepal");
+  await page.getByLabel("Phone (optional)").fill("9800000000");
+  await page.getByLabel("PAN / VAT number (optional)").fill("123456789");
+  await page.getByRole("radio", { name: "80 mm" }).check();
+  await expect(page.getByRole("complementary")).toContainText("123456789");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Put your name on every bill." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "unfinished setup" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "80 mm" })).toBeChecked();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("definition").filter({ hasText: "9800000000" })).toBeVisible();
+  await page.getByRole("button", { name: "Edit step 1: Your shop", exact: true }).click();
+  await expect(page.getByLabel("Company / shop name")).toHaveValue("Himalayan Mart");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Edit receipt details" }).click();
+  await expect(page.getByLabel("Phone (optional)")).toHaveValue("9800000000");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole("button", { name: "नेपाली", exact: true }).click();
+  await expect(page.getByRole("button", { name: "बिलको विवरण बदल्नुहोस्" })).toBeVisible();
+  await page.getByRole("button", { name: "मेरो बिल हेर्नुहोस्", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "बिलको पूर्वावलोकन", exact: true })).toContainText("नमुना बिल");
+  await page.getByRole("button", { name: "बन्द गर्नुहोस्", exact: true }).click();
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByRole("button", { name: "Finish setup" }).click();
+  await expect(page.getByRole("heading", { name: "Your shop is ready!" })).toBeVisible();
+  await page.getByRole("button", { name: "Open counter" }).click();
+  await expect(page.getByRole("heading", { name: "A little about your shop." })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Himalayan Mart Home" })).toBeVisible();
+  // New browser on the same shop should use its saved identity, not start setup again.
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(other.getByRole("link", { name: "Himalayan Mart Home" })).toBeVisible();
+  await expect(other.getByRole("heading", { name: "A little about your shop." })).toHaveCount(0);
+  await other.goto("/settings?section=shop");
+  await expect(other.getByLabel("Company / shop name")).toHaveValue("Himalayan Mart");
+  await expect(other.getByRole("complementary")).toContainText("9800000000");
+  await other.getByLabel("Company / shop name").fill("Himalayan Market");
+  await other.getByRole("button", { name: "Continue", exact: true }).click();
+  await other.getByRole("button", { name: "Continue", exact: true }).click();
+  await other.getByRole("button", { name: "Save shop details" }).click();
+  await expect(other.getByRole("heading", { name: "Shop details saved" })).toBeVisible();
+  await other.reload();
+  await expect(other.getByLabel("Company / shop name")).toHaveValue("Himalayan Market");
+  await expect(other.getByRole("link", { name: "Himalayan Market Home" })).toBeVisible();
+  await context.close();
+});

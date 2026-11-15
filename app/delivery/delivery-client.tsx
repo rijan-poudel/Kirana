@@ -10,6 +10,7 @@ import { formatNPR, formatDateTime } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
 import { cn, errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
+import { useShopProfile } from "@/components/shop-profile";
 import {
   updateDeliveryStatus,
   deleteDeliveryLog,
@@ -120,6 +121,7 @@ export default function DeliveryClient({
   customers: CustomerOption[];
   products: ProductCardData[];
 }) {
+  const shop = useShopProfile();
   const { t } = useLanguage();
   const router = useRouter();
   const books = useBooksAction();
@@ -514,7 +516,7 @@ export default function DeliveryClient({
                                     label: t("WhatsApp Driver Dispatch", "चालकलाई अर्डर WhatsApp"),
                                     icon: Share2,
                                     onClick: () => {
-                                      const link = whatsappLink(log.driverPhone, buildDeliveryDispatchText(log));
+                                      const link = whatsappLink(log.driverPhone, buildDeliveryDispatchText(log, shop));
                                       if (link) {
                                         window.open(link, "_blank");
                                       } else {
@@ -527,7 +529,7 @@ export default function DeliveryClient({
                                     icon: Copy,
                                     onClick: async () => {
                                       try {
-                                        await navigator.clipboard.writeText(buildDeliveryDispatchText(log));
+                                        await navigator.clipboard.writeText(buildDeliveryDispatchText(log, shop));
                                         toast.success(t("Dispatch note copied to clipboard", "अर्डर विवरण कपी भयो"));
                                       } catch {
                                         toast.error(t("Could not copy to clipboard", "कपी गर्न सकिएन"));
@@ -542,7 +544,7 @@ export default function DeliveryClient({
                                     label: t("WhatsApp Customer Notice", "ग्राहकलाई WhatsApp सूचना"),
                                     icon: MessageCircle,
                                     onClick: () => {
-                                      const link = whatsappLink(log.customerPhone, buildDeliveryCustomerNoticeText(log));
+                                      const link = whatsappLink(log.customerPhone, buildDeliveryCustomerNoticeText(log, shop));
                                       if (link) {
                                         window.open(link, "_blank");
                                       } else {
@@ -558,7 +560,7 @@ export default function DeliveryClient({
                                     label: t("Open in Google Maps", "Google नक्सामा हेर्नुहोस्"),
                                     icon: MapPin,
                                     onClick: () => {
-                                      const query = `${log.destinationClient || log.customerAddress || ""}, Gaindakot, Nepal`;
+                                      const query = log.destinationClient || log.customerAddress || shop.address;
                                       window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`, "_blank");
                                     },
                                   },

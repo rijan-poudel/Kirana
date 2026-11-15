@@ -1,3 +1,5 @@
+import { getShopSetup } from "@/lib/shop-profile-server";
+import { ShopSetup } from "@/components/shop-setup";
 import { Settings } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { getLang, tFor } from "@/lib/server-lang";
@@ -19,6 +21,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Shop settings" };
 
 const sections = [
+  { id: "shop", en: "Shop details", ne: "पसलको विवरण" },
   { id: "backups", en: "Backups", ne: "ब्याकअप" },
   { id: "updates", en: "Updates", ne: "अपडेट" },
   { id: "receipts", en: "Receipts & payment QR", ne: "बिल र भुक्तानी QR" },
@@ -35,10 +38,13 @@ export default async function SettingsPage({ searchParams }: {
   if (pinStatus.pinSet && !pinStatus.unlocked) return <PinLockScreen />;
 
   const t = tFor(lang);
-  const section = sections.find((item) => item.id === params.section) ?? sections[0];
+  const section = sections.find((item) => item.id === params.section) ?? sections.find((item) => item.id === "backups")!;
 
   let content;
   switch (section.id) {
+    case "shop":
+      content = <ShopSetup initial={(await getShopSetup()).profile} />;
+      break;
     case "updates":
       content = <DesktopUpdates />;
       break;

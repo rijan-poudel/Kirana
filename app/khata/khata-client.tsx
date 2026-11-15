@@ -28,6 +28,7 @@ import { Amount } from "@/components/ui/amount";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useLanguage } from "@/components/language";
+import { useShopProfile } from "@/components/shop-profile";
 import { deleteCustomer, setCustomerFavorite } from "@/actions/shop-actions";
 import { useBooksAction } from "@/components/use-books-action";
 import { cn } from "@/lib/utils";
@@ -42,6 +43,7 @@ const PAGE_SIZE = 60;
 export default function KhataClient({ customers }: { customers: CustomerOption[] }) {
   const router = useRouter();
   const books = useBooksAction();
+  const shop = useShopProfile();
   const { lang, t } = useLanguage();
 
   const [query, setQuery] = useState("");
@@ -195,7 +197,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
           <StatCard
             label={lang === "ne" ? "कुल ग्राहक दर्ता" : "Registered Customers"}
             value={`${customers.length} ${lang === "ne" ? "जना" : "Customers"}`}
-            subtitle={lang === "ne" ? "सक्रिय स्थानीय खाता" : "Active accounts in Gaindakot"}
+            subtitle={lang === "ne" ? "सक्रिय स्थानीय खाता" : "Active customer accounts"}
             icon={Users}
             variant="default"
           />
@@ -332,7 +334,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
                             label: lang === "ne" ? "WhatsApp ताकेता सन्देश" : "WhatsApp Balance Reminder",
                             icon: MessageCircle,
                             onClick: () => {
-                              const text = buildReminderText(c, lang);
+                              const text = buildReminderText(c, lang, shop);
                               const link = whatsappLink(c.phone, text);
                               if (link) {
                                 window.open(link, "_blank", "noopener,noreferrer");
@@ -350,7 +352,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
                             icon: Copy,
                             onClick: async () => {
                               try {
-                                await navigator.clipboard.writeText(buildReminderText(c, lang));
+                                await navigator.clipboard.writeText(buildReminderText(c, lang, shop));
                                 toast.success(lang === "ne" ? "सन्देश कपी भयो" : "Reminder copied to clipboard");
                               } catch {
                                 toast.error(lang === "ne" ? "कपी गर्न सकिएन" : "Failed to copy");

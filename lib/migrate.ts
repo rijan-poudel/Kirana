@@ -182,6 +182,13 @@ export function runPreFlightMigrations(
       }
     }
 
+    // Persist before seeding: starter products must not hide first-run setup.
+    if (isBrandNewDb) {
+      db.prepare(`INSERT INTO "AppSetting" ("key", "value", "updatedAt")
+        VALUES ('setupRequired', 'true', datetime('now'))
+        ON CONFLICT("key") DO NOTHING;`).run();
+    }
+
     // 6. If brand new database with 0 products, seed starter staple catalog
     try {
       const prodCountRow = db.prepare(`SELECT count(*) as cnt FROM "Product";`).get() as { cnt: number } | undefined;

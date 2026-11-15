@@ -29,6 +29,7 @@ import { getCustomerHistory } from "@/actions/shop-actions";
 import { buildReminderText, buildStatementText, whatsappLink } from "@/lib/statement";
 import { StatusPill } from "@/components/status-pill";
 import { useLanguage } from "@/components/language";
+import { useShopProfile } from "@/components/shop-profile";
 import { Amount } from "@/components/ui/amount";
 import StatementPrint from "./statement-print";
 
@@ -43,6 +44,7 @@ export function KhataHistoryDialog({
   onOpenPayment?: (c: CustomerOption) => void;
   onOpenPayout?: (c: CustomerOption) => void;
 }) {
+  const shop = useShopProfile();
   const { lang, t } = useLanguage();
   const [data, setData] = useState<CustomerHistoryData | null>(null);
   const [dataCustomerId, setDataCustomerId] = useState<string | null>(null);
@@ -78,7 +80,7 @@ export function KhataHistoryDialog({
 
   async function copyReminder() {
     try {
-      await navigator.clipboard.writeText(buildReminderText(customer!, lang));
+      await navigator.clipboard.writeText(buildReminderText(customer!, lang, shop));
       toast.success(t("Reminder message copied!", "सन्देश कपी भयो।"));
     } catch {
       toast.error(t("Could not copy the reminder. Try again.", "सन्देश कपी गर्न सकिएन। फेरि प्रयास गर्नुहोस्।"));
@@ -88,7 +90,7 @@ export function KhataHistoryDialog({
   async function copyStatement() {
     if (!currentData || loading || error) return;
     try {
-      await navigator.clipboard.writeText(buildStatementText(customer!, currentData.entries, currentData.totals));
+      await navigator.clipboard.writeText(buildStatementText(customer!, currentData.entries, currentData.totals, shop));
       toast.success(t("Statement summary copied.", "खाताको सारांश कपी भयो।"));
     } catch {
       toast.error(t("Could not copy the statement. Try again.", "खाता विवरण कपी गर्न सकिएन। फेरि प्रयास गर्नुहोस्।"));
@@ -97,7 +99,7 @@ export function KhataHistoryDialog({
 
   function openWhatsApp() {
     if (!customer) return;
-    const txt = buildReminderText(customer, lang);
+    const txt = buildReminderText(customer, lang, shop);
     const link = whatsappLink(customer.phone, txt);
     if (link) {
       window.open(link, "_blank", "noopener,noreferrer");

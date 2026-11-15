@@ -24,7 +24,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { useTheme } from "next-themes";
-import { APP_LOCATION, APP_NAME } from "@/lib/constants";
+import { useShopProfile } from "@/components/shop-profile";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
@@ -63,6 +63,7 @@ const GROUPS = [
 ] as const;
 
 export function CommandMenu() {
+  const shop = useShopProfile();
   const router = useRouter();
   const { lang, setLang, t } = useLanguage();
   const { setTheme, resolvedTheme } = useTheme();
@@ -90,7 +91,7 @@ export function CommandMenu() {
       <div className="flex items-center gap-2 border-b border-border px-4">
         <Search size={18} className="shrink-0 text-muted-foreground" />
         <Command.Input
-          placeholder={`${t("Go to a screen…", "स्क्रिन खोज्नुहोस्…")} (${APP_NAME})`}
+          placeholder={`${t("Go to a screen…", "स्क्रिन खोज्नुहोस्…")} (${shop.name})`}
           className="h-14 w-full bg-transparent text-base placeholder:text-muted-foreground focus:outline-none"
         />
         <kbd className="shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 text-xs font-bold text-muted-foreground">
@@ -181,7 +182,7 @@ export function CommandMenu() {
 
         <div className="flex items-center justify-between border-t border-border px-3.5 py-2.5">
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Store size={12} /> {APP_NAME} · {APP_LOCATION}
+            <Store size={12} /> {shop.name} · {shop.address}
           </span>
           <span className="text-xs font-medium text-muted-foreground">
             {t("Press 1–9 anywhere, or ↑↓ Enter", "जहाँबाट पनि 1–9 थिच्नुहोस्, वा ↑↓ Enter")}

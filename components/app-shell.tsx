@@ -38,7 +38,8 @@ import {
   Truck,
   Wifi,
 } from "lucide-react";
-import { APP_NAME, APP_VERSION } from "@/lib/constants";
+import { useShopProfile } from "@/components/shop-profile";
+import { APP_VERSION } from "@/lib/constants";
 import { isScanSoundOn, setScanSound, subscribeScanSound } from "@/lib/scan-sound";
 import { getStoreCleanDate, getStoreCurrentDateHeader } from "@/lib/nepali-date";
 import { cn } from "@/lib/utils";
@@ -100,6 +101,7 @@ function WorkflowMenu({ pathname }: { pathname: string }) {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const shop = useShopProfile();
   const pathname = usePathname();
   const router = useRouter();
   const { lang, setLang, t } = useLanguage();
@@ -266,17 +268,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               href="/"
               prefetch={true}
               className="group relative flex h-11 w-11 sm:h-10.5 sm:w-10.5 shrink-0 items-center justify-center rounded-2xl bg-brand text-accent shadow-xs transition-transform duration-100 hover:scale-[1.02] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              title={lang === "ne" ? "मिलन मासु तथा किराना" : "Milan Meat & Grocery"}
-              aria-label="Milan Meat & Grocery Home"
+              title={shop.name}
+              aria-label={`${shop.name} Home`}
             >
-              <Store className="h-5 w-5 transition-transform duration-150 group-hover:scale-105" />
+              {shop.logo ? <img src={shop.logo} alt="" className="size-9 rounded-xl bg-white object-contain" /> : <Store className="h-5 w-5 transition-transform duration-150 group-hover:scale-105" />}
             </Link>
-            <div className="hidden sm:flex flex-col min-w-0">
+            <div className="hidden sm:flex flex-col min-w-0 max-w-48">
               <span className="font-heading text-sm font-bold tracking-tight text-ink leading-tight truncate">
-                {lang === "ne" ? "मिलन मासु तथा किराना" : "Milan Meat & Grocery"}
+                {shop.name}
               </span>
               <span className="text-[11px] font-medium text-ink-muted leading-tight truncate">
-                {lang === "ne" ? "मासु तथा किराना स्टोर" : "Meat & Grocery Store"}
+                {shop.address || t("Your shop", "तपाईंको पसल")}
               </span>
             </div>
           </div>
@@ -373,10 +375,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </div>
                   <div className="min-w-0 flex-1">
                     <h4 className="font-heading text-sm font-bold tracking-tight text-ink truncate">
-                      {lang === "ne" ? "मिलन मासु तथा किराना" : "Milan Meat & Grocery"}
+                      {shop.name}
                     </h4>
                     <p className="text-xs font-medium text-ink-muted truncate">
-                      {lang === "ne" ? "मासु तथा किराना स्टोर" : "Meat & Grocery Store"}
+                      {shop.address || t("Your shop", "तपाईंको पसल")}
                     </p>
                     {mounted && cleanDate && (
                       <div className="flex items-center gap-1.5 mt-0.5 text-xs text-brand-ink font-semibold">

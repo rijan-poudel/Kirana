@@ -24,6 +24,11 @@ fs.mkdirSync(initMigrationDir, { recursive: true });
 fs.writeFileSync(
   path.join(initMigrationDir, "migration.sql"),
   `
+  CREATE TABLE "AppSetting" (
+    "key" TEXT PRIMARY KEY,
+    "value" TEXT NOT NULL,
+    "updatedAt" DATETIME NOT NULL
+  );
   CREATE TABLE "Product" (
     "id" TEXT PRIMARY KEY,
     "name" TEXT NOT NULL,
@@ -54,6 +59,7 @@ const colNames1 = cols1.map((c) => c.name);
 assert(colNames1.includes("id"));
 assert(colNames1.includes("name"));
 assert(colNames1.includes("barcode"));
+assert.strictEqual(db1.prepare(`SELECT value FROM AppSetting WHERE key='setupRequired'`).get()?.value, "true", "Fresh installs need onboarding even when a starter catalog is seeded");
 db1.close();
 console.log("   ✓ Fresh DB initialized with both migrations applied");
 

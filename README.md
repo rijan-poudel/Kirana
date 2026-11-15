@@ -20,6 +20,8 @@ npm run setup     # creates local settings and initializes the database
 npm run dev       # open http://localhost:3000
 ```
 
+On a new installation, Kirana opens a three-step setup: enter your company name and an optional logo, add address / phone / PAN details and receipt paper size, then review a live receipt preview. English and Nepali are available. Incomplete setup details and your current step stay in this browser as a draft; the final review includes shortcuts to edit your shop identity and receipt details. Completed steps can be reopened from the progress bar, and phones have a quick receipt-preview dialog; completed details are stored with the shop database and its backups. Existing shops keep working without being forced through setup. Edit branding anytime in **Shop settings → Shop details**.
+
 For a demo catalog, use `npm run setup -- --demo`. Demo seeding skips a database that already has products. Setup preserves existing settings and never resets your database; schema changes that could lose data stop for review.
 
 For faster daily use, build once and run production mode:
@@ -31,7 +33,7 @@ npm start
 
 Keep the same `DATABASE_URL` in `.env` for development and production. Relative SQLite paths resolve from `prisma/`; the default `file:./shop.db` means `prisma/shop.db`. Packaged desktop installs manage their own persistent data directory automatically.
 
-Full developer check: `npm run verify` runs the correctness suites, desktop compilation, production build, type check, and all supported workflow groups. `npm run test:workflows` runs just the browser workflows. Individual checks remain available as `npm run typecheck`, `npm test`, and `npm run test:e2e`. Browser checks require `npx playwright install chromium` once. Browser checks automatically start an isolated server on port 3317 with a disposable demo database; your shop records are never used.
+Full developer check: `npm run verify` runs the correctness suites, desktop compilation, production build, type check, and all supported workflow groups. `npm run test:workflows` runs just the browser workflows. The fresh-install browser check is `KIRANA_E2E_SETUP=1 npx playwright test tests/shop-setup.spec.ts`. Individual checks remain available as `npm run typecheck`, `npm test`, and `npm run test:e2e`. Browser checks require `npx playwright install chromium` once. Browser checks automatically start an isolated server on port 3317 with a disposable demo database; your shop records are never used.
 
 The workflow checks include automated accessibility checks in light and dark mode at phone and desktop widths, populated billing states, product entry, missing-page recovery, keyboard receipt access and reduced-motion behavior. Shared controls use theme tokens; `brand-ink` is the readable brand text color, while `brand` remains the filled-button color. Plain dropdowns use `NativeSelect` to retain the device's own picker with consistent focus and touch styling. Accessibility checks use a development-only dependency and add no application download cost.
 

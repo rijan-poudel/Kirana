@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { APP_LOCATION, APP_NAME } from "@/lib/constants";
+import { useShopProfile } from "@/components/shop-profile";
 import { formatDate, formatNPR, formatTime } from "@/lib/format";
 import { adToBs } from "@/lib/nepali-date";
 import type { ReportRowData } from "@/lib/types";
@@ -87,6 +87,7 @@ export default function DaySummaryPrint({ summary, rows }: { summary: DaySummary
 
 /** The printable sheet itself — plain black on white, A4. */
 function DaySummarySheet({ summary, rows }: { summary: DaySummaryData; rows: ReportRowData[] }) {
+  const shop = useShopProfile();
   const totals: [string, string][] = [
     ["Cash from sales", formatNPR(summary.cashFromSales)],
     ["Credit payments received", formatNPR(summary.creditPayments)],
@@ -101,8 +102,8 @@ function DaySummarySheet({ summary, rows }: { summary: DaySummaryData; rows: Rep
   return (
     <div className="font-sans text-black">
       <div className="flex items-baseline justify-between">
-        <h1 className="text-xl font-bold">{APP_NAME}</h1>
-        <p className="text-sm">{APP_LOCATION}</p>
+        <h1 className="text-xl font-bold">{shop.name}</h1>
+        <p className="text-sm">{shop.address}</p>
       </div>
       <p className="mt-1 text-lg font-bold">
         Day Summary (दैनिक हिसाब) — {(() => {

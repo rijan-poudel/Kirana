@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { APP_LOCATION, APP_NAME } from "@/lib/constants";
+import { useShopProfile } from "@/components/shop-profile";
 import { formatDate, formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { isMoneyIn, isMoneyMovement, isMoneyOut, isSaleType } from "@/lib/transaction-types";
 import type { CustomerOption, HistoryEntry } from "@/lib/types";
@@ -103,11 +103,12 @@ function StatementSheet({
 }) {
   const outstanding = round2(Math.max(customer.currentBalance, 0));
   const advance = round2(Math.max(-customer.currentBalance, 0));
+  const shop = useShopProfile();
   return (
     <div className="font-sans text-black">
       <div className="flex items-baseline justify-between">
-        <h1 className="text-xl font-bold">{APP_NAME}</h1>
-        <p className="text-sm">{APP_LOCATION}</p>
+        <h1 className="text-xl font-bold">{shop.name}</h1>
+        <p className="text-sm">{shop.address}</p>
       </div>
       <p className="mt-1 text-lg font-bold">Khata Statement — {customer.name}</p>
       <p className="text-xs">
@@ -208,7 +209,7 @@ function StatementSheet({
 
       <div className="mt-8 flex gap-8 text-xs">
         <p className="flex-1 border-t border-black pt-1">Customer signature</p>
-        <p className="flex-1 border-t border-black pt-1">For {APP_NAME}</p>
+        <p className="flex-1 border-t border-black pt-1">For {shop.name}</p>
       </div>
     </div>
   );

@@ -27,7 +27,7 @@ import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
 import type { ProductCardData } from "@/lib/types";
 import { formatNPR } from "@/lib/format";
 import { generateBarcodeSvg } from "@/lib/barcode-svg";
-import { APP_LOCATION, APP_NAME } from "@/lib/constants";
+import { useShopProfile } from "@/components/shop-profile";
 import { useLanguage } from "@/components/language";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +44,7 @@ export function BarcodeLabelsDialog({
   initialProductId?: string | null;
   onClose: () => void;
 }) {
+  const shop = useShopProfile();
   const { lang, t } = useLanguage();
   const [selectedIds, setSelectedIds] = useState<Record<string, number>>({});
   const [query, setQuery] = useState("");
@@ -341,8 +342,8 @@ export function BarcodeLabelsDialog({
                 Array.from({ length: count }).map((_, i) => (
                   <div key={`${product.id}-${i}`} className="label-card">
                     <div className="label-header">
-                      <span className="shop-name">{APP_NAME}</span>
-                      <span className="location">{APP_LOCATION}</span>
+                      <span className="shop-name">{shop.name}</span>
+                      <span className="location">{shop.address}</span>
                     </div>
                     <div className="product-title">{product.name}</div>
                     <div className="barcode-box">
@@ -378,13 +379,14 @@ function SingleLabelPreview({
   product: ProductCardData;
   preset: LabelPreset;
 }) {
+  const shop = useShopProfile();
   const code = product.barcode || product.id.slice(-8);
 
   return (
     <div className="border border-border shadow-xs rounded-xl p-2.5 bg-surface text-black font-sans select-none">
       <div className="flex justify-between items-center text-[10px] text-ink-muted border-b border-border/40 pb-1">
-        <span className="font-bold text-ink uppercase tracking-wider">{APP_NAME}</span>
-        <span>{APP_LOCATION}</span>
+        <span className="font-bold text-ink uppercase tracking-wider">{shop.name}</span>
+        <span>{shop.address}</span>
       </div>
       <div className="my-1.5">
         <p className="font-bold text-xs text-ink line-clamp-1">{product.name}</p>

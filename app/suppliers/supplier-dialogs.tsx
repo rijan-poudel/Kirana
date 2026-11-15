@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { FormField, parseOptionalNumber } from "@/components/form-field";
 import { useLanguage } from "@/components/language";
+import { useShopProfile } from "@/components/shop-profile";
 import { formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
 import { buildSupplierStatementText, whatsappLink } from "@/lib/statement";
@@ -329,6 +330,7 @@ export function SupplierDetailDialog({ supplier, onClose, run }: { supplier: Sup
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const shop = useShopProfile();
   const { t } = useLanguage();
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
@@ -440,7 +442,8 @@ export function SupplierDetailDialog({ supplier, onClose, run }: { supplier: Sup
                     detail?.purchases ?? [],
                     detail?.payments ?? [],
                     detail?.lifetimeBought ?? supplier.totalBought,
-                    detail?.lifetimePaid ?? 0
+                    detail?.lifetimePaid ?? 0,
+                  shop
                   );
                   const link = whatsappLink(supplier.phone, text);
                   if (link) window.open(link, "_blank");
@@ -460,7 +463,8 @@ export function SupplierDetailDialog({ supplier, onClose, run }: { supplier: Sup
                   detail?.purchases ?? [],
                   detail?.payments ?? [],
                   detail?.lifetimeBought ?? supplier.totalBought,
-                  detail?.lifetimePaid ?? 0
+                  detail?.lifetimePaid ?? 0,
+                  shop
                 );
                 Promise.resolve().then(() => navigator.clipboard.writeText(text)).then(() => {
                   toast.success(t("Statement copied to clipboard!", "विवरण कपी भयो।"));
