@@ -155,7 +155,7 @@ export function ShopSetup({ initial, firstRun = false, onComplete }: { initial: 
           </li>)}
         </ol>}
         <div className="grid items-start gap-5 lg:grid-cols-[1.2fr_0.8fr] lg:gap-6">
-          <form onSubmit={submit} aria-busy={saving || uploading} className="min-w-0 space-y-5 rounded-2xl border border-border bg-surface p-4 sm:p-6">
+          <form onSubmit={submit} aria-busy={saving || uploading} className="surface-card min-w-0 space-y-5 p-4 sm:p-6">
             {draftRestored && <p role="status" className="rounded-xl border border-border bg-brand-soft p-3 text-sm text-brand-ink">{t("Welcome back. Your unfinished setup has been restored.", "फेरि स्वागत छ। अधुरो सेटअप पुनः ल्याइएको छ।")}</p>}
             <div><h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none">{[t("Shop details", "तपाईंको पसलको परिचय।"), t("Receipt details", "हरेक बिलमा आफ्नो परिचय।"), t("Review setup", "सबै ठीक छ। सुरु गरौँ?")][step]}</h1><p className="mt-3 text-sm leading-relaxed text-ink-muted">{[t("Start with your company name. Everything else is optional, and you can edit it later.", "कम्पनीको नाम राख्नुहोस्। अरू विवरण ऐच्छिक हुन् र पछि बदल्न सकिन्छ।"), t("Add the details customers should see on their receipt.", "ग्राहकको बिलमा देखिने विवरण राख्नुहोस्।"), t("Check your preview, then open your counter. Your details are saved on the shop computer.", "पूर्वावलोकन जाँचेर काउन्टर खोल्नुहोस्। विवरण यस पसलको कम्प्युटरमा सुरक्षित हुन्छ।")][step]}</p></div>
             {(!firstRun || step === 0) && <>

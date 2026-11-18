@@ -18,7 +18,7 @@ test("supplier-linked products reorder in cartons and receive against the saved 
   await product.getByRole("combobox", { name: "Pack name", exact: true }).fill("Carton");
   await product.getByLabel("packet in one Carton", { exact: true }).fill("12");
   await product.getByLabel("Number of Carton", { exact: true }).fill("0");
-  await product.getByLabel("Extra packet packs", { exact: true }).fill("1");
+  await product.getByLabel("Extra loose packet", { exact: true }).fill("1");
   await product.getByLabel("Cost of 1 Carton (Rs.)", { exact: true }).fill("600");
   await product.getByLabel("Selling price for 1 packet (Rs.)", { exact: true }).fill("75");
   await product.getByRole("button", { name: "Save Product", exact: true }).click();
@@ -55,7 +55,7 @@ test("supplier-linked products reorder in cartons and receive against the saved 
   await expect(order).toContainText("Ordered 2 Carton (24 packet)");
   await order.getByRole("link", { name: "Receive invoice", exact: true }).click();
   const receipt = page.getByRole("dialog", { name: "Record a purchase bill", exact: true });
-  await expect(receipt.getByRole("combobox", { name: "Unit", exact: true })).toHaveValue("Carton");
+  await expect(receipt.getByRole("combobox", { name: "Buying pack", exact: true })).toHaveValue("Carton");
   await receipt.getByLabel("Quantity", { exact: true }).fill("1");
   await receipt.getByLabel("Supplier bill number", { exact: true }).fill("PACK-ORDER-001");
   await receipt.getByLabel("Total cost for this item (Rs.)", { exact: true }).fill("600");

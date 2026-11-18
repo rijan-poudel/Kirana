@@ -13,7 +13,7 @@ jobs:
     name: Build macOS (Apple Silicon)
     runs-on: macos-latest
     env:
-      DATABASE_URL: "file:./prisma/shop.db"
+      DATABASE_URL: "file:./shop.db"
 
     steps:
       - name: Checkout Code
@@ -74,7 +74,7 @@ jobs:
     name: Build Windows (x64)
     runs-on: windows-latest
     env:
-      DATABASE_URL: "file:./prisma/shop.db"
+      DATABASE_URL: "file:./shop.db"
 
     steps:
       - name: Checkout Code

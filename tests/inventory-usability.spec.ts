@@ -7,8 +7,9 @@ test("phone stock cards show selling prices and recover from an empty search", a
   await page.goto("/inventory");
   const stock = page.getByRole("list", { name: "Product stock", exact: true });
   const eggs = stock.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Eggs", exact: true }) });
-  await expect(eggs).toContainText("RetailRs. 18.00");
-  await expect(eggs).toContainText("WholesaleRs. 16.00");
+  await expect(eggs).toContainText("Selling price");
+  await expect(eggs).toContainText("Rs. 192.00");
+  await expect(eggs).toContainText("/ Dozen");
   const search = page.getByRole("searchbox", { name: "Search stock", exact: true });
   await search.fill("nonexistent item 456789");
   await expect(page.getByText("No matching products", { exact: true })).toBeVisible();
@@ -20,15 +21,14 @@ test("phone stock cards show selling prices and recover from an empty search", a
 });
 
 test("screen shortcuts stay inside an open delivery form", async ({ page }) => {
-  await page.goto("/inventory");
-  await page.getByRole("button", { name: "Receive delivery", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Receive a delivery", exact: true });
+  await page.goto("/bills?record=1");
+  const dialog = page.getByRole("dialog", { name: "Record a purchase bill", exact: true });
   const close = dialog.getByRole("button", { name: "Close", exact: true }).last();
   await close.focus();
   await close.press("2");
   // Navigation digits are intentionally delayed to distinguish scanner streams.
   await page.waitForTimeout(250);
-  await expect(page).toHaveURL(/\/inventory$/);
+  await expect(page).toHaveURL(/\/bills\?record=1$/);
   await expect(dialog).toBeVisible();
 });
 
@@ -53,7 +53,7 @@ test("large catalogs render in batches while search reaches the whole catalog", 
 
 test("scanner-like key streams do not navigate, while an isolated shortcut still works", async ({ page }) => {
   await page.goto("/inventory");
-  await page.getByRole("button", { name: "Receive delivery", exact: true }).focus();
+  await page.getByRole("button", { name: "Add product", exact: true }).focus();
   await page.keyboard.type("2xyz", { delay: 10 });
   await page.waitForTimeout(250);
   await expect(page).toHaveURL(/\/inventory$/);
@@ -122,7 +122,7 @@ test("count scanner and save shortcuts stay out of the profile dialog", async ({
   const search = page.getByRole("textbox", { name: "Find a product to count" });
   await search.fill("9800000000017");
   await search.press("Enter");
-  await expect(page.getByRole("textbox", { name: "Counted quantity for Salt (1kg Packet)", exact: true })).toHaveValue("1");
+  await expect(page.getByRole("textbox", { name: "Counted quantity for Salt (1kg Packet)", exact: true })).toHaveValue("24");
   await page.getByRole("button", { name: /Profile and quick settings/i }).click();
   const profile = page.getByRole("dialog");
   const sound = profile.getByRole("button", { name: /Toggle scan sound/i });
@@ -133,5 +133,5 @@ test("count scanner and save shortcuts stay out of the profile dialog", async ({
   await expect(page.getByRole("dialog", { name: "Review stock count", exact: true })).toBeHidden();
   await page.keyboard.press("Escape");
   await search.fill("Salt (1kg Packet)");
-  await expect(page.getByRole("textbox", { name: "Counted quantity for Salt (1kg Packet)", exact: true })).toHaveValue("1");
+  await expect(page.getByRole("textbox", { name: "Counted quantity for Salt (1kg Packet)", exact: true })).toHaveValue("24");
 });

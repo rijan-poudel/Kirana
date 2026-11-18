@@ -45,7 +45,11 @@ export function ChoiceInput({ id, value, onChange, options, label, placeholder, 
         onChange(next);
         const input = document.getElementById(id);
         const nextField = input?.closest("form")?.querySelector<HTMLElement>(`[data-after-choice="${id}"]`);
-        if (nextField) requestAnimationFrame(() => nextField.focus());
+        if (input && nextField) requestAnimationFrame(() => {
+          // A cashier may have already moved to another field before this
+          // frame runs. Never pull their typing back into the pack size.
+          if (input.isConnected && nextField.isConnected && document.activeElement === input) nextField.focus();
+        });
       }}
     >
       <Combobox.InputGroup className="relative">

@@ -60,7 +60,7 @@ test("More opens a bottom sheet, returns focus, and closes after choosing a dest
 test("checkout sits above the tabs and typing makes room for the phone keyboard", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Add one pcs of Eggs", exact: true }).click();
+  await page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true }).click();
   const checkout = page.getByRole("button", { name: /View Bill & Checkout/ });
   await expect(checkout).toBeEnabled();
   const nav = page.locator(".mobile-bottom-nav");

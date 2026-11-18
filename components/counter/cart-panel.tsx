@@ -244,7 +244,7 @@ export function CartPanel({
 
   if (readOnly) {
     return (
-      <section aria-label={lang === "ne" ? "बिल" : "Bill"} className="flex max-h-[36dvh] min-h-0 flex-col gap-3 rounded-[22px] border border-border bg-surface p-3 md:h-full md:max-h-none md:p-4">
+      <section aria-label={lang === "ne" ? "बिल" : "Bill"} className="surface-card flex max-h-[36dvh] min-h-0 flex-col gap-3 p-3 md:h-full md:max-h-none md:p-4">
         <h2 className="shrink-0 font-heading font-bold text-ink">{lang === "ne" ? "बिल" : "Bill"}</h2>
         {cart.length > 0 ? (
           <>
@@ -276,7 +276,7 @@ export function CartPanel({
   return (
     <div
       className={cn(
-        "flex h-full flex-col justify-between rounded-[22px] border border-border bg-surface shadow-xs min-h-0 overflow-hidden",
+        "surface-card flex h-full flex-col justify-between min-h-0 overflow-hidden",
         className
       )}
     >
@@ -386,10 +386,10 @@ export function CartPanel({
                 lineItemRefs.current[lineKey] = el;
               }}
               className={cn(
-                "group relative flex flex-col gap-1.5 rounded-[16px] border p-2.5 transition-all duration-150 bg-surface",
+                "group relative flex flex-col gap-2 border-b border-border-subtle px-1 py-2.5 transition-colors duration-150",
                 isHighlighted
-                  ? "border-accent ring-2 ring-accent/30 bg-accent/5 shadow-2xs"
-                  : "border-border hover:border-brand/30"
+                  ? "bg-brand-soft"
+                  : "bg-surface"
               )}
             >
               {/* Line Header: S.No, Name & Remove button */}
@@ -425,7 +425,7 @@ export function CartPanel({
               </div>
 
               {/* Line Controls: Unit, High-Precision Stepper, Rate, Total */}
-              <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-border/40 pt-1.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
                 {/* Unit Selector */}
                 {options.length > 1 ? (
                   <NativeSelect
@@ -520,7 +520,10 @@ export function CartPanel({
                 <Amount value={lineTotal} size="md" color="brand" weight="bold" />
               </div>
               {quote && (
-                <div data-price-details className="space-y-1 border-t border-border pt-1.5 text-xs">
+                <div data-price-details className="space-y-1 text-xs">
+                  {quote.issue && <p role="status" className="text-danger">{quote.issue}</p>}
+                  <details>
+                  <summary className="cursor-pointer py-1 font-medium text-ink-muted hover:text-ink">{lang === "ne" ? "मूल्य विवरण" : "Price details"}</summary>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <button
                       type="button"
@@ -544,7 +547,6 @@ export function CartPanel({
                     )}
                     {quote.floorRate !== null && <span className="text-ink-muted">Minimum {formatNPR(quote.floorRate)}</span>}
                   </div>
-                  {quote.issue && <p className="text-danger">{quote.issue}</p>}
                   {line.suggestionExpired && <p className="text-ink-muted">The previous suggestion expired. The normal price is selected.</p>}
                   {line.quote && pricingReady && candidate !== null && !suggestionSafe && <p className="text-ink-muted">Suggestion unavailable with the current bill prices and discount.</p>}
                   {line.priceSelection?.kind === "manual" && (
@@ -557,6 +559,7 @@ export function CartPanel({
                       onChange={(event) => onUpdateRate(line.productId, line.unitName, line.rate, { kind: "manual", reason: event.target.value })}
                     />
                   )}
+                  </details>
                 </div>
               )}
             </div>
@@ -736,7 +739,7 @@ export function CartPanel({
             <span className="font-heading text-sm font-bold text-ink">
               {lang === "ne" ? "कुल रकम (Payable):" : "Grand Total:"}
             </span>
-            <Amount value={netAmount} size="xl" color="brand" weight="bold" animated />
+            <Amount value={netAmount} size="2xl" color="default" weight="semibold" />
           </div>
         </div>
 
@@ -756,7 +759,7 @@ export function CartPanel({
               F2
             </span>
           </div>
-          <Amount value={netAmount} size="md" color="default" className="text-brand-foreground" />
+          <Amount value={netAmount} size="md" color="default" className="text-accent-foreground" />
         </Button>
 
         {/* Subtle Hotkeys Helper Strip */}

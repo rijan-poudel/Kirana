@@ -68,25 +68,17 @@ export function SubNav({ items }: { items: SubNavItem[] }) {
 }
 
 export function InventorySubNav() {
+  const planning = usePathname().startsWith("/reorder");
   return (
     <SubNav
       items={[
         { href: "/inventory", labelEn: "View stock", labelNe: "सामान तथा मौज्दात" },
         { href: "/inventory/history", labelEn: "Stock history", labelNe: "स्टक इतिहास" },
         { href: "/count", labelEn: "Count stock", labelNe: "भौतिक गणना" },
-        { href: "/reorder", labelEn: "Plan a reorder", labelNe: "पुनः अर्डर पाना" },
-        { href: "/reorder/orders", labelEn: "Supplier orders", labelNe: "सप्लायर अर्डर" },
-      ]}
-    />
-  );
-}
-
-export function SuppliersSubNav() {
-  return (
-    <SubNav
-      items={[
-        { href: "/suppliers", labelEn: "Manage suppliers", labelNe: "सप्लायर तथा खरिद" },
-        { href: "/bills", labelEn: "Purchase bills", labelNe: "खरिद बिल तथा भ्याट" },
+        ...(planning ? [
+          { href: "/reorder", labelEn: "Plan a reorder", labelNe: "पुनः अर्डर पाना" },
+          { href: "/reorder/orders", labelEn: "Supplier orders", labelNe: "सप्लायर अर्डर" },
+        ] : []),
       ]}
     />
   );

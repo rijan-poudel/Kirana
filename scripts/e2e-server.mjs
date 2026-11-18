@@ -16,6 +16,19 @@ function prepare(script, args = []) {
 }
 prepare("scripts/db-push.mjs", ["--skip-generate"]);
 if (process.env.KIRANA_E2E_SETUP !== "1") prepare("prisma/seed.js");
+if (process.env.KIRANA_E2E_SETUP !== "1") {
+  // Several browser suites sell the same seeded staples repeatedly while
+  // sharing one disposable database. Keep those fixtures stocked without
+  // changing the catalogue a real shop starts with.
+  const { PrismaClient } = await import("@prisma/client");
+  const prisma = new PrismaClient({ datasources: { db: { url: env.DATABASE_URL } } });
+  try {
+    await prisma.product.updateMany({
+      where: { name: { in: ["Salt (1kg Packet)", "Eggs"] } },
+      data: { stockQuantity: 6000 },
+    });
+  } finally { await prisma.$disconnect(); }
+}
 if (process.env.KIRANA_E2E_LARGE_CATALOG === "1") {
   const { PrismaClient } = await import("@prisma/client");
   const prisma = new PrismaClient({ datasources: { db: { url: env.DATABASE_URL } } });

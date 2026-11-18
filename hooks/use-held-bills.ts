@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CartDiscountState, PriceMode, ProductCardData } from "@/lib/types";
-import { cartLineTotal, type CartLine } from "@/hooks/use-cart";
-import { round2 } from "@/lib/format";
+import type { CartLine } from "@/hooks/use-cart";
+import { heldBillTotal, restoreHeldBillDrafts } from "@/lib/held-bill-draft";
+import { restoreCartDraft } from "@/lib/cart-draft";
+import { toast } from "sonner";
 
 export interface HeldBill {
   id: string;
@@ -21,35 +23,72 @@ const STORAGE_KEY = "milan_held_bills";
 
 export function useHeldBills(products: ProductCardData[]) {
   const [heldBills, setHeldBills] = useState<HeldBill[]>([]);
-  const [hydrated, setHydrated] = useState(false);
+  const latest = useRef<HeldBill[]>([]);
+  const hydrated = useRef(false);
 
-  // Restore on mount
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          setHeldBills(parsed);
-        }
-      }
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const restored = restoreHeldBillDrafts(raw, () => {
+        try { localStorage.setItem(`${STORAGE_KEY}-damaged`, raw!); } catch {}
+        queueMicrotask(() => toast.warning("Check held bills / थाँती बिल जाँच्नुहोस्", {
+          id: "held-bill-recovery", duration: Infinity, closeButton: true,
+          description: "Damaged held bills could not be restored. Their original draft was kept where storage is available. केही थाँती बिल फर्काउन सकिएन।",
+        }));
+      });
+      latest.current = restored;
+      setHeldBills(restored);
     } catch {
-    } finally {
-      setHydrated(true);
+      queueMicrotask(() => toast.error("Could not load held bills / थाँती बिल खोल्न सकिएन", { id: "held-bill-storage" }));
+      return;
     }
+    hydrated.current = true;
   }, []);
 
-  // Save changes
-  useEffect(() => {
-    if (!hydrated) return;
+  // Complete storage first. Callers may clear or replace the active bill only
+  // after this succeeds. The ref also keeps rapid actions on the latest list.
+  function save(next: HeldBill[]): boolean {
+    if (!hydrated.current) {
+      toast.error("Held bills are unavailable. Try again. / थाँती बिल उपलब्ध छैन। फेरि प्रयास गर्नुहोस्।", { id: "held-bill-storage" });
+      return false;
+    }
     try {
-      if (heldBills.length === 0) {
-        localStorage.removeItem(STORAGE_KEY);
-      } else {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(heldBills));
-      }
-    } catch {}
-  }, [heldBills, hydrated]);
+      if (next.length === 0) localStorage.removeItem(STORAGE_KEY);
+      else localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      toast.error("Could not save held bills / थाँती बिल सुरक्षित गर्न सकिएन", {
+        id: "held-bill-storage", duration: Infinity, closeButton: true,
+        description: "Your current bill has not been switched or cleared. Please try again. चालु बिल फेरिएको वा हटाइएको छैन। फेरि प्रयास गर्नुहोस्।",
+      });
+      return false;
+    }
+    latest.current = next;
+    setHeldBills(next);
+    return true;
+  }
+
+  function makeHeldBill(
+    cart: CartLine[], mode: PriceMode, customerId?: string | null, discount?: CartDiscountState | null,
+  ): HeldBill | null {
+    if (cart.length === 0) return null;
+    let damaged = false;
+    const snapshot = restoreCartDraft(JSON.stringify(cart), () => { damaged = true; });
+    if (damaged) return null;
+    let highestValue = -1;
+    let topName = "General Bill";
+    for (const line of snapshot) {
+      const product = products.find((item) => item.id === line.productId);
+      const value = line.quantity * line.rate;
+      if (value > highestValue && product) { highestValue = value; topName = product.name; }
+    }
+    const activeDiscount = discount && discount.type !== "none" && discount.value > 0 ? { ...discount } : null;
+    const total = heldBillTotal(snapshot, activeDiscount);
+    if (!Number.isFinite(total)) return null;
+    return {
+      id: "held_" + Date.now().toString(36) + crypto.getRandomValues(new Uint32Array(2)).join("_"),
+      label: topName, mode, cart: snapshot, total, heldAt: Date.now(), customerId, discount: activeDiscount,
+    };
+  }
 
   function holdCurrentBill(
     cart: CartLine[],
@@ -57,63 +96,33 @@ export function useHeldBills(products: ProductCardData[]) {
     customerId?: string | null,
     discount?: CartDiscountState | null
   ): HeldBill | null {
-    if (cart.length === 0) return null;
-
-    // Pick the most expensive line to name the bill
-    let highestValue = -1;
-    let topName = "General Bill";
-
-    for (const line of cart) {
-      const prod = products.find((p) => p.id === line.productId);
-      const val = line.quantity * line.rate;
-      if (val > highestValue && prod) {
-        highestValue = val;
-        topName = prod.name;
-      }
-    }
-
-    const grossTotal = round2(
-      cart.reduce((sum, line) => sum + cartLineTotal(line), 0)
-    );
-    const activeDiscount =
-      discount && discount.type !== "none" && discount.value > 0 ? discount : null;
-    const discountAmount = activeDiscount
-      ? Math.min(
-          grossTotal,
-          activeDiscount.type === "percent"
-            ? round2((grossTotal * activeDiscount.value) / 100)
-            : round2(activeDiscount.value)
-        )
-      : 0;
-
-    const newHeld: HeldBill = {
-      id: "held_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      label: topName,
-      mode,
-      cart: [...cart],
-      total: round2(grossTotal - discountAmount),
-      heldAt: Date.now(),
-      customerId,
-      discount: activeDiscount,
-    };
-
-    setHeldBills((prev) => [newHeld, ...prev]);
-    return newHeld;
+    const bill = makeHeldBill(cart, mode, customerId, discount);
+    if (!bill || !save([bill, ...latest.current])) return null;
+    return bill;
   }
 
-  function restoreHeldBill(heldId: string): HeldBill | undefined {
-    const bill = heldBills.find((b) => b.id === heldId);
+  function restoreHeldBill(heldId: string, current?: {
+    cart: CartLine[]; mode: PriceMode; customerId?: string | null; discount?: CartDiscountState | null;
+  }): HeldBill | undefined {
+    const bill = latest.current.find((item) => item.id === heldId);
     if (!bill) return undefined;
-    setHeldBills((prev) => prev.filter((b) => b.id !== heldId));
+    const remaining = latest.current.filter((item) => item.id !== heldId);
+    if (current?.cart.length) {
+      const parked = makeHeldBill(current.cart, current.mode, current.customerId, current.discount);
+      if (!parked) return undefined;
+      remaining.unshift(parked);
+    }
+    // Switching bills is one storage write, including parking the current one.
+    if (!save(remaining)) return undefined;
     return bill;
   }
 
   function removeHeldBill(heldId: string) {
-    setHeldBills((prev) => prev.filter((b) => b.id !== heldId));
+    save(latest.current.filter((bill) => bill.id !== heldId));
   }
 
   function clearAllHeld() {
-    setHeldBills([]);
+    save([]);
   }
 
   return {

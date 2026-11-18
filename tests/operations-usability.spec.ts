@@ -93,6 +93,7 @@ test("on-demand dispatch and purchase forms preserve drafts after closing", asyn
   await expect(dispatch.getByLabel("Driver name *", { exact: true })).toHaveValue("Draft driver check");
   await dispatch.getByRole("button", { name: "Close", exact: true }).first().click();
   await page.goto("/bills");
+  await page.getByText("Purchase totals & photo storage", { exact: true }).click();
   await page.getByRole("button", { name: "File bill only", exact: true }).click();
   const bill = page.getByRole("dialog", { name: "New bill", exact: true });
   await bill.getByLabel("Vendor (bill from)", { exact: true }).fill("Draft supplier check");

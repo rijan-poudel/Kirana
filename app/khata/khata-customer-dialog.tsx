@@ -2,7 +2,7 @@
 
 import type { BooksAction } from "@/components/use-books-action";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -50,7 +50,10 @@ function EntryForm({
   const { name, phone, address, creditLimitStr } = draft.value;
   const [saving, setSaving] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const [resetTick, setResetTick] = useState(0);
   const [errors, setErrors] = useState<Partial<Record<"name" | "phone" | "limit", string>>>({});
+  // Focus after React commits the cleared draft, not on the old render.
+  useEffect(() => { if (resetTick > 0) nameInputRef.current?.focus(); }, [resetTick]);
 
   async function saveCustomer(keepOpen = false) {
     if (saving || !target) return;
@@ -80,9 +83,8 @@ function EntryForm({
         { what: t("Saving customer details", "ग्राहक विवरण सुरक्षित"), onDone: () => {
           draft.clear(initial);
           toast.success(target.mode === "new" ? t(`${input.name} added to khata.`, `${input.name} खातामा थपियो।`) : t("Customer updated.", "ग्राहक विवरण अद्यावधिक भयो।"));
-          onSaved();
-          if (!keepOpen) onClose();
-          else requestAnimationFrame(() => nameInputRef.current?.focus());
+          if (keepOpen) setResetTick((tick) => tick + 1);
+          else { onSaved(); onClose(); }
         } },
       );
       if (!result.ok) {

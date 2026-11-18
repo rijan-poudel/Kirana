@@ -35,7 +35,7 @@ export default async function ClosingPage() {
         icon={<CalendarClock size={22} />}
       />
       <div className="space-y-4">
-        <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+        <section className="surface-card p-4 sm:p-5">
           <h2 className="font-heading text-lg font-bold">{t("1. Count the drawer", "१. दराजको नगद गन्नुहोस्")}</h2>
           <p className="mt-1 text-sm text-ink-muted">
             {shift
@@ -46,7 +46,7 @@ export default async function ClosingPage() {
         </section>
 
         {last && (
-          <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+          <section className="surface-card p-4 sm:p-5">
             <h2 className="font-heading text-lg font-bold">{t("Last closed shift", "अन्तिम बन्द सिफ्ट")}</h2>
             <p className="mt-1 text-sm text-ink-muted">
               {last.cashierName}{last.closedAt && ` · ${formatDateTime(last.closedAt.toISOString())}`}
@@ -57,7 +57,7 @@ export default async function ClosingPage() {
                 { label: t("Counted cash", "गनिएको नगद"), amount: last.countedCash },
                 { label: t("Difference", "फरक"), amount: last.variance },
               ].map(({ label, amount }) => (
-                <div key={label} className="rounded-lg bg-surface-muted p-3">
+                <div key={label} className="py-2 tabular-nums">
                   <dt className="text-xs text-ink-muted">{label}</dt>
                   <dd className="mt-1 font-semibold">{amount == null ? "—" : formatNPR(amount)}</dd>
                 </div>
@@ -71,7 +71,7 @@ export default async function ClosingPage() {
           </section>
         )}
 
-        <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+        <section className="surface-card p-4 sm:p-5">
           <h2 className="font-heading text-lg font-bold">{t("2. Review the day’s report", "२. दिनको रिपोर्ट हेर्नुहोस्")}</h2>
           <p className="mt-1 text-sm text-ink-muted">
             {t("See sales and payment totals, or print the closing summary for your records.", "बिक्री र भुक्तानीको जम्मा हेर्नुहोस् वा रेकर्डका लागि बन्दी सारांश छाप्नुहोस्।")}

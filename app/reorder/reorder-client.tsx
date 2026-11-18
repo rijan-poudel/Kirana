@@ -301,7 +301,7 @@ export default function ReorderClient({
             <Truck size={14} /> {t("View supplier orders", "सप्लायर अर्डर हेर्नुहोस्")}
           </Link>
         ) : (
-          <Button size="sm" variant="outline" onClick={() => router.push(`/inventory?receive=${encodeURIComponent(product.id)}&returnTo=/reorder`)}>
+          <Button size="sm" variant="outline" onClick={() => router.push(`/bills?record=1&product=${encodeURIComponent(product.id)}&from=reorder`)}>
             <PackagePlus size={14} /> {t("Receive stock", "स्टक थप्नुहोस्")}
           </Button>
         )}
@@ -344,7 +344,7 @@ export default function ReorderClient({
         subtitle={
           lang === "ne"
             ? "कम स्टक भएका सामान र आपूर्तिकर्ता अनुसार WhatsApp अर्डर सूची।"
-            : "Review low stock, choose what to order, and track it until it arrives."
+            : "Use this if you want to plan orders in advance. When goods arrive, record the supplier bill in Purchases."
         }
         icon={<Boxes className="h-5 w-5 text-brand-ink" />}
         actions={

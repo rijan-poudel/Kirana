@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -18,7 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -46,9 +47,21 @@ import { calendarDateKey, formatCalendarDate } from "@/lib/calendar-date";
 import { cn, errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { parseVatQr, type VatQrFields } from "@/lib/vat-qr";
-import type { BillData } from "@/lib/types";
+import type { BillData, ProductCardData, SupplierOption } from "@/lib/types";
 const BillReviewDialog = dynamic(() => import("./bill-review-dialog"));
 const ScanBillDialog = dynamic(() => import("./scan-bill-dialog"));
+
+const ReceiveDeliveryDialog = dynamic(() => import("../inventory/receive-delivery-dialog").then((module) => module.ReceiveDeliveryDialog));
+
+type ReceiptContext = {
+  products: ProductCardData[];
+  suppliers: SupplierOption[];
+  initialProduct?: ProductCardData;
+  initialQuantity?: number;
+  initialUnit?: string;
+  returnHref: string;
+  order?: import("../inventory/receive-delivery-dialog").ReceiptOrder;
+};
 
 type ReviewState =
   | { mode: "create"; fields: VatQrFields | null; raw: string | null; photoFile: File | null }
@@ -72,11 +85,15 @@ export default function BillsClient({
   vendors,
   photoStats,
   initialBill,
+  receipt,
+  unavailableOrder,
 }: {
   bills: BillData[];
   vendors: string[];
   photoStats: { count: number; bytes: number };
   initialBill: string | null;
+  receipt?: ReceiptContext;
+  unavailableOrder?: boolean;
 }) {
   const { t } = useLanguage();
   const router = useRouter();
@@ -226,25 +243,21 @@ export default function BillsClient({
       <PageHeader
         title={t("Purchase bills", "खरिद बिल")}
         icon={<ReceiptText size={22} />}
-        subtitle={t("Receive goods with a supplier bill, or file a bill for reference. Bills filed alone do not change stock.", "सप्लायरको बिल QR स्क्यान गरेर वा विवरण लेखेर दर्ता गर्नुहोस्।")}
-        actions={
-          <>
-            <Button onClick={() => router.push("/inventory?purchase=1")}>{t("Record purchase & stock", "खरिद र स्टक दर्ता")}</Button>
-            <Button variant="outline" onClick={() => setScanOpen(true)}>
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
-                <ScanLine className="h-3.5 w-3.5" />
-              </span>
-              <span>{t("Scan bill QR", "बिलको QR स्क्यान")}</span>
-            </Button>
-            <Button variant="outline" onClick={() => setReview({ mode: "create", fields: null, raw: null, photoFile: null })}>
-              <FileText className="h-3.5 w-3.5" />
-              <span>{t("File bill only", "बिल आफैँ लेख्नुहोस्")}</span>
-            </Button>
-          </>
-        }
+        subtitle={t("Enter the supplier bill and the goods that arrived. Saving adds them to Stock.", "सप्लायरको बिल र आएको सामान लेख्नुहोस्। सुरक्षित गर्दा स्टक थपिन्छ।")}
+        actions={<Link href="/bills?record=1" prefetch={false} className={buttonVariants()}>
+          {t("Record purchase", "खरिद दर्ता")}
+        </Link>}
       />
+      {unavailableOrder && <p role="status" className="text-sm text-ink-muted">This order is no longer open. Check Supplier orders to see what was received.</p>}
 
       <SummaryDisclosure label={t("Purchase totals & photo storage", "खरिद जम्मा र फोटो भण्डारण")}>
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="text-sm text-ink-muted">{t("Already received these goods? File the bill without changing stock.", "सामान स्टकमा चढाइसक्नुभएको छ? स्टक नबदली बिल मात्र राख्नुहोस्।")}</span>
+          <Button size="sm" variant="secondary" onClick={() => setReview({ mode: "create", fields: null, raw: null, photoFile: null })}>
+            <FileText />{t("File bill only", "बिल मात्र राख्नुहोस्")}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setScanOpen(true)}>{t("Scan for filing", "राख्न स्क्यान गर्नुहोस्")}</Button>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
             label="Input VAT (13%)"
@@ -471,6 +484,12 @@ export default function BillsClient({
         </Button>
       </div>}
 
+      {receipt && <ReceiveDeliveryDialog
+        key={receipt.order?.id ?? receipt.initialProduct?.id ?? "purchase"}
+        {...receipt}
+        onClose={() => router.replace(receipt.returnHref)}
+        onSaved={() => router.refresh()}
+      />}
       {scanOpen && <ScanBillDialog open onOpenChange={setScanOpen} onCaptured={handleQrCaptured} />}
 
       {review && (

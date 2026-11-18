@@ -4,10 +4,10 @@ test.use({ serviceWorkers: "block" });
 
 test("suppliers and purchase bills share navigation, including the purchase shortcut", async ({ page }) => {
   await page.goto("/suppliers");
-  const navigation = page.getByRole("navigation", { name: "Secondary navigation", exact: true });
-  await expect(navigation.getByRole("link", { name: "Manage suppliers", exact: true })).toHaveAttribute("aria-current", "page");
-  await navigation.getByRole("link", { name: "Purchase bills", exact: true }).click();
-  await expect(navigation.getByRole("link", { name: "Purchase bills", exact: true })).toHaveAttribute("aria-current", "page");
+  const navigation = page.getByRole("navigation", { name: "Shop navigation", exact: true });
+  await expect(navigation.getByRole("link", { name: "Suppliers", exact: true })).toHaveAttribute("aria-current", "page");
+  await navigation.getByRole("link", { name: "Purchases", exact: true }).click();
+  await expect(navigation.getByRole("link", { name: "Purchases", exact: true })).toHaveAttribute("aria-current", "page");
   await page.goto("/");
   await page.getByRole("button", { name: "Profile and quick settings", exact: true }).focus();
   await page.keyboard.press("7");
@@ -37,6 +37,9 @@ test("record a supplier purchase, then sell whole packs", async ({ page }, testI
   await page.screenshot({ path: testInfo.outputPath("purchase-desktop.png"), fullPage: true });
   await purchase.getByRole("button", { name: "Save purchase & receive stock", exact: true }).click();
   await expect(purchase).toBeHidden();
+  await expect(page).toHaveURL(/\/bills$/);
+  await expect(page.getByRole("row").filter({ hasText: "QA-001" })).toContainText("Stock received");
+  await page.goto("/inventory");
   await page.getByRole("searchbox", { name: "Search stock", exact: true }).fill("KitKat QA packet");
   const row = page.getByRole("row").filter({ hasText: "KitKat QA packet" });
   await expect(row).toContainText("Wholesale QA supplier");
@@ -59,12 +62,28 @@ test("record a supplier purchase, then sell whole packs", async ({ page }, testI
   await page.goto("/inventory");
   await page.getByRole("searchbox", { name: "Search stock", exact: true }).fill("KitKat QA packet");
   await expect(page.getByRole("row").filter({ hasText: "KitKat QA packet" })).toContainText("11");
-  await page.getByRole("row").filter({ hasText: "KitKat QA packet" }).getByRole("button", { name: "Receive stock", exact: true }).click();
+  await expect(row.getByRole("button", { name: "Receive stock", exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "Record purchase", exact: true }).click();
+  await expect(page).toHaveURL(/\/bills\?record=1$/);
   const receiving = page.getByRole("dialog", { name: "Record a purchase bill", exact: true });
-  await expect(receiving.getByRole("combobox", { name: "Product 1", exact: true })).toHaveValue("KitKat QA packet");
-  await expect(receiving.getByRole("combobox", { name: "Choose supplier", exact: true })).toHaveValue("Wholesale QA supplier");
-  await expect(receiving.getByRole("textbox", { name: "Supplier bill number", exact: true })).toHaveValue("");
-  await receiving.getByRole("button", { name: "Close", exact: true }).last().click();
+  await receiving.getByRole("combobox", { name: "Choose supplier", exact: true }).fill("Wholesale QA supplier");
+  await page.getByRole("option", { name: "Wholesale QA supplier", exact: false }).first().click();
+  await receiving.getByLabel("Supplier bill number", { exact: true }).fill("QA-002");
+  await receiving.getByRole("combobox", { name: "Product 1", exact: true }).fill("KitKat QA packet");
+  await receiving.getByLabel("Quantity", { exact: true }).fill("2");
+  await receiving.getByRole("combobox", { name: "Costs on invoice", exact: true }).selectOption("pack");
+  await receiving.getByLabel("Cost per buying pack (Rs.)", { exact: true }).fill("80");
+  const selling = receiving.getByLabel("Selling price per packet (Rs.)", { exact: true });
+  await expect(selling).toHaveAttribute("placeholder", "75");
+  await expect(receiving.getByText(/below this delivery’s cost/)).toBeVisible();
+  await selling.fill("100");
+  await receiving.getByRole("button", { name: "Save purchase & receive stock", exact: true }).click();
+  await expect(receiving).toBeHidden();
+  await expect(page.getByRole("row").filter({ hasText: "QA-002" })).toContainText("160.00");
+  await page.goto("/inventory");
+  await page.getByRole("searchbox", { name: "Search stock", exact: true }).fill("KitKat QA packet");
+  await expect(row).toContainText("13 packet");
+  await expect(row).toContainText("100.00");
   expect(errors).toEqual([]);
 });
 
@@ -188,7 +207,14 @@ for (const width of [390, 1366]) {
     await dialog.getByRole("button", { name: "Save Product", exact: true }).click();
     await expect(dialog).toBeHidden();
     await page.goto("/bills");
-    await expect(page.getByRole("button", { name: "Record purchase & stock", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Record purchase", exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "Record purchase", exact: true }).click();
+    const purchase = page.getByRole("dialog", { name: "Record a purchase bill", exact: true });
+    await expect(purchase).toBeVisible();
+    await expect(purchase.getByRole("button", { name: "Save purchase & receive stock", exact: true })).toBeInViewport();
+    expect(await purchase.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`purchase-${width}.png`), animations: "disabled" });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(errors).toEqual([]);
   });

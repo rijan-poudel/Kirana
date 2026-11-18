@@ -916,6 +916,11 @@ export async function receiveStock(
 
         if (landedCost > 0 && !(Number(raw.costTotal) > 0)) throw new Error("Enter the purchase price alongside additional landed costs.");
 
+        const sellingPrice = raw.sellingPrice === undefined ? undefined : round2(raw.sellingPrice);
+        if (sellingPrice !== undefined && (!Number.isFinite(sellingPrice) || sellingPrice <= 0)) {
+          throw new Error(`Enter a positive selling price for ${displayName}.`);
+        }
+
         if (raw.productId) {
           const product = await tx.product.findUnique({ where: { id: raw.productId }, include: { units: true } });
           if (!product) throw new Error(`“${displayName}” is no longer in the catalog.`);
@@ -951,6 +956,28 @@ export async function receiveStock(
           const movementNote = costEstimate
             ? [note, `Stock cost estimated at ${formatNPR(product.costPrice)} per ${product.baseUnit}. Purchase cost not entered.`].filter(Boolean).join(" · ")
             : stockCostNote(note, landedCost);
+
+          if (sellingPrice !== undefined) {
+            const sellingUnit = sellingUnits(product).find((unit) => unit.name === raw.sellingUnitName);
+            if (!sellingUnit || sellingUnit.factor !== raw.sellingUnitFactor) {
+              throw new Error(`The selling pack for ${product.name} changed. Reopen the purchase form and check its price.`);
+            }
+            const oldPrice = catalogSellingRate(product, sellingUnit.name);
+            if (oldPrice !== sellingPrice) {
+              const priceData = { wholesalePrice: sellingPrice, retailPrice: sellingPrice };
+              if (sellingUnit.name === product.baseUnit) {
+                await tx.product.update({ where: { id: product.id }, data: priceData });
+              } else {
+                await tx.productUnit.update({
+                  where: { productId_name: { productId: product.id, name: sellingUnit.name } }, data: priceData,
+                });
+              }
+              await tx.auditLog.create({ data: {
+                action: "price_change",
+                summary: `${product.name} · ${sellingUnit.name}: ${formatNPR(oldPrice)} → ${formatNPR(sellingPrice)} on purchase ${supplierBillNo ?? billNumber ?? ""}`,
+              } });
+            }
+          }
 
           await tx.product.update({
             where: { id: product.id },
@@ -994,9 +1021,9 @@ export async function receiveStock(
         } else {
           const name = (raw.name ?? "").trim();
           if (!name) throw new Error("Every received item needs a name.");
-          const retailPrice = round2(Number(raw.retailPrice ?? 0));
+          const retailPrice = sellingPrice ?? round2(Number(raw.retailPrice ?? 0));
           if (!Number.isFinite(retailPrice) || retailPrice < 0) {
-            throw new Error(`Enter a retail price for “${name}”.`);
+            throw new Error(`Enter a selling price for “${name}”.`);
           }
           if (sharedExp && sharedMfg && sharedExp < sharedMfg) {
             throw new Error(`Expiry cannot be before the manufacturing date for “${name}”.`);
@@ -1010,11 +1037,23 @@ export async function receiveStock(
           // just what this lot cost per base unit. Without this it kept the
           // schema default of 0 and every sale of it reported pure profit.
           const newCost = round2(rawNewCost);
-          const unitCost = newCost > 0 ? weightedStockCost(0, 0, quantity, round2(newCost + landedCost)) : 0;
-
           const baseUnit = (raw.baseUnit || "packet").trim().toLowerCase() || "packet";
+          const buyingPackSize = raw.buyingPackSize ?? 1;
+          const buyingUnit = buyingPackSize === 1 ? baseUnit : (raw.unitName ?? "").trim();
           if (isPieceUnit(baseUnit)) throw new Error("Choose a packet, box or carton as the stock unit. Individual pieces are not recorded.");
-          if (requiresWholeQuantity(baseUnit) && !Number.isSafeInteger(quantity)) throw new Error(`Enter a whole number of ${baseUnit} for ${name}.`);
+          if (!Number.isSafeInteger(buyingPackSize) || buyingPackSize < 1 ||
+              !buyingUnit || (buyingPackSize > 1 && (isPieceUnit(buyingUnit) || buyingUnit.toLowerCase() === baseUnit))) {
+            throw new Error(`Check the buying pack and the number of ${baseUnit} in it for ${name}.`);
+          }
+          if (requiresWholeQuantity(buyingUnit) && !Number.isSafeInteger(quantity)) {
+            throw new Error(`Enter a whole number of ${buyingUnit} packs for ${name}.`);
+          }
+          const stockReceived = round2(quantity * buyingPackSize);
+          if (!Number.isFinite(stockReceived) || stockReceived <= 0 ||
+              (requiresWholeQuantity(baseUnit) && !Number.isSafeInteger(stockReceived))) {
+            throw new Error(`Enter a valid stock quantity for ${name}.`);
+          }
+          const unitCost = newCost > 0 ? weightedStockCost(0, 0, stockReceived, round2(newCost + landedCost)) : 0;
           await tx.product.create({
             data: {
               name,
@@ -1027,15 +1066,16 @@ export async function receiveStock(
               wholesalePrice: retailPrice,
               costPrice: unitCost,
               lowStockAt: 10,
-              stockQuantity: quantity,
+              stockQuantity: stockReceived,
+              units: buyingPackSize > 1 ? { create: { name: buyingUnit, factor: buyingPackSize } } : undefined,
               manufacturingDate: sharedMfg,
               expiryDate: sharedExp,
               stockMoves: {
                 create: {
-                  delta: quantity,
+                  delta: stockReceived,
                   reason: "PURCHASE",
                   note: stockCostNote(note, landedCost),
-                  unitName: baseUnit,
+                  unitName: buyingUnit,
                   quantity,
                   supplierId: moveSupplierId,
                   supplierBillNo: moveBillNo,
@@ -1046,7 +1086,7 @@ export async function receiveStock(
               },
             },
           });
-          received += quantity;
+          received += stockReceived;
           newProducts += 1;
           payableAdded += costTotalFor(moveSupplierId, raw.costTotal) ?? 0;
         }

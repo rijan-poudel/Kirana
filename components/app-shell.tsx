@@ -10,7 +10,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { MobileNavigation } from "@/components/mobile-navigation";
 import { MAIN_NAV_ITEMS, WORKFLOW_GROUPS, isNavActive } from "@/components/navigation-items";
 import { pillControl } from "@/lib/pill-styles";
-import { InventorySubNav, SuppliersSubNav } from "@/components/sub-nav";
+import { InventorySubNav } from "@/components/sub-nav";
 import { usePathname, useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -60,7 +60,7 @@ const ShiftDialog = dynamic(() => import("@/components/shifts/shift-dialog").the
 
 function WorkflowMenu({ pathname }: { pathname: string }) {
   const { t } = useLanguage();
-  const active = !isNavActive(MAIN_NAV_ITEMS[2], pathname) &&
+  const active = !MAIN_NAV_ITEMS.some(item => isNavActive(item, pathname)) &&
     WORKFLOW_GROUPS.some((group) => group.links.some((item) => item.href === pathname));
 
   return (
@@ -80,7 +80,7 @@ function WorkflowMenu({ pathname }: { pathname: string }) {
           <DropdownMenuGroup key={group.label}>
             {index > 0 && <DropdownMenuSeparator />}
             <DropdownMenuLabel>{t(group.label, group.labelNe)}</DropdownMenuLabel>
-            {group.links.map(({ href, label, labelNe, icon: Icon }) => (
+            {group.links.filter(link => !MAIN_NAV_ITEMS.some(item => item.href === link.href)).map(({ href, label, labelNe, icon: Icon }) => (
               <DropdownMenuItem
                 key={href}
                 render={<Link href={href} prefetch={false} aria-current={pathname === href ? "page" : undefined} />}
@@ -269,7 +269,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               {shop.logo ? <img src={shop.logo} alt="" className="size-9 rounded-xl bg-white object-contain" /> : <Store className="h-5 w-5 transition-transform duration-150 group-hover:scale-105" />}
             </Link>
-            <div className="hidden sm:flex flex-col min-w-0 max-w-48">
+            <div className="flex flex-col min-w-0 max-w-32 sm:max-w-48 lg:hidden xl:flex">
               <span className="font-heading text-sm font-bold tracking-tight text-ink leading-tight truncate">
                 {shop.name}
               </span>
@@ -287,8 +287,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Barcode className="size-6" aria-hidden="true" />
             </Link>
             {/* Desktop Nav Items (Clean, Instant, Tactile) */}
-            <nav aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="hidden lg:flex items-center gap-1.5 xl:gap-2 min-w-0">
-              {MAIN_NAV_ITEMS.slice(0, 3).map((item) => {
+            <nav aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="hidden lg:flex items-center gap-0.5 min-w-0 rounded-full bg-surface p-1">
+              {MAIN_NAV_ITEMS.map((item) => {
                 const active = isNavActive(item, pathname);
                 const Icon = item.icon;
                 return (
@@ -301,11 +301,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       "group relative flex items-center gap-2 transition-colors duration-100 ease-out shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring select-none cursor-pointer",
                       pillControl,
                       active
-                        ? "bg-brand text-brand-foreground shadow-xs"
-                        : "text-ink-muted hover:bg-surface/90 hover:text-ink active:scale-[0.96] active:bg-brand/15"
+                        ? "bg-accent text-accent-foreground"
+                        : "text-ink-muted hover:bg-surface-muted hover:text-ink"
                     )}
                   >
-                    <Icon className={cn("h-4 w-4 shrink-0 transition-colors", active ? "text-accent" : "text-ink-muted group-hover:text-ink")} />
+                    <Icon aria-hidden="true" className="size-5 shrink-0" />
                     {/* Devanagari reads smaller than Latin at equal px — bump it
                         so both languages sit at the same optical size, and keep
                         pills nowrap so switching never reflows the bar. */}
@@ -321,7 +321,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       className={cn(
                         "hidden 2xl:flex h-5 w-5 items-center justify-center rounded-full text-xs font-mono font-semibold",
                         active
-                          ? "bg-black/15 text-brand-foreground"
+                          ? "bg-black/10 text-accent-foreground"
                           : "bg-surface-muted text-ink-muted group-hover:bg-surface"
                       )}
                     >
@@ -706,14 +706,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <div
           className={cn(
-            "surface-card pt-3 sm:pt-4",
+            "pt-2 sm:pt-3",
             isCounter
-              ? "px-2.5 pb-2.5 sm:px-3.5 sm:pb-3.5 md:flex md:h-full md:min-h-0 md:flex-col md:overflow-hidden shadow-xs"
-              : "min-h-[calc(100vh-120px)] px-4 pb-4 sm:px-7 sm:pb-7"
+              ? "pb-2 md:flex md:h-full md:min-h-0 md:flex-col md:overflow-hidden"
+              : "min-h-[calc(100vh-120px)] pb-4 sm:pb-7"
           )}
         >
           {isNavActive(MAIN_NAV_ITEMS[2], pathname) && <InventorySubNav />}
-          {(pathname === "/suppliers" || pathname === "/bills") && <SuppliersSubNav />}
           {children}
         </div>
       </main>

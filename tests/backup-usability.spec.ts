@@ -47,13 +47,23 @@ test("database and full downloads are valid files and never leave page progress 
 
 test("saving a snapshot disables conflicting controls and ignores duplicate clicks", async ({ page }) => {
   await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  // Wait for React hydration so the duplicate-click handler is attached.
+  await page.waitForFunction(() => {
+    const save = Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Save backup");
+    return Boolean(save && Object.keys(save).some((key) => key.startsWith("__reactFiber$")));
+  });
+  const verifyResponse = page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/settings"));
   await page.getByRole("button", { name: "Check backup", exact: true }).first().click();
+  await verifyResponse;
   await expect(page.getByRole("status").filter({ hasText: "Last database check passed" })).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   let saves = 0;
-  await page.route("**/settings", async (route) => {
-    if (route.request().method() === "POST") {
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST" && request.url().includes("/settings")) {
       saves += 1;
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 1500));
     }
     await route.continue();
   });
@@ -62,7 +72,7 @@ test("saving a snapshot disables conflicting controls and ignores duplicate clic
     save?.click();
     save?.click();
   });
-  await expect(page.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled({ timeout: 5000 });
   await expect(page.getByRole("button", { name: "Restore", exact: true }).first()).toBeDisabled();
   await expect(page.getByRole("button", { name: "Download database", exact: true })).toHaveAttribute("aria-disabled", "true");
   await expect(page.getByRole("button", { name: "Save backup", exact: true })).toBeEnabled();

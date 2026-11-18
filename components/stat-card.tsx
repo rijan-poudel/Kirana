@@ -11,65 +11,9 @@ export type StatCardVariant =
   | "info"
   | "wholesale";
 
-const VARIANT_STYLES: Record<
-  StatCardVariant,
-  {
-    bg: string;
-    border: string;
-    iconBg: string;
-    iconText: string;
-    valueText: string;
-  }
-> = {
-  default: {
-    bg: "bg-surface",
-    border: "border-border",
-    iconBg: "bg-surface-muted text-ink-muted",
-    iconText: "text-ink-muted",
-    valueText: "text-ink",
-  },
-  brand: {
-    bg: "bg-brand-soft/40 ",
-    border: "border-brand/20",
-    iconBg: "bg-brand text-accent",
-    iconText: "text-accent",
-    valueText: "text-ink ",
-  },
-  success: {
-    bg: "bg-status-success-bg/40 ",
-    border: "border-status-success-border/60",
-    iconBg: "bg-status-success-bg text-status-success-text",
-    iconText: "text-status-success-text",
-    valueText: "text-status-success-text",
-  },
-  warning: {
-    bg: "bg-status-warning-bg/40 ",
-    border: "border-status-warning-border/60",
-    iconBg: "bg-status-warning-bg text-status-warning-text",
-    iconText: "text-status-warning-text",
-    valueText: "text-status-warning-text",
-  },
-  danger: {
-    bg: "bg-status-danger-bg/40 ",
-    border: "border-status-danger-border/60",
-    iconBg: "bg-status-danger-bg text-status-danger-text",
-    iconText: "text-status-danger-text",
-    valueText: "text-status-danger-text",
-  },
-  info: {
-    bg: "bg-status-info-bg/40 ",
-    border: "border-status-info-border/60",
-    iconBg: "bg-status-info-bg text-status-info-text",
-    iconText: "text-status-info-text",
-    valueText: "text-status-info-text",
-  },
-  wholesale: {
-    bg: "bg-status-wholesale-bg/40 ",
-    border: "border-status-wholesale-border/60",
-    iconBg: "bg-status-wholesale-bg text-status-wholesale-text",
-    iconText: "text-status-wholesale-text",
-    valueText: "text-status-wholesale-text",
-  },
+const iconTone: Record<StatCardVariant, string> = {
+  default: "text-ink-muted", brand: "text-brand-ink", success: "text-success",
+  warning: "text-warning", danger: "text-danger", info: "text-info", wholesale: "text-ink-muted",
 };
 
 export function StatCard({
@@ -96,8 +40,6 @@ export function StatCard({
   className?: string;
   onClick?: () => void;
 }) {
-  const styles = VARIANT_STYLES[variant];
-
   return (
     <div
       onClick={onClick}
@@ -114,37 +56,28 @@ export function StatCard({
           : undefined
       }
       className={cn(
-        "group relative flex flex-col justify-between rounded-[22px] border p-4.5 sm:p-5 transition-all duration-150 hover:shadow-xs",
-        onClick && "cursor-pointer select-none active:scale-[0.99]",
-        styles.bg,
-        styles.border,
+        "relative flex min-w-0 flex-col justify-between rounded-2xl bg-surface-muted p-4",
+        onClick && "cursor-pointer hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1 min-w-0 flex-1">
-          <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase truncate">
+          <p className="text-sm font-medium text-ink-muted">
             {label}
           </p>
-          <div className={cn("text-xl sm:text-2xl font-bold tracking-tight whitespace-nowrap truncate", styles.valueText)}>
+          <div className="text-xl font-semibold tracking-tight tabular-nums text-ink sm:text-2xl">
             {value}
           </div>
         </div>
 
         {Icon && (
-          <div
-            className={cn(
-              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-xs transition-transform duration-150 group-hover:scale-105",
-              styles.iconBg
-            )}
-          >
-            <Icon className="h-5 w-5" />
-          </div>
+          <Icon aria-hidden="true" className={cn("size-5 shrink-0", iconTone[variant])} />
         )}
       </div>
 
       {(subtitle || trend || actions) && (
-        <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/40 pt-2.5 text-xs text-ink-muted">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
           <div className="flex items-center gap-2">
             {trend && (
               <span

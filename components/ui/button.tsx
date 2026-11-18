@@ -5,25 +5,20 @@ import { pressFeedback } from "@/lib/pill-styles"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  [pressFeedback, "group/button inline-flex shrink-0 items-center justify-center rounded-lg border bg-clip-padding text-sm font-semibold whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 cursor-pointer"],
+  [pressFeedback, "group/button inline-flex shrink-0 items-center justify-center rounded-full text-sm font-semibold whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-2 aria-invalid:ring-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 cursor-pointer"],
   {
     variants: {
       variant: {
-        /* Primary CTA: Dark brand green pill with white text + optional lime badge */
         default:
-          "border-transparent bg-brand text-brand-foreground shadow-xs hover:bg-brand-hover hover:shadow-sm",
-        /* Accent CTA: Lime pill with dark-green text */
+          "bg-accent text-accent-foreground hover:bg-accent-hover",
         accent:
-          "border-transparent bg-accent text-accent-foreground shadow-xs hover:bg-accent-hover hover:shadow-sm font-bold",
+          "bg-accent text-accent-foreground hover:bg-accent-hover",
         /* Secondary: Soft gray pill */
         secondary:
           "border-transparent bg-surface-muted text-ink hover:bg-border/70",
         /* Outline: Crisp bordered pill */
         outline:
-          "border-border bg-surface text-ink hover:border-brand/40 hover:bg-surface-muted aria-expanded:bg-surface-muted",
-        /* Wholesale mode CTA: Royal indigo pill */
-        wholesale:
-          "border-status-wholesale-border bg-status-wholesale-bg text-status-wholesale-text hover:bg-status-wholesale-bg/80",
+          "border border-control-border bg-surface text-ink hover:border-brand hover:bg-surface-muted aria-expanded:bg-surface-muted",
         ghost:
           "border-transparent text-ink hover:bg-surface-muted aria-expanded:bg-surface-muted",
         destructive:

@@ -27,12 +27,12 @@ export function PageHeader({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3.5">
           {icon && (
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand-ink   shadow-xs">
+            <span aria-hidden="true" className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface text-brand-ink sm:flex">
               {icon}
             </span>
           )}
           <div className="min-w-0">
-            <h1 className="font-heading text-2xl font-bold tracking-tight text-ink sm:text-[26px]">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">
               {title}
             </h1>
             {subtitle && (

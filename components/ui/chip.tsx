@@ -16,9 +16,9 @@ const chipVariants = cva(
   {
     variants: {
       pressed: {
-        true: "border-transparent bg-brand text-brand-foreground shadow-xs",
+        true: "bg-brand-soft text-brand-ink",
         false:
-          "border-border bg-surface text-ink-muted hover:border-brand/40 hover:bg-surface-muted hover:text-ink",
+          "bg-surface-muted text-ink-muted hover:bg-border hover:text-ink",
       },
       tone: {
         brand: "",

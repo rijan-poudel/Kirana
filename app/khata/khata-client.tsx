@@ -205,7 +205,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
       </SummaryDisclosure>
 
       {/* ── SEARCH & FILTER CONTROLS ── */}
-      <div className="flex flex-col gap-3 rounded-[24px] border border-border bg-surface p-3 sm:p-4 shadow-2xs">
+      <div className="surface-card flex flex-col gap-3 p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Search Input */}
           <div className="relative flex-1 min-w-[240px]">
@@ -284,9 +284,9 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
           )}
         </EmptyState>
       ) : (
-        <ul aria-label={t("Customer accounts", "ग्राहक खाताहरू")} className="space-y-2">
+        <ul aria-label={t("Customer accounts", "ग्राहक खाताहरू")} className="surface-card divide-y divide-border-subtle px-4">
           {visibleCustomers.map((c) => (
-            <li key={c.id} className="grid min-w-0 items-center gap-3 rounded-xl border border-border bg-surface p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:p-4">
+            <li key={c.id} className="grid min-w-0 items-center gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:py-4">
               <div className="min-w-0">
                 <h2 className="flex min-w-0 items-center gap-1.5 font-semibold text-ink [overflow-wrap:anywhere]">
                   {c.name}
@@ -310,7 +310,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2 sm:justify-end sm:border-0 sm:pt-0">
-                <Button size="sm" variant="outline" onClick={() => c.currentBalance < 0 ? setPayoutTarget(c) : setPaymentTarget(c)}>
+                <Button size="sm" variant="secondary" onClick={() => c.currentBalance < 0 ? setPayoutTarget(c) : setPaymentTarget(c)}>
                   {c.currentBalance > 0 ? t("Record payment", "भुक्तानी दाखिला") : c.currentBalance < 0 ? t("Refund advance", "अग्रिम फिर्ता") : t("Add advance", "अग्रिम दाखिला")}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setHistoryTarget(c)}>

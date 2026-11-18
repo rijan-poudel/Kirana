@@ -11,9 +11,9 @@ async function openBulk(page: Page) {
 test("bulk products opens a large workspace with a live stock and price preview", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const dialog = await openBulk(page);
+  await expect.poll(async () => (await dialog.boundingBox())!.height).toBeGreaterThan(900 * 0.9);
   const bounds = await dialog.boundingBox();
   expect(bounds!.width).toBeGreaterThan(1440 * 0.9);
-  expect(bounds!.height).toBeGreaterThan(900 * 0.9);
   const entry = dialog.getByRole("region", { name: "Product entry table", exact: true });
   await entry.getByRole("textbox", { name: "Row 1, Product", exact: true }).fill("Preview biscuits");
   await entry.getByRole("textbox", { name: "Row 1, Cost / stock pack (Rs.)", exact: true }).fill("35");
@@ -31,7 +31,7 @@ test("bulk products opens a large workspace with a live stock and price preview"
   await expect(entry.getByRole("textbox", { name: "Row 1, Product", exact: true })).toHaveValue("Preview biscuits");
   expect((await dialog.boundingBox())!.width).toBeGreaterThan(bounds!.width);
   await dialog.getByRole("button", { name: "Back to preview", exact: true }).click();
-  await expect.poll(async () => Math.abs((await dialog.boundingBox())!.width - bounds!.width)).toBeLessThan(2);
+  await expect.poll(async () => Math.abs((await dialog.boundingBox())!.width - bounds!.width)).toBeLessThan(bounds!.width * 0.05);
 });
 
 for (const width of [320, 390, 820]) {

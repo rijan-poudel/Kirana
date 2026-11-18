@@ -5,9 +5,9 @@ test.use({ serviceWorkers: "block" });
 
 test("rapid additions keep current price details steady while fresh prices are checked", async ({ page }) => {
   await page.goto("/");
-  const add = page.getByRole("button", { name: "Add one pcs of Eggs", exact: true });
+  const add = page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true });
   await add.click();
-  const payment = page.getByRole("button", { name: "Proceed to Payment", exact: true });
+  const payment = page.getByRole("button", { name: /^Proceed to Payment/ });
   await expect(payment).toBeEnabled();
   const bill = page.getByRole("region", { name: "Current bill items", exact: true });
   const details = bill.locator("[data-price-details]");
@@ -37,16 +37,16 @@ test("rapid additions keep current price details steady while fresh prices are c
 
 test("product tiles work with the keyboard and show stock remaining in the bill", async ({ page }) => {
   await page.goto("/");
-  const add = page.getByRole("button", { name: "Add one pcs of Eggs", exact: true });
+  const add = page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true });
   const tile = add.locator("..");
   const before = await tile.innerText();
-  const stock = Number(before.match(/([\d,.]+) pcs left/)?.[1].replaceAll(",", ""));
+  const stock = Number(before.match(/([\d,.]+) Dozen left/)?.[1].replaceAll(",", ""));
   expect(stock).toBeGreaterThan(0);
   await add.click();
-  await expect(tile).toContainText(`${stock - 1} pcs left`);
+  await expect(tile).toContainText(`${stock - 1} Dozen left`);
   await add.focus();
   await add.press("Enter");
-  await expect(tile).toContainText(`${stock - 2} pcs left`);
+  await expect(tile).toContainText(`${stock - 2} Dozen left`);
   await expect(page.getByRole("button", { name: "Proceed to Payment" })).toBeEnabled();
   const saved = await page.evaluate((key) => localStorage.getItem(key), CART_STORAGE_KEY);
   expect(saved).toBeTruthy();
@@ -63,7 +63,7 @@ test("search filters reset in one step and return focus for the next scan", asyn
   await page.getByRole("button", { name: "Reset filters", exact: true }).click();
   await expect(search).toHaveValue("");
   await expect(search).toBeFocused();
-  await expect(page.getByRole("button", { name: "Add one pcs of Eggs", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("counter-desktop.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -72,10 +72,10 @@ test("search filters reset in one step and return focus for the next scan", asyn
 
 test("selling-unit picker loads on demand and returns to the counter", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Choose a selling unit for Eggs", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Eggs", exact: true });
+  await page.getByRole("button", { name: "Choose a selling unit for Wai Wai Noodles", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Wai Wai Noodles", exact: true });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: /Dozen/ }).click();
+  await dialog.getByRole("button", { name: /Carton/ }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: "Proceed to Payment" })).toBeEnabled();
 });
@@ -109,7 +109,7 @@ test("keyboard help opens from the profile and closes with Escape without errors
   await page.getByRole("button", { name: /Keyboard Shortcuts/ }).click();
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts", exact: true });
   await expect(help).toBeVisible();
-  await expect(help).toContainText("1–6");
+  await expect(help).toContainText("1–7");
   await page.keyboard.press("Escape");
   await expect(help).toBeHidden();
   expect(errors).toEqual([]);
@@ -121,7 +121,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
       await page.setViewportSize({ width, height: 844 });
       await page.goto("/");
-      await page.getByRole("button", { name: "Add one pcs of Eggs", exact: true }).click();
+      await page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true }).click();
       const search = page.getByRole("textbox", { name: "Search products by name or barcode" });
       await expect(page.getByRole("button", { name: "Proceed to Payment" }).or(page.getByRole("button", { name: /View Bill & Checkout/ }))).toBeEnabled();
       await search.focus();
@@ -156,18 +156,18 @@ for (const theme of ["light", "dark"] as const) {
   }
 }
 
-test("hidden scrollbar tracks preserve scrolling through the product shelf", async ({ page }) => {
+test("product shelf scrolls without suppressing system scrollbars", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 600 });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Add one pcs of Eggs", exact: true })).toBeVisible();
-  const scroll = page.locator("main div").filter({ has: page.getByRole("button", { name: "Add one pcs of Eggs", exact: true }) });
+  await expect(page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true })).toBeVisible();
+  const scroll = page.locator("main div").filter({ has: page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true }) });
   const available = await scroll.evaluateAll((nodes) => nodes.filter((node) => {
     const style = getComputedStyle(node);
     return style.overflowY === "auto" && node.clientHeight > 0 && node.scrollHeight > node.clientHeight;
   }).map((node) => ({ hidden: getComputedStyle(node).scrollbarWidth === "none", before: node.scrollTop, after: (node.scrollTop = 100) })));
   expect(available.length).toBeGreaterThan(0);
-  expect(available.every((entry) => entry.hidden && entry.after > entry.before)).toBe(true);
-  expect(await page.locator("html").evaluate((node) => getComputedStyle(node).scrollbarWidth)).toBe("none");
+  expect(available.every((entry) => !entry.hidden && entry.after > entry.before)).toBe(true);
+  expect(await page.locator("html").evaluate((node) => getComputedStyle(node).scrollbarWidth)).not.toBe("none");
 });
 
 test("quick product entry fits a small phone and focuses invalid fields", async ({ page }) => {
@@ -189,26 +189,22 @@ test("quick product entry fits a small phone and focuses invalid fields", async 
   await expect(dialog.locator("#quick-price")).toHaveAttribute("aria-describedby", "quick-price-error");
 });
 
-test("counter explains retail and wholesale pricing on demand", async ({ page }) => {
+test("counter explains whole-pack prices on demand", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Retail and wholesale prices", exact: true }).click();
-  await expect(page.getByText("Uses the product’s regular selling price.", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Uses wholesale item or full-pack prices/)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Choose a selling unit for Eggs", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Eggs", exact: true })).toContainText("Each price is for the whole unit shown.");
+  await page.getByRole("button", { name: "Choose a selling unit for Wai Wai Noodles", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Wai Wai Noodles", exact: true })).toContainText("Selling prices · per full pack");
 });
 
 for (const width of [320, 1366]) {
   test(`split payments stay readable and the total remains visible at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
-    await page.getByRole("button", { name: "Add one pcs of Eggs", exact: true }).click();
-    await page.getByRole("button", { name: "Proceed to Payment", exact: true }).click();
+    await page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true }).click();
+    await page.getByRole("button", { name: /^Proceed to Payment/ }).or(page.getByRole("button", { name: /View Bill & Checkout/ })).click();
     await page.getByRole("radio", { name: "Split", exact: true }).click();
     const first = page.getByRole("group", { name: "Payment 1", exact: true });
-    await expect(first.getByText("Method", { exact: true })).toBeVisible();
-    await expect(first.getByText("Amount (Rs.)", { exact: true })).toBeVisible();
+    await expect(first.getByRole("combobox", { name: "Payment method 1", exact: true })).toBeVisible();
+    await expect(first.getByRole("spinbutton", { name: "Payment amount 1", exact: true })).toBeVisible();
     const amount = page.getByRole("spinbutton", { name: "Payment amount 1", exact: true });
     await amount.fill("-1");
     await expect(amount).toHaveAttribute("aria-invalid", "true");
@@ -233,7 +229,7 @@ test("recent bills remain steady on refresh and retain results after a failed re
   const search = page.getByRole("textbox", { name: "Search products by name or barcode", exact: true });
   await search.fill("9800000000017");
   await search.press("Enter");
-  await page.getByRole("button", { name: "Proceed to Payment", exact: true }).click();
+  await page.getByRole("button", { name: /^Proceed to Payment/ }).click();
   await page.getByRole("button", { name: /Complete Sale/ }).click();
   const receipt = page.getByText(/^Receipt #/).first();
   await expect(receipt).toBeVisible();

@@ -22,7 +22,7 @@ import { useLanguage } from "@/components/language";
 import { canAddSellingUnit, preferredSellingUnit, sellingUnits } from "@/lib/selling-units";
 import { useCart } from "@/hooks/use-cart";
 import { useCartPricing } from "@/hooks/use-cart-pricing";
-import { useHeldBills } from "@/hooks/use-held-bills";
+import { useHeldBills, type HeldBill } from "@/hooks/use-held-bills";
 import { useScanner } from "@/hooks/use-scanner";
 import { useTabLock } from "@/hooks/use-tab-lock";
 import { ProductShelf } from "@/components/counter/product-shelf";
@@ -357,12 +357,10 @@ export default function CounterClient({
   }
 
   // Restore held bill
-  function handleRestoreHeldBill(held: any) {
-    // If current cart has items, park it first
-    if (cart.length > 0) {
-      holdCurrentBill(pricing.lines, mode, pinnedCustomerId, cartDiscount);
-    }
-    const restored = restoreHeldBill(held.id);
+  function handleRestoreHeldBill(held: HeldBill) {
+    const restored = restoreHeldBill(held.id, {
+      cart: pricing.lines, mode, customerId: pinnedCustomerId, discount: cartDiscount,
+    });
     if (restored) {
       billRevision.current += 1;
       setCart(restored.cart);
@@ -485,10 +483,11 @@ export default function CounterClient({
         </div>
       )}
 
-      <section className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-        <h1 className="text-lg font-semibold tracking-tight">{t("Record a sale", "बिक्री दर्ता")}</h1>
-        <div className="flex gap-2"><Link href="/inventory?purchase=1" className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-brand-soft px-2.5 text-xs font-semibold text-brand-ink hover:bg-accent"><Boxes className="size-4" />{t("Record purchase", "खरिद दर्ता")}</Link>
-          <Link href="/bills" className="hidden min-h-9 items-center rounded-lg px-3 text-xs font-medium hover:bg-surface-muted sm:inline-flex">{t("Purchase bills", "खरिद बिल")}</Link></div>
+      <section className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{t("Record a sale", "बिक्री दर्ता")}</h1>
+        <Link href="/bills?record=1" prefetch={false} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-surface px-4 text-sm font-medium text-ink hover:bg-brand-soft">
+          <Boxes className="size-4" />{t("Record purchase", "खरिद दर्ता")}
+        </Link>
       </section>
       {/* Held Bills Chip Bar */}
 
@@ -501,10 +500,11 @@ export default function CounterClient({
       </div>
 
       {/* Phone View Mode Toggle (< 768px only) */}
-      <div className="shrink-0 flex md:hidden items-center justify-between gap-2 rounded-2xl border border-border bg-surface p-1">
+      <div className="shrink-0 flex md:hidden items-center justify-between gap-2 rounded-2xl bg-surface p-1">
         <button
           type="button"
           onClick={() => setMobileTab("shelf")}
+          aria-pressed={mobileTab === "shelf"}
           disabled={checkoutOpen}
           className={cn(
             "flex-1 rounded-xl py-2 text-xs font-bold transition-all cursor-pointer",
@@ -518,6 +518,7 @@ export default function CounterClient({
         <button
           type="button"
           onClick={() => setMobileTab("bill")}
+          aria-pressed={mobileTab === "bill"}
           className={cn(
             "flex-1 rounded-xl py-2 text-xs font-bold transition-all cursor-pointer relative",
             mobileTab === "bill"

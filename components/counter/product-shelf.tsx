@@ -220,9 +220,9 @@ export function ProductShelf({
   }
 
   return (
-    <div inert={disabled} className={cn("flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-2.5", className)}>
+    <div inert={disabled} className={cn("surface-card flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-3 p-3 sm:p-4", className)}>
       {/* ── SEARCH & CONTROL HEADER (Pinned) ── */}
-      <div className="shrink-0 flex flex-col gap-2 rounded-2xl border border-border bg-surface p-2.5 sm:p-3 shadow-2xs">
+      <div className="shrink-0 flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Search Box with Scan Flash Cue & Voice Search */}
           <div className="relative flex-1 min-w-[180px]">
@@ -253,7 +253,7 @@ export function ProductShelf({
                   ? "border-status-danger-text ring-4 ring-status-danger-text/20 bg-status-danger-bg/40 animate-pulse"
                   : scanFlash
                     ? "border-accent ring-4 ring-accent/30 bg-accent/10"
-                    : "border-border hover:border-brand/40"
+                    : "border-control-border hover:border-brand"
               )}
             />
             <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -379,14 +379,13 @@ export function ProductShelf({
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 space-y-3 scrollbar-thin [scrollbar-gutter:stable]">
         {/* ── TOP-SELLERS / QUICK-ITEMS ROW (Pinned when active) ── */}
         {quickProducts.length > 0 && !query && selectedCategory === "all" && (
-          <div className="shrink-0 rounded-2xl border border-border/80 bg-surface-muted/30 p-2">
+          <div className="shrink-0 pb-2">
             <div className="flex items-center gap-1.5 text-xs font-bold text-ink-muted px-1 mb-1.5">
               <Flame className="h-3.5 w-3.5 text-amber-500" />
               <span>{lang === "ne" ? "हालै र धेरै बिक्री भएका सामान" : "Recent & frequent"}</span>
             </div>
             <div className="flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-3 xl:grid-cols-4">
               {quickProducts.map((p) => {
-                const theme = getCategoryTheme(p.category);
                 const unit = preferredSellingUnit(p, mode);
                 const price = catalogSellingRate(p, unit, mode);
                 const quickUnit = sellingUnits(p, mode).find((entry) => entry.name === unit);
@@ -397,16 +396,14 @@ export function ProductShelf({
                     disabled={!quickUnit || !canAddSellingUnit(availableStock.get(p.id) ?? p.stockQuantity, quickUnit)}
                     onClick={() => onAddToCart(p)}
                     className={cn(
-                      "group grid disabled:opacity-50 disabled:cursor-not-allowed w-40 shrink-0 sm:w-auto min-h-12 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl border px-2.5 py-1.5 text-left text-xs hover:shadow-xs focus-visible:ring-2 focus-visible:ring-ring",
-                      theme.bg,
-                      theme.border
+                      "group grid disabled:cursor-not-allowed w-40 shrink-0 sm:w-auto min-h-12 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-surface-muted px-3 py-2 text-left text-xs hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
                     )}
                   >
                     <span className="font-semibold text-ink [overflow-wrap:anywhere]">{p.name}{unit !== p.baseUnit ? ` · ${unit}` : ""}</span>
                     <span aria-hidden="true" className="row-span-2 flex h-4 w-4 items-center justify-center rounded-full bg-brand/10 text-brand-ink group-hover:bg-brand group-hover:text-brand-foreground transition-colors">
                       <Plus className="h-3 w-3" />
                     </span>
-                    <Amount value={price} size="sm" color="brand" weight="bold" />
+                    {quickUnit && canAddSellingUnit(availableStock.get(p.id) ?? p.stockQuantity, quickUnit) ? <Amount value={price} size="sm" weight="medium" /> : <span>{t("Unavailable", "उपलब्ध छैन")}</span>}
                   </button>
                 );
               })}
@@ -432,11 +429,8 @@ export function ProductShelf({
               <div
                 key={product.id}
                 className={cn(
-                  "group relative flex flex-col justify-between rounded-2xl border p-2.5 sm:p-3 transition-colors duration-150 select-none",
-                  "bg-surface border-border",
-                  isOut
-                    ? "border-dashed"
-                    : "hover:shadow-xs hover:border-brand/40 focus-within:border-ring"
+                  "group relative flex min-w-0 flex-col justify-between rounded-2xl bg-surface-muted p-2.5 sm:p-3 transition-colors duration-150 select-none",
+                  !isOut && "hover:bg-brand-soft"
                 )}
               >
                 {/* Top row: Category tag & stock status */}
@@ -468,7 +462,7 @@ export function ProductShelf({
                     />
                   ) : null}
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-heading text-sm font-bold text-ink line-clamp-2 leading-snug">
+                    <h4 className="font-heading text-sm font-semibold text-ink [overflow-wrap:anywhere] leading-snug">
                       {product.name}
                     </h4>
                     {!defaultUnit && <Link href={`/inventory?search=${encodeURIComponent(product.name)}`} className="pointer-events-auto relative z-10 mt-1 inline-flex min-h-8 items-center text-xs font-semibold text-brand-ink hover:underline">{t("Set up a selling pack", "बिक्री प्याक राख्नुहोस्")}</Link>}
@@ -490,7 +484,7 @@ export function ProductShelf({
                 </div>
 
                 {/* Bottom: Price & Quick Add Button */}
-                <div className="pointer-events-none flex items-end justify-between border-t border-border/40 pt-2">
+                <div className="pointer-events-none flex flex-wrap items-end justify-between gap-1 pt-1">
                   <div>
                     {defaultUnit && <p className="text-sm font-semibold tabular-nums text-brand-ink">{formatNPR(price)} <span className="text-xs font-normal text-ink-muted">/ {unit}</span></p>}
                     <div className="mt-0.5 text-xs font-medium text-ink-muted">

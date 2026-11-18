@@ -471,7 +471,7 @@ export default function ScanPageClient({
       />
       <section
         aria-label={t("Scanner mode", "स्क्यानर मोड")}
-        className="space-y-3 rounded-2xl border border-border bg-surface p-4"
+        className="surface-card space-y-3 p-4"
       >
         <div
           role="group"
@@ -511,7 +511,7 @@ export default function ScanPageClient({
         <div className="min-w-0 space-y-4">
           <section
             aria-label={t("Barcode camera", "बारकोड क्यामेरा")}
-            className="overflow-hidden rounded-2xl border border-border bg-surface"
+            className="surface-card overflow-hidden"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
               <h2 className="flex items-center gap-2 font-semibold">
@@ -622,7 +622,7 @@ export default function ScanPageClient({
           </section>
           <form
             onSubmit={handleManualSubmit}
-            className="space-y-2 rounded-2xl border border-border bg-surface p-4"
+            className="surface-card space-y-2 p-4"
           >
             <label htmlFor="phone-barcode" className="text-sm font-semibold">
               {t("Enter a barcode", "बारकोड लेख्नुहोस्")}

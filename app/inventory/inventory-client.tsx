@@ -13,7 +13,6 @@ import {
   Layers,
   Package,
   PackageCheck,
-  PackagePlus,
   Plus,
   Printer,
   Search,
@@ -24,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Chip } from "@/components/ui/chip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -46,7 +45,6 @@ import { Tag } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const BulkEntryDialog = dynamic(() => import("@/components/bulk-entry-dialog").then((module) => module.BulkEntryDialog));
-const ReceiveDeliveryDialog = dynamic(() => import("./receive-delivery-dialog").then((module) => module.ReceiveDeliveryDialog));
 const ProductDialog = dynamic(() => import("./product-dialog").then((module) => module.ProductDialog));
 const StockAdjustDialog = dynamic(() => import("./stock-adjust-dialog").then((module) => module.StockAdjustDialog));
 const BarcodeLabelsDialog = dynamic(() => import("./barcode-labels-dialog").then((module) => module.BarcodeLabelsDialog));
@@ -58,25 +56,15 @@ const PAGE_SIZE = 60;
 
 export default function InventoryClient({
   products,
-  purchaseOpen = false,
-  supplierOrder,
   initialSupplier = "",
   suppliers,
-  receiveId,
-  receiveQty,
-  receiveUnit,
   initialFilter = "all",
   initialSearch = "",
   returnTo,
 }: {
   products: ProductCardData[];
-  purchaseOpen?: boolean;
-  supplierOrder?: import("./receive-delivery-dialog").ReceiptOrder;
   initialSupplier?: string;
   suppliers: SupplierOption[];
-  receiveId?: string;
-  receiveQty?: number;
-  receiveUnit?: string;
   initialFilter?: string;
   initialSearch?: string;
   returnTo?: string;
@@ -98,38 +86,15 @@ export default function InventoryClient({
   useEffect(() => { setDisplayLimit(PAGE_SIZE); }, [query, scannedBarcode, selectedCategory, stockFilter, selectedSupplier]);
 
   // Dialog targets
-  const [deliveryOpen, setDeliveryOpen] = useState(purchaseOpen);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [stockScanOpen, setStockScanOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProductCardData | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [productFormTarget, setProductFormTarget] = useState<"new" | ProductCardData | null>(null);
-  const [stockAdjustTarget, setStockAdjustTarget] = useState<{ product: ProductCardData; workflow: "receive" | "adjust" } | null>(null);
+  const [stockAdjustTarget, setStockAdjustTarget] = useState<ProductCardData | null>(null);
   const [labelsDialogOpen, setLabelsDialogOpen] = useState(false);
   const [selectedLabelProductId, setSelectedLabelProductId] = useState<string | null>(null);
-
-  // Auto-open stock adjustment dialog when redirected with receiveId
-  useEffect(() => {
-    if (receiveId) {
-      const match = products.find((p) => p.id === receiveId);
-      if (match && !stockAdjustTarget) {
-        setStockAdjustTarget({ product: match, workflow: "receive" });
-      }
-    }
-  }, [receiveId, products]);
-
-  function handleCloseStockAdjust() {
-    setStockAdjustTarget(null);
-    if (typeof window !== "undefined" && window.location.search) {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("receive");
-      url.searchParams.delete("qty");
-      url.searchParams.delete("unit");
-      const qs = url.searchParams.toString();
-      window.history.replaceState({}, "", url.pathname + (qs ? `?${qs}` : ""));
-    }
-  }
 
   // Categories list
   const existingCategories = useMemo(() => {
@@ -259,20 +224,21 @@ export default function InventoryClient({
   function stockActions(p: ProductCardData) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => setStockAdjustTarget({ product: p, workflow: "receive" })}>
-          <Plus size={14} />
-          {lang === "ne" ? "स्टक थप" : "Receive stock"}
-        </Button>
+
         <RowActionsMenu
           label={lang === "ne" ? `${p.name} का थप काम` : `More actions for ${p.name}`}
           actions={[
+            {
+              label: lang === "ne" ? "स्टक प्राप्त गर्नुहोस्" : "Receive stock",
+              onClick: () => router.push(`/inventory?receive=${encodeURIComponent(p.id)}`),
+            },
             {
               label: lang === "ne" ? "सामान सम्पादन" : "Edit Details",
               onClick: () => setProductFormTarget(p),
             },
             {
               label: lang === "ne" ? "स्टक मिलान / नोक्सानी" : "Adjust Stock",
-              onClick: () => setStockAdjustTarget({ product: p, workflow: "adjust" }),
+              onClick: () => setStockAdjustTarget(p),
             },
             {
               label: lang === "ne" ? "कारोबार इतिहास हेर्नुहोस्" : "View Movements Ledger",
@@ -309,10 +275,10 @@ export default function InventoryClient({
         icon={<Package className="h-6 w-6" />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => setDeliveryOpen(true)}>
+            <Link href="/bills?record=1" prefetch={false} className={buttonVariants()}>
               <PackageCheck size={16} /> {lang === "ne" ? "स्टक प्राप्त गर्नुहोस्" : "Record purchase"}
-            </Button>
-            <Button variant="outline" onClick={() => setProductFormTarget("new")}>
+            </Link>
+            <Button variant="secondary" onClick={() => setProductFormTarget("new")}>
               <Plus size={16} /> {t("Add product", "सामान थप्नुहोस्")}
             </Button>
             <Button variant="outline" onClick={() => setBulkOpen(true)}><Layers size={16} />{t("Import products", "धेरै सामान दर्ता")}</Button>
@@ -402,7 +368,7 @@ export default function InventoryClient({
       </SummaryDisclosure>
 
       {/* ── SEARCH & FILTER CONTROLS ── */}
-      <div className="flex flex-col gap-3 rounded-[24px] border border-border bg-surface p-3 sm:p-4 shadow-2xs">
+      <div className="surface-card flex flex-col gap-3 p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Search Box */}
           <div className="flex w-full min-w-0 items-center gap-2 lg:w-auto lg:flex-1">
@@ -516,9 +482,9 @@ export default function InventoryClient({
       )}
 
       {filteredProducts.length > 0 && (
-        <ul aria-label={lang === "ne" ? "सामानको स्टक" : "Product stock"} className="space-y-2 md:hidden">
+        <ul aria-label={lang === "ne" ? "सामानको स्टक" : "Product stock"} className="surface-card divide-y divide-border-subtle px-3 md:hidden">
           {visibleProducts.map((product) => (
-            <li key={product.id} className="min-w-0 space-y-2 rounded-xl border border-border bg-surface p-3">
+            <li key={product.id} className="min-w-0 space-y-2 py-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h2 className="font-semibold text-ink [overflow-wrap:anywhere]">{product.name}</h2>
@@ -658,11 +624,6 @@ export default function InventoryClient({
         setScannedBarcode(code);
         setStockScanOpen(false);
       }} />}
-      {deliveryOpen && <ReceiveDeliveryDialog products={products} suppliers={suppliers} order={supplierOrder}
-        onClose={() => {
-          setDeliveryOpen(false);
-          if (supplierOrder) router.push("/reorder/orders");
-        }} onSaved={() => { if (!supplierOrder) router.refresh(); }} />}
       {productFormTarget && <ProductDialog
         suppliers={suppliers}
         target={productFormTarget}
@@ -673,20 +634,13 @@ export default function InventoryClient({
         onSaved={() => router.refresh()}
       />}
 
-      {stockAdjustTarget?.workflow === "receive" && <ReceiveDeliveryDialog
-        products={products} suppliers={suppliers} initialProduct={stockAdjustTarget.product}
-        initialQuantity={stockAdjustTarget.product.id === receiveId ? receiveQty : undefined}
-        initialUnit={stockAdjustTarget.product.id === receiveId ? receiveUnit : undefined}
-        onClose={handleCloseStockAdjust} onSaved={() => router.refresh()} />}
-      {stockAdjustTarget?.workflow === "adjust" && (
+      {stockAdjustTarget && (
         <StockAdjustDialog
-          product={stockAdjustTarget.product}
-          workflow={stockAdjustTarget.workflow}
+          product={stockAdjustTarget}
+          workflow="adjust"
           suppliers={suppliers}
           runBooksAction={books.run}
-          initialQuantity={stockAdjustTarget.product.id === receiveId ? receiveQty : undefined}
-          initialUnit={stockAdjustTarget.product.id === receiveId ? receiveUnit : undefined}
-          onClose={handleCloseStockAdjust}
+          onClose={() => setStockAdjustTarget(null)}
           onSaved={() => {
             router.refresh();
           }}

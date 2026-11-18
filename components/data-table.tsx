@@ -32,7 +32,7 @@ export function DataTable<T>({
 }) {
   if (data.length === 0) {
     return (
-      <div className="rounded-[22px] border border-border bg-surface p-8">
+      <div className="surface-card">
         <EmptyState
           icon={emptyIcon}
           title={emptyTitle}
@@ -50,13 +50,13 @@ export function DataTable<T>({
       role="region"
       aria-label={caption ?? "Data table"}
       className={cn(
-        "relative w-full overflow-x-auto rounded-[22px] border border-border bg-surface shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+        "surface-card relative w-full overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
     >
-      <table className="w-full text-left text-sm border-collapse">
+      <table className="w-full text-left text-sm tabular-nums border-collapse">
         {caption && <caption className="sr-only">{caption}</caption>}
-        <thead className="sticky top-0 z-10 border-b border-border bg-surface-muted/80 backdrop-blur-xs text-xs font-bold uppercase tracking-wider text-ink-muted">
+        <thead className="sticky top-0 z-10 border-b border-border bg-surface-muted text-xs text-ink-muted">
           <tr>
             {columns.map((col, idx) => (
               <th
@@ -73,7 +73,7 @@ export function DataTable<T>({
           {data.map((row, rowIdx) => (
             <tr
               key={keyExtractor(row, rowIdx)}
-              className="group transition-colors duration-100 hover:bg-brand-soft/20 even:bg-surface-muted/25"
+              className="group transition-colors duration-150 hover:bg-surface-muted"
             >
               {columns.map((col, colIdx) => (
                 <td

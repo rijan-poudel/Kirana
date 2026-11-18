@@ -1,17 +1,34 @@
 import prisma from "@/lib/prisma";
 import { billPhotoStats } from "@/lib/bill-photos";
-import type { BillData } from "@/lib/types";
+import type { BillData, ProductCardData } from "@/lib/types";
 import BillsClient from "./bills-client";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Bills" };
 
-export default async function BillsPage({ searchParams }: { searchParams: Promise<{ bill?: string }> }) {
-  const { bill: initialBill } = await searchParams;
-  const bills = await prisma.purchaseBill.findMany({ orderBy: { createdAt: "desc" },
-    include: { stockMoves: { include: { product: { select: { name: true, baseUnit: true } } } } },
-  });
+export default async function BillsPage({ searchParams }: {
+  searchParams: Promise<{ bill?: string; record?: string; order?: string; product?: string; qty?: string; unit?: string; from?: string }>;
+}) {
+  const params = await searchParams;
+  const initialBill = params.bill;
+  const recording = params.record === "1";
+  const [bills, products, suppliers, order] = await Promise.all([
+    prisma.purchaseBill.findMany({ orderBy: { createdAt: "desc" },
+      include: { stockMoves: { include: { product: { select: { name: true, baseUnit: true } } } } },
+    }),
+    recording ? prisma.product.findMany({
+      orderBy: { name: "asc" }, include: { units: { orderBy: { factor: "desc" } } },
+    }) : [],
+    recording ? prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, balance: true } }) : [],
+    recording && params.order ? prisma.supplierOrder.findUnique({ where: { id: params.order }, include: { lines: true } }) : null,
+  ]);
+  const receiptProducts: ProductCardData[] = products.map((product) => ({
+    ...product,
+    sellAs: product.sellAs as ProductCardData["sellAs"],
+    manufacturingDate: product.manufacturingDate?.toISOString() ?? null,
+    expiryDate: product.expiryDate?.toISOString() ?? null,
+  }));
   const vendors = [...new Set(bills.map((bill) => bill.vendorName))].sort();
 
   const data: BillData[] = bills.map((bill) => ({
@@ -42,6 +59,20 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
     <BillsClient
       key={initialBill ?? ""}
       initialBill={typeof initialBill === "string" ? initialBill : null}
+      receipt={recording && (!params.order || order?.status === "OPEN") ? {
+        products: receiptProducts, suppliers,
+        initialProduct: receiptProducts.find((product) => product.id === params.product),
+        initialQuantity: params.qty ? Number(params.qty) : undefined,
+        initialUnit: params.unit,
+        returnHref: order ? "/reorder/orders" : params.from === "reorder" ? "/reorder" : "/bills",
+        order: order ? {
+          id: order.id, supplierId: order.supplierId, lines: order.lines.map((line) => ({
+            productId: line.productId, remaining: line.quantity - line.receivedQuantity,
+            unitName: line.unitName, unitFactor: line.unitFactor,
+          })),
+        } : undefined,
+      } : undefined}
+      unavailableOrder={recording && Boolean(params.order) && order?.status !== "OPEN"}
       bills={data}
       vendors={vendors}
       photoStats={billPhotoStats()}

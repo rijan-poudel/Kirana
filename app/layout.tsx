@@ -2,6 +2,7 @@ import { getShopSetup } from "@/lib/shop-profile-server";
 import { ShopProfileProvider } from "@/components/shop-profile";
 import { ShopSetupGate } from "@/components/shop-setup-gate";
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 import { Suspense } from "react";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
@@ -10,6 +11,9 @@ import { PageProgress } from "@/components/page-progress";
 import { LanguageProvider } from "@/components/language";
 import PwaRegister from "@/components/pwa";
 import ShortcutHelp from "@/components/shortcut-help";
+
+const jakarta = localFont({ src: "./fonts/plus-jakarta-sans-latin-wght-normal.woff2", variable: "--font-plus-jakarta", weight: "200 800", adjustFontFallback: false });
+const devanagari = localFont({ src: "./fonts/noto-sans-devanagari-devanagari-wght-normal.woff2", variable: "--font-noto-devanagari", weight: "100 900", adjustFontFallback: false });
 
 export async function generateMetadata(): Promise<Metadata> {
   const { profile } = await getShopSetup();
@@ -26,13 +30,13 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#F5F7F3",
+  themeColor: "#F3F4F1",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { profile, required } = await getShopSetup();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={`${jakarta.variable} ${devanagari.variable}`} suppressHydrationWarning>
       <body className="antialiased min-h-screen bg-canvas text-ink">
           <LanguageProvider>
             <Suspense fallback={null}>

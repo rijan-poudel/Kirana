@@ -390,7 +390,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
           />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden touch-pan-x">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 touch-pan-x">
           <Chip
             type="button"
             pressed={filter === "all"}
@@ -398,7 +398,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             className="shrink-0 font-bold"
           >
             {t("All items", "सबै सामान")}
-            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "all" ? "bg-black/15 text-brand-foreground" : "bg-surface-muted text-ink-muted")}>
+            <span className="ml-1 tabular-nums">
               {products.length}
             </span>
           </Chip>
@@ -410,7 +410,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             className={cn("shrink-0 font-bold", filter !== "uncounted" && uncounted > 0 && "border-status-warning-border bg-status-warning-bg text-status-warning-text")}
           >
             {t("Uncounted", "नगनिएको")}
-            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "uncounted" ? "bg-black/15 text-brand-foreground" : "bg-status-warning-bg text-status-warning-text")}>
+            <span className="ml-1 tabular-nums">
               {uncounted}
             </span>
           </Chip>
@@ -422,7 +422,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             className={cn("shrink-0 font-bold", filter !== "diffs" && mismatches.length > 0 && "border-status-danger-border bg-status-danger-bg text-status-danger-text")}
           >
             {t("Differences", "फरक परेको")}
-            <span className={cn("ml-1 rounded-full px-1.5 py-px text-xs font-bold tabular-nums", filter === "diffs" ? "bg-black/15 text-brand-foreground" : "bg-status-danger-bg text-status-danger-text")}>
+            <span className="ml-1 tabular-nums">
               {mismatches.length}
             </span>
           </Chip>

@@ -16,6 +16,8 @@ export interface CartLine {
 import { CART_STORAGE_KEY, PINNED_CUSTOMER_STORAGE_KEY } from "@/lib/constants";
 import { catalogSellingRate, preferredSellingUnit } from "@/lib/selling-units";
 import { round2 } from "@/lib/format";
+import { restoreCartDraft } from "@/lib/cart-draft";
+import { toast } from "sonner";
 
 export function defaultRate(
   product: ProductCardData,
@@ -56,13 +58,23 @@ export function useCart(products: ProductCardData[], mode: PriceMode) {
   // Restore cart and pinned customer from localStorage once on mount
   useEffect(() => {
     try {
-      const savedCart = localStorage.getItem(CART_STORAGE_KEY);
-      if (savedCart) {
-        const parsed = JSON.parse(savedCart);
-        if (Array.isArray(parsed)) {
-          setCart(parsed);
-        }
-      }
+      const raw = localStorage.getItem(CART_STORAGE_KEY);
+      setCart(restoreCartDraft(raw, () => {
+        // Preserve the original for recovery before normal persistence replaces
+        // it. Never let a damaged line silently turn into an incomplete sale.
+        try { localStorage.setItem(`${CART_STORAGE_KEY}-damaged`, raw!); } catch {}
+        // Let the shared notification dock subscribe during the same mount.
+        queueMicrotask(() => toast.warning("Check the restored bill / बिल जाँच्नुहोस्", {
+          id: "cart-draft-recovery",
+          description: "Some saved items could not be restored. Review the bill before payment. केही सामान फर्काउन सकिएन। भुक्तानीअघि बिल जाँच्नुहोस्।",
+          duration: Infinity,
+          closeButton: true,
+        }));
+      }));
+    } catch {
+      // An unavailable cart draft must not prevent restoring the customer.
+    }
+    try {
       const savedPinned = localStorage.getItem(PINNED_CUSTOMER_STORAGE_KEY);
       if (savedPinned) {
         setPinnedCustomerId(savedPinned);
@@ -90,6 +102,7 @@ export function useCart(products: ProductCardData[], mode: PriceMode) {
 
   // Persist pinned customer
   useEffect(() => {
+    if (!cartHydrated) return;
     try {
       if (!pinnedCustomerId) {
         localStorage.removeItem(PINNED_CUSTOMER_STORAGE_KEY);
@@ -97,7 +110,7 @@ export function useCart(products: ProductCardData[], mode: PriceMode) {
         localStorage.setItem(PINNED_CUSTOMER_STORAGE_KEY, pinnedCustomerId);
       }
     } catch {}
-  }, [pinnedCustomerId]);
+  }, [pinnedCustomerId, cartHydrated]);
 
   function addToCart(
     product: ProductCardData,

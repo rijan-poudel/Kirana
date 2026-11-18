@@ -144,7 +144,7 @@ export default function SupplierOrdersClient({ open, history }: { open: Order[];
             <span className="rounded-full bg-surface px-3 py-1 text-xs font-semibold">
               {isOpen ? t("Awaiting stock", "सामान आउन बाँकी") : order.status === "RECEIVED" ? t("Fully received", "सबै प्राप्त भयो") : t("Closed with items due", "सामान बाँकीमै बन्द")}
             </span>
-            {isOpen && <Link href={`/inventory?order=${encodeURIComponent(order.id)}`} className="inline-flex min-h-11 items-center rounded-lg bg-brand px-3 text-sm font-semibold text-brand-foreground hover:bg-brand-hover">{t("Receive invoice", "खरिद बिल दर्ता")}</Link>}
+            {isOpen && <Link href={`/bills?record=1&order=${encodeURIComponent(order.id)}`} className="inline-flex min-h-11 items-center rounded-lg bg-brand px-3 text-sm font-semibold text-brand-foreground hover:bg-brand-hover">{t("Receive invoice", "खरिद बिल दर्ता")}</Link>}
             {isOpen && <Button variant="ghost" className="min-h-12" onClick={() => setClose(order)}>{t("Close remaining", "बाँकी बन्द गर्नुहोस्")}</Button>}
           </div>
         </header>

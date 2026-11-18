@@ -15,11 +15,6 @@
   --ease-out-quart: cubic-bezier(0.165, 0.84, 0.44, 1);
 }
 
-:root {
-  --font-plus-jakarta: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-noto-devanagari: "Noto Sans Devanagari", "Mangal", "Kalimati", "Kohinoor Devanagari", "Apple Devanagari", ui-sans-serif, system-ui, sans-serif;
-}
-
 @theme inline {
   /* Core brand & surface tokens */
   --color-canvas: var(--canvas);
@@ -105,27 +100,27 @@
   color-scheme: light;
 
   /* Surfaces & canvas */
-  --canvas: #F5F7F3;
+  --canvas: #F3F4F1;
   --surface: #FFFFFF;
-  --surface-muted: #EFF3EE;
+  --surface-muted: #F5F6F2;
   --surface-elevated: #FFFFFF;
-  --border: #DCE4DA;
-  --control-border: #89939A;
-  --border-subtle: #E9EFE7;
+  --border: #E0E4DC;
+  --control-border: #899083;
+  --border-subtle: #E9ECE6;
 
   /* Typography */
-  --ink: #0F1B17;
-  --ink-muted: #5D6A73;
+  --ink: #182019;
+  --ink-muted: #586353;
 
   /* Brand primary & accent */
-  --brand: #2D583B;
-  --brand-ink: #2D583B;
-  --brand-hover: #23482F;
+  --brand: #173B20;
+  --brand-ink: #173B20;
+  --brand-hover: #102D18;
   --brand-foreground: #FFFFFF;
-  --brand-soft: #EDF5E9;
-  --accent: #D9ECCD;
-  --accent-hover: #C7E0B8;
-  --accent-foreground: #12301F;
+  --brand-soft: #EFF8D9;
+  --accent: #CEFF40;
+  --accent-hover: #BFF027;
+  --accent-foreground: #182019;
 
   /* Status pastel pairs */
   --status-success-bg: #DDF3EA;
@@ -155,7 +150,7 @@
   }
 
   .lucide {
-    stroke-width: 1.85;
+    stroke-width: 1.7;
   }
 
   html {
@@ -177,16 +172,6 @@
     -moz-appearance: textfield;
     appearance: textfield;
   }
-}
-
-/* Keep every scroll surface usable without drawing scrollbar tracks. */
-* {
-  scrollbar-width: none;
-}
-*::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
 }
 
 /* One shared inset keeps phone content and checkout clear of navigation. */
@@ -373,23 +358,7 @@
 }
 
 @utility surface-card {
-  @apply rounded-[24px] border border-border bg-surface text-ink shadow-[0_2px_12px_rgba(15,27,23,0.04)];
-}
-
-@utility surface-card-hover {
-  @apply rounded-[24px] border border-border bg-surface text-ink shadow-[0_2px_12px_rgba(15,27,23,0.04)] transition-all duration-150 ease-out hover:border-brand/40 hover:shadow-[0_6px_20px_rgba(30,77,67,0.08)];
-}
-
-@utility pill-btn {
-  @apply inline-flex items-center justify-center rounded-full font-medium transition-all duration-150 active:scale-[0.98];
-}
-
-@utility pill-primary {
-  @apply inline-flex items-center justify-center rounded-full font-semibold border border-transparent bg-brand text-brand-foreground shadow-xs hover:bg-brand-hover active:scale-[0.98] transition-all duration-150;
-}
-
-@utility pill-secondary {
-  @apply inline-flex items-center justify-center rounded-full font-semibold border border-border bg-surface text-ink hover:bg-surface-muted active:scale-[0.98] transition-all duration-150;
+  @apply rounded-[22px] bg-surface text-ink shadow-[0_4px_20px_rgb(24_32_25/4%)];
 }
 
 @keyframes page-progress {
@@ -432,20 +401,12 @@ input[type="search"]::-webkit-search-cancel-button {
   -webkit-appearance: none;
 }
 
-/* Keep all shared controls calm when the device requests reduced motion. */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
 /* Large entry workspaces float above the current screen, with controls outside
    the scrolling editor so long imports never hide Save or Close. */
 [data-slot="dialog-content"][data-glance="workspace"] {
-  --glance-inset: clamp(0.5rem, 2vw, 2rem);
+  /* Keep the workspace within ~2% of the viewport so tall screens still
+     feel like a full sheet rather than a letterboxed card. */
+  --glance-inset: 1rem;
   top: max(var(--glance-inset), env(safe-area-inset-top));
   right: max(var(--glance-inset), env(safe-area-inset-right));
   bottom: max(var(--glance-inset), env(safe-area-inset-bottom));
@@ -463,7 +424,12 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 [data-slot="dialog-content"][data-glance="workspace"][data-expanded] {
-  --glance-inset: 0.5rem;
+  --glance-inset: 0.25rem;
+}
+
+[data-slot="dialog-content"][data-glance="workspace"].purchase-entry-dialog:not([data-expanded]) {
+  max-width: 58rem;
+  margin-inline: auto;
 }
 
 .bulk-entry-workspace {
@@ -517,8 +483,8 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .bulk-preview-row[data-active] {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 1px var(--ring);
+  background: var(--brand-soft);
+  box-shadow: inset 3px 0 var(--brand-ink);
 }
 
 /* Product entry shares the floating workspace while keeping a readable form

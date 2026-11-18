@@ -68,7 +68,8 @@ for (const theme of ["light"] as const) {
       await expect(
         result.getByRole("heading", { name: "Salt (1kg Packet)", exact: true }),
       ).toBeVisible();
-      await expect(result).toContainText("Rs. 40.00");
+      await expect(result).toContainText("Rs. 816.00");
+      await expect(result).toContainText("/ Carton");
       await expect(result).toContainText("Price check only");
       expect(sends).toBe(0);
       const themed = await result.evaluate((node) => {

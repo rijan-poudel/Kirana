@@ -600,9 +600,9 @@ export default async function ReportsPage({
   // don't share one endless scroll.
   const overview = (
     <div className="space-y-6">
-      <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
+      <section className="surface-card grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
         {metrics.map((m) => (
-          <div key={m.label} className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
+          <div key={m.label} className="min-w-0 py-1">
             <div className="flex items-start justify-between gap-2">
               <p className="text-xs font-semibold text-ink-muted">{m.label}</p>
               <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${m.iconClass}`}>

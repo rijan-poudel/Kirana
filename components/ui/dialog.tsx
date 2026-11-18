@@ -63,7 +63,9 @@ function DialogContent({
           "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[28px] border border-border bg-surface p-6 text-sm text-ink shadow-2xl outline-none duration-150 sm:max-w-md motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-open:zoom-in-95 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0 motion-safe:data-closed:zoom-out-95",
           className,
           glance && "transition-none",
-          glance && (expanded ? "top-2 right-2 bottom-2 left-2 h-auto w-auto max-w-none translate-x-0 translate-y-0 content-start sm:max-w-none" : "max-h-[90dvh] sm:max-w-4xl")
+          glance === "workspace"
+            ? "max-h-none"
+            : glance && (expanded ? "top-2 right-2 bottom-2 left-2 h-auto w-auto max-w-none translate-x-0 translate-y-0 content-start sm:max-w-none" : "max-h-[90dvh] sm:max-w-4xl")
         )}
         {...props}
       >

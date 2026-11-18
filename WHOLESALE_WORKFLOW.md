@@ -10,11 +10,13 @@ Add larger pack sizes using the number of stock units they contain. Give a large
 
 ## Record incoming supplier bills
 
-Choose **Record purchase** from Sales or Stock, or **Record purchase & stock** from Purchases. Select or create the supplier, enter the bill number and date, add the products and quantities, and enter each line's total cost including VAT and allocated bill charges. Enter how much was paid now; the remainder increases the supplier balance.
+Choose **Record purchase** from Sales or Stock, or **Record purchase** from Purchases. Select or create the supplier, enter the bill number and date, add the products and quantities, and enter each line's total cost including VAT and allocated bill charges. Enter how much was paid now; the remainder increases the supplier balance.
+
+Choose whether the invoice lists costs per buying pack or as line totals. Add or update the selling price for the pack you sell. Leave it blank for existing products to keep their current price. A below-cost notice compares the selling price with the cost on this invoice.
 
 Saving records the purchase bill, stock movements, product supplier, stock cost, supplier payment and outstanding balance together. Item costs must match an entered invoice total. Repeating a saved request does not receive stock or pay the supplier again. A second receipt against the same supplier bill is refused.
 
-The separate **File bill only** action preserves a document without changing stock. It is useful for bills already entered elsewhere; it is not a substitute for recording received goods.
+Under **Purchase totals & photo storage**, the **File bill only** action preserves a document without changing stock. It is useful for bills already entered elsewhere; it is not a substitute for recording received goods.
 
 ## Reorder from suppliers
 
@@ -34,7 +36,7 @@ Use stock counts or adjustments for physical differences caused by unrecorded ac
 
 Stock values and stock-count differences use the selling price of the recorded packs, including items priced only by a carton. Stock cards show purchase cost for the same pack as the selling price. Barcode labels use this pack and price; a real product barcode and a configured selling pack are required before printing. Scanning that barcode into a stock count adds one of the same packs, converted to the stored stock unit.
 
-Receiving stock from an individual product opens the purchase-bill workspace with that product and its linked supplier filled in. A bill previously filed without stock must still match its item costs when the goods are received.
+A bill previously filed without stock must still match its item costs when the goods are received.
 
 ## Existing books and upgrade
 

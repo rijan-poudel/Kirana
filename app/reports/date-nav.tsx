@@ -79,12 +79,16 @@ function RangeDates({ fromKey, toKey, todayKey, onApply, disabled }: {
 export default function DateNav({ view }: { view: ReportsView }) {
   const { t, lang } = useLanguage();
   const [pending, setPending] = useState(false);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
+    setReady(true);
     const reset = () => setPending(false);
     window.addEventListener("pageshow", reset);
     return () => window.removeEventListener("pageshow", reset);
   }, []);
-  const disabled = pending;
+  // The server snapshot can arrive before this client component hydrates.
+  // Do not accept a date edit until its validation/navigation handlers exist.
+  const disabled = pending || !ready;
   const [dateError, setDateError] = useState(false);
   function navigate(url: string) {
     if (pending) return;

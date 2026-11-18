@@ -15,7 +15,7 @@ test("shop screens fit phone and laptop widths without client errors", async ({ 
     await page.goto(route);
     await page.waitForLoadState("networkidle");
     await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
-    for (const width of [390, 1366]) {
+    for (const width of [320, 390, 768, 1366, 1728]) {
       await page.setViewportSize({ width, height: 768 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
         `${route} overflows at ${width}px`).toBe(true);
@@ -30,7 +30,7 @@ test("stock navigation stays anchored across its workflows", async ({ page }) =>
   const initial = await navigation.boundingBox();
   expect(initial).not.toBeNull();
 
-  for (const name of ["Stock history", "Count stock", "Plan a reorder", "Supplier orders", "View stock"]) {
+  for (const name of ["Stock history", "Count stock", "View stock"]) {
     await navigation.getByRole("link", { name, exact: true }).click();
     await expect(navigation.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
     const box = await navigation.boundingBox();
@@ -43,19 +43,17 @@ test("product preview keeps a draft and completes units with the keyboard", asyn
   await page.goto("/inventory");
   await page.getByRole("button", { name: "Add product", exact: true }).click();
   await page.getByLabel("Product Name *", { exact: true }).fill("Draft keyboard check");
-  const unit = page.getByRole("combobox", { name: "Count stock in", exact: true });
-  await unit.fill("bott");
-  await expect(page.getByRole("option", { name: "bottle", exact: true })).toBeVisible();
+  const unit = page.getByRole("combobox", { name: "Smallest recorded pack", exact: true });
+  await unit.fill("car");
+  await expect(page.getByRole("option", { name: "carton", exact: true })).toBeVisible();
   await unit.press("Enter");
-  await expect(unit).toHaveValue("bottle");
-  await page.getByRole("button", { name: /^By item/ }).click();
-  await expect(unit).toHaveValue("bottle");
+  await expect(unit).toHaveValue("carton");
 
   await page.reload();
   await page.getByRole("button", { name: "Add product", exact: true }).click();
   await page.getByRole("button", { name: "Continue draft", exact: true }).click();
   await expect(page.getByLabel("Product Name *", { exact: true })).toHaveValue("Draft keyboard check");
-  await expect(page.getByRole("combobox", { name: "Count stock in", exact: true })).toHaveValue("bottle");
+  await expect(page.getByRole("combobox", { name: "Smallest recorded pack", exact: true })).toHaveValue("carton");
 });
 
 test("workflows can open and close repeatedly", async ({ page }) => {
@@ -71,36 +69,39 @@ test("workflows can open and close repeatedly", async ({ page }) => {
 
 test("counter choices support arrow keys without moving focus away", async ({ page }) => {
   await page.goto("/");
-  const retail = page.getByRole("radio", { name: "Retail", exact: true }).first();
-  await expect(retail).toBeVisible();
-  await retail.focus();
-  await retail.press("ArrowRight");
-  const wholesale = page.getByRole("radio", { name: "Wholesale", exact: true }).first();
-  await expect(wholesale).toHaveAttribute("aria-checked", "true");
-  await expect(wholesale).toBeFocused();
+  await page.locator('button:not([disabled])[title^="Add 1 "]').first().click();
+  await page.getByRole("button", { name: /Proceed to Payment|View Bill & Checkout/ }).click();
+  const cash = page.getByRole("radio", { name: "Cash", exact: true });
+  await cash.focus();
+  await cash.press("ArrowRight");
+  const qr = page.getByRole("radio", { name: "QR Pay", exact: true });
+  await expect(qr).toHaveAttribute("aria-checked", "true");
+  await expect(qr).toBeFocused();
 });
 
 test("bulk products keep carton quantities in the entry table after reload", async ({ page }) => {
   await page.goto("/inventory");
   const openBulk = async () => {
-    await page.getByRole("button", { name: "Add product", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Multiple products", exact: true }).click();
+    await page.getByRole("button", { name: "Import products", exact: true }).click();
   };
   await openBulk();
 
   const table = page.getByRole("region", { name: "Product entry table" });
   const cell = (label: string, row = 1) => table.getByRole("textbox", { name: `Row ${row}, ${label}`, exact: true });
   await cell("Product").fill("KitKat");
-  await cell("Buy each (Rs.)").fill("35");
-  await cell("Sell each (Rs.)").fill("50");
+  await cell("Cost / stock pack (Rs.)").fill("35");
+  await cell("Sell / stock pack (Rs.)").fill("50");
   await page.getByRole("button", { name: "Add carton or pack details" }).click();
+  const packType = table.getByRole("combobox", { name: "Row 1, Pack type", exact: true });
+  await packType.fill("Carton");
+  await packType.press("Enter");
   await cell("Units per pack").fill("24");
   await cell("Opening stock").fill("5");
   const stockUnit = table.getByRole("combobox", { name: "Row 1, Stock unit", exact: true });
   await stockUnit.click();
   await page.getByRole("option", { name: "Carton", exact: true }).click();
-  await expect(cell("Wholesale / pack (Rs.)")).toHaveAttribute("placeholder", "1200");
-  await expect(table.getByText("120 pcs total", { exact: true })).toBeVisible();
+  await expect(cell("Sell / larger pack (Rs.)")).toHaveAttribute("placeholder", "1200");
+  await expect(table.getByText("120 packet total", { exact: true })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(cell("Opening stock")).toBeVisible();
@@ -116,41 +117,62 @@ test("bulk products keep carton quantities in the entry table after reload", asy
   await page.getByRole("button", { name: "Add row", exact: true }).click();
   await expect(cell("Product", 2)).toBeFocused();
   await page.getByRole("button", { name: "Save products", exact: true }).click();
-  await expect(page.getByRole("row").filter({ hasText: "KitKat" }).getByText("120 pcs", { exact: true })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "KitKat" }).getByText("120 packet", { exact: true })).toBeVisible();
 });
 
-test("receive stock without a supplier and find both receipts in history", async ({ page }) => {
+test("record stock purchases and find both receipts in history", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/inventory");
   const name = `Receive test ${Date.now()}`;
-  const openReceipt = () => page.getByRole("button", { name: "Receive delivery", exact: true }).click();
-  await openReceipt();
-  const productChoice = page.getByRole("combobox", { name: "Product 1", exact: true });
-  await productChoice.fill(name);
-  await productChoice.press("Enter");
-  await page.getByRole("spinbutton", { name: "Quantity", exact: true }).fill("10");
-  await page.getByRole("spinbutton", { name: "Retail per unit (Rs.)", exact: true }).fill("50");
-  await page.getByText("Add purchase cost", { exact: true }).click();
-  await page.getByRole("spinbutton", { name: "Total cost for this item (Rs.)", exact: true }).fill("100");
-  await page.getByRole("button", { name: "Save stock", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Receive a delivery" })).toBeHidden();
+  const supplierName = `Receive supplier ${Date.now()}`;
 
-  await openReceipt();
-  await page.getByRole("combobox", { name: "Product 1", exact: true }).fill(name);
-  await page.getByRole("option", { name, exact: true }).click();
-  const quantity = page.getByRole("spinbutton", { name: "Quantity", exact: true });
-  await expect(quantity).toBeFocused();
-  await quantity.fill("5");
-  await expect(page.getByText("On hand 10 pcs · Receiving 5 pcs")).toBeVisible();
-  await quantity.press("Enter");
-  await expect(page.getByRole("combobox", { name: "Product 2", exact: true })).toBeFocused();
-  await page.getByRole("checkbox", { name: /Use existing stock costs as estimates/ }).check();
-  await page.getByRole("button", { name: "Save stock", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Receive a delivery" })).toBeHidden();
+  await page.getByRole("button", { name: "Add product", exact: true }).click();
+  const productDialog = page.getByRole("dialog", { name: "Add New Product", exact: true });
+  await productDialog.getByLabel("Product Name *", { exact: true }).fill(name);
+  await productDialog.getByLabel("Selling price for 1 packet (Rs.)", { exact: true }).fill("50");
+  await productDialog.getByRole("button", { name: "Save Product", exact: true }).click();
+  await expect(productDialog).toBeHidden();
+
+  const openReceipt = async () => {
+    await page.goto("/inventory");
+    await page.getByRole("searchbox", { name: "Search stock", exact: true }).fill(name);
+    await page.getByRole("button", { name: `More actions for ${name}`, exact: true }).filter({ visible: true }).click();
+    await page.getByRole("menuitem", { name: "Receive stock", exact: true }).click();
+    await expect(page).toHaveURL(/\/bills\?record=1/);
+    return page.getByRole("dialog", { name: "Record a purchase bill", exact: true });
+  };
+
+  let receipt = await openReceipt();
+  await expect(receipt.getByRole("combobox", { name: "Product 1", exact: true })).toHaveValue(name);
+  const supplier = receipt.getByRole("combobox", { name: "Choose supplier", exact: true });
+  await supplier.fill(supplierName);
+  await supplier.press("Enter");
+  await expect(supplier).toHaveValue(supplierName);
+  await receipt.getByLabel("Supplier bill number", { exact: true }).fill("R-1001");
+  await receipt.getByLabel("Quantity", { exact: true }).fill("10");
+  await receipt.getByLabel("Total cost for this item (Rs.)", { exact: true }).fill("100");
+  await receipt.getByRole("button", { name: "Save purchase & receive stock", exact: true }).click();
+  await expect(receipt).toBeHidden();
+
+  receipt = await openReceipt();
+  await expect(receipt.getByRole("combobox", { name: "Product 1", exact: true })).toHaveValue(name);
+  await expect(receipt.getByText(/On hand 10 packet/)).toBeVisible();
+  const secondSupplier = receipt.getByRole("combobox", { name: "Choose supplier", exact: true });
+  await secondSupplier.fill(supplierName);
+  await secondSupplier.press("Enter");
+  await expect(secondSupplier).toHaveValue(supplierName);
+  await receipt.getByLabel("Supplier bill number", { exact: true }).fill("R-1002");
+  await receipt.getByLabel("Quantity", { exact: true }).fill("5");
+  await expect(receipt.getByText(/Receiving 5 packet/)).toBeVisible();
+  await receipt.getByLabel("Total cost for this item (Rs.)", { exact: true }).fill("50");
+  await receipt.getByLabel("Total cost for this item (Rs.)", { exact: true }).press("Enter");
+  await expect(receipt.getByRole("combobox", { name: "Product 2", exact: true })).toBeFocused();
+  await receipt.getByRole("button", { name: "Save purchase & receive stock", exact: true }).click();
+  await expect(receipt).toBeHidden();
 
   await page.goto(`/inventory/history?q=${encodeURIComponent(name)}`);
   const receipts = page.getByRole("list", { name: "Stock movement history" }).getByRole("listitem").filter({ hasText: name });
   await expect(receipts).toHaveCount(2);
-  await expect(receipts.first()).toContainText("+5 pcs");
-  await expect(receipts.first()).toContainText("Stock cost estimated");
+  await expect(receipts.first()).toContainText("+5 packet");
+  await expect(receipts.first()).toContainText(supplierName);
 });

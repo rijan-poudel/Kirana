@@ -35,9 +35,9 @@ export const WORKFLOW_GROUPS = [
     label: "Stock & purchasing", labelNe: "स्टक र खरिद",
     links: [
       { href: "/count", label: "Count stock", labelNe: "स्टक गन्नुहोस्", icon: ClipboardList },
-      { href: "/reorder", label: "Plan a reorder", labelNe: "पुनः अर्डर", icon: Package },
+      { href: "/reorder", label: "Optional order planning", labelNe: "पुनः अर्डर", icon: Package },
       { href: "/suppliers", label: "Manage suppliers", labelNe: "सप्लायर", icon: Warehouse },
-      { href: "/bills", label: "Record purchase bills", labelNe: "खरिद बिल", icon: ReceiptText },
+      { href: "/bills", label: "Purchases", labelNe: "खरिद बिल", icon: ReceiptText },
     ],
   },
   {

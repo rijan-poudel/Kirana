@@ -10,10 +10,11 @@ export default defineConfig({
   timeout: 180_000,
   expect: { timeout: 20_000 },
   retries: 0,
-  // The single dev-server process serializes on-demand route compiles;
-  // the default worker count (cores/2) starves it and trips 60s goto
-  // timeouts while the machine is under normal desktop load.
-  workers: 2,
+  // Each workflow group shares one server and SQLite fixture. These tests
+  // mutate stock, supplier links and balances, so parallel workers can change
+  // another test's data between its action and assertion. Run them serially
+  // until each worker has its own server and database.
+  workers: 1,
   reporter: [["list"]],
   use: {
     baseURL: `http://127.0.0.1:${port}`,

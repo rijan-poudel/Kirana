@@ -171,11 +171,11 @@ export default function SuppliersClient({
           className="py-10"
         ><Button variant="outline" onClick={clearFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button></EmptyState>
       ) : (
-        <ul aria-label={t("Supplier accounts", "सप्लायर खाताहरू")} className="space-y-2">
+        <ul aria-label={t("Supplier accounts", "सप्लायर खाताहरू")} className="surface-card divide-y divide-border-subtle px-4">
           {visibleSuppliers.map((supplier) => (
             <li key={supplier.id}>
-              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand-ink ring-1 ring-brand/15">
+              <div className="flex flex-wrap items-center gap-3 py-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-muted text-ink-muted">
                   <Truck size={18} />
                 </span>
 
@@ -196,11 +196,11 @@ export default function SuppliersClient({
                   </span>
                 </button>
 
-                <div className="flex w-full items-center justify-between gap-2 border-t border-border/40 pt-2 sm:w-auto sm:border-0 sm:pt-0">
+                <div className="flex w-full flex-wrap items-center justify-between gap-2 pt-2 sm:w-auto sm:pt-0">
                   <div className="text-left sm:text-right">
                     <p className="text-xs text-muted-foreground">{t("Purchased", "खरिद")} {formatNPR(supplier.totalBought)}</p>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Link href={`/inventory?supplier=${encodeURIComponent(supplier.id)}`} className="inline-flex min-h-9 items-center rounded-xl border border-border px-3 text-xs font-medium hover:bg-surface-muted">{t("Products", "सामान")}</Link>
                     <BalanceBadge balance={supplier.balance} />
                     <Button

@@ -26,12 +26,12 @@ export interface AmountProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const SIZE_CLASSES: Record<AmountSize, string> = {
-  xs: "text-xs font-mono", // 12px
-  sm: "text-xs sm:text-sm font-mono", // 12-14px
-  md: "text-sm font-mono", // 14px (standard table amounts, line totals)
-  lg: "text-base font-mono", // 16px (product prices, subheadings)
-  xl: "text-lg sm:text-xl font-mono", // 18-20px (prominent totals)
-  "2xl": "text-xl sm:text-2xl font-mono", // 20-24px (grand totals, stat metrics)
+  xs: "text-xs",
+  sm: "text-xs sm:text-sm",
+  md: "text-sm",
+  lg: "text-base",
+  xl: "text-xl sm:text-2xl",
+  "2xl": "text-2xl sm:text-[28px]",
 };
 
 const COLOR_CLASSES: Record<AmountColor, string> = {

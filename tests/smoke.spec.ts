@@ -88,15 +88,14 @@ test("mobile checkout shortcut opens payment and preserves the bill on return", 
 test("shop workflows keep everyday actions visible and secondary tools easy to find", async ({ page }) => {
   await page.goto("/");
   const navigation = page.getByRole("navigation", { name: "Shop navigation" });
-  await expect(navigation.getByRole("link", { name: "Counter", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "Sales", exact: true })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Stock", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Sales tools" }).click();
   await expect(page.getByRole("menuitem", { name: "Return an item" })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await navigation.getByRole("button", { name: "Workflows" }).click();
-  await page.getByRole("menuitem", { name: "Dispatch & track deliveries" }).click();
+  await navigation.getByRole("link", { name: "Deliveries", exact: true }).click();
   await expect(page).toHaveURL(/\/delivery$/);
   await expect(page.getByRole("button", { name: "Create delivery" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: /In progress/ })).toHaveAttribute("aria-pressed", "true");
@@ -145,6 +144,7 @@ test("stock history and purchase bill entry have distinct screens", async ({ pag
   await page.goto("/bills");
   await expect(page.getByRole("heading", { name: "Purchase bills" })).toBeVisible();
   await expect(page.getByText("Photos Storage", { exact: true })).toBeHidden();
+  await page.getByText("Purchase totals & photo storage", { exact: true }).click();
   await page.getByRole("button", { name: "File bill only" }).click();
   await expect(page.getByRole("dialog", { name: "New bill" })).toBeVisible();
 });
@@ -205,26 +205,26 @@ test("staff can receive stock, then review a physical count before saving", asyn
   const row = page.getByRole("list", { name: "Product stock" }).getByRole("listitem").first();
   const name = (await row.getByRole("heading").textContent())?.trim();
   expect(name).toBeTruthy();
-  await row.getByRole("button", { name: "Receive stock", exact: true }).click();
-  const receipt = page.getByRole("dialog", { name: "Receive stock" });
-  await expect(receipt.getByText("What happened?")).toBeHidden();
+  await row.getByRole("button", { name: `More actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Receive stock" }).click();
+  await expect(page).toHaveURL(/\/bills\?record=1/);
+  const receipt = page.getByRole("dialog", { name: "Record a purchase bill" });
+  await expect(receipt.getByRole("combobox", { name: "Product 1" })).toHaveValue(name!);
+  const stockSupplier = `Stock supplier ${Date.now()}`;
+  const supplierPicker = receipt.getByRole("combobox", { name: "Choose supplier" });
+  await supplierPicker.fill(stockSupplier);
+  await supplierPicker.press("Enter");
+  await expect(supplierPicker).toHaveValue(stockSupplier);
+  await receipt.getByLabel("Supplier bill number", { exact: true }).fill(`S-${Date.now()}`);
   await receipt.getByLabel("Quantity", { exact: true }).fill("2");
   await expect(receipt.getByText(/Stock after saving/)).toBeVisible();
-  const missingCost = receipt.getByText(/Saving without a purchase cost pauses sales/);
-  await expect(missingCost).toBeVisible();
-  await receipt.getByText("Purchase cost & supplier", { exact: true }).click();
-  const vendor = `Stock supplier ${Date.now()}`;
-  const supplierInput = receipt.getByRole("combobox", { name: "Choose a supplier" });
-  await supplierInput.fill(vendor);
-  await supplierInput.press("Enter");
-  await expect(supplierInput).toHaveValue(vendor);
-  await receipt.getByLabel("Total paid to supplier for this receipt (Rs.)").fill("12.50");
-  await expect(missingCost).toBeHidden();
-  await receipt.getByLabel("Supplier payment").selectOption("PAID");
-  await expect(receipt.getByText(/12.50 will be recorded as cash paid out/)).toBeVisible();
-  await receipt.getByRole("button", { name: "Save received stock" }).click();
+  await receipt.getByLabel("Total cost for this item (Rs.)", { exact: true }).fill("12.50");
+  await receipt.getByRole("button", { name: "Save purchase & receive stock" }).click();
   await expect(receipt).toBeHidden();
-  await row.getByRole("button", { name: `More actions for ${name}` }).click();
+
+  await page.goto("/inventory");
+  await page.getByRole("searchbox", { name: "Search stock", exact: true }).fill(name!);
+  await page.getByRole("button", { name: `More actions for ${name}` }).filter({ visible: true }).click();
   await page.getByRole("menuitem", { name: "Adjust Stock" }).click();
   const adjustment = page.getByRole("dialog", { name: "Adjust stock" });
   await expect(adjustment.getByLabel("What happened?")).toBeVisible();
@@ -248,10 +248,22 @@ test("staff can receive stock, then review a physical count before saving", asyn
 test("reorder tracks a partial supplier delivery and releases a closed remainder", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/count");
-  const firstQuantity = page.getByRole("textbox", { name: /Counted quantity for/ }).first();
-  const label = await firstQuantity.getAttribute("aria-label");
-  const name = label!.replace("Counted quantity for ", "");
-  await firstQuantity.fill("0");
+  const quantities = page.getByRole("textbox", { name: /Counted quantity for/ });
+  // App Router may still be showing the streamed loading state after goto.
+  // Wait for the actual count editor before enumerating its input fields.
+  await expect(quantities.first()).toBeVisible();
+  let name = "";
+  for (let i = 0; i < await quantities.count(); i += 1) {
+    const candidate = quantities.nth(i);
+    const label = await candidate.getAttribute("aria-label");
+    const candidateName = label!.replace("Counted quantity for ", "");
+    if (!["Salt (1kg Packet)", "Eggs"].includes(candidateName)) {
+      name = candidateName;
+      await candidate.fill("0");
+      break;
+    }
+  }
+  expect(name).toBeTruthy();
   await page.getByRole("button", { name: "Review count" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Save count" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
@@ -264,16 +276,16 @@ test("reorder tracks a partial supplier delivery and releases a closed remainder
   await quantity.fill("0");
   await expect(review.getByRole("button", { name: "Copy order" })).toBeDisabled();
   await expect(review.getByRole("link", { name: "Open in WhatsApp" })).toHaveCount(0);
-  await quantity.fill("3.5");
+  await quantity.fill("4");
   const href = await review.getByRole("link", { name: "Open in WhatsApp" }).getAttribute("href");
-  expect(new URL(href!).searchParams.get("text")).toContain(`${name} — 3.5 `);
+  expect(new URL(href!).searchParams.get("text")).toContain(`${name} — 4 `);
   await page.evaluate(() => {
     window.print = () => {
       document.body.dataset.printedOrder = document.getElementById("print-sheet")?.textContent ?? "";
     };
   });
   await review.getByRole("button", { name: "Print order" }).click();
-  await expect(page.locator("body")).toHaveAttribute("data-printed-order", /3\.5/);
+  await expect(page.locator("body")).toHaveAttribute("data-printed-order", /4/);
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
 
   await review.getByRole("button", { name: "Close", exact: true }).click();
@@ -287,6 +299,7 @@ test("reorder tracks a partial supplier delivery and releases a closed remainder
   await page.getByRole("button", { name: "Review order", exact: false }).click();
   const suggestion = Number(await quantity.inputValue());
   expect(suggestion).toBeGreaterThan(0);
+  const partial = Math.max(1, Math.floor(suggestion / 2));
   await quantity.fill(String(suggestion + 20));
   const supplier = `Test supplier ${Date.now()}`;
   const supplierSearch = review.getByRole("combobox", { name: "Choose a supplier" });
@@ -299,28 +312,38 @@ test("reorder tracks a partial supplier delivery and releases a closed remainder
   const order = page.getByRole("article").filter({ has: page.getByRole("heading", { name: supplier, exact: true }) });
   await expect(order.getByText(`Still due ${suggestion + 20}`, { exact: false })).toBeVisible();
   await order.getByRole("link", { name: "Receive invoice", exact: true }).click();
-  await expect(stock.getByText(/On hand 0/)).toBeVisible();
   await stock.getByLabel("Supplier bill number", { exact: true }).fill(`Invoice-${Date.now()}`);
-  await stock.getByLabel("Total cost for this item (Rs.)", { exact: true }).fill("500");
-  await stock.getByLabel("Quantity", { exact: true }).fill(String(suggestion + 21));
+  const productFields = stock.getByRole("combobox", { name: /Product \d+/, exact: true });
+  let lineIndex = -1;
+  for (let i = 0; i < await productFields.count(); i += 1) {
+    if ((await productFields.nth(i).inputValue()) === name) { lineIndex = i; break; }
+  }
+  expect(lineIndex).toBeGreaterThanOrEqual(0);
+  const qty = stock.getByLabel("Quantity", { exact: true }).nth(lineIndex);
+  const cost = stock.getByLabel("Total cost for this item (Rs.)", { exact: true }).nth(lineIndex);
+  await cost.fill("500");
+  await qty.fill(String(suggestion + 21));
   await stock.getByRole("button", { name: "Save purchase & receive stock" }).click();
   await expect(stock.getByRole("alert")).toContainText("remain on the order");
-  await stock.getByLabel("Quantity", { exact: true }).fill(String(suggestion / 2));
+  await qty.fill(String(partial));
+  const stockAfter = stock.getByText("Stock after saving", { exact: false }).first();
+  await expect(stockAfter).toBeVisible();
+  const receivedText = ((await stockAfter.textContent()) ?? "").replace(/^Stock after saving:?\s*/i, "").trim();
   await stock.getByRole("button", { name: "Save purchase & receive stock" }).click();
-  await expect(order.getByText(`Still due ${suggestion / 2 + 20}`, { exact: false })).toBeVisible();
+  await expect(order.getByText(`Still due ${suggestion + 20 - partial}`, { exact: false })).toBeVisible();
 
   await page.goto("/reorder");
   await page.getByRole("textbox", { name: "Search products to reorder" }).fill(name);
-  await expect(page.getByText("No suggested orders", { exact: true })).toBeVisible();
+  await expect(page.getByText(/No low or out-of-stock products|No suggested orders/)).toBeVisible();
   await page.getByRole("link", { name: "Supplier orders", exact: true }).click();
   await order.getByRole("button", { name: "Close remaining" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Close remaining" }).click();
   await expect(page.getByText("Recent closed orders", { exact: false })).toBeVisible();
   await page.getByText("Recent closed orders", { exact: false }).click();
   await expect(order.getByText("Closed with items due", { exact: true })).toBeVisible();
-  await page.goto("/reorder");
-  await page.getByRole("textbox", { name: "Search products to reorder" }).fill(name);
-  await expect(item.getByText(`Suggested ${suggestion / 2}`, { exact: false })).toBeVisible();
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await page.goto(`/inventory?search=${encodeURIComponent(name)}`);
+  await expect(page.getByRole("row").filter({ hasText: name })).toContainText(receivedText);
 });
 
 test("counter keyboard checkout keeps the bill visible at tablet width", async ({ page }) => {
@@ -381,7 +404,7 @@ test("counter and khata keep the navigation frame steady across repeated switche
     await nav.getByRole("link", { name: "Khata", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Customer Khata" })).toBeVisible();
     await assertFrame();
-    await nav.getByRole("link", { name: "Counter", exact: true }).click();
+    await nav.getByRole("link", { name: "Sales", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Search products by name or barcode" })).toBeFocused();
     await assertFrame();
   }
@@ -395,7 +418,7 @@ test("an interrupted checkout can recover the saved bill after reloading", async
   await search.press("Enter");
   await expect(page.getByRole("button", { name: "Proceed to Payment" })).toBeEnabled();
   await page.keyboard.press("F2");
-  await page.getByRole("textbox", { name: "Cash received" }).fill("100");
+  await page.getByRole("textbox", { name: "Cash received" }).fill("900");
   let interrupted = false;
   await page.route("**/", async (route) => {
     if (interrupted || route.request().method() !== "POST" || !route.request().headers()["next-action"]) {
@@ -416,7 +439,7 @@ test("an interrupted checkout can recover the saved bill after reloading", async
   await expect(page.getByRole("heading", { name: "Confirm this sale" })).toBeVisible();
   await page.getByRole("button", { name: "Check or finish sale" }).click();
   await expect(page.getByRole("heading", { name: "Sale Completed!" })).toBeVisible();
-  await expect(page.getByText("Change to return:", { exact: true }).locator("..")).toContainText("60");
+  await expect(page.getByText("Change to return:", { exact: true }).locator("..")).toContainText("84");
   await page.getByRole("button", { name: /New Sale/ }).click();
   await expect(page.getByText("The bill is empty", { exact: true })).toBeVisible();
 });
@@ -438,7 +461,7 @@ test("cashiers can find a sale by amount and review a return or void from the co
   await page.keyboard.press("Alt+r");
   const finder = page.getByRole("dialog", { name: "Recent Counter Bills" });
   const lookup = finder.getByRole("textbox", { name: "Find a sale" });
-  await lookup.fill("Rs. 40");
+  await lookup.fill("Rs. 816");
   await expect(finder.getByText(`#${number}`, { exact: true })).toBeVisible();
   await lookup.fill(`#${number}`);
   const target = finder.getByRole("article", { name: `Bill #${number}`, exact: true });
@@ -473,7 +496,7 @@ test("QR and split checkout require confirmation of the exact digital amount", a
   await page.getByRole("radio", { name: "QR Pay", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Amount to pay by QR" })).toBeVisible();
   await expect(complete).toBeDisabled();
-  await page.getByRole("checkbox", { name: /I verified Rs\. 40\.00/ }).check();
+  await page.getByRole("checkbox", { name: /I verified Rs\. 816\.00/ }).check();
   await expect(complete).toBeEnabled();
 
   await page.getByRole("radio", { name: "Split", exact: true }).click();
@@ -484,14 +507,15 @@ test("QR and split checkout require confirmation of the exact digital amount", a
   await expect(page.getByRole("status").getByText("Still to allocate")).toBeVisible();
   await cash.fill("10");
   await page.getByRole("button", { name: "Fill remaining on payment 2" }).click();
-  await expect(qr).toHaveValue("30");
-  const verified = page.getByRole("checkbox", { name: /I verified Rs\. 30\.00/ });
+  await expect(qr).toHaveValue("806");
+  const verified = page.getByRole("checkbox", { name: /I verified Rs\. 806\.00/ });
   await expect(verified).not.toBeChecked();
   await verified.check();
   await expect(complete).toBeEnabled();
 
-  await qr.fill("29.99");
-  await expect(page.getByRole("status").getByText("Rs. 0.01")).toBeVisible();
+  await qr.fill("815.99");
+  await expect(page.getByRole("status").getByText("Over the bill total")).toBeVisible();
+  await expect(page.getByRole("status").getByText("Rs. 9.99")).toBeVisible();
   await expect(complete).toBeDisabled();
   await page.getByRole("button", { name: "Fill remaining on payment 2" }).click();
   await expect(verified).not.toBeChecked();

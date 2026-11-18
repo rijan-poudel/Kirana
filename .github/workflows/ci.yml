@@ -6,12 +6,20 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test-and-build:
     name: Test & Build Verification
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
-      DATABASE_URL: "file:./prisma/shop.db"
+      DATABASE_URL: "file:./shop.db"
 
     steps:
       - name: Checkout Code
@@ -38,8 +46,24 @@ jobs:
       - name: Production Standalone Build
         run: npm run build:standalone
 
+      - name: Check generated route and application types
+        run: npm run typecheck
+
       - name: Install browser for workflow checks
         run: npx playwright install --with-deps chromium
 
       - name: Verify complete shop workflows with isolated datasets
+        env:
+          KIRANA_E2E_BUILD_READY: "1"
         run: npm run test:workflows
+
+      - name: Save browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workflow-failure-diagnostics
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7

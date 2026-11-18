@@ -43,11 +43,11 @@ The workflow checks include automated accessibility checks in light and dark mod
 
 | Screen | Who / When | What it does |
 |---|---|---|
-| **Counter** (`/`) | Mother, at the counter — the home screen | One always-focused search/scan bar: type a name, **scan a barcode** (USB scanner types + Enter, or the camera button), and the item drops into the bill. Tappable product grid + top-sellers row for touch. **Retail ⇄ Wholesale** switch, per-line unit picker (pcs / Pack / Carton / Dozen…), checkout with **Cash**, **Partial**, or **Udharo**, cash quick-fill buttons, and a printable 80 mm receipt. The cart survives refreshes; `F2` opens checkout. |
-| **Stock** (`/inventory`) | Restocking time | Product list with live stock in base units plus pack conversions ("≈ 15 Cartons"). **Add Stock** (purchases), **Damage / Return / Correction**, and **Count** (set exact shelf stock) — every change lands in the **stock movements ledger** below. Products define sell units like Carton ×30 or gram ×0.001; per-product low-stock alerts. |
+| **Sales** (`/`) | At the counter — the home screen | Search or scan a barcode, choose a configured whole selling pack, and add it to the bill. One wholesale flow with a single price per pack; no retail switch. Pay with cash, QR, Udharo or supported split payments. Hold and restore bills with their customer and discount, print a receipt, or press `F2` for checkout. Drafts survive refreshes and interrupted saves can be checked before starting another bill. |
+| **Stock** (`/inventory`) | Restocking time | Find products, inspect pack quantities, and use **Receive stock** to open purchase entry. **Damage / Return / Correction** and **Count stock** record physical differences in the stock-movement ledger. Product editing preserves existing stock units and does not change stock. |
 | **Udharo Khata** (`/khata`) | Credit tracking | Every customer's live outstanding balance, purchase history timeline, and a **Record Payment** modal for when they stop by to settle. |
 | **Deliveries** (`/delivery`) | Dispatch days | Log goods leaving the shop (client, items summary, value) and move them through **PENDING → DELIVERED → SETTLED**. |
-| **Bills** (`/bills`) | Whenever a vendor's bill arrives | **Scan the QR printed on the bill** (camera, or a photo already taken, or paste the QR text) — the vendor PAN, bill number, date, taxable/VAT/total fill themselves in from the QR's own data (pure deterministic parsing, **no AI**), you confirm once, and the record is kept forever. **Input VAT** totals per fiscal year (2082/83…), search, CSV export for the accountant, duplicate-bill guard, optional compressed photos. See *Bills & VAT records* below. |
+| **Purchases** (`/bills`) | Whenever goods arrive from a supplier | **Record purchase** saves the invoice, received goods, costs, supplier payment and remaining balance together. QR scanning can fill supported invoice fields without AI or internet. **File bill only** archives a document without changing stock. Includes fiscal-year VAT totals, search, CSV export, duplicate-bill checks and optional compressed photos. |
 | **Reports** (`/reports`) | End of day | Today's cash from sales, udharo added, credit payments received, total cash in hand, full transaction list, stock health, and exports. Shop configuration lives in Settings. |
 | **Closing** (`/closing`) | Closing time | Count the cash drawer, compare it with the expected amount, and print the closing summary. |
 | **Settings** (`/settings`) | Owner setup & maintenance | Backups and restore, receipt printing, payment QR, pricing, owner PIN, updates, and phone setup. Open it from the profile menu. |
@@ -55,7 +55,7 @@ The workflow checks include automated accessibility checks in light and dark mod
 
 ## Phone navigation
 
-Phones use four bottom tabs: **Counter**, **Khata**, **Stock**, and **More**. The selected tab has an icon indicator and a short label. More opens a bottom sheet for purchasing, deliveries, reports, closing, settings and the phone scanner. The scanner is also available from the top bar. Its interface follows the selected light/dark theme. Choose **Price check only** to look up an item without sending anything, or **Send to counter** while the shop counter is open. A sent status means the local scan endpoint accepted the barcode; pending and failed sends are shown separately.
+Phones use four bottom tabs: **Sales**, **Khata**, **Stock**, and **More**. The selected tab has an icon indicator and a short label. More opens a bottom sheet for purchasing, deliveries, reports, closing, settings and the phone scanner. The scanner is also available from the top bar and uses the shared light theme. Choose **Price check only** to look up an item without sending anything, or **Send to counter** while the shop counter is open. A sent status means the local scan endpoint accepted the barcode; pending and failed sends are shown separately.
 
 Checkout stays above the tabs, with space for the phone’s safe area. When a typing field is focused and the visible viewport shrinks for a keyboard, the bottom tabs and floating checkout shortcut hide until there is room again. A small browser-toolbar resize does not hide navigation. Desktop navigation keeps its existing layout.
 
@@ -256,5 +256,5 @@ anything looks off. The version constant lives in `lib/constants.ts`
 
 Next.js 15 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui
 (Base UI) · Prisma 6 · SQLite · lucide-react icons · html5-qrcode · qrcode.
-Server Actions for all mutations. Zero runtime network dependencies (system
-fonts only).
+Server Actions for all mutations. Zero runtime network dependencies. Plus Jakarta Sans
+and Noto Sans Devanagari are bundled locally, with their licenses in `app/fonts/`.

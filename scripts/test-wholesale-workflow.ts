@@ -201,6 +201,21 @@ try {
   ok(await receiveStock(invoiceLines.slice(0, 1), finalBatch));
   ok(await receiveStock(invoiceLines.slice(0, 1), finalBatch));
   assert.equal((await orderState()).status, "RECEIVED");
+  const cartons = [{ name: "Cartons of packets", baseUnit: "packet", unitName: "carton",
+    quantity: 2, buyingPackSize: 12, costTotal: 1200, sellingPrice: 75 }];
+  const cartonBill = { supplierId: supplier.id, supplierBillNo: "CARTON-TO-PACKET",
+    bill: { operationId: "9".repeat(32), total: 1200 } };
+  ok(await receiveStock(cartons, cartonBill));
+  ok(await receiveStock(cartons, cartonBill));
+  const unpacked = await prisma.product.findFirstOrThrow({
+    where: { name: "Cartons of packets" }, include: { units: true, stockMoves: true },
+  });
+  assert.equal(unpacked.stockQuantity, 24);
+  assert.equal(unpacked.costPrice, 50);
+  assert.equal(unpacked.wholesalePrice, 75);
+  assert.equal(unpacked.units[0].factor, 12);
+  assert.equal(unpacked.stockMoves[0].quantity, 2);
+  assert.equal(unpacked.stockMoves[0].unitName, "carton");
   console.log("Wholesale workflow passed: purchase, payment, retries, duplicates, rollback, packs, cash, credit, void, delivery, legacy stock and import.");
 } finally {
   await prisma.$disconnect();

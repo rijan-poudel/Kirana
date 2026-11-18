@@ -24,7 +24,7 @@ export function ProductPackFields({ units, baseUnit, names, onAdd, onChange, onR
       </div>
       <Button type="button" variant="outline" size="sm" onClick={onAdd}><Plus />{t("Add larger pack", "किन्ने प्याक थप्नुहोस्")}</Button>
     </div>
-    {units.map((unit, index) => <fieldset key={index} className="min-w-0 space-y-3 rounded-xl border border-border bg-surface p-3">
+    {units.map((unit, index) => <fieldset key={index} className="min-w-0 space-y-3 border-t border-border-subtle py-3">
       <legend className="px-1 text-xs font-semibold text-ink-muted">{t(`Pack ${index + 1}`, `प्याक ${index + 1}`)}</legend>
       <div className="flex items-end gap-2">
         <div className="min-w-0 flex-1 space-y-1.5">

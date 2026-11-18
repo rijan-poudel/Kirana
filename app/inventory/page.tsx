@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import { round2 } from "@/lib/format";
 import InventoryClient from "./inventory-client";
@@ -23,22 +24,26 @@ export default async function InventoryPage({
   }>;
 }) {
   const params = await searchParams;
-  const receiveId = params.receive ?? "";
-  const receiveQty = params.qty ? Number(params.qty) : 0;
-  const receiveUnit = params.unit ?? "";
+  if (params.purchase === "1" || params.receive || params.order) {
+    const next = new URLSearchParams({ record: "1" });
+    if (params.receive) next.set("product", params.receive);
+    if (params.order) next.set("order", params.order);
+    if (params.qty) next.set("qty", params.qty);
+    if (params.unit) next.set("unit", params.unit);
+    if (params.returnTo === "/reorder") next.set("from", "reorder");
+    redirect(`/bills?${next}`);
+  }
   const initialFilter = params.filter ?? "all";
   const initialSearch = params.search ?? "";
-  const returnTo = params.order ? "/reorder/orders" : params.returnTo === "/reorder" ? "/reorder" : "";
+  const returnTo = params.returnTo === "/reorder" ? "/reorder" : "";
 
-  const [products, suppliers, order] = await Promise.all([
+  const [products, suppliers] = await Promise.all([
     prisma.product.findMany({
       orderBy: [{ category: "asc" }, { name: "asc" }],
       include: { units: { orderBy: { factor: "desc" } }, supplier: { select: { name: true } } },
     }),
     prisma.supplier.findMany({ orderBy: { name: "asc" } }),
-    params.order ? prisma.supplierOrder.findFirst({
-      where: { id: params.order, status: "OPEN" }, include: { lines: true },
-    }) : null,
+
   ]);
 
   const productData: ProductCardData[] = products.map((p) => ({
@@ -64,13 +69,6 @@ export default async function InventoryPage({
   return (
     <InventoryClient
       initialSupplier={params.supplier ?? ""}
-      purchaseOpen={params.purchase === "1" || Boolean(order)}
-      supplierOrder={order ? {
-        id: order.id, supplierId: order.supplierId, lines: order.lines.map((line) => ({
-          productId: line.productId, remaining: round2(line.quantity - line.receivedQuantity),
-          unitName: line.unitName, unitFactor: line.unitFactor,
-        })),
-      } : undefined}
       products={productData}
       suppliers={suppliers.map((s) => ({
         id: s.id,
@@ -78,9 +76,6 @@ export default async function InventoryPage({
         phone: s.phone,
         balance: round2(s.balance),
       }))}
-      receiveId={receiveId}
-      receiveQty={receiveQty}
-      receiveUnit={receiveUnit}
       initialFilter={initialFilter}
       initialSearch={initialSearch}
       returnTo={returnTo}

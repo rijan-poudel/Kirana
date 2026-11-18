@@ -114,6 +114,15 @@ function ProductEditor({
       stockQuantity: entryNumber(openingStock), costPrice: entryNumber(baseCost) }));
   }
 
+  function changeOpeningStock(field: "quantity" | "loose", value: string) {
+    draft.update((current) => {
+      const unit = entryUnit(current.baseUnit, current.units, current.stockEntry?.unit ?? stockUnit.name);
+      const entry = current.stockEntry?.unit === unit.name ? current.stockEntry
+        : stockEntryInUnit(Number(current.stockQuantity), unit, current.baseUnit);
+      return { ...current, stockEntry: { ...entry, [field]: value } };
+    });
+  }
+
   function changePack(index: number, changes: Partial<PackDraft>) {
     draft.update((current) => {
       const oldName = current.units[index].name;
@@ -356,7 +365,7 @@ function ProductEditor({
               <section className="space-y-4 border-t border-border pt-5" aria-labelledby="product-stock-heading">
                 <h3 id="product-stock-heading" className="font-semibold">{t("Stock and purchase cost", "स्टक र खरिद लागत")}</h3>
                 <ProductPackFields units={units} baseUnit={baseUnit} names={[...new Set([...PACK_NAMES, "Sack", "Drum", ...existingPacks])]} onAdd={addUnitRow} onChange={changePack} onRemove={removeUnitRow} />
-                {product ? <div className="rounded-xl border border-border p-3"><p className="font-semibold">{t("Current stock", "हालको स्टक")}: {formatQuantity(product.stockQuantity)} {baseUnit}</p><p className="mt-1 text-xs text-ink-muted">{t("Use Receive stock for a purchase, or Count stock to correct the shelf quantity. Editing a product does not change stock.", "किनेको सामानका लागि Receive stock वा गनेर मिलाउन Count stock प्रयोग गर्नुहोस्। विवरण सम्पादन गर्दा स्टक बदलिँदैन।")}</p></div> : <div className="space-y-3 rounded-xl border border-border p-3">
+                {product ? <div className="rounded-xl bg-surface-muted p-3"><p className="font-semibold">{t("Current stock", "हालको स्टक")}: {formatQuantity(product.stockQuantity)} {baseUnit}</p><p className="mt-1 text-xs text-ink-muted">{t("Use Record purchase for goods received, or Count stock to correct the shelf quantity. Editing a product does not change stock.", "आएको सामानका लागि खरिद दर्ता गर्नुहोस्। गनेर मिलाउन स्टक गणना गर्नुहोस्। विवरण सम्पादन गर्दा स्टक बदलिँदैन।")}</p></div> : <div className="space-y-3">
                   <p className="font-semibold">{t("Opening stock", "अहिले कति स्टक छ?")}</p>
                   <div className="grid gap-3 sm:grid-cols-3">
                     {buyingPacks.length > 0 && <label className="grid gap-1.5 text-xs font-medium">{t("Enter current stock as", "स्टक यो एकाइमा लेख्नुहोस्")}
@@ -365,10 +374,10 @@ function ProductEditor({
                       </NativeSelect>
                     </label>}
                     <label className="grid gap-1.5 text-xs font-medium">{t(`Number of ${stockUnit.name}`, `${stockUnit.name} को सङ्ख्या`)}
-                      <Input id="product-stockQuantity" type="number" inputMode="decimal" min="0" step={requiresWholeQuantity(stockUnit.name) ? "1" : "any"} value={stockEntry.quantity} onChange={(event) => draft.update((current) => ({ ...current, stockEntry: { ...stockEntry, quantity: event.target.value } }))} />
+                      <Input id="product-stockQuantity" type="number" inputMode="decimal" min="0" step={requiresWholeQuantity(stockUnit.name) ? "1" : "any"} value={stockEntry.quantity} onChange={(event) => changeOpeningStock("quantity", event.target.value)} />
                     </label>
-                    {stockUnit.name !== baseUnit && <label className="grid gap-1.5 text-xs font-medium">{t(`Extra ${baseUnit} packs`, `थप खुला ${baseUnit}`)}
-                      <Input type="number" inputMode="decimal" min="0" step="any" value={stockEntry.loose} onChange={(event) => draft.update((current) => ({ ...current, stockEntry: { ...stockEntry, loose: event.target.value } }))} />
+                    {stockUnit.name !== baseUnit && <label className="grid gap-1.5 text-xs font-medium">{t(`Extra loose ${baseUnit}`, `थप खुला ${baseUnit}`)}
+                      <Input type="number" inputMode="decimal" min="0" step="any" value={stockEntry.loose} onChange={(event) => changeOpeningStock("loose", event.target.value)} />
                     </label>}
                   </div>
                   <p className="text-sm font-semibold text-brand-ink" aria-live="polite">{t("Stock to save", "सुरक्षित हुने स्टक")}: {Number.isFinite(openingStock) ? formatQuantity(openingStock) : "—"} {baseUnit}</p>
@@ -510,7 +519,7 @@ function ProductEditor({
 
             </div>
             <aside className="product-entry-summary">
-            <section aria-label={t("Product summary", "सामानको सारांश")} className="space-y-4 rounded-2xl border border-border bg-surface-muted/40 p-4 text-sm">
+            <section aria-label={t("Product summary", "सामानको सारांश")} className="space-y-4 rounded-2xl bg-surface-muted p-4 text-sm">
               <div className="border-b border-border pb-3">
                 <p className="text-xs font-semibold text-brand-ink">{t("Product preview", "प्रत्यक्ष पूर्वावलोकन")}</p>
                 <h3 className="mt-2 break-words text-lg font-bold">{name.trim() || t("Your product", "तपाईंको सामान")}</h3>

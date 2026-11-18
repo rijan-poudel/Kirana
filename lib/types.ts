@@ -235,11 +235,15 @@ export type ReceiveStockLineInput = {
   name: string;
   productId?: string | null;
   category?: string;
-  retailPrice?: number; // for new products
+  retailPrice?: number; // legacy new-product price
+  sellingPrice?: number;
+  sellingUnitName?: string;
+  sellingUnitFactor?: number;
   quantity: number;
   unitName?: string;
   costTotal?: number;
   landedCost?: number;
+  buyingPackSize?: number; // for a new product bought in a larger pack
   baseUnit?: string; // for new products
 };
 

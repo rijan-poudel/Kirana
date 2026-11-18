@@ -576,10 +576,11 @@ export function PaymentPanel({
     ? round2(Math.max(0, completedTendered - completedResult.totalAmount))
     : 0;
 
+  const keyClass = "h-9 coarse:min-h-11 rounded-lg bg-surface-muted text-sm tabular-nums text-ink hover:bg-border active:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring transition-colors cursor-pointer";
   return (
     <div
       className={cn(
-        "relative flex h-full md:min-h-0 md:overflow-hidden flex-col rounded-[22px] border border-border bg-surface p-3 sm:p-4 shadow-sm",
+        "surface-card relative flex h-full md:min-h-0 md:overflow-hidden flex-col p-3 sm:p-4",
         className
       )}
     >
@@ -600,7 +601,7 @@ export function PaymentPanel({
             </p>
           </div>
 
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-surface-muted/40 p-4 space-y-2 text-xs">
+          <div className="w-full max-w-sm rounded-2xl bg-surface-muted p-4 space-y-2 text-sm">
             <div className="flex justify-between items-center font-semibold">
               <span className="text-ink-muted">{lang === "ne" ? "कुल रकम:" : "Total Charged:"}</span>
               <Amount value={completedResult.totalAmount} size="md" color="default" weight="bold" />
@@ -690,7 +691,7 @@ export function PaymentPanel({
           </div>
 
             {/* Compact Net Total Summary Card */}
-            <div className="rounded-2xl border border-brand/20 bg-brand/5 mt-3 shrink-0 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-2xl bg-brand-soft mt-3 shrink-0 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-ink-muted uppercase tracking-wider">
                   {lang === "ne" ? "भुक्तानी गर्नुपर्ने कुल रकम" : "Total Amount to Pay"}
@@ -706,7 +707,7 @@ export function PaymentPanel({
                   </p>
                 )}
               </div>
-              <Amount value={netTotal} size="2xl" color="brand" weight="bold" animated />
+              <Amount value={netTotal} size="2xl" color="brand" weight="semibold" />
             </div>
 
           <div inert={loading} aria-busy={loading} className="min-h-0 flex-1 overflow-y-auto my-2 space-y-2.5 pr-1 scrollbar-thin [scrollbar-gutter:stable]">
@@ -906,8 +907,8 @@ export function PaymentPanel({
                 </div>
 
                 {/* Keypad */}
-                <div className="rounded-xl border border-border bg-surface-muted/40 p-2 space-y-1.5">
-                  <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-1 font-mono text-base font-bold text-ink">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 py-1 text-sm font-semibold text-ink">
                     <span>Rs.</span>
                     <Input
                       aria-label={lang === "ne" ? "प्राप्त नगद रकम" : "Cash received"}
@@ -934,7 +935,7 @@ export function PaymentPanel({
                         type="button"
                         aria-label={k === "CLEAR" ? t("Clear cash amount", "नगद रकम खाली गर्नुहोस्") : undefined}
                         onClick={() => handleKeypadPress(k)}
-                        className="h-8 coarse:min-h-11 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className={keyClass}
                       >
                         {k === "CLEAR" ? "C" : k}
                       </button>
@@ -945,7 +946,7 @@ export function PaymentPanel({
                         type="button"
                         aria-label={k === "BACK" ? t("Delete last digit", "अन्तिम अङ्क हटाउनुहोस्") : undefined}
                         onClick={() => handleKeypadPress(k)}
-                        className="h-8 coarse:min-h-11 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className={keyClass}
                       >
                         {k === "BACK" ? "⌫" : k}
                       </button>
@@ -955,7 +956,7 @@ export function PaymentPanel({
                         key={k}
                         type="button"
                         onClick={() => handleKeypadPress(k)}
-                        className="h-8 coarse:min-h-11 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className={keyClass}
                       >
                         {k}
                       </button>
@@ -969,7 +970,7 @@ export function PaymentPanel({
                           if (k === "EXACT") setTenderedStr(String(netTotal));
                           else handleKeypadPress(k);
                         }}
-                        className="h-8 coarse:min-h-11 rounded-lg border border-border bg-surface text-ink hover:bg-surface-muted active:scale-95 transition-all cursor-pointer"
+                        className={keyClass}
                       >
                         {k === "EXACT" ? "=" : k}
                       </button>
@@ -980,7 +981,7 @@ export function PaymentPanel({
             )}
 
             {qrAmount > 0 && !pricingBlocked && (
-              <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-center">
+              <section className="space-y-2 rounded-2xl bg-surface-muted p-3 text-center">
                 <h4 className="font-semibold text-ink">{t("Amount to pay by QR", "QR बाट तिर्ने रकम")}</h4>
                 <Amount value={qrAmount} size="2xl" color="brand" weight="bold" />
                 {paymentQrDataUrl ? (
@@ -998,7 +999,7 @@ export function PaymentPanel({
 
                 <div className="space-y-2">
                   {splitLines.map((line, idx) => (
-                    <fieldset key={idx} className="grid min-w-0 grid-cols-2 gap-3 rounded-xl border border-border bg-surface p-3">
+                    <fieldset key={idx} className="grid min-w-0 grid-cols-2 gap-3 border-t border-border py-2">
                       <legend className="px-1 text-xs font-semibold text-ink-muted">{t(`Payment ${idx + 1}`, `भुक्तानी ${idx + 1}`)}</legend>
                       <label className="grid min-w-0 content-start gap-1.5 text-xs font-medium">
                         {t("Method", "विधि")}

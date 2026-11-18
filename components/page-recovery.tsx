@@ -13,7 +13,7 @@ export function PageRecovery({
   children: ReactNode;
 }) {
   return (
-    <section className="mx-auto flex max-w-md flex-col items-center px-4 py-12 text-center sm:py-20">
+    <section className="surface-card mx-auto flex max-w-md flex-col items-center px-5 py-12 text-center sm:mt-8">
       <span
         aria-hidden="true"
         className="grid size-14 place-items-center rounded-2xl bg-status-warning-bg text-status-warning-text"

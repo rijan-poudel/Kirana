@@ -6,7 +6,9 @@ test.describe("Offline & Zero-External-Asset Verification", () => {
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 
     const status = await page.evaluate(async () => {
-      const cache = await caches.open("milan-grocery-v3");
+      const cacheName = (await caches.keys()).find((name) => name.startsWith("milan-grocery-"));
+      if (!cacheName) throw new Error("The service worker cache was not initialized");
+      const cache = await caches.open(cacheName);
       const script = "/_next/static/qa-unhashed.js";
       await cache.put(script, new Response("old script", { status: 200 }));
       try {
@@ -24,14 +26,23 @@ test.describe("Offline & Zero-External-Asset Verification", () => {
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 
+    // The recovery document must work even if no app assets remain in storage.
+    await page.evaluate(async () => {
+      for (const name of await caches.keys()) {
+        if (name.startsWith("milan-grocery-")) await caches.delete(name);
+      }
+    });
     await context.setOffline(true);
-    await page.goto("/inventory");
+    const response = await page.goto("/inventory?search=rice");
+    expect(response?.status()).toBe(503);
     const offlineHeading = page.getByRole("heading", { name: /Can't Reach Shop PC/ });
     await expect(offlineHeading).toBeVisible();
+    await expect(page.locator("script, link[rel=stylesheet]")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Try Again/ })).toHaveCSS("background-color", "rgb(206, 255, 64)");
 
     await context.setOffline(false);
     await page.getByRole("link", { name: /Try Again/ }).click();
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/inventory?search=rice");
     await expect(offlineHeading).toHaveCount(0);
   });
 
@@ -64,11 +75,23 @@ test.describe("Offline & Zero-External-Asset Verification", () => {
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 
-    // Check computed font-family on body contains Plus Jakarta Sans or Noto Sans Devanagari
-    const fontFamily = await page.evaluate(() => {
-      return window.getComputedStyle(document.body).fontFamily;
+    // next/font/local exposes a hashed family name; confirm the bundled
+    // variable is wired into the real root style rather than a missing name.
+    const fonts = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const root = getComputedStyle(document.documentElement);
+      const body = getComputedStyle(document.body).fontFamily;
+      return {
+        variable: root.getPropertyValue("--font-plus-jakarta").trim(),
+        devanagari: root.getPropertyValue("--font-noto-devanagari").trim(),
+        body,
+      };
     });
 
-    expect(fontFamily.toLowerCase()).toContain("plus jakarta");
+    expect(fonts.variable).toBeTruthy();
+    expect(fonts.devanagari).toBeTruthy();
+    // next/font/local assigns hashed family names from the bundled files.
+    expect(fonts.body.toLowerCase()).toMatch(/jakarta/);
+    expect(fonts.body.toLowerCase()).toMatch(/devanagari/);
   });
 });

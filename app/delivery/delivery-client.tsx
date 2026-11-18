@@ -472,8 +472,8 @@ export default function DeliveryClient({
                   <article
                     aria-label={t(`Delivery to ${log.destinationClient}`, `${log.destinationClient} को ढुवानी`)}
                     key={log.id}
-                    className={`rounded-2xl border bg-surface p-5 shadow-xs transition-shadow hover:shadow-sm ${
-                      overdue ? "border-danger/40 bg-danger/5" : "border-border"
+                    className={`surface-card p-4 sm:p-5 ${
+                      overdue ? "border-s-4 border-danger" : ""
                     }`}
                   >
                     {/* Top Row: Client + Status + Kebab */}
