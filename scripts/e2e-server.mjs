@@ -23,7 +23,7 @@ if (process.env.KIRANA_E2E_LARGE_CATALOG === "1") {
     await prisma.product.createMany({ data: Array.from({ length: 100 }, (_, index) => ({
       name: `Fixture product ${String(index).padStart(3, "0")}`,
       category: "Test catalog", retailPrice: 50, wholesalePrice: 40,
-      costPrice: 30, stockQuantity: 20, lowStockAt: 25, baseUnit: "pcs",
+      costPrice: 30, stockQuantity: 20, lowStockAt: 25, baseUnit: "box",
     })) });
   } finally { await prisma.$disconnect(); }
 }

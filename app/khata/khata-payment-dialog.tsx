@@ -3,7 +3,7 @@
 import { newOperationId } from "@/lib/operation-id";
 import type { BooksAction } from "@/components/use-books-action";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,6 @@ import { Input } from "@/components/ui/input";
 import { FormField, parseInputNumber } from "@/components/form-field";
 import type { CustomerOption } from "@/lib/types";
 import { formatNPR, round2 } from "@/lib/format";
-import { errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { recordPayment, recordCustomerPayout } from "@/actions/shop-actions";
 
@@ -51,6 +50,8 @@ function EntryForm({
   const draft = useEntryDraft(`khata-money:${customer.id}:${type}`, initial);
   const { amount, note } = draft.value;
   const [submitting, setSubmitting] = useState(false);
+  const saving = useRef(false);
+  const [saveError, setSaveError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const parsed = parseInputNumber(amount);
   const rounded = "value" in parsed ? round2(parsed.value) : 0;
@@ -64,7 +65,7 @@ function EntryForm({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (submitting) return;
+    if (saving.current) return;
     setSubmitted(true);
     if (entered <= 0 || exceedsAdvance) {
       document.getElementById(amountId)?.focus();
@@ -73,6 +74,8 @@ function EntryForm({
 
     const operationId = draft.value.operationId || newOperationId();
     draft.set("operationId", operationId);
+    saving.current = true;
+    setSaveError("");
     setSubmitting(true);
     try {
       const result = await run(
@@ -90,11 +93,12 @@ function EntryForm({
       );
       if (!result.ok) {
         if (result.code === "LOCKED") onClose();
-        else toast.error(result.error);
+        else setSaveError(result.error);
       }
-    } catch (err) {
-      toast.error(errorMessage(err));
+    } catch {
+      setSaveError(t("Couldn’t confirm the save. Try again to check this same entry.", "सुरक्षित भएको पुष्टि भएन। यही विवरण फेरि जाँच गर्नुहोस्।"));
     } finally {
+      saving.current = false;
       setSubmitting(false);
     }
   }
@@ -163,10 +167,6 @@ function EntryForm({
           </fieldset>
           <aside className="product-entry-summary" aria-label={t("Account balance preview", "खाताको मौज्दात पूर्वावलोकन")}>
             <div className="space-y-4 rounded-2xl border border-border bg-surface-muted/40 p-4 text-sm">
-              <div className="border-b border-border pb-3">
-                <p className="text-xs font-semibold text-brand-ink">{t("BEFORE YOU SAVE", "सुरक्षित गर्नुअघि")}</p>
-                <h3 className="mt-2 break-words text-lg font-bold">{customer.name}</h3>
-              </div>
               <div><p className="text-xs text-ink-muted">{t("Current balance", "हालको मौज्दात")}</p>
                 <p className="mt-1 font-semibold">{balance > 0 ? t("Owes", "तिर्न बाँकी") : balance < 0 ? t("Advance", "अग्रिम") : t("Settled", "चुक्ता")}{balance !== 0 && ` ${formatNPR(Math.abs(balance))}`}</p>
               </div>
@@ -176,10 +176,11 @@ function EntryForm({
                 <strong className="mt-1 block">{entered > 0 && !amountError && !draft.value.operationId
                   ? `${after > 0 ? t("Owes", "तिर्न बाँकी") : after < 0 ? t("Advance", "अग्रिम") : t("Settled", "चुक्ता")}${after !== 0 ? ` ${formatNPR(Math.abs(after))}` : ""}` : "—"}</strong>
               </p>
-              <p className="text-xs text-ink-muted">{t("The account changes only when this entry is saved.", "यो विवरण सुरक्षित भएपछि मात्र खाता बदलिन्छ।")}</p>
+
             </div>
           </aside>
           </div>
+          {saveError && <p role="alert" className="px-4 py-2 text-sm text-danger">{saveError}</p>}
           <DialogFooter showCloseButton={!submitting} className="bulk-entry-footer">
             <Button type="submit" aria-busy={submitting} disabled={submitting}>
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}

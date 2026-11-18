@@ -165,7 +165,7 @@ export default function TransactionsTable({
     return <button type="button"
       aria-label={t(`View receipt ${reference}`, `${reference} को रसिद हेर्नुहोस्`)}
       onClick={(event) => { event.stopPropagation(); setPrintTarget(row); }}
-      className={`rounded-md font-semibold text-brand-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:text-accent ${mobile ? "min-h-10 text-xs" : "py-1 text-xs coarse:min-h-11"}`}>
+      className={`rounded-md font-semibold text-brand-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring  ${mobile ? "min-h-10 text-xs" : "py-1 text-xs coarse:min-h-11"}`}>
       {mobile ? t("View receipt", "रसिद हेर्नुहोस्") : row.billNumber ?? t("View receipt", "रसिद हेर्नुहोस्")}
     </button>;
   }

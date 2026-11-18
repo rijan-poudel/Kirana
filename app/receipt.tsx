@@ -53,7 +53,7 @@ export default function Receipt({
         })()}
         {formatDateTime(data.createdAt)}
       </p>
-      <p className="text-center font-bold tracking-wider">{data.type === "WHOLESALE" ? "WHOLESALE (थोक)" : "RETAIL (खुद्रा)"}</p>
+      <p className="text-center font-bold tracking-wider">SALES BILL · बिक्री बिल</p>
       {data.operatorName && <p className="text-center text-[10px]">Operator: {data.operatorName}</p>}
       {data.customerLabel && <p className="text-center font-bold">Customer: {data.customerLabel}</p>}
       <div className="my-1 border-t border-dashed border-black/40" />

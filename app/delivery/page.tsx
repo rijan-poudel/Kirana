@@ -31,6 +31,8 @@ export default async function DeliveryPage() {
 
   const products: ProductCardData[] = productsRaw.map((p) => ({
     id: p.id,
+    supplierId: p.supplierId,
+
     name: p.name,
     category: p.category,
     barcode: p.barcode,

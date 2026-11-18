@@ -5,13 +5,13 @@ import { getPaymentQrDataUrl, getReceiptLogoUrl, getReceiptWidthMm } from "@/act
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Counter" };
+export const metadata = { title: "Sales" };
 
 export default async function CounterPage() {
   const [products, customers, topSellers, paymentQrDataUrl, receiptWidthMm, receiptLogoUrl] = await Promise.all([
     prisma.product.findMany({
       orderBy: [{ category: "asc" }, { name: "asc" }],
-      include: { units: { orderBy: { factor: "desc" } } },
+      include: { units: { orderBy: { factor: "desc" } }, supplier: { select: { name: true } } },
     }),
     prisma.customer.findMany({ orderBy: [{ currentBalance: "desc" }, { name: "asc" }] }),
     prisma.transactionItem.groupBy({
@@ -34,6 +34,8 @@ export default async function CounterPage() {
 
   const productData: ProductCardData[] = products.map((p) => ({
     id: p.id,
+    supplierId: p.supplierId,
+    supplierName: p.supplier?.name ?? null,
     name: p.name,
     category: p.category,
     barcode: p.barcode,

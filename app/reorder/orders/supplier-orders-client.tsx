@@ -6,24 +6,23 @@ import { useEffect, useRef, useState } from "react";
 import { Search, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { closeSupplierOrder, getSupplierOrderHistory } from "@/actions/supplier-order-actions";
-import dynamic from "next/dynamic";
 import { useLanguage } from "@/components/language";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useBooksAction } from "@/components/use-books-action";
 import { formatDate, formatDateTime, formatQuantity, round2 } from "@/lib/format";
-import type { ProductCardData, SupplierOption } from "@/lib/types";
+import type { ProductCardData } from "@/lib/types";
 
 import type { SupplierOrderData, readSupplierOrderHistory } from "@/lib/supplier-order-history";
 
-const StockAdjustDialog = dynamic(() => import("@/app/inventory/stock-adjust-dialog").then((module) => module.StockAdjustDialog));
 
 type OrderLine = {
   id: string;
   quantity: number;
   receivedQuantity: number;
+  unitName: string;
+  unitFactor: number;
   product: Pick<ProductCardData, "id" | "name" | "stockQuantity" | "baseUnit" | "units">;
 };
 type Order = SupplierOrderData;
@@ -32,8 +31,6 @@ type HistoryPage = Awaited<ReturnType<typeof readSupplierOrderHistory>>;
 export default function SupplierOrdersClient({ open, history }: { open: Order[]; history: HistoryPage }) {
   const { t } = useLanguage();
   const router = useRouter();
-  const books = useBooksAction();
-  const [receive, setReceive] = useState<{ line: OrderLine; supplier: SupplierOption } | null>(null);
   const [close, setClose] = useState<Order | null>(null);
   const [closing, setClosing] = useState(false);
   const [query, setQuery] = useState("");
@@ -127,7 +124,12 @@ export default function SupplierOrdersClient({ open, history }: { open: Order[];
     const isOpen = order.status === "OPEN";
     const lines = isOpen ? [...order.lines].sort((a, b) =>
       Number(a.receivedQuantity >= a.quantity) - Number(b.receivedQuantity >= b.quantity)) : order.lines;
-    const quantityWithUnit = (value: number, unit: string) => `${formatQuantity(value)} ${unit}`;
+    const quantityWithUnit = (value: number, line: OrderLine) => {
+      const factor = line.unitFactor || 1;
+      const packs = value / factor;
+      return line.unitName ? `${formatQuantity(packs)} ${line.unitName}${factor !== 1 ? ` (${formatQuantity(value)} ${line.product.baseUnit})` : ""}`
+        : `${formatQuantity(value)} ${line.product.baseUnit}`;
+    };
     return (
       <article key={order.id} className="overflow-hidden rounded-2xl border border-border bg-surface">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-muted/40 p-4">
@@ -142,30 +144,26 @@ export default function SupplierOrdersClient({ open, history }: { open: Order[];
             <span className="rounded-full bg-surface px-3 py-1 text-xs font-semibold">
               {isOpen ? t("Awaiting stock", "सामान आउन बाँकी") : order.status === "RECEIVED" ? t("Fully received", "सबै प्राप्त भयो") : t("Closed with items due", "सामान बाँकीमै बन्द")}
             </span>
+            {isOpen && <Link href={`/inventory?order=${encodeURIComponent(order.id)}`} className="inline-flex min-h-11 items-center rounded-lg bg-brand px-3 text-sm font-semibold text-brand-foreground hover:bg-brand-hover">{t("Receive invoice", "खरिद बिल दर्ता")}</Link>}
             {isOpen && <Button variant="ghost" className="min-h-12" onClick={() => setClose(order)}>{t("Close remaining", "बाँकी बन्द गर्नुहोस्")}</Button>}
           </div>
         </header>
         <ul className="divide-y divide-border">
           {lines.map((line) => {
             const remaining = round2(line.quantity - line.receivedQuantity);
-            const { baseUnit, name } = line.product;
+            const { name } = line.product;
             return (
               <li key={line.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div>
                   <p className="font-semibold text-ink">{name}</p>
                   <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink-muted">
-                    <span>{t("Ordered", "अर्डर")} {quantityWithUnit(line.quantity, baseUnit)}</span>
-                    <span>{t("Received", "प्राप्त")} {quantityWithUnit(line.receivedQuantity, baseUnit)}</span>
+                    <span>{t("Ordered", "अर्डर")} {quantityWithUnit(line.quantity, line)}</span>
+                    <span>{t("Received", "प्राप्त")} {quantityWithUnit(line.receivedQuantity, line)}</span>
                     {remaining > 0 && (
-                      <strong className="text-ink">{isOpen ? t("Still due", "आउन बाँकी") : t("Short", "कम आएको")} {quantityWithUnit(remaining, baseUnit)}</strong>
+                      <strong className="text-ink">{isOpen ? t("Still due", "आउन बाँकी") : t("Short", "कम आएको")} {quantityWithUnit(remaining, line)}</strong>
                     )}
                   </p>
                 </div>
-                {isOpen && remaining > 0 && (
-                  <Button variant="outline" className="min-h-12" onClick={() => setReceive({ line, supplier: order.supplier })}>
-                    {t("Receive stock", "स्टक थप्नुहोस्")}
-                  </Button>
-                )}
               </li>
             );
           })}
@@ -230,20 +228,6 @@ export default function SupplierOrdersClient({ open, history }: { open: Order[];
           </div>
         </details>
       )}
-
-      {receive && (
-        <StockAdjustDialog
-          product={receive.line.product}
-          workflow="receive"
-          suppliers={[receive.supplier]}
-          initialSupplierId={receive.supplier.id}
-          orderLine={{ id: receive.line.id, remaining: round2(receive.line.quantity - receive.line.receivedQuantity) }}
-          onClose={() => setReceive(null)}
-          onSaved={() => router.refresh()}
-          runBooksAction={books.run}
-        />
-      )}
-      {books.prompt}
 
       <Dialog open={Boolean(close)} onOpenChange={(open) => { if (!open && !closing) setClose(null); }}>
         <DialogContent>

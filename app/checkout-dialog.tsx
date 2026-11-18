@@ -397,7 +397,7 @@ export default function CheckoutDialog({
                     <span>{formatNPR(result.totalAmount)}</span>
                   </div>
                   <div className="flex justify-between text-green-700">
-                    <span>{t("Paid now", "अहिले तिरेको")} ({mode === "wholesale" ? t("Wholesale", "थोक") : t("Retail", "खुद्रा")})</span>
+                    <span>{t("Paid now", "अहिले तिरेको")} </span>
                     <span>{formatNPR(result.paidAmount - result.advanceApplied)}</span>
                   </div>
                   {choice === "CASH" && tenderedAmount > cashDue && (
@@ -447,7 +447,7 @@ export default function CheckoutDialog({
               <div className="flex items-center justify-between">
                 <DialogTitle>{t("Checkout", "भुक्तानी")}</DialogTitle>
                 <Badge variant={mode === "wholesale" ? "wholesale" : "secondary"}>
-                  {mode === "wholesale" ? t("Wholesale rate", "थोक दर") : t("Retail", "खुद्रा")}
+                  {t("Selling price", "बिक्री मूल्य")}
                 </Badge>
               </div>
               <DialogDescription>

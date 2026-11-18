@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import {
   Camera,
   Download,
@@ -78,6 +79,7 @@ export default function BillsClient({
   initialBill: string | null;
 }) {
   const { t } = useLanguage();
+  const router = useRouter();
   const books = useBooksAction();
   const [query, setQuery] = useState("");
   const [displayLimit, setDisplayLimit] = useState(60);
@@ -224,10 +226,11 @@ export default function BillsClient({
       <PageHeader
         title={t("Purchase bills", "खरिद बिल")}
         icon={<ReceiptText size={22} />}
-        subtitle={t("Record a supplier’s bill by scanning its QR code or entering the details.", "सप्लायरको बिल QR स्क्यान गरेर वा विवरण लेखेर दर्ता गर्नुहोस्।")}
+        subtitle={t("Receive goods with a supplier bill, or file a bill for reference. Bills filed alone do not change stock.", "सप्लायरको बिल QR स्क्यान गरेर वा विवरण लेखेर दर्ता गर्नुहोस्।")}
         actions={
           <>
-            <Button onClick={() => setScanOpen(true)}>
+            <Button onClick={() => router.push("/inventory?purchase=1")}>{t("Record purchase & stock", "खरिद र स्टक दर्ता")}</Button>
+            <Button variant="outline" onClick={() => setScanOpen(true)}>
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
                 <ScanLine className="h-3.5 w-3.5" />
               </span>
@@ -235,7 +238,7 @@ export default function BillsClient({
             </Button>
             <Button variant="outline" onClick={() => setReview({ mode: "create", fields: null, raw: null, photoFile: null })}>
               <FileText className="h-3.5 w-3.5" />
-              <span>{t("Enter bill manually", "बिल आफैँ लेख्नुहोस्")}</span>
+              <span>{t("File bill only", "बिल आफैँ लेख्नुहोस्")}</span>
             </Button>
           </>
         }
@@ -356,7 +359,7 @@ export default function BillsClient({
           description={
             bills.length > 0
               ? t("Try a different search or clear the filters.", "अर्को शब्द खोज्नुहोस् वा फिल्टर हटाउनुहोस्।")
-              : t("Scan a QR code to fill in a bill, or enter it manually if there’s no QR code.", "बिल भर्न QR स्क्यान गर्नुहोस्। QR नभए विवरण आफैँ लेख्नुहोस्।")
+              : t("Record your first supplier invoice to add its items to stock.", "बिल भर्न QR स्क्यान गर्नुहोस्। QR नभए विवरण आफैँ लेख्नुहोस्।")
           }
           className="mt-4"
         >
@@ -501,15 +504,7 @@ function BillBadges({ bill }: { bill: BillData }) {
           plain
         </Badge>
       )}
-      {bill.source === "QR" ? (
-        <Badge variant="outline">
-          <ScanLine size={9} /> QR
-        </Badge>
-      ) : (
-        <Badge variant="outline">
-          {bill.source === "STOCK" ? "Stock" : "Manual"}
-        </Badge>
-      )}
+      <Badge variant="outline">{bill.stockItems?.length ? "Stock received" : "Filed only"}</Badge>
       {!bill.hasPhoto && (
         <span title="No photo — record only">
           <ImageOff size={13} className="text-muted-foreground/50" />

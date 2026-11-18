@@ -23,7 +23,7 @@ export function serializeSupplierOrder(order: Prisma.SupplierOrderGetPayload<{ i
     createdAt: order.createdAt.toISOString(),
     closedAt: order.closedAt?.toISOString() ?? null,
     supplier: order.supplier,
-    lines: order.lines.map(({ id, quantity, receivedQuantity, product }) => ({ id, quantity, receivedQuantity, product })),
+    lines: order.lines.map(({ id, quantity, receivedQuantity, product, unitName, unitFactor }) => ({ id, quantity, receivedQuantity, product, unitName, unitFactor })),
   };
 }
 

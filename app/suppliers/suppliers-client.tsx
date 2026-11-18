@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useBooksAction } from "@/components/use-books-action";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banknote, History, Plus, Search, Truck, Wallet, X } from "lucide-react";
@@ -199,6 +201,7 @@ export default function SuppliersClient({
                     <p className="text-xs text-muted-foreground">{t("Purchased", "खरिद")} {formatNPR(supplier.totalBought)}</p>
                   </div>
                   <div className="flex items-center gap-1.5">
+                    <Link href={`/inventory?supplier=${encodeURIComponent(supplier.id)}`} className="inline-flex min-h-9 items-center rounded-xl border border-border px-3 text-xs font-medium hover:bg-surface-muted">{t("Products", "सामान")}</Link>
                     <BalanceBadge balance={supplier.balance} />
                     <Button
                       size="sm"

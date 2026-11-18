@@ -93,11 +93,11 @@ test("on-demand dispatch and purchase forms preserve drafts after closing", asyn
   await expect(dispatch.getByLabel("Driver name *", { exact: true })).toHaveValue("Draft driver check");
   await dispatch.getByRole("button", { name: "Close", exact: true }).first().click();
   await page.goto("/bills");
-  await page.getByRole("button", { name: "Enter bill manually", exact: true }).click();
+  await page.getByRole("button", { name: "File bill only", exact: true }).click();
   const bill = page.getByRole("dialog", { name: "New bill", exact: true });
   await bill.getByLabel("Vendor (bill from)", { exact: true }).fill("Draft supplier check");
   await bill.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: "Enter bill manually", exact: true }).click();
+  await page.getByRole("button", { name: "File bill only", exact: true }).click();
   await bill.getByRole("button", { name: "Continue draft", exact: true }).click();
   await expect(bill.getByLabel("Vendor (bill from)", { exact: true })).toHaveValue("Draft supplier check");
 });
@@ -109,10 +109,13 @@ test("dispatch product search supports keyboard selection and readable phone qua
   const dialog = page.getByRole("dialog", { name: "Log New Dispatch", exact: true });
   const search = dialog.getByRole("combobox", { name: "Search products to add", exact: true });
   await search.fill("Dairy");
-  const results = dialog.getByRole("listbox", { name: "Wholesale product matches", exact: true });
+  const results = dialog.getByRole("listbox", { name: "Product matches", exact: true });
   await expect(results.getByRole("option")).toHaveCount(2);
   await search.press("ArrowDown");
+  await expect(results.getByRole("option", { selected: true })).toContainText("Eggs");
   await search.press("ArrowDown");
+  await expect(results.getByRole("option", { selected: true })).toContainText("Milk (Fresh)");
+  await search.press("ArrowUp");
   await expect(results.getByRole("option", { selected: true })).toContainText("Eggs");
   await search.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true });
   await expect(results).toBeVisible();
@@ -126,7 +129,7 @@ test("dispatch product search supports keyboard selection and readable phone qua
   await quantity.fill("2");
   await expect(quantity).toHaveAttribute("aria-invalid", "false");
   const preview = dialog.getByRole("complementary", { name: "Dispatch preview", exact: true });
-  await expect(preview).toContainText("Rs. 32.00");
+  await expect(preview).toContainText("Rs. 384.00");
   await preview.scrollIntoViewIfNeeded();
   await expect(dialog.getByRole("button", { name: "Log Dispatch", exact: true })).toBeInViewport();
   await expect(dialog.getByRole("heading", { name: "Log New Dispatch", exact: true })).toBeInViewport();

@@ -31,15 +31,15 @@ async function audit(page: Page) {
   expect(violations).toEqual([]);
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   for (const width of [390, 1366]) {
     test(`shared screens and product entry remain accessible in ${theme} at ${width}px`, async ({
       page,
     }, testInfo) => {
       await page.addInitScript(
-        (value) => localStorage.setItem("theme", value),
-        theme,
+        () => localStorage.setItem("theme", "dark"),
       );
+      await page.emulateMedia({ colorScheme: "dark" });
       await page.setViewportSize({ width, height: 844 });
       for (const route of [
         "/",
@@ -51,6 +51,7 @@ for (const theme of ["light", "dark"] as const) {
       ]) {
         await test.step(route, async () => {
           await page.goto(route);
+        expect(await page.locator("html").evaluate((el) => getComputedStyle(el).colorScheme)).toBe("light");
           await page.waitForLoadState("networkidle");
           await audit(page);
           expect(
@@ -75,9 +76,6 @@ for (const theme of ["light", "dark"] as const) {
       await page.goto("/inventory");
       await page
         .getByRole("button", { name: "Add product", exact: true })
-        .click();
-      await page
-        .getByRole("menuitem", { name: "One product", exact: true })
         .click();
       await expect(
         page.getByRole("dialog", { name: "Add New Product", exact: true }),
@@ -122,7 +120,7 @@ for (const theme of ["light", "dark"] as const) {
     await counter.press("Enter");
     await expect(page).toHaveURL(/\/$/);
     await expect(
-      page.getByRole("heading", { name: "Counter", exact: true }),
+      page.getByRole("heading", { name: "Record a sale", exact: true }),
     ).toBeAttached();
   });
 }
@@ -133,9 +131,6 @@ test("reduced-motion preference keeps shared dialogs steady", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/inventory");
   await page.getByRole("button", { name: "Add product", exact: true }).click();
-  await page
-    .getByRole("menuitem", { name: "One product", exact: true })
-    .click();
   const dialog = page.getByRole("dialog", {
     name: "Add New Product",
     exact: true,

@@ -56,7 +56,7 @@ export default async function SettingsPage({ searchParams }: {
           <p className="mt-1 text-sm text-muted-foreground">
             {t("Save a copy of the shop’s records, or restore an earlier backup.", "पसलको रेकर्डको प्रति राख्नुहोस् वा पुरानो ब्याकअप पुनर्स्थापना गर्नुहोस्।")}
           </p>
-          <BackupPanel backups={listBackups()} />
+          <BackupPanel backups={listBackups()} lastCheck={(await prisma.appSetting.findUnique({ where: { key: "lastBackupCheck" } }))?.value} />
         </section>
       );
       break;

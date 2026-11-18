@@ -6,17 +6,17 @@ import { DatabaseBackup, Download, Loader2, RotateCcw, TriangleAlert } from "luc
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { saveBackup } from "@/actions/shop-actions";
-import { restoreBackup } from "@/actions/backup-actions";
+import { restoreBackup, verifyBackup } from "@/actions/backup-actions";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import type { KiranaDesktopAPI } from "@/electron/preload";
 import type { BackupInfo } from "@/lib/types";
 
-export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
+export default function BackupPanel({ backups, lastCheck }: { backups: BackupInfo[]; lastCheck?: string }) {
   const { t } = useLanguage();
   const router = useRouter();
-  const [operation, setOperation] = useState<"save" | "restore" | "export" | null>(null);
+  const [operation, setOperation] = useState<"save" | "restore" | "export" | "verify" | null>(null);
   const busyRef = useRef(false);
   const busy = operation !== null;
   const saving = operation === "save";
@@ -74,6 +74,26 @@ export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
     } finally { finish(); }
   }
 
+  const [verification, setVerification] = useState(() => {
+    try {
+      const data = JSON.parse(lastCheck || "null");
+      return typeof data?.filename === "string" && typeof data.checkedAt === "string"
+        ? { filename: data.filename as string, checkedAt: data.checkedAt as string }
+        : null;
+    } catch { return null; }
+  });
+
+  async function onVerify(filename: string) {
+    if (!begin("verify")) return;
+    try {
+      const result = await verifyBackup(filename);
+      if (result.ok) setVerification({ filename, checkedAt: result.data.checkedAt });
+      else toast.error(result.error);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally { finish(); }
+  }
+
   async function onRestore() {
     if (!restoreTarget || !begin("restore")) return;
     try {
@@ -122,6 +142,10 @@ export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
         {t("No saved snapshots yet. Save a backup to keep a recovery copy of the shop’s records.", "सुरक्षित ब्याकअप छैन। पसलका रेकर्डको प्रति राख्न ब्याकअप सुरक्षित गर्नुहोस्।")}
       </p>}
 
+      {verification && <p role="status" className="mt-2 text-sm text-ink-muted">
+        {t("Last database check passed", "पछिल्लो डाटाबेस जाँच सफल भयो")} · {formatDateTime(verification.checkedAt)}
+        <span className="block break-all text-xs">{verification.filename}</span>
+      </p>}
       {backups.length > 0 && (
         <div className="mt-4 min-w-0">
           <ul aria-label={t("Saved backups", "सुरक्षित ब्याकअपहरू")} className="divide-y divide-border rounded-xl border border-border">
@@ -149,9 +173,15 @@ export default function BackupPanel({ backups }: { backups: BackupInfo[] }) {
                       </div>
                     </div>
                   ) : (
-                    <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(backup)} disabled={busy}>
-                      <RotateCcw /> {t("Restore", "फेर्नुहोस्")}
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="outline" size="sm" disabled={busy} onClick={() => void onVerify(backup.filename)}>
+                        {operation === "verify" && <Loader2 className="animate-spin" />}
+                        {t("Check backup", "ब्याकअप जाँच गर्नुहोस्")}
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(backup)} disabled={busy}>
+                        <RotateCcw /> {t("Restore", "फेर्नुहोस्")}
+                      </Button>
+                    </div>
                   )}
                 </li>
               );

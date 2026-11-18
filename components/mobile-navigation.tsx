@@ -20,7 +20,7 @@ const mobileLabels: Record<string, [string, string]> = {
 };
 
 const tabClass = "mobile-nav-item group flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring";
-const indicatorClass = "flex h-8 w-16 items-center justify-center rounded-full transition-colors group-hover:bg-surface-muted group-aria-[current=page]:bg-brand-soft group-aria-[current=page]:text-brand-ink dark:group-aria-[current=page]:bg-accent/15 dark:group-aria-[current=page]:text-accent";
+const indicatorClass = "flex h-8 w-16 items-center justify-center rounded-full transition-colors group-hover:bg-surface-muted group-aria-[current=page]:bg-brand-soft group-aria-[current=page]:text-brand-ink  ";
 
 export function MobileNavigation({ pathname }: { pathname: string }) {
   const { t, lang } = useLanguage();

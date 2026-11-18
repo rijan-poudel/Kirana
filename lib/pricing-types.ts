@@ -42,7 +42,7 @@ export const RULE_LABELS: Record<PricingRuleKind, string> = {
   customer: "Customer rule",
   category: "Category price",
   quantity: "Quantity tier",
-  retail: "Regular retail price",
+  retail: "Standard selling price",
 };
 
 export type QuoteLineInput = { productId: string; quantity: number; unitName?: string };

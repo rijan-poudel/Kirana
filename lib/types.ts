@@ -24,6 +24,8 @@ export type ProductUnitData = { id: string; name: string; factor: number; wholes
 
 /** Product fields the billing / inventory screens work with. */
 export type ProductCardData = {
+  supplierId?: string | null;
+  supplierName?: string | null;
   id: string;
   name: string;
   category: string;
@@ -55,6 +57,7 @@ export type CustomerOption = {
 export type ProductUnitInput = Omit<ProductUnitData, "id">;
 
 export type ProductInput = {
+  supplierId?: string | null;
   name: string;
   category: string;
   barcode: string;

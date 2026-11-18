@@ -20,6 +20,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
+import { requiresWholeQuantity } from "@/lib/selling-units";
 import { countStock } from "@/actions/shop-actions";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { cn, errorMessage } from "@/lib/utils";
@@ -34,8 +35,27 @@ type CountRow = {
   barcode: string | null;
   baseUnit: string;
   expected: number;
-  retailPrice: number;
+  sellingPricePerUnit: number;
+  scanQuantity: number;
+  scanUnit: string;
+  countPack?: { name: string; factor: number };
 };
+
+function countInStockUnits(raw: string, row: CountRow): number {
+  if (row.countPack && raw.includes("+")) {
+    const pair = /^(\d+)\s*\+\s*(\d+(?:\.\d+)?)$/.exec(raw.trim());
+    if (!pair) return NaN;
+    const packs = Number(pair[1]);
+    const extra = Number(pair[2]);
+    if (!Number.isSafeInteger(packs) || (requiresWholeQuantity(row.baseUnit) && !Number.isSafeInteger(extra))) return NaN;
+    return packs * row.countPack.factor + extra;
+  }
+  return Number(raw);
+}
+
+function invalidCount(value: number, row: CountRow): boolean {
+  return !Number.isFinite(value) || value < 0 || (requiresWholeQuantity(row.baseUnit) && !Number.isSafeInteger(value));
+}
 
 export default function CountClient({ products }: { products: CountRow[] }) {
   const { t } = useLanguage();
@@ -65,6 +85,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   const pendingFocus = useRef<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [countReason, setCountReason] = useState("");
   const [focusedRow, setFocusedRow] = useState<string | null>(null);
   const inputs = useRef<Map<string, HTMLInputElement>>(new Map());
 
@@ -81,8 +102,8 @@ export default function CountClient({ products }: { products: CountRow[] }) {
     for (const p of products) {
       const raw = entries[p.id];
       if (raw === undefined || raw.trim() === "") continue;
-      const value = Number(raw);
-      if (!Number.isFinite(value) || value < 0) continue;
+      const value = countInStockUnits(raw, p);
+      if (invalidCount(value, p)) continue;
       rows.push({ row: p, counted: round2(value) });
     }
     return rows;
@@ -92,7 +113,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   const countedIds = useMemo(() => new Set(counted.map(({ row }) => row.id)), [counted]);
   const mismatchIds = useMemo(() => new Set(mismatches.map((m) => m.row.id)), [mismatches]);
   const valueAtRisk = round2(
-    mismatches.reduce((sum, m) => sum + (m.counted - m.row.expected) * m.row.retailPrice, 0),
+    mismatches.reduce((sum, m) => sum + (m.counted - m.row.expected) * m.row.sellingPricePerUnit, 0),
   );
 
   const matching = useMemo(() => {
@@ -163,11 +184,11 @@ export default function CountClient({ products }: { products: CountRow[] }) {
 
     playScanBeep();
     setEntries((previous) => {
-      const count = Number(previous[product.id] ?? 0);
-      return { ...previous, [product.id]: String(Number.isFinite(count) && count >= 0 ? count + 1 : 1) };
+      const count = countInStockUnits(previous[product.id] ?? "", product);
+      return { ...previous, [product.id]: String(Number.isFinite(count) && count >= 0 ? count + product.scanQuantity : product.scanQuantity) };
     });
     inputs.current.get(product.id)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    toast.success(t(`Counted one ${product.name}`, `${product.name} एक थपियो`));
+    toast.success(t(`Counted one ${product.scanUnit} of ${product.name}`, `${product.name} एक थपियो`));
     return true;
   }, [products, t]);
 
@@ -222,10 +243,13 @@ export default function CountClient({ products }: { products: CountRow[] }) {
     }
     const uncertain = products.filter((p) => {
       const raw = entries[p.id];
-      return raw !== undefined && raw.trim() !== "" && (!Number.isFinite(Number(raw)) || Number(raw) < 0);
+      return raw !== undefined && raw.trim() !== "" && invalidCount(countInStockUnits(raw, p), p);
     });
     if (uncertain.length > 0) {
-      toast.error(t(`${uncertain[0].name} needs a number of zero or more.`, `${uncertain[0].name} मा शून्य वा बढी संख्या चाहिन्छ.`));
+      const invalid = uncertain[0];
+      toast.error(requiresWholeQuantity(invalid.baseUnit)
+        ? t(`Enter a whole number of ${invalid.baseUnit} for ${invalid.name}.`, `${invalid.name} को ${invalid.baseUnit} पूरा सङ्ख्यामा लेख्नुहोस्।`)
+        : t(`${invalid.name} needs a number of zero or more.`, `${invalid.name} मा शून्य वा बढी संख्या चाहिन्छ।`));
       setTerm("");
       setFilter("all");
       setSelectedCategory("all");
@@ -258,7 +282,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
     try {
       response = await countStock(
         counted.map((c) => ({ productId: c.row.id, counted: c.counted, expected: expected[c.row.id] })),
-        t(`Shop count — ${counted.length} product${counted.length === 1 ? "" : "s"}`, `पसल गणना — ${counted.length} सामान`),
+        countReason.trim() || t(`Shop count — ${counted.length} product${counted.length === 1 ? "" : "s"}`, `पसल गणना — ${counted.length} सामान`),
       );
     } catch (error) {
       toast.error(errorMessage(error));
@@ -267,6 +291,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
     }
     setSubmitting(false);
     if (response.ok) {
+      setCountReason("");
       const changed = response.data.applied;
       toast.success(
         changed === 0
@@ -461,8 +486,8 @@ export default function CountClient({ products }: { products: CountRow[] }) {
         <ul aria-label={t("Stock count sheet", "स्टक गणना पाना")} className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/60 bg-card">
           {visible.map((p) => {
             const raw = entries[p.id] ?? "";
-            const value = raw.trim() === "" ? null : Number(raw);
-            const invalid = value !== null && (!Number.isFinite(value) || value < 0);
+            const value = raw.trim() === "" ? null : countInStockUnits(raw, p);
+            const invalid = value !== null && invalidCount(value, p);
             const delta = value !== null && Number.isFinite(value) ? round2(value - p.expected) : 0;
             const touched = raw.trim() !== "";
             return (
@@ -479,6 +504,11 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                     {p.category}
                     {p.barcode ? ` · ${p.barcode}` : ""}
                   </p>
+                  {p.countPack && <p id={`count-pack-${p.id}`} className="mt-1 text-xs text-ink-muted">
+                    {raw.includes("+") && value !== null && !invalid
+                      ? t(`Counts as ${formatQuantity(value)} ${p.baseUnit}`, `${formatQuantity(value)} ${p.baseUnit}`)
+                      : t(`Use 2+3 for 2 × ${p.countPack.name} and 3 ${p.baseUnit}.`, `२ ${p.countPack.name} र ३ ${p.baseUnit} का लागि 2+3 लेख्नुहोस्।`)}
+                  </p>}
                 </div>
 
                 <div className="w-24 shrink-0 text-right text-xs text-muted-foreground">
@@ -503,7 +533,8 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                       if (!invalid) focusNext(p.id);
                     }
                   }}
-                  inputMode="decimal"
+                  inputMode={p.countPack ? "text" : "decimal"}
+                  aria-describedby={p.countPack ? `count-pack-${p.id}` : undefined}
                   placeholder={t("counted", "गनिएको")}
                   aria-label={t(`Counted quantity for ${p.name}`, `${p.name} को गनिएको मात्रा`)}
                   aria-invalid={invalid}
@@ -568,11 +599,19 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                   </li>
                 ))}
               </ul>
-              {valueAtRisk !== 0 && <p className="text-sm text-ink-muted">{t("Change at retail prices", "खुद्रा मूल्यमा फरक")} · {formatNPR(valueAtRisk)}</p>}
+              {valueAtRisk !== 0 && <p className="text-sm text-ink-muted">{t("Change at selling prices", "बिक्री मूल्यमा फरक")} · {formatNPR(valueAtRisk)}</p>}
             </>
           ) : (
             <p className="text-sm text-ink-muted">{t("All entered counts match recorded stock.", "लेखिएका सबै मात्रा दर्ता स्टकसँग मिल्छन्।")}</p>
           )}
+          {mismatches.length > 0 && <label className="grid gap-1.5 text-sm font-medium">
+            {t("Reason for the difference (optional)", "फरकको कारण (ऐच्छिक)")}
+            <select value={countReason} onChange={(event) => setCountReason(event.target.value)} className="min-h-11 w-full rounded-lg border border-control-border bg-surface px-3 text-sm">
+              <option value="">{t("Stock count", "स्टक गणना")}</option>
+              <option value="Small sales handled outside the app">{t("Small sales handled outside the app", "एप बाहिर भएका साना बिक्री")}</option>
+              <option value="Damaged or missing stock">{t("Damaged or missing stock", "बिग्रेको वा हराएको स्टक")}</option>
+            </select>
+          </label>}
           <DialogFooter>
             <Button variant="outline" disabled={submitting} onClick={() => setReviewOpen(false)}>{t("Keep counting", "गणना जारी राख्नुहोस्")}</Button>
             <Button disabled={submitting} onClick={save}>

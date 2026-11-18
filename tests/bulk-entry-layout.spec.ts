@@ -4,8 +4,7 @@ test.use({ serviceWorkers: "block" });
 
 async function openBulk(page: Page) {
   await page.goto("/inventory");
-  await page.getByRole("button", { name: "Add product", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Multiple products", exact: true }).click();
+  await page.getByRole("button", { name: "Import products", exact: true }).click();
   return page.getByRole("dialog", { name: "Add multiple products", exact: true });
 }
 
@@ -17,12 +16,12 @@ test("bulk products opens a large workspace with a live stock and price preview"
   expect(bounds!.height).toBeGreaterThan(900 * 0.9);
   const entry = dialog.getByRole("region", { name: "Product entry table", exact: true });
   await entry.getByRole("textbox", { name: "Row 1, Product", exact: true }).fill("Preview biscuits");
-  await entry.getByRole("textbox", { name: "Row 1, Buy each (Rs.)", exact: true }).fill("35");
-  await entry.getByRole("textbox", { name: "Row 1, Sell each (Rs.)", exact: true }).fill("50");
+  await entry.getByRole("textbox", { name: "Row 1, Cost / stock pack (Rs.)", exact: true }).fill("35");
+  await entry.getByRole("textbox", { name: "Row 1, Sell / stock pack (Rs.)", exact: true }).fill("50");
   await entry.getByRole("textbox", { name: "Row 1, Opening stock", exact: true }).fill("24");
   const preview = dialog.getByRole("complementary", { name: "Product preview", exact: true });
   await expect(preview).toContainText("Preview biscuits");
-  await expect(preview).toContainText("24 pcs");
+  await expect(preview).toContainText("24 packet");
   await expect(preview).toContainText("Rs. 35.00");
   await expect(preview).toContainText("Rs. 50.00");
   const editorBounds = await entry.boundingBox();
@@ -32,7 +31,7 @@ test("bulk products opens a large workspace with a live stock and price preview"
   await expect(entry.getByRole("textbox", { name: "Row 1, Product", exact: true })).toHaveValue("Preview biscuits");
   expect((await dialog.boundingBox())!.width).toBeGreaterThan(bounds!.width);
   await dialog.getByRole("button", { name: "Back to preview", exact: true }).click();
-  expect(Math.abs((await dialog.boundingBox())!.width - bounds!.width)).toBeLessThan(2);
+  await expect.poll(async () => Math.abs((await dialog.boundingBox())!.width - bounds!.width)).toBeLessThan(2);
 });
 
 for (const width of [320, 390, 820]) {
@@ -60,13 +59,15 @@ test("Enter moves through cells and creates a new row without saving the batch",
   const product = field("Row 1, Product");
   await product.fill("Keyboard biscuits");
   await product.press("Enter");
-  await expect(field("Row 1, Buy each (Rs.)")).toBeFocused();
-  await field("Row 1, Buy each (Rs.)").fill("35");
+  await expect(dialog.getByRole("combobox", { name: "Row 1, Stock pack", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(field("Row 1, Sell each (Rs.)")).toBeFocused();
-  await field("Row 1, Sell each (Rs.)").fill("50");
+  await expect(field("Row 1, Cost / stock pack (Rs.)")).toBeFocused();
+  await field("Row 1, Cost / stock pack (Rs.)").fill("35");
+  await page.keyboard.press("Enter");
+  await expect(field("Row 1, Sell / stock pack (Rs.)")).toBeFocused();
+  await field("Row 1, Sell / stock pack (Rs.)").fill("50");
   await page.keyboard.press("Shift+Enter");
-  await expect(field("Row 1, Buy each (Rs.)")).toBeFocused();
+  await expect(field("Row 1, Cost / stock pack (Rs.)")).toBeFocused();
   await field("Row 1, Opening stock").fill("24");
   await field("Row 1, Opening stock").press("Enter");
   await expect(field("Row 2, Product")).toBeFocused();
@@ -82,8 +83,8 @@ test("Enter moves through cells and creates a new row without saving the batch",
 test("extra details expand beside their row and keep custom units in the preview", async ({ page }) => {
   const dialog = await openBulk(page);
   await dialog.getByRole("textbox", { name: "Row 1, Product", exact: true }).fill("Packet biscuits");
-  await dialog.getByRole("textbox", { name: "Row 1, Buy each (Rs.)", exact: true }).fill("20");
-  await dialog.getByRole("textbox", { name: "Row 1, Sell each (Rs.)", exact: true }).fill("30");
+  await dialog.getByRole("textbox", { name: "Row 1, Cost / stock pack (Rs.)", exact: true }).fill("20");
+  await dialog.getByRole("textbox", { name: "Row 1, Sell / stock pack (Rs.)", exact: true }).fill("30");
   await dialog.getByRole("textbox", { name: "Row 1, Opening stock", exact: true }).fill("12");
   await dialog.getByRole("button", { name: "Add row", exact: true }).click();
   await dialog.getByRole("button", { name: "More details for row 1", exact: true }).click();
@@ -91,7 +92,7 @@ test("extra details expand beside their row and keep custom units in the preview
   await expect(details).toBeVisible();
   expect(await details.evaluate((element) =>
     element.closest("tr")?.previousElementSibling?.id)).toBe("bulk-product-row-0");
-  const unit = details.getByRole("combobox", { name: "Unit", exact: true });
+  const unit = dialog.getByRole("combobox", { name: "Row 1, Stock pack", exact: true });
   await unit.fill("packet");
   await unit.press("Enter");
   const preview = dialog.getByRole("complementary", { name: "Product preview", exact: true });
@@ -100,18 +101,18 @@ test("extra details expand beside their row and keep custom units in the preview
   await expect(dialog.getByRole("button", { name: "More details for row 1", exact: true })).toHaveAttribute("aria-expanded", "true");
 });
 
-test("bulk pack entry labels wholesale pricing and keeps unit help connected", async ({ page }) => {
+test("bulk pack entry labels full-pack pricing and keeps unit help connected", async ({ page }) => {
   const dialog = await openBulk(page);
   await dialog.getByRole("button", { name: "Add carton or pack details", exact: true }).click();
-  await expect(dialog.locator("#bulk-pack-guide")).toContainText("in wholesale mode");
+  await expect(dialog.locator("#bulk-pack-guide")).toContainText("one full carton or box");
   await dialog.getByRole("textbox", { name: "Row 1, Units per pack", exact: true }).fill("24");
-  const packPrice = dialog.getByRole("textbox", { name: "Row 1, Wholesale / pack (Rs.)", exact: true });
+  const packPrice = dialog.getByRole("textbox", { name: "Row 1, Sell / larger pack (Rs.)", exact: true });
   await packPrice.fill("1080");
   await expect(packPrice).toHaveAttribute("aria-describedby", "bulk-pack-guide");
-  await expect(dialog).toContainText("Rs. 45.00 / pcs");
+  await expect(dialog).toContainText("Rs. 45.00 / packet");
   await dialog.getByRole("button", { name: "More details for row 1", exact: true }).click();
-  const unit = dialog.getByRole("combobox", { name: "Unit", exact: true });
-  await expect(unit).toHaveAttribute("aria-describedby", "bulk-detail-3-message");
+  const unit = dialog.getByRole("combobox", { name: "Row 1, Stock pack", exact: true });
+  await expect(unit).toHaveAttribute("aria-describedby", "bulk-stock-unit-guide");
   await unit.fill("bottle");
   await unit.press("Enter");
   await expect(dialog).toContainText("Rs. 45.00 / bottle");

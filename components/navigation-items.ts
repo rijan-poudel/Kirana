@@ -11,9 +11,10 @@ export interface NavItem {
 }
 
 export const MAIN_NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "Counter", subLabel: "बिक्री", icon: ShoppingCart, shortcut: "1", exact: true },
+  { href: "/", label: "Sales", subLabel: "बिक्री", icon: ShoppingCart, shortcut: "1", exact: true },
   { href: "/khata", label: "Khata", subLabel: "उधारो", icon: BookUser, shortcut: "2" },
   { href: "/inventory", label: "Stock", subLabel: "स्टक", icon: Package, shortcut: "3" },
+  { href: "/bills", label: "Purchases", subLabel: "खरिद बिल", icon: ReceiptText, shortcut: "7" },
   { href: "/suppliers", label: "Suppliers", subLabel: "खरिद", icon: Warehouse, shortcut: "4" },
   { href: "/delivery", label: "Deliveries", subLabel: "डेलिभरी", icon: Truck, shortcut: "5" },
   { href: "/reports", label: "Reports", subLabel: "हिसाब", icon: BarChart3, shortcut: "6" },
@@ -24,7 +25,7 @@ export function isNavActive(item: NavItem, pathname: string) {
     return pathname === "/inventory" || pathname.startsWith("/inventory/") || pathname === "/count" || pathname === "/reorder" || pathname.startsWith("/reorder/");
   }
   if (item.href === "/suppliers") {
-    return pathname === "/suppliers" || pathname === "/bills";
+    return pathname === "/suppliers";
   }
   return item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
 }

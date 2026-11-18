@@ -1,3 +1,4 @@
+import { sellingPricePerStockUnit } from "@/lib/selling-units";
 import { saleCost } from "@/lib/sale-cost";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -270,7 +271,7 @@ export default async function ReportsPage({
   const missingDeliveryCosts = sales.filter((sale) => sale.items.length === 0 && sale.unitemizedCost === null).length;
   const outstandingTotal = round2(outstanding._sum.currentBalance ?? 0);
   const lowStock = products.filter((p) => p.stockQuantity <= p.lowStockAt);
-  const stockValue = round2(products.reduce((sum, p) => sum + p.stockQuantity * p.retailPrice, 0));
+  const stockValue = round2(products.reduce((sum, p) => sum + p.stockQuantity * sellingPricePerStockUnit(p), 0));
   const stockValueCost = round2(products.reduce((sum, p) => sum + p.stockQuantity * p.costPrice, 0));
   const purchasesTotal = round2(purchases._sum.totalAmount ?? 0);
   const purchasesVat = round2(purchases._sum.vatAmount ?? 0);
@@ -478,7 +479,7 @@ export default async function ReportsPage({
       valueClass: "text-ink",
     },
     {
-      label: isRange ? t("Profit in Range", "अवधिको नाफा") : t("Profit Today", "आजको नाफा"),
+      label: t("Recorded gross profit", "दर्ता भएको कुल नाफा"),
       value: profit,
       sub:
         missingCost
@@ -528,6 +529,14 @@ export default async function ReportsPage({
       icon: <BadgePercent size={20} />,
       iconClass: "bg-danger/15 text-danger",
       valueClass: "text-danger",
+    },
+    {
+      label: t("Supplier payments", "सप्लायर भुक्तानी"),
+      value: supplierCashOut,
+      sub: t("Payments recorded to suppliers", "सप्लायरलाई दर्ता गरिएको भुक्तानी"),
+      icon: <Banknote size={20} />,
+      iconClass: "bg-surface-muted text-ink-muted",
+      valueClass: "text-ink",
     },
     {
       label: t("Net cash movement", "खुद नगद कारोबार"),
@@ -756,7 +765,7 @@ export default async function ReportsPage({
             <p className="mt-0.5 text-lg font-bold">
               <CountUpNpr value={stockValue} />
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{t("retail", "खुद्रा")} • {t("cost", "लागत")} {formatNPR(stockValueCost)}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t("selling value", "बिक्री मूल्य")} • {t("cost", "लागत")} {formatNPR(stockValueCost)}</p>
           </div>
         </div>
         <div className="mt-3">
@@ -944,13 +953,13 @@ export default async function ReportsPage({
           </h3>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
             {[
-              { label: t("Cash (नगद)", "Cash (नगद)"), val: methodTotals.CASH, color: "text-emerald-700 dark:text-emerald-400 font-bold" },
-              { label: "Fonepay QR", val: methodTotals.FONEPAY, color: "text-rose-600 dark:text-rose-400" },
-              { label: "eSewa", val: methodTotals.ESEWA, color: "text-green-600 dark:text-green-400" },
-              { label: "Khalti", val: methodTotals.KHALTI, color: "text-purple-600 dark:text-purple-400" },
-              { label: t("Card (कार्ड)", "Card (कार्ड)"), val: methodTotals.CARD, color: "text-blue-600 dark:text-blue-400" },
-              { label: t("Bank (बैंक)", "Bank (बैंक)"), val: methodTotals.BANK, color: "text-cyan-600 dark:text-cyan-400" },
-              { label: t("Udharo (उधारो)", "Udharo (उधारो)"), val: methodTotals.UDHARO, color: "text-amber-600 dark:text-amber-400 font-bold" },
+              { label: t("Cash (नगद)", "Cash (नगद)"), val: methodTotals.CASH, color: "text-emerald-700  font-bold" },
+              { label: "Fonepay QR", val: methodTotals.FONEPAY, color: "text-rose-600 " },
+              { label: "eSewa", val: methodTotals.ESEWA, color: "text-green-600 " },
+              { label: "Khalti", val: methodTotals.KHALTI, color: "text-purple-600 " },
+              { label: t("Card (कार्ड)", "Card (कार्ड)"), val: methodTotals.CARD, color: "text-blue-600 " },
+              { label: t("Bank (बैंक)", "Bank (बैंक)"), val: methodTotals.BANK, color: "text-cyan-600 " },
+              { label: t("Udharo (उधारो)", "Udharo (उधारो)"), val: methodTotals.UDHARO, color: "text-amber-600  font-bold" },
             ].map((m) => (
               <div key={m.label} className="rounded-xl border border-border bg-muted/30 p-2.5">
                 <p className="text-xs font-semibold text-muted-foreground truncate">{m.label}</p>
@@ -972,7 +981,7 @@ export default async function ReportsPage({
         subtitle={
           isRange
             ? t("Weeks, months or any custom span — totals, the day-by-day closing sheet, and CSV export.", "हप्ता, महिना वा कुनै पनि अवधि — जम्मा, दिन-दर-दिन बन्दी पाना र CSV।")
-            : t("Day-by-day record of everything the shop did — match the cash numbers against the drawer.", "पसलले गरेका सबै कामको दैनिक अभिलेख — नगद संख्या दराजसँग मिलाउनुहोस्।")
+            : t("Day-by-day record of entered sales, purchases and payments — match the cash numbers against the drawer.", "दर्ता गरिएका बिक्री, खरिद र भुक्तानीको दैनिक अभिलेख — नगद रकम दराजसँग मिलाउनुहोस्।")
         }
         icon={<BarChart3 size={22} />}
         actions={<DateNav view={view} />}

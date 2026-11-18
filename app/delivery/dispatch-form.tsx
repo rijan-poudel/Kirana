@@ -1,6 +1,7 @@
 "use client";
 
-import { catalogSellingRate, preferredSellingUnit } from "@/lib/selling-units";
+import { catalogSellingRate, preferredSellingUnit, sellingPrice, sellingUnits, requiresWholeQuantity } from "@/lib/selling-units";
+import { NativeSelect } from "@/components/ui/native-select";
 import { newOperationId } from "@/lib/operation-id";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useState, useMemo, useRef, useEffect, type FormEvent } from "react";
@@ -67,12 +68,13 @@ export function DispatchForm({
     const q = productSearch.trim().toLowerCase();
     return products
       .filter((p) => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q) || p.barcode?.toLowerCase().includes(q))
-      .filter((p) => p.sellAs !== "RETAIL" && catalogSellingRate(p, preferredSellingUnit(p, "wholesale"), "wholesale") > 0)
+      .filter((p) => { const price = sellingPrice(p); return price && p.stockQuantity > 0 && (!requiresWholeQuantity(price.unit) || p.stockQuantity >= price.factor); })
       .filter((p) => !selectedItems.some((s) => s.productId === p.id))
       .slice(0, 5);
   }, [products, productSearch, selectedItems]);
 
   function addItem(product: ProductCardData) {
+    productSearchRef.current?.focus();
     const unit = preferredSellingUnit(product, "wholesale");
     draft.set("selectedItems", (prev) => [
       ...prev,
@@ -82,19 +84,18 @@ export function DispatchForm({
         quantity: "1",
         unit,
         price: catalogSellingRate(product, unit, "wholesale"),
-        wholePack: unit !== product.baseUnit,
+        wholePack: requiresWholeQuantity(unit),
       },
     ]);
     setProductSearch("");
     setActiveProduct(null);
     setErrors((current) => ({ ...current, items: "" }));
-    requestAnimationFrame(() => productSearchRef.current?.focus());
   }
 
   function removeItem(idx: number) {
+    productSearchRef.current?.focus();
     draft.set("selectedItems", (prev) => prev.filter((_, i) => i !== idx));
     setErrors((current) => ({ ...current, items: "" }));
-    requestAnimationFrame(() => productSearchRef.current?.focus());
   }
 
   function updateItemQty(idx: number, qty: string) {
@@ -106,7 +107,11 @@ export function DispatchForm({
   function itemQuantityError(item: (typeof selectedItems)[number]) {
     const quantity = parseInputNumber(item.quantity);
     if ("error" in quantity || quantity.value <= 0) return t("Enter a quantity greater than zero.", "शून्यभन्दा बढी मात्रा लेख्नुहोस्।");
-    if (item.wholePack && !Number.isSafeInteger(quantity.value)) return t("Use a whole number of packs.", "प्याकको पूरा सङ्ख्या लेख्नुहोस्।");
+    if (requiresWholeQuantity(item.unit) && !Number.isSafeInteger(quantity.value)) return t("Use a whole number of packs.", "प्याकको पूरा सङ्ख्या लेख्नुहोस्।");
+    const product = products.find((product) => product.id === item.productId);
+    const unit = product && sellingUnits(product).find((unit) => unit.name === item.unit);
+    if (!product || !unit) return t("This pack is unavailable. Remove it and choose a current pack.", "यो प्याक उपलब्ध छैन। हटाएर हालको प्याक छान्नुहोस्।");
+    if (round2(quantity.value * unit.factor) > product.stockQuantity) return t(`Not enough stock for ${item.quantity} ${item.unit}.`, `${item.quantity} ${item.unit} का लागि पर्याप्त स्टक छैन।`);
     return null;
   }
 
@@ -134,21 +139,8 @@ export function DispatchForm({
     if (selectedItems.length === 0 && !itemsSummary.trim())
       errs.items = t("Add products or enter an items summary.", "सामान थप्नुहोस् वा विवरण लेख्नुहोस्।");
     if (selectedItems.length > 0) {
-      for (const item of selectedItems) {
-        const q = parseInputNumber(item.quantity);
-        if ("error" in q) {
-          errs.items = t("Every item needs a valid quantity.", "सबै सामानको परिमाण ठीक हुनुपर्छ।");
-          break;
-        }
-        if (item.wholePack && !Number.isSafeInteger(q.value)) {
-          errs.items = t("Enter a whole number of boxes or packs.", "बक्स वा प्याकको पूरा सङ्ख्या लेख्नुहोस्।");
-          break;
-        }
-        if (q.value <= 0) {
-          errs.items = t("Quantities must be greater than zero.", "परिमाण शून्यभन्दा बढी हुनुपर्छ।");
-          break;
-        }
-      }
+      const issue = selectedItems.map(itemQuantityError).find(Boolean);
+      if (issue) errs.items = issue;
     }
     if (selectedItems.length === 0 && totalValue.trim() !== "") {
       const parsed = parseInputNumber(totalValue);
@@ -370,7 +362,7 @@ export function DispatchForm({
       </FormField>
 
       {/* Products picker */}
-      <FormField label={t("Add wholesale products", "सामान थप्नुहोस्")}>
+      <FormField label={t("Add products", "सामान थप्नुहोस्")}>
         <Input
           ref={productSearchRef}
           role="combobox" aria-autocomplete="list"
@@ -402,10 +394,10 @@ export function DispatchForm({
           aria-label={t("Search products to add", "थप्ने सामान खोज्नुहोस्")}
         />
         {productSearch.trim() && filteredProducts.length === 0 && (
-          <p role="status" className="mt-1 text-xs text-ink-muted">{t("No matching wholesale products to add.", "थप्न मिल्ने थोक सामान भेटिएन।")}</p>
+          <p role="status" className="mt-1 text-xs text-ink-muted">{t("No matching products to add.", "थप्न मिल्ने थोक सामान भेटिएन।")}</p>
         )}
         {filteredProducts.length > 0 && (
-          <div id="dispatch-product-matches" role="listbox" aria-label={t("Wholesale product matches", "मिल्ने थोक सामान")} className="mt-1.5 max-h-52 overflow-y-auto rounded-xl border border-border bg-surface shadow-md">
+          <div id="dispatch-product-matches" role="listbox" aria-label={t("Product matches", "मिल्ने थोक सामान")} className="mt-1.5 max-h-52 overflow-y-auto rounded-xl border border-border bg-surface shadow-md">
             {filteredProducts.map((p, index) => (
               <button
                 key={p.id} id={`dispatch-match-${p.id}`} role="option" aria-selected={activeProduct === index}
@@ -448,8 +440,8 @@ export function DispatchForm({
                       aria-describedby={itemQuantityError(item) ? `d-qty-error-${item.productId}` : undefined}
                       type="number"
                       inputMode="decimal"
-                      min={item.wholePack ? 1 : 0.01}
-                      step={item.wholePack ? 1 : "any"}
+                      min={requiresWholeQuantity(item.unit) ? 1 : 0.01}
+                      step={requiresWholeQuantity(item.unit) ? 1 : "any"}
                       value={item.quantity}
                       onChange={(e) => { updateItemQty(idx, e.target.value); setErrors((current) => ({ ...current, items: "" })); }}
                       aria-label={t(`Quantity of ${item.productName}`, `${item.productName} को मात्रा`)}
@@ -457,7 +449,20 @@ export function DispatchForm({
                     />
                     {itemQuantityError(item) && <p id={`d-qty-error-${item.productId}`} className="mt-1 text-left text-xs text-status-danger-text">{itemQuantityError(item)}</p>}
                   </td>
-                  <td className="text-right text-xs text-ink-muted sm:px-3 sm:py-2">{formatNPR(item.price)} / {item.unit}</td>
+                  <td className="min-w-0 text-right text-xs text-ink-muted sm:px-3 sm:py-2">
+                    <NativeSelect aria-label={`Selling unit for ${item.productName}`} value={item.unit} className="mb-1 min-h-10 w-full max-w-40 rounded-xl border border-control-border bg-surface px-2 text-sm"
+                      onChange={(event) => {
+                        const product = products.find((product) => product.id === item.productId);
+                        const unit = product && sellingUnits(product).find((unit) => unit.name === event.target.value);
+                        if (!product || !unit) return;
+                        draft.set("selectedItems", (current) => current.map((line, index) => index === idx
+                          ? { ...line, unit: unit.name, price: catalogSellingRate(product, unit.name), wholePack: requiresWholeQuantity(unit.name) } : line));
+                        setErrors((current) => ({ ...current, items: "" }));
+                      }}>
+                      {(() => { const product = products.find((product) => product.id === item.productId); return product ? sellingUnits(product).map((unit) => <option key={unit.name} value={unit.name}>{unit.name}</option>) : []; })()}
+                    </NativeSelect>
+                    <p>{formatNPR(item.price)} / {item.unit}</p>
+                  </td>
                   <td className="col-span-2 flex justify-end sm:table-cell sm:px-2 sm:py-2 sm:text-center">
                     <button
                       type="button"

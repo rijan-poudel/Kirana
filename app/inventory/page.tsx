@@ -12,6 +12,9 @@ export default async function InventoryPage({
 }: {
   searchParams: Promise<{
     receive?: string;
+    purchase?: string;
+    order?: string;
+    supplier?: string;
     qty?: string;
     unit?: string;
     filter?: string;
@@ -25,18 +28,23 @@ export default async function InventoryPage({
   const receiveUnit = params.unit ?? "";
   const initialFilter = params.filter ?? "all";
   const initialSearch = params.search ?? "";
-  const returnTo = params.returnTo === "/reorder" ? "/reorder" : "";
+  const returnTo = params.order ? "/reorder/orders" : params.returnTo === "/reorder" ? "/reorder" : "";
 
-  const [products, suppliers] = await Promise.all([
+  const [products, suppliers, order] = await Promise.all([
     prisma.product.findMany({
       orderBy: [{ category: "asc" }, { name: "asc" }],
-      include: { units: { orderBy: { factor: "desc" } } },
+      include: { units: { orderBy: { factor: "desc" } }, supplier: { select: { name: true } } },
     }),
     prisma.supplier.findMany({ orderBy: { name: "asc" } }),
+    params.order ? prisma.supplierOrder.findFirst({
+      where: { id: params.order, status: "OPEN" }, include: { lines: true },
+    }) : null,
   ]);
 
   const productData: ProductCardData[] = products.map((p) => ({
     id: p.id,
+    supplierId: p.supplierId,
+    supplierName: p.supplier?.name ?? null,
     name: p.name,
     category: p.category,
     barcode: p.barcode,
@@ -55,6 +63,14 @@ export default async function InventoryPage({
 
   return (
     <InventoryClient
+      initialSupplier={params.supplier ?? ""}
+      purchaseOpen={params.purchase === "1" || Boolean(order)}
+      supplierOrder={order ? {
+        id: order.id, supplierId: order.supplierId, lines: order.lines.map((line) => ({
+          productId: line.productId, remaining: round2(line.quantity - line.receivedQuantity),
+          unitName: line.unitName, unitFactor: line.unitFactor,
+        })),
+      } : undefined}
       products={productData}
       suppliers={suppliers.map((s) => ({
         id: s.id,

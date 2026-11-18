@@ -1,5 +1,6 @@
 "use client";
 
+import { requiresWholeQuantity } from "@/lib/selling-units";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useEffect, useState } from "react";
 import {
@@ -45,10 +46,14 @@ interface ReturnableBill {
     unitPrice: number;
     subtotal: number;
     unitName: string;
+    returnUnitName?: string;
+    returnUnitFactor?: number;
   }[];
 }
 
 interface ReturnSelection {
+  factor?: number;
+  unitName?: string;
   productId: string;
   quantity: number;
   maxQuantity: number;
@@ -56,6 +61,22 @@ interface ReturnSelection {
   unitPrice: number;
   productName: string;
   restock: boolean;
+}
+
+function selectionFor(item: ReturnableBill["items"][number]): ReturnSelection {
+  const factor = item.returnUnitFactor ?? 1;
+  const unitName = item.returnUnitName ?? item.unitName;
+  const available = item.quantity / factor;
+  return {
+    productId: item.productId, productName: item.productName,
+    quantity: 0, maxQuantity: requiresWholeQuantity(unitName) ? Math.floor(available + 1e-9) : available,
+    unitPrice: item.unitPrice * factor, factor, unitName, restock: true,
+  };
+}
+
+function invalidSelection(item: ReturnSelection, fallbackUnit = "packet"): boolean {
+  return item.quantity < 0 || item.quantity > item.maxQuantity ||
+    (requiresWholeQuantity(item.unitName ?? fallbackUnit) && !Number.isSafeInteger(item.quantity));
 }
 
 export function CounterReturnDialog({
@@ -106,14 +127,7 @@ export function CounterReturnDialog({
   function handleSelectBill(bill: ReturnableBill) {
     const selections: Record<string, ReturnSelection> = {};
     for (const item of bill.items) {
-      selections[item.productId] = {
-        productId: item.productId,
-        quantity: 0,
-        maxQuantity: item.quantity,
-        unitPrice: item.unitPrice,
-        productName: item.productName,
-        restock: true,
-      };
+      selections[item.productId] = selectionFor(item);
     }
     draft.update({ selectedBill: bill, returnItems: selections, refundMethod: bill.customerId ? "KHATA" : "CASH", reason: "" });
   }
@@ -142,7 +156,8 @@ export function CounterReturnDialog({
   }, [isOpen, initialBillId]);
 
   const selectedList = Object.values(returnItems).filter((item) => item.quantity > 0);
-  const invalidQuantity = Object.values(returnItems).some((item) => item.quantity < 0 || item.quantity > item.maxQuantity);
+  const invalidQuantity = Object.values(returnItems).some((item) => invalidSelection(item,
+    selectedBill?.items.find((line) => line.productId === item.productId)?.unitName));
   const totalRefund = round2(selectedList.reduce((sum, item) => sum + round2(item.quantity * item.unitPrice), 0));
 
   async function handleSubmitReturn() {
@@ -159,8 +174,8 @@ export function CounterReturnDialog({
         customerId: selectedBill?.customerId ?? null,
         items: selectedList.map((i) => ({
           productId: i.productId,
-          quantity: i.quantity,
-          unitPrice: i.unitPrice,
+          quantity: round2(i.quantity * (i.factor ?? 1)),
+          unitPrice: i.unitPrice / (i.factor ?? 1),
           restock: i.restock,
         })),
         refundMethod,
@@ -198,8 +213,8 @@ export function CounterReturnDialog({
           </DialogTitle>
           <DialogDescription>
             {lang === "ne"
-              ? "पहिले जारी गरिएको बिल खोज्नुहोस् र सामान फिर्ता वा सट्टापट्टा गर्नुहोस्।"
-              : "Find the original bill, then enter only the quantities the customer brought back."}
+              ? "पहिले जारी गरिएको बिल खोजेर पूरा प्याक फिर्ता गर्नुहोस्। रकम सोही बिलको मूल्यमा फिर्ता हुन्छ।"
+              : "Find the original bill and return whole recorded packs. The refund uses the price paid on that bill."}
           </DialogDescription>
         </DialogHeader>
         {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue return", "फिर्ता मस्यौदा जारी राख्नुहोस्")}</Button>}
@@ -309,21 +324,14 @@ export function CounterReturnDialog({
                 </label>
                 <div className="divide-y divide-border/60 rounded-xl border border-border overflow-hidden">
                   {selectedBill.items.map((item) => {
-                    const sel = returnItems[item.productId] ?? {
-                      productId: item.productId,
-                      quantity: 0,
-                      maxQuantity: item.quantity,
-                      unitPrice: item.unitPrice,
-                      productName: item.productName,
-                      restock: true,
-                    };
+                    const sel = returnItems[item.productId] ?? selectionFor(item);
 
                     return (
                       <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 bg-surface p-3 text-xs">
                         <div className="flex-1">
                           <p className="font-semibold text-ink text-sm">{item.productName}</p>
                           <p className="text-ink-muted text-xs mt-0.5">
-                            {item.quantity} {item.unitName || "pcs"} @ {formatNPR(item.unitPrice)}
+                            {sel.maxQuantity} {sel.unitName || item.unitName} @ {formatNPR(sel.unitPrice)}
                           </p>
                         </div>
 
@@ -367,10 +375,10 @@ export function CounterReturnDialog({
                               type="number"
                               min="0"
                               max={sel.maxQuantity}
-                              step="any"
-                              inputMode="decimal"
+                              step={requiresWholeQuantity(sel.unitName ?? item.unitName) ? "1" : "any"}
+                              inputMode={requiresWholeQuantity(sel.unitName ?? item.unitName) ? "numeric" : "decimal"}
                               aria-label={t(`Return quantity for ${item.productName}`, `${item.productName} फिर्ता मात्रा`)}
-                              aria-invalid={sel.quantity < 0 || sel.quantity > sel.maxQuantity}
+                              aria-invalid={invalidSelection(sel, item.unitName)}
                               value={sel.quantityText ?? sel.quantity}
                               onFocus={(event) => event.target.select()}
                               onChange={(event) => {
@@ -379,7 +387,7 @@ export function CounterReturnDialog({
                                 if (!Number.isFinite(value)) return;
                                 draft.set("returnItems", (previous) => ({
                                   ...previous,
-                                  [item.productId]: { ...sel, quantity: round2(value), quantityText: raw },
+                                  [item.productId]: { ...sel, quantity: value, quantityText: raw },
                                 }));
                               }}
                               className="h-9 w-16 text-center"
@@ -407,8 +415,8 @@ export function CounterReturnDialog({
                             <Amount value={sel.quantity * sel.unitPrice} size="sm" color="default" weight="bold" />
                           </div>
                         </div>
-                        {(sel.quantity < 0 || sel.quantity > sel.maxQuantity) && (
-                          <p role="alert" className="w-full text-xs text-destructive">{t(`Enter a quantity from 0 to ${sel.maxQuantity} ${item.unitName}.`, `० देखि ${sel.maxQuantity} ${item.unitName} सम्मको मात्रा लेख्नुहोस्।`)}</p>
+                        {invalidSelection(sel, item.unitName) && (
+                          <p role="alert" className="w-full text-xs text-destructive">{t(`Enter a valid quantity from 0 to ${sel.maxQuantity} ${sel.unitName ?? item.unitName}. Use whole packs.`, `० देखि ${sel.maxQuantity} ${sel.unitName ?? item.unitName} सम्मको मान्य मात्रा लेख्नुहोस्। पूरा प्याक मात्र फिर्ता हुन्छ।`)}</p>
                         )}
                       </div>
                     );

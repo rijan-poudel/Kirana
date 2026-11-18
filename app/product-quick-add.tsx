@@ -58,7 +58,7 @@ function QuickAddForm({
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const initial = { name: initialName, retailStr: "", baseUnit: "pcs", category: "", sellAs: "BOTH" as SellAs,
+  const initial = { name: initialName, retailStr: "", baseUnit: "packet", category: "", sellAs: "WHOLESALE" as SellAs,
     costStr: "", wholesaleStr: "", openingStock: "1" };
   const draft = useEntryDraft(`counter-product:${barcode || initialName || "new"}`, initial);
   const { name, retailStr, baseUnit, category, sellAs, costStr, wholesaleStr, openingStock } = draft.value;
@@ -85,7 +85,6 @@ function QuickAddForm({
     }
     for (const [field, text, label] of [
       ["cost", costStr, t("cost per unit", "प्रति एकाइ लागत")],
-      ["wholesale", wholesaleStr, t("wholesale price", "थोक मूल्य")],
       ["stock", openingStock, t("opening stock", "सुरुको स्टक")],
     ]) {
       const parsed = parseOptionalNumber(text);
@@ -95,7 +94,6 @@ function QuickAddForm({
     }
     if (addToBill && !(Number(costStr) > 0)) errs.cost = t("Enter the buying cost before adding this item to a sale.", "बिलमा थप्नुअघि खरिद लागत लेख्नुहोस्।");
     if (addToBill && !(Number(openingStock) > 0)) errs.stock = t("Enter the stock available to sell.", "बेच्न मिल्ने स्टक लेख्नुहोस्।");
-    if (errs.wholesale) setShowMore(true);
     setErrors(errs);
     const firstError = Object.keys(errs)[0];
     if (firstError) requestAnimationFrame(() => {
@@ -110,7 +108,7 @@ function QuickAddForm({
     setBusy(true);
 
     const retailPrice = num(retailStr);
-    const wholesalePrice = wholesaleStr.trim() ? num(wholesaleStr) : retailPrice;
+    const wholesalePrice = retailPrice;
     const costPrice = costStr.trim() ? num(costStr) : 0;
     const stockQty = openingStock.trim() ? num(openingStock) : 1;
     const cat = category.trim() || "General";
@@ -292,7 +290,7 @@ function QuickAddForm({
               className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted hover:text-ink transition-colors py-1 cursor-pointer"
             >
               <ChevronDown size={14} className={cn("transition-transform duration-200", showMore && "rotate-180")} />
-              <span>{showMore ? t("Hide optional details", "थप विवरण लुकाउनुहोस्") : t("Category and wholesale price", "वर्ग र थोक मूल्य")}</span>
+              <span>{showMore ? t("Hide optional details", "थप विवरण लुकाउनुहोस्") : t("Category", "वर्ग")}</span>
             </button>
 
             {showMore && (
@@ -305,11 +303,7 @@ function QuickAddForm({
                   <ChoiceInput id="quick-category" value={category} options={existingCategories} onChange={(value) => set("category", value)} />
                 </div>
 
-                <FormField htmlFor="quick-wholesale" label={t(`Wholesale price per ${baseUnit} (Rs.)`, `प्रति ${baseUnit} थोक मूल्य (रु.)`)} error={errors.wholesale}>
-                  <Input id="quick-wholesale" type="number" min={0} step="any" inputMode="decimal"
-                    value={wholesaleStr} onChange={(event) => set("wholesaleStr", event.target.value)}
-                    placeholder={retailStr || "0.00"} />
-                </FormField>
+
               </div>
             )}
           </div>

@@ -33,11 +33,12 @@ function rowHasPack(row: string[]) {
 }
 const productColumns = [
   { index: 0, label: "Product", example: "KitKat", width: "min-w-44" },
-  { index: 4, label: "Buy each (Rs.)", example: "35", width: "min-w-20" },
-  { index: 5, label: "Sell each (Rs.)", example: "50", width: "min-w-20" },
+  { index: 3, label: "Stock pack", example: "packet", width: "min-w-24" },
+  { index: 4, label: "Cost / stock pack (Rs.)", example: "35", width: "min-w-20" },
+  { index: 5, label: "Sell / stock pack (Rs.)", example: "50", width: "min-w-20" },
   { index: 7, label: "Pack type", example: "Carton", width: "min-w-28" },
   { index: 8, label: "Units per pack", example: "24", width: "min-w-20" },
-  { index: 9, label: "Wholesale / pack (Rs.)", example: "", width: "min-w-20" },
+  { index: 9, label: "Sell / larger pack (Rs.)", example: "", width: "min-w-20" },
   { index: 6, label: "Opening stock", example: "120", width: "min-w-36" },
 ];
 
@@ -154,6 +155,7 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
     draft.set("rows", (current) => current.map((row, i) => {
       if (i !== rowIndex) return row;
       const next = Array.from({ length: Math.max(row.length, index + 1) }, (_, i) => row[i] ?? "");
+      if (kind === "products" && row[3] === undefined && index !== 3) next[3] = "packet";
       next[index] = value.replace(/[\t\r\n]/g, " ");
       return next;
     }));
@@ -297,12 +299,13 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
                     <Button type="button" variant="outline" size="sm" aria-expanded={showPacks} disabled={saving}
                       onClick={() => setShowPacks(!showPacks)}>{showPacks ? "Hide pack fields" : "Add carton or pack details"}</Button>
                     <InfoTip label="How pack prices work">
-                      The pack price is the total for one full pack in wholesale mode. For example, a carton of 24 bottles at Rs. 1,080 costs Rs. 45 per bottle. Leave it blank to use Sell each × Units per pack. Retail mode uses the Sell each price.
+                      Set the smallest pack you record, such as a packet or box. A larger carton can contain several of those packs. Prices are for the full pack shown.
                     </InfoTip>
                   </div>
                   {showPacks && <p id="bulk-pack-guide" className="rounded-xl border border-border bg-surface-muted/50 px-3 py-2 text-xs text-ink-muted">
-                    <strong className="text-ink">Wholesale / pack</strong> is the total price for one full carton or pack in wholesale mode. Retail uses Sell each. Leave the pack price blank to calculate it from the item price.
+                    <strong className="text-ink">Sell / larger pack</strong> is the total for one full carton or box. Leave it blank to calculate from the stock pack price and quantity.
                   </p>}
+                  <p id="bulk-stock-unit-guide" className="text-xs text-ink-muted">Stock pack is the smallest pack you record, such as a packet or box. Cost and selling price are for one of these packs.</p>
                   <div className="md:overflow-x-auto md:rounded-xl md:border md:border-border" tabIndex={0} role="region" aria-label="Product entry table">
                     <table className="block w-full text-left text-sm md:table md:min-w-[44rem] md:border-collapse">
                       <thead className="hidden bg-surface-muted text-ink md:sticky md:top-0 md:z-10 md:table-header-group">
@@ -319,7 +322,7 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
                           const calculated = Number(row[5]) * Number(row[8]);
                           const packLabel = row[7]?.trim() || "Carton";
                           const stockInPacks = row[12] === "pack";
-                          const baseUnit = row[3]?.trim() || "pcs";
+                          const baseUnit = row[3]?.trim() || "packet";
                           const openingUnits = Number(row[6]) * Number(row[8]);
                           return (
                             <Fragment key={rowIndex}>
@@ -328,7 +331,11 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
                               {visibleColumns.map(({ index, label, example }) => (
                                 <td key={index} className={`min-w-0 p-1.5 md:border-t md:border-l md:border-border ${index === 0 || index === 6 ? "col-span-2" : ""}`}>
                                   <span aria-hidden="true" className="mb-1 block text-xs font-medium md:hidden">{label}</span>
-                                  {index === 7 ? (
+                                  {index === 3 ? (
+                                    <ChoiceInput id={`bulk-stock-unit-${rowIndex}`} label={`Row ${rowIndex + 1}, Stock pack`}
+                                      value={row[3] ?? "packet"} options={[...new Set([...BASE_UNITS, ...units])]}
+                                      aria-describedby="bulk-stock-unit-guide" disabled={saving} onChange={(value) => updateCell(rowIndex, 3, value)} />
+                                  ) : index === 7 ? (
                                     <ChoiceInput id={`bulk-pack-${rowIndex}`} label={`Row ${rowIndex + 1}, Pack type`}
                                       value={row[7] ?? ""} options={[...new Set([...PACK_NAMES, ...packs, ...rows.flatMap((item, i) => i !== rowIndex && item[7] ? [item[7]] : [])])]}
                                       placeholder="Carton" disabled={saving} onChange={(value) => updateCell(rowIndex, 7, value)} />
@@ -338,7 +345,7 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
                                         onKeyDown={(event) => moveCell(event, rowIndex)}
                                         autoFocus={!draft.saved && rowIndex === 0 && index === 0}
                                         aria-describedby={errorRow === rowIndex && index === 0 ? `bulk-row-error-${rowIndex}` : index === 9 && showPacks ? "bulk-pack-guide" : undefined}
-                                        data-after-choice={index === 8 ? `bulk-pack-${rowIndex}` : undefined}
+                                        data-after-choice={index === 8 ? `bulk-pack-${rowIndex}` : index === 4 ? `bulk-stock-unit-${rowIndex}` : undefined}
                                         value={row[index] ?? ""} disabled={saving} inputMode={index === 0 ? undefined : "decimal"}
                                         className={index === 0 ? "pr-10" : index === 6 ? "min-w-0" : undefined}
                                         placeholder={index === 9 && calculated > 0 ? String(Math.round(calculated * 100) / 100) : rowIndex === 0 ? example : undefined}
@@ -391,16 +398,16 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
                               <td colSpan={visibleColumns.length + 2} className="block p-3 md:table-cell md:border-t md:border-border">
                               <fieldset id="bulk-product-details" disabled={saving} className="grid grid-cols-2 gap-3 rounded-xl border border-border p-3 sm:grid-cols-3">
                                 <legend className="px-1 text-sm font-semibold">More details for row {rowIndex + 1}</legend>
-                                {[[1, "Category"], [2, "Barcode"], [3, "Unit"], [10, "Wholesale / unit (Rs.)"], [11, "Extra packs"]].map(([index, label]) => {
+                                {[[1, "Category"], [2, "Barcode"]].map(([index, label]) => {
                                   const i = Number(index);
                                   const id = `bulk-detail-${i}`;
                                   return (
-                                    <FormField key={i} htmlFor={id} label={label} hint={i === 3 ? "Type any stock unit, e.g. packet, bottle or tray." : i === 10 ? `Optional wholesale price for 1 ${baseUnit}. Enter full-pack prices in the pack fields.` : i === 11 ? "Optional spreadsheet format: name|pieces|use|price" : undefined}>
-                                      {i === 1 || i === 3 ? (
-                                        <ChoiceInput id={id} value={row[i] || (i === 3 ? "pcs" : "")}
-                                          options={i === 1 ? categories : [...new Set([...BASE_UNITS, ...units])]}
+                                    <FormField key={i} htmlFor={id} label={label} >
+                                      {i === 1 ? (
+                                        <ChoiceInput id={id} value={row[i] ?? ""}
+                                          options={categories}
                                           onChange={(value) => updateCell(rowIndex, i, value)} />
-                                      ) : <Input id={id} value={row[i] ?? ""} inputMode={i === 10 ? "decimal" : undefined}
+                                      ) : <Input id={id} value={row[i] ?? ""}
                                         onChange={(event) => updateCell(rowIndex, i, event.target.value)} />}
                                     </FormField>
                                   );
@@ -454,8 +461,8 @@ export function BulkEntryDialog({ kind, controlled, categories = [], units = [],
                           {product.units?.map((unit, index) => (
                             <div key={index} className="border-t border-border pt-1 text-ink-muted">
                               {unit.name} · {formatQuantity(unit.factor)} {product.baseUnit}
-                              {unit.retailPrice != null && <p className="font-semibold text-ink">Retail · {formatNPR(unit.retailPrice)}</p>}
-                              {unit.wholesalePrice != null && <p className="font-semibold text-ink">Wholesale · {formatNPR(unit.wholesalePrice)}</p>}
+                              {unit.retailPrice != null && <p className="font-semibold text-ink">Selling · {formatNPR(unit.retailPrice)}</p>}
+                              {unit.wholesalePrice != null && <p className="font-semibold text-ink">Selling · {formatNPR(unit.wholesalePrice)}</p>}
                             </div>
                           ))}
                         </dl>

@@ -145,7 +145,7 @@ test("stock history and purchase bill entry have distinct screens", async ({ pag
   await page.goto("/bills");
   await expect(page.getByRole("heading", { name: "Purchase bills" })).toBeVisible();
   await expect(page.getByText("Photos Storage", { exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Enter bill manually" }).click();
+  await page.getByRole("button", { name: "File bill only" }).click();
   await expect(page.getByRole("dialog", { name: "New bill" })).toBeVisible();
 });
 
@@ -280,7 +280,7 @@ test("reorder tracks a partial supplier delivery and releases a closed remainder
   const item = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
   await expect(item.getByText(/On hand 0/)).toBeVisible();
   await item.getByRole("button", { name: "Receive stock" }).click();
-  const stock = page.getByRole("dialog", { name: "Receive stock" });
+  const stock = page.getByRole("dialog", { name: "Record a purchase bill" });
   await expect(stock.getByLabel("Quantity", { exact: true })).toHaveValue("");
   await page.keyboard.press("Escape");
 
@@ -298,12 +298,15 @@ test("reorder tracks a partial supplier delivery and releases a closed remainder
 
   const order = page.getByRole("article").filter({ has: page.getByRole("heading", { name: supplier, exact: true }) });
   await expect(order.getByText(`Still due ${suggestion + 20}`, { exact: false })).toBeVisible();
-  await order.getByRole("button", { name: "Receive stock" }).click();
+  await order.getByRole("link", { name: "Receive invoice", exact: true }).click();
   await expect(stock.getByText(/On hand 0/)).toBeVisible();
+  await stock.getByLabel("Supplier bill number", { exact: true }).fill(`Invoice-${Date.now()}`);
+  await stock.getByLabel("Total cost for this item (Rs.)", { exact: true }).fill("500");
   await stock.getByLabel("Quantity", { exact: true }).fill(String(suggestion + 21));
-  await expect(stock.getByRole("button", { name: "Save received stock" })).toBeDisabled();
+  await stock.getByRole("button", { name: "Save purchase & receive stock" }).click();
+  await expect(stock.getByRole("alert")).toContainText("remain on the order");
   await stock.getByLabel("Quantity", { exact: true }).fill(String(suggestion / 2));
-  await stock.getByRole("button", { name: "Save received stock" }).click();
+  await stock.getByRole("button", { name: "Save purchase & receive stock" }).click();
   await expect(order.getByText(`Still due ${suggestion / 2 + 20}`, { exact: false })).toBeVisible();
 
   await page.goto("/reorder");

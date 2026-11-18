@@ -40,7 +40,7 @@ try {
       name: "Mustard Oil 1L",
       category: "Oil",
       retailPrice: 250,
-      wholesalePrice: 220,
+      wholesalePrice: 250,
       costPrice: 200,
       stockQuantity: 100,
       baseUnit: "ltr",

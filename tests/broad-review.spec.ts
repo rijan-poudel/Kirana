@@ -110,11 +110,7 @@ test("settings keeps the current section visible on phones and provides copyable
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/settings?section=phone");
   const nav = page.getByRole("navigation", { name: "Settings sections", exact: true });
-  const current = nav.getByRole("link", { name: "Phone setup", exact: true });
-  await expect(current).toHaveAttribute("aria-current", "page");
-  const box = await nav.boundingBox();
-  expect(box!.height).toBeLessThan(65);
-  expect(await current.evaluate((link) => { const a = link.getBoundingClientRect(); const b = link.parentElement!.getBoundingClientRect(); return a.left >= b.left && a.right <= b.right; })).toBe(true);
+  await expect(nav.getByRole("combobox", { name: "Settings sections", exact: true })).toHaveValue("phone");
   await expect(page.getByRole("textbox", { name: "Billing address", exact: true })).toHaveValue(/^http/);
   await expect(page.getByRole("textbox", { name: "Scanner address", exact: true })).toHaveValue(/^https:.*\/scan$/);
   await expect(page.getByRole("button", { name: "Copy billing link", exact: true })).toBeVisible();

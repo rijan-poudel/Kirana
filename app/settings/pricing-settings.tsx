@@ -113,7 +113,7 @@ export default async function PricingSettings() {
       <section className="card space-y-4 p-5">
         <div>
           <h2 className="text-lg font-bold">Pricing rules</h2>
-          <p className="text-sm text-ink-muted">Priority runs from agreements to customer rules, category prices, quantity tiers, regular retail prices, and catalog prices.</p>
+          <p className="text-sm text-ink-muted">Priority runs from agreements to customer rules, category prices, quantity tiers, standard selling prices, and catalog prices.</p>
         </div>
         <PricingForm action="rule" submitLabel="Add price rule">{ruleFields()}</PricingForm>
         {settings.rules.map((rule) => {

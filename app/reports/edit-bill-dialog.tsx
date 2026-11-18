@@ -96,7 +96,7 @@ function EditBillForm({
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<{ discount?: string }>({});
 
-  const isWholesale = bill?.typeLabel === "WHOLESALE";
+  const isWholesale = true;
 
   /** Numbers a corrected line turns into — shared by the sheet and the save. */
   function lineNumbers(l: LineDraft) {
@@ -281,7 +281,7 @@ function EditBillForm({
 
         {bill && (
           <div className="space-y-4">
-            <FormField label={`Lines (${isWholesale ? "wholesale" : "retail"} rate)`}>
+            <FormField label={`Lines (selling price)`}>
               <div className="space-y-2">
                 {lines.map((line) => {
                   const product = products.find((p) => p.id === line.productId);

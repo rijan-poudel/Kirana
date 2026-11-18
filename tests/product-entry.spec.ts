@@ -5,7 +5,6 @@ test.use({ serviceWorkers: "block" });
 async function openProduct(page: Page) {
   await page.goto("/inventory");
   await page.getByRole("button", { name: "Add product", exact: true }).click();
-  await page.getByRole("menuitem", { name: "One product", exact: true }).click();
   return page.getByRole("dialog", { name: "Add New Product", exact: true });
 }
 

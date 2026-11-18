@@ -37,16 +37,12 @@ test.describe("Profile Popup & Navbar Execution Verification", () => {
     await expect(profile.getByRole("button", { name: /Toggle scan sound/i })).toBeVisible();
     await expect(profile.getByRole("button", { name: /Language|भाषा/i })).toBeVisible();
     const themeBtn = profile.getByRole("button", { name: /Toggle theme/i });
-    await expect(themeBtn).toBeVisible();
+    await expect(themeBtn).toHaveCount(0);
 
     // Utility actions: Shift, Keyboard Shortcuts, Shop settings
     await expect(page.getByText(/Cashier Shift|सिफ्ट व्यवस्थापन/i).first()).toBeVisible();
     await expect(page.getByText(/Keyboard Shortcuts|किबोर्ड सर्टकटहरू/i).first()).toBeVisible();
     await expect(page.getByText(/Shop settings|पसलको सेटिङ/i).first()).toBeVisible();
-
-    // 7. Click theme toggle inside popup and verify theme toggle works
-    await themeBtn.click();
-    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
 
     // 8. Click Language toggle inside popup and verify language switches
     const langBtn = page.getByRole("button", { name: /Language|भाषा/i });

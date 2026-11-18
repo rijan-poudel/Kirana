@@ -12,7 +12,6 @@ import { MAIN_NAV_ITEMS, WORKFLOW_GROUPS, isNavActive } from "@/components/navig
 import { pillControl } from "@/lib/pill-styles";
 import { InventorySubNav, SuppliersSubNav } from "@/components/sub-nav";
 import { usePathname, useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
 import {
   AlertTriangle,
   Barcode,
@@ -28,13 +27,11 @@ import {
   Download,
   Languages,
   Laptop,
-  Moon,
   Package,
   ShieldCheck,
   Store,
   Volume2,
   VolumeX,
-  Sun,
   Truck,
   Wifi,
 } from "lucide-react";
@@ -105,7 +102,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { lang, setLang, t } = useLanguage();
-  const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -140,7 +136,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setProfileOpen(false);
   }, [pathname]);
 
-  // Numbered screen keyboard shortcuts (1–6).
+  // Numbered screen keyboard shortcuts (1–7).
   // Scanner barcode protection: single tap navigates, rapid stream is ignored.
   const digitNavTimer = useRef<number | null>(null);
 
@@ -287,7 +283,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link href="/scan" prefetch={false} aria-label={t("Phone scanner", "फोन स्क्यानर")} title={t("Phone scanner", "फोन स्क्यानर")}
               aria-current={pathname === "/scan" ? "page" : undefined}
-              className="grid size-11 place-items-center rounded-full text-ink-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-ink dark:aria-[current=page]:text-accent lg:hidden">
+              className="grid size-11 place-items-center rounded-full text-ink-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-ink  lg:hidden">
               <Barcode className="size-6" aria-hidden="true" />
             </Link>
             {/* Desktop Nav Items (Clean, Instant, Tactile) */}
@@ -366,7 +362,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 align="end"
                 side="bottom"
                 sideOffset={10}
-                className="w-[360px] max-w-[calc(100vw-24px)] rounded-3xl border border-border/80 bg-surface/95 dark:bg-surface-elevated/95 p-4 shadow-2xl backdrop-blur-2xl text-ink outline-none"
+                className="w-[360px] max-w-[calc(100vw-24px)] rounded-3xl border border-border/80 bg-surface/95  p-4 shadow-2xl backdrop-blur-2xl text-ink outline-none"
               >
                 {/* 1. Shop / Profile Header */}
                 <div className="flex items-center gap-3 pb-3 border-b border-border/60">
@@ -407,7 +403,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 )}
 
                 {/* 2. Quick Action Toggles (Language, Theme, Scan Sound) */}
-                <div className="grid grid-cols-3 gap-2 py-3 border-b border-border/60">
+                <div className="grid grid-cols-2 gap-2 py-3 border-b border-border/60">
 
                   {/* Language */}
                   <button
@@ -424,29 +420,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </span>
                     <span className="rounded-md bg-surface px-1.5 py-0.5 text-xs font-medium text-ink-muted">
                       {lang === "en" ? "English" : "नेपाली"}
-                    </span>
-                  </button>
-
-                  {/* Theme Switcher */}
-                  <button
-                    type="button"
-                    onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-                    aria-label="Toggle theme"
-                    className="group flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-muted/70 hover:bg-surface-muted p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    title="Toggle Theme"
-                  >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink-muted group-hover:text-amber-500 shadow-2xs">
-                      {mounted && resolvedTheme === "dark" ? (
-                        <Sun className="h-4 w-4 text-amber-400" />
-                      ) : (
-                        <Moon className="h-4 w-4 text-ink-muted" />
-                      )}
-                    </div>
-                    <span className="text-xs font-semibold text-ink">
-                      {mounted && resolvedTheme === "dark" ? (lang === "ne" ? "लाइट" : "Light") : (lang === "ne" ? "डार्क" : "Dark")}
-                    </span>
-                    <span className="rounded-md bg-surface px-1.5 py-0.5 text-xs font-medium text-ink-muted">
-                      Theme
                     </span>
                   </button>
 
@@ -681,7 +654,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           {lang === "ne" ? "किबोर्ड सर्टकटहरू" : "Keyboard Shortcuts"}
                         </p>
                         <p className="text-xs text-ink-muted">
-                          {lang === "ne" ? "छिटो चलाउन किबोर्ड" : "Keys 1-6, F1, F2, ⌘K, Esc"}
+                          {lang === "ne" ? "छिटो चलाउन किबोर्ड" : "Keys 1-7, F1, F2, ⌘K, Esc"}
                         </p>
                       </div>
                     </div>
@@ -740,7 +713,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         >
           {isNavActive(MAIN_NAV_ITEMS[2], pathname) && <InventorySubNav />}
-          {isNavActive(MAIN_NAV_ITEMS[3], pathname) && <SuppliersSubNav />}
+          {(pathname === "/suppliers" || pathname === "/bills") && <SuppliersSubNav />}
           {children}
         </div>
       </main>

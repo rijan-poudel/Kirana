@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import { catalogSellingRate, packUse, sellingUnits } from "@/lib/selling-units";
+import { catalogSellingRate, packUse, sellingUnits, requiresWholeQuantity } from "@/lib/selling-units";
 import { round2 } from "@/lib/format";
 import { minimumLineContribution, minimumLineRevenue } from "@/lib/pricing-policy";
 import {
@@ -35,8 +35,8 @@ export function priceLine(product: Product, item: QuoteLineInput, type: "RETAIL"
   const requested = item.unitName?.trim().toLowerCase();
   const unit = sellingUnits(product, type === "WHOLESALE" ? "wholesale" : "retail")
     .find((entry) => entry.name.toLowerCase() === (requested || product.baseUnit.toLowerCase()));
-  if (!unit) throw new Error(`${product.name} is not sold in that unit in this mode.`);
-  if (packUse(unit) !== null && !Number.isSafeInteger(item.quantity)) {
+  if (!unit) throw new Error(`${product.name} needs a configured selling pack for that unit.`);
+  if (requiresWholeQuantity(unit.name) && !Number.isSafeInteger(item.quantity)) {
     throw new Error(`Enter a whole number of ${unit.name} packs for ${product.name}.`);
   }
   const baseQuantity = round2(item.quantity * unit.factor);
@@ -107,7 +107,7 @@ export async function quotePrices(
       (!candidate.endsOn || candidate.endsOn >= today) &&
       candidate.minimumQuantity <= totalQuantity &&
       (candidate.maximumQuantity === null || totalQuantity <= candidate.maximumQuantity) &&
-      (candidate.kind !== "retail" || type === "RETAIL") &&
+
       (candidate.kind !== "category" || candidate.targetId === category) &&
       (!["agreement", "customer"].includes(candidate.kind) || candidate.targetId === customerId)
     ).sort((a, b) => priority.indexOf(a.kind) - priority.indexOf(b.kind) ||
@@ -117,7 +117,7 @@ export async function quotePrices(
     const normalRate = rule
       ? round2(rule.price * factor)
       : catalogSellingRate(product, unitName, type === "WHOLESALE" ? "wholesale" : "retail");
-    const source = rule ? RULE_LABELS[rule.kind] : type === "WHOLESALE" ? "Catalog wholesale" : "Catalog retail";
+    const source = rule ? RULE_LABELS[rule.kind] : "Catalog selling price";
     const variableCost = settings.saleCosts[product.id] ?? 0;
     const required = product.costPrice > 0
       ? minimumLineRevenue(product.costPrice, variableCost, baseQuantity, settings.policy, vat)

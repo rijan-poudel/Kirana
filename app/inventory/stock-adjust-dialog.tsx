@@ -15,14 +15,14 @@ import { useLanguage } from "@/components/language";
 import { adjustStock } from "@/actions/shop-actions";
 import type { BooksAction } from "@/components/use-books-action";
 import SupplierPicker from "@/app/supplier-picker";
-import { packUse } from "@/lib/selling-units";
+import { packUse, requiresWholeQuantity } from "@/lib/selling-units";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { newOperationId } from "@/lib/operation-id";
 
 export function StockAdjustDialog({
   product, workflow, suppliers, initialQuantity, initialUnit, initialSupplierId, orderLine, onClose, onSaved, runBooksAction,
 }: {
-  product: Pick<ProductCardData, "id" | "name" | "stockQuantity" | "baseUnit" | "units">;
+  product: Pick<ProductCardData, "id" | "name" | "stockQuantity" | "baseUnit" | "units" | "supplierId">;
   workflow: "receive" | "adjust";
   suppliers: SupplierOption[];
   initialQuantity?: number;
@@ -42,7 +42,7 @@ export function StockAdjustDialog({
     quantity: initialQuantity ? String(initialQuantity) : "",
     unitName: initialUnit && unitOptions.some((unit) => unit.name === initialUnit) ? initialUnit :
       (receiving ? product.units.find((unit) => packUse(unit) === "PURCHASE")?.name : undefined) ?? product.baseUnit,
-    supplierId: suppliers.some((supplier) => supplier.id === initialSupplierId) ? initialSupplierId! : "",
+    supplierId: suppliers.some((supplier) => supplier.id === initialSupplierId) ? initialSupplierId! : product.supplierId ?? "",
     supplierBillNo: "", costTotal: "", landedCost: "", note: "",
     purchasePayment: "CREDIT" as "CREDIT" | "PAID",
     attempt: null as { id: string } | null,
@@ -61,7 +61,7 @@ export function StockAdjustDialog({
   const cost = "value" in parsedCost ? round2(parsedCost.value ?? 0) : 0;
   const selectedUnit = unitOptions.find((unit) => unit.name === unitName);
   const factor = selectedUnit?.factor ?? 1;
-  const wholePack = receiving && !!selectedUnit && packUse(selectedUnit) !== null;
+  const wholePack = !!selectedUnit && requiresWholeQuantity(selectedUnit.name);
   const direction = receiving || adjustment === "INCREASE" ? 1 : -1;
   const delta = "value" in parsedQty && parsedQty.value > 0 ? round2(parsedQty.value * factor * direction) : 0;
   const projected = round2(product.stockQuantity + delta);

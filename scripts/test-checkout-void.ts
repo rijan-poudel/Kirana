@@ -47,10 +47,10 @@ try {
       name: "Test Rice",
       category: "Grain",
       retailPrice: 10,
-      wholesalePrice: 8,
+      wholesalePrice: 10,
       costPrice: 6,
       stockQuantity: 100,
-      baseUnit: "pcs",
+      baseUnit: "packet",
       lowStockAt: 5,
       units: { create: { name: "Dozen", factor: 12 } },
     },
@@ -165,7 +165,7 @@ try {
   eq("void deletes the record", await prisma.transaction.count({ where: { id: (overpay as { ok: true; data: { transactionId: string } }).data.transactionId } }), 0);
   eq("void restocks the shelf", (await prisma.product.findUnique({ where: { id: product.id } }))?.stockQuantity, beforeVoidStock + 1);
   eq("void reverses the khata charge", (await prisma.customer.findUnique({ where: { id: customer.id } }))?.currentBalance, 20);
-  check("void wrote an audit row", (await prisma.auditLog.findFirst({ where: { action: "void", summary: { contains: "retail bill" } } })) !== null);
+  check("void wrote an audit row", (await prisma.auditLog.findFirst({ where: { action: "void", summary: { contains: "wholesale bill" } } })) !== null);
 
   // ── 7. Voiding a payment puts the udharo back ──
   await recordPayment({ customerId: customer.id, amount: 20 });
@@ -308,7 +308,7 @@ try {
   eq("payable is added once to the order supplier", (await prisma.supplier.findUniqueOrThrow({ where: { id: supplier.id } })).balance, balanceBeforeOrder + 60);
   eq("12 of 20 are received", (await prisma.supplierOrderLine.findUniqueOrThrow({ where: { id: line.id } })).receivedQuantity, 12);
   eq("a partial delivery leaves the order open", (await prisma.supplierOrder.findUniqueOrThrow({ where: { id: orderInput.id } })).status, "OPEN");
-  const lastReceipt = { ...intake, unitName: "pcs", quantity: 8, costTotal: 0, orderReceipt: { lineId: line.id, id: "c".repeat(32) } };
+  const lastReceipt = { ...intake, unitName: "packet", quantity: 8, costTotal: 0, orderReceipt: { lineId: line.id, id: "c".repeat(32) } };
   eq("over-receiving is rejected", (await adjustStock({ ...lastReceipt, quantity: 9 })).ok, false);
   eq("rejecting an over-receipt preserves stock", (await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity, stockBeforeRetry + 12);
   eq("the last 8 units are received", (await adjustStock(lastReceipt)).ok, true);
@@ -358,7 +358,8 @@ try {
   check("a repeated barcode identifies its row", !duplicateProduct.ok && duplicateProduct.error.includes("Row 2"));
   eq("duplicate barcode rolls back earlier new products", await prisma.product.count({ where: { barcode: "1000003" } }), 0);
   const retailPack = await checkout({ ...sale, items: [{ productId: kitkat.id, quantity: 1, unitName: "Box" }], paidAmount: 500 });
-  eq("retail checkout rejects a wholesale-only box", retailPack.ok, false);
+  eq("an older client can sell a box at the single shop price", retailPack.ok, true);
+  if (retailPack.ok) await voidTransaction(retailPack.data.transactionId);
   const fractionalPack = await checkout({
     ...sale, type: "WHOLESALE", items: [{ productId: kitkat.id, quantity: 0.5, unitName: "Box" }], paidAmount: 250,
   });
@@ -368,9 +369,9 @@ try {
   });
   eq("wholesale box charges the exact configured price", boxSale.ok && boxSale.data.totalAmount, 500);
   const packetSale = await checkout({ ...sale, items: [{ productId: kitkat.id, quantity: 1 }], paidAmount: 50 });
-  eq("retail packet charges the retail unit price", packetSale.ok && packetSale.data.totalAmount, 50);
+  eq("packet charges the single shop price", packetSale.ok && packetSale.data.totalAmount, 50);
   eq("one box and one packet deduct 13 from the same stock", (await prisma.product.findUniqueOrThrow({ where: { id: kitkat.id } })).stockQuantity, 107);
-  eq("loose packets keep their retail price unless a loose wholesale price is set", kitkat.wholesalePrice, 50);
+  eq("packets keep the same selling price", kitkat.wholesalePrice, 50);
   const packDelivery = await createDeliveryLog({
     driverName: "Test driver", destinationClient: "Test shop", itemsSummary: "One KitKat box", totalValue: 500,
     items: [{ productId: kitkat.id, quantity: 1, unitName: "Box", unitPrice: 500 }],
@@ -397,14 +398,14 @@ try {
   const receiveOnlyQuote = await getCartPrices({ items: crackerItems, customerId: null, type: "WHOLESALE", vat: false });
   eq("receiving-only carton is unavailable at wholesale checkout", receiveOnlyQuote.ok, false);
   const retailMala = await checkout({
-    ...sale, items: [{ productId: cracker.id, quantity: 1, unitName: "mala" }, { productId: cracker.id, quantity: 1 }], paidAmount: 95,
+    ...sale, items: [{ productId: cracker.id, quantity: 1, unitName: "mala" }], paidAmount: 80,
   });
-  eq("retail checkout can sell a mala and a loose piece", retailMala.ok && retailMala.data.totalAmount, 95);
+  eq("a full mala can be sold without a piece sale", retailMala.ok && retailMala.data.totalAmount, 80);
   const wholesalePoka = await checkout({
     ...sale, type: "WHOLESALE", items: [{ productId: cracker.id, quantity: 1, unitName: "poka" }], paidAmount: 264,
   });
   eq("wholesale checkout can sell a poka", wholesalePoka.ok && wholesalePoka.data.totalAmount, 264);
-  eq("all pack sales draw down the same piece stock", (await prisma.product.findUniqueOrThrow({ where: { id: cracker.id } })).stockQuantity, 113);
+  eq("all pack sales draw down the same piece stock", (await prisma.product.findUniqueOrThrow({ where: { id: cracker.id } })).stockQuantity, 114);
 
   console.log("pricing — owner policy, quote precedence, and personalised offers");
   const rice = await prisma.product.create({

@@ -11,6 +11,8 @@ generator client {
 model Product {
   id                String            @id @default(cuid())
   name              String
+  supplierId        String?
+  supplier          Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   category          String
   barcode           String?           @unique
   retailPrice       Float // price per base unit
@@ -31,6 +33,8 @@ model Product {
   deliveryItems     DeliveryItem[]
   returnItems       ReturnItem[]
   supplierOrderLines SupplierOrderLine[]
+
+  @@index([supplierId])
 }
 
 /// A sellable pack size above/below the base unit: "Carton" ×30 pcs, "Dozen" ×12, "gram" ×0.001…
@@ -86,6 +90,7 @@ model Supplier {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  products   Product[]
   stockMoves StockMove[]
   payments   SupplierPayment[]
   orders     SupplierOrder[]
@@ -113,6 +118,8 @@ model SupplierOrderLine {
   productId        String
   product          Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
   quantity         Float         // ordered in base units
+  unitName         String        @default("") // pack chosen when the order was placed; empty = legacy base unit
+  unitFactor       Float         @default(1) // snapshot: later product pack edits never rewrite an order
   receivedQuantity Float         @default(0)
 
   @@unique([orderId, productId])

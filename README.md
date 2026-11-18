@@ -4,6 +4,8 @@ A 100% offline web app for a family-run Kirana & Wholesale shop in Gaindakot,
 Nepal. It replaces the paper workflow: counter bills, wholesale deliveries, and
 the nightly khata (credit ledger) closing.
 
+The current workflow treats the shop as one wholesale business: record supplier purchase bills and sales of whole packets, boxes and cartons. Small piece sales handled outside the app are not part of these books. See [Wholesale workflow](WHOLESALE_WORKFLOW.md) for product setup, purchases, payments and upgrade details.
+
 Runs entirely on one computer. **No internet connection is ever needed** — all
 data lives in a single local SQLite file (`prisma/shop.db`). Phones on the same
 WiFi can use it too (see *Using from a phone* below).

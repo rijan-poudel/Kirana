@@ -66,12 +66,7 @@ export function ScanResults({
   count: number;
 }) {
   const { t } = useLanguage();
-  const modes: PriceMode[] =
-    product?.sellAs === "WHOLESALE"
-      ? ["wholesale"]
-      : product?.sellAs === "RETAIL"
-        ? ["retail"]
-        : ["retail", "wholesale"];
+  const modes: PriceMode[] = ["wholesale"];
   return (
     <div className="min-w-0 space-y-5">
       <section
@@ -103,9 +98,7 @@ export function ScanResults({
                     className="rounded-xl bg-surface-muted/60 p-3"
                   >
                     <p className="text-xs text-ink-muted">
-                      {mode === "retail"
-                        ? t("Retail price", "खुद्रा मूल्य")
-                        : t("Wholesale price", "थोक मूल्य")}
+                      {t("Selling price", "बिक्री मूल्य")}
                     </p>
                     {price > 0 ? (
                       <p className="mt-1">
@@ -159,7 +152,7 @@ export function ScanResults({
             </p>
             <Link
               href="/inventory"
-              className="inline-flex min-h-11 items-center font-semibold text-brand-ink underline underline-offset-4 dark:text-accent"
+              className="inline-flex min-h-11 items-center font-semibold text-brand-ink underline underline-offset-4 "
             >
               {t("Open stock", "स्टक खोल्नुहोस्")}
             </Link>

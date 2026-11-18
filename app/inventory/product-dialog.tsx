@@ -2,9 +2,9 @@
 
 import { NativeSelect } from "@/components/ui/native-select";
 
-import { catalogSellingRate, packUse, preferredSellingUnit } from "@/lib/selling-units";
+import { catalogSellingRate, packUse, preferredSellingUnit, requiresWholeQuantity } from "@/lib/selling-units";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Camera, Check, Droplets, Loader2, Package, Plus, Scale } from "lucide-react";
+import { Camera, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,11 +17,10 @@ import {
 } from "@/components/ui/dialog";
 import { ChoiceInput } from "@/components/ui/choice-input";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { DEFAULT_LOW_STOCK_AT, PACK_NAMES } from "@/lib/constants";
 import { parseInputNumber } from "@/components/form-field";
-import type { ProductCardData, ProductInput, SellAs } from "@/lib/types";
+import type { ProductCardData, ProductInput, SellAs, SupplierOption } from "@/lib/types";
 import { useLanguage } from "@/components/language";
 import { createProduct, updateProduct } from "@/actions/shop-actions";
 import ScanDialog from "@/app/scan-dialog";
@@ -34,6 +33,7 @@ type ProductDialogProps = {
   existingCategories: string[];
   existingUnits: string[];
   existingPacks: string[];
+  suppliers?: SupplierOption[];
   onClose: () => void;
   onSaved: () => void;
 };
@@ -48,6 +48,7 @@ function ProductEditor({
   existingCategories,
   existingUnits,
   existingPacks,
+  suppliers = [],
   onClose,
   onSaved,
 }: Omit<ProductDialogProps, "target"> & { target: NonNullable<ProductDialogProps["target"]> }) {
@@ -55,16 +56,17 @@ function ProductEditor({
   const product = target === "new" ? null : target;
   const initial = {
     name: product?.name ?? "",
+    supplierId: product?.supplierId ?? "",
     category: product?.category ?? "",
     barcode: product?.barcode ?? "",
-    baseUnit: product?.baseUnit ?? "pcs",
+    baseUnit: product?.baseUnit ?? "packet",
     retailPrice: product ? String(product.retailPrice) : "",
     wholesalePrice: product ? String(product.wholesalePrice) : "",
     costPrice: product ? String(product.costPrice) : "",
     stockQuantity: product ? String(product.stockQuantity) : "0",
     lowStockAt: String(product?.lowStockAt ?? DEFAULT_LOW_STOCK_AT),
-    sellAs: (product?.sellAs ?? "BOTH") as SellAs,
-    units: product?.units.map((u) => ({ name: u.name, factor: String(u.factor), usage: packUse(u) ?? "", wholesalePrice: u.wholesalePrice == null ? "" : String(u.wholesalePrice), retailPrice: u.retailPrice == null ? "" : String(u.retailPrice) })) ?? [],
+    sellAs: "WHOLESALE" as SellAs,
+    units: product?.units.map((u) => ({ name: u.name, factor: String(u.factor), usage: packUse(u) === "PURCHASE" ? "PURCHASE" : "WHOLESALE", wholesalePrice: u.wholesalePrice == null ? (u.retailPrice == null ? "" : String(u.retailPrice)) : String(u.wholesalePrice), retailPrice: u.retailPrice == null ? "" : String(u.retailPrice) })) ?? [],
     expiryDate: product?.expiryDate?.split("T")[0] ?? "",
     imageUrl: product?.imageUrl ?? "",
   };
@@ -92,9 +94,9 @@ function ProductEditor({
   const purchaseCost = draft.value.costEntry?.unit === costUnit.name
     ? draft.value.costEntry.amount : costPrice.trim() ? entryNumber(Number(costPrice) * costUnit.factor) : "";
   const stockKind = baseUnit === "kg" ? "weight" : baseUnit === "liter" ? "volume" : "item";
-  const saleMode = sellAs === "WHOLESALE" ? "wholesale" : "retail";
-  const previewProduct = { baseUnit, retailPrice: Number(retailPrice) || 0,
-    wholesalePrice: Number(wholesalePrice) || Number(retailPrice) || 0,
+  const saleMode = "wholesale" as const;
+  const previewProduct = { baseUnit, retailPrice: Number(wholesalePrice) || 0,
+    wholesalePrice: Number(wholesalePrice) || 0,
     units: buyingPacks.map((unit) => ({ name: unit.name, factor: Number(unit.factor), usage: unit.usage || null,
       retailPrice: unit.retailPrice.trim() ? Number(unit.retailPrice) : null,
       wholesalePrice: unit.wholesalePrice.trim() ? Number(unit.wholesalePrice) : null,
@@ -129,7 +131,7 @@ function ProductEditor({
   }
 
   function addUnitRow() {
-    set("units", [...units, { name: "", factor: "", usage: "PURCHASE", wholesalePrice: "", retailPrice: "" }]);
+    set("units", [...units, { name: "", factor: "", usage: "WHOLESALE", wholesalePrice: "", retailPrice: "" }]);
   }
 
   function removeUnitRow(idx: number) {
@@ -218,15 +220,7 @@ function ProductEditor({
       return;
     }
 
-    const rPrice = retailPrice.trim() ? parseInputNumber(retailPrice) : { value: 0 };
-    if ("error" in rPrice) {
-      setFormError(rPrice.error);
-      return;
-    }
-
-    const wPrice = wholesalePrice.trim()
-      ? parseInputNumber(wholesalePrice)
-      : sellAs === "RETAIL" || units.some((unit) => unit.usage === "WHOLESALE" || unit.usage === "BOTH") ? { value: 0 } : rPrice;
+    const wPrice = wholesalePrice.trim() ? parseInputNumber(wholesalePrice) : { value: 0 };
     if ("error" in wPrice) {
       setFormError(wPrice.error);
       return;
@@ -269,12 +263,13 @@ function ProductEditor({
       category: category.trim() || "General",
       barcode: barcode.trim(),
       baseUnit,
-      retailPrice: rPrice.value,
+      supplierId: draft.value.supplierId || null,
+      retailPrice: wPrice.value,
       wholesalePrice: wPrice.value,
       costPrice: cPrice.value,
       openingStock: stockQty.value,
       lowStockAt: finalLowStock,
-      sellAs,
+      sellAs: "WHOLESALE",
       units: validUnits,
       expiryDate: expiryDate ? new Date(expiryDate).toISOString() : null,
       imageUrl: imageUrl.trim() || null,
@@ -329,7 +324,7 @@ function ProductEditor({
               <DialogDescription>
                 {lang === "ne"
                   ? "काउन्टर मूल्य, स्टक एकाइ तथा प्याक विवरण।"
-                  : "Choose how it is sold, enter stock as you buy it, then set the selling price."}
+                  : "Set the smallest pack you record, link its supplier, and add larger pack sizes."}
               </DialogDescription>
             </DialogHeader>
 
@@ -338,36 +333,31 @@ function ProductEditor({
             {draft.saved && <Button type="button" variant="outline" className="mb-4" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
             <fieldset disabled={saving} className="min-w-0 space-y-6 text-sm">
               <section className="space-y-4" aria-labelledby="product-identity-heading">
-                <div><p className="text-xs font-semibold text-brand-ink">{t("1 · THE PRODUCT", "१ · सामान")}</p><h3 id="product-identity-heading" className="mt-1 text-base font-bold">{t("What do you sell?", "के बेच्नुहुन्छ?")}</h3></div>
+                <h3 id="product-identity-heading" className="font-semibold">{t("Product details", "सामानको विवरण")}</h3>
                 <div className="space-y-1.5">
                   <label htmlFor="product-name-input" className="font-medium">{t("Product Name *", "सामानको नाम *")}</label>
-                  <Input ref={nameInputRef} id="product-name-input" required autoFocus value={name} onChange={(event) => set("name", event.target.value)} placeholder={stockKind === "weight" ? t("e.g. Loose Mansuli rice", "जस्तै खुला मन्सुली चामल") : stockKind === "volume" ? t("e.g. Mustard oil (loose)", "जस्तै खुला तोरीको तेल") : t("e.g. Wai Wai 75 g packet", "जस्तै वाई वाई ७५ ग्राम प्याकेट")} />
+                  <Input ref={nameInputRef} id="product-name-input" required autoFocus value={name} onChange={(event) => set("name", event.target.value)} placeholder={stockKind === "weight" ? t("e.g. Loose Mansuli rice", "जस्तै खुला मन्सुली चामल") : stockKind === "volume" ? t("e.g. Mustard oil (loose)", "जस्तै खुला तोरीको तेल") : t("e.g. KitKat 12-piece packet", "जस्तै वाई वाई ७५ ग्राम प्याकेट")} />
                 </div>
-                <div role="group" aria-label={t("How the product is sold", "सामान कसरी बेचिन्छ")} className="grid grid-cols-3 gap-2">
-                  {[
-                    { kind: "item", unit: "pcs", title: t("By item", "गोटामा"), hint: t("Packets, bottles, pieces", "प्याकेट, बोतल, गोटा"), Icon: Package },
-                    { kind: "weight", unit: "kg", title: t("By weight", "तौलमा"), hint: t("Loose rice, dal, meat", "खुला चामल, दाल, मासु"), Icon: Scale },
-                    { kind: "volume", unit: "liter", title: t("By volume", "लिटरमा"), hint: t("Loose oil, milk", "खुला तेल, दूध"), Icon: Droplets },
-                  ].map(({ kind, unit, title, hint, Icon }) => <button key={kind} type="button" aria-pressed={stockKind === kind} disabled={Boolean(product)} onClick={() => { if (stockKind !== kind) changeBaseUnit(unit); }} className="flex min-h-24 flex-col items-start gap-1 rounded-xl border border-border bg-surface p-2.5 text-left hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-brand aria-pressed:bg-brand-soft disabled:cursor-default sm:p-3">
-                    <span className="mb-1 flex w-full items-center justify-between"><Icon className="size-4 text-brand-ink" />{stockKind === kind && <Check className="size-4 text-brand-ink" />}</span><span className="font-semibold">{title}</span><span className="text-xs leading-snug text-ink-muted">{hint}</span>
-                  </button>)}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-1.5 text-xs font-medium"><label htmlFor="product-base-unit">{t("Smallest recorded pack", "सबैभन्दा सानो रेकर्ड गर्ने प्याक")}</label>
+                    <ChoiceInput id="product-base-unit" disabled={Boolean(product)} value={baseUnit} onChange={changeBaseUnit} options={["packet", "box", "carton", "bag", "sack", "bundle", "tray", "drum"]} />
+                  </div>
+                  <label className="grid gap-1.5 text-xs font-medium">{t("Supplier", "सप्लायर")}
+                    <NativeSelect aria-label={t("Supplier", "सप्लायर")} value={draft.value.supplierId} onChange={(event) => set("supplierId", event.target.value)} className="min-h-11 rounded-xl border border-control-border bg-surface px-3 text-sm">
+                      <option value="">{t("Link when receiving a purchase", "खरिद गर्दा जोड्नुहोस्")}</option>
+                      {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+                    </NativeSelect>
+                  </label>
                 </div>
-                <div className="max-w-xs space-y-1.5">
-                  <label htmlFor="product-base-unit" className="text-xs font-medium">{t("Count stock in", "स्टक गन्ने एकाइ")}</label>
-                  {stockKind === "item" ? <ChoiceInput id="product-base-unit" disabled={Boolean(product)} value={baseUnit} onChange={changeBaseUnit} options={[...new Set(["pcs", "packet", "bottle", "bag", "tray", ...existingUnits.filter((unit) => !["kg", "liter"].includes(unit))])]} /> : <Input id="product-base-unit" readOnly value={baseUnit} className="bg-surface-muted/50" />}
-                </div>
-                <p className="rounded-xl bg-surface-muted/60 p-3 text-xs leading-relaxed text-ink-muted">{stockKind === "item"
-                  ? t("A sealed 500 g packet counts as 1 item. Keep different packet sizes as separate products, with the size in the name.", "बन्द ५०० ग्रामको प्याकेट पनि १ सामान हो। फरक आकारका प्याकेटलाई नाममा आकार लेखेर छुट्टाछुट्टै सामान राख्नुहोस्।")
-                  : stockKind === "weight" ? t("Track loose stock in kg. A 25 kg sack is a buying pack; selling 250 g uses 0.25 kg from the same stock.", "खुला सामानको स्टक किलोमा राख्नुहोस्। २५ किलोको बोरा किन्ने प्याक हो; २५० ग्राम बेच्दा यही स्टकबाट ०.२५ किलो घट्छ।")
-                  : t("Track loose liquid in liters. A drum is a buying pack; selling 500 ml uses 0.5 liter from the same stock.", "खुला तरलको स्टक लिटरमा राख्नुहोस्। ड्रम किन्ने प्याक हो; ५०० मिलिलिटर बेच्दा यही स्टकबाट ०.५ लिटर घट्छ।")}</p>
+                <p className="text-xs text-ink-muted">{t("Use the smallest pack you track, such as a packet. Add boxes and cartons below.", "तपाईंले गन्ने सबैभन्दा सानो प्याक छान्नुहोस्। बाकस र कार्टन तल थप्नुहोस्।")}</p>
                 {product && <p className="text-xs text-ink-muted">{t(`This product keeps its stock unit (${baseUnit}) so existing stock and bills stay consistent.`, `पुरानो स्टक र बिलको हिसाब मिलाउन यो सामानको एकाइ (${baseUnit}) उही राखिन्छ।`)}</p>}
               </section>
 
               <section className="space-y-4 border-t border-border pt-5" aria-labelledby="product-stock-heading">
-                <div><p className="text-xs font-semibold text-brand-ink">{t("2 · BUYING & STOCK", "२ · खरिद र स्टक")}</p><h3 id="product-stock-heading" className="mt-1 text-base font-bold">{t("How does it arrive at the shop?", "पसलमा कसरी आउँछ?")}</h3></div>
+                <h3 id="product-stock-heading" className="font-semibold">{t("Stock and purchase cost", "स्टक र खरिद लागत")}</h3>
                 <ProductPackFields units={units} baseUnit={baseUnit} names={[...new Set([...PACK_NAMES, "Sack", "Drum", ...existingPacks])]} onAdd={addUnitRow} onChange={changePack} onRemove={removeUnitRow} />
                 {product ? <div className="rounded-xl border border-border p-3"><p className="font-semibold">{t("Current stock", "हालको स्टक")}: {formatQuantity(product.stockQuantity)} {baseUnit}</p><p className="mt-1 text-xs text-ink-muted">{t("Use Receive stock for a purchase, or Count stock to correct the shelf quantity. Editing a product does not change stock.", "किनेको सामानका लागि Receive stock वा गनेर मिलाउन Count stock प्रयोग गर्नुहोस्। विवरण सम्पादन गर्दा स्टक बदलिँदैन।")}</p></div> : <div className="space-y-3 rounded-xl border border-border p-3">
-                  <p className="font-semibold">{t("How much do you have right now?", "अहिले कति स्टक छ?")}</p>
+                  <p className="font-semibold">{t("Opening stock", "अहिले कति स्टक छ?")}</p>
                   <div className="grid gap-3 sm:grid-cols-3">
                     {buyingPacks.length > 0 && <label className="grid gap-1.5 text-xs font-medium">{t("Enter current stock as", "स्टक यो एकाइमा लेख्नुहोस्")}
                       <NativeSelect aria-label={t("Enter current stock as", "स्टक यो एकाइमा लेख्नुहोस्")} value={stockUnit.name} className="min-h-11 rounded-xl border border-control-border bg-surface px-3 text-sm" onChange={(event) => draft.update((current) => ({ ...current, stockEntry: stockEntryInUnit(openingStock, entryUnit(baseUnit, units, event.target.value), baseUnit) }))}>
@@ -375,9 +365,9 @@ function ProductEditor({
                       </NativeSelect>
                     </label>}
                     <label className="grid gap-1.5 text-xs font-medium">{t(`Number of ${stockUnit.name}`, `${stockUnit.name} को सङ्ख्या`)}
-                      <Input id="product-stockQuantity" type="number" inputMode="decimal" min="0" step={stockUnit.name === baseUnit ? "any" : "1"} value={stockEntry.quantity} onChange={(event) => draft.update((current) => ({ ...current, stockEntry: { ...stockEntry, quantity: event.target.value } }))} />
+                      <Input id="product-stockQuantity" type="number" inputMode="decimal" min="0" step={requiresWholeQuantity(stockUnit.name) ? "1" : "any"} value={stockEntry.quantity} onChange={(event) => draft.update((current) => ({ ...current, stockEntry: { ...stockEntry, quantity: event.target.value } }))} />
                     </label>
-                    {stockUnit.name !== baseUnit && <label className="grid gap-1.5 text-xs font-medium">{t(`Extra loose ${baseUnit}`, `थप खुला ${baseUnit}`)}
+                    {stockUnit.name !== baseUnit && <label className="grid gap-1.5 text-xs font-medium">{t(`Extra ${baseUnit} packs`, `थप खुला ${baseUnit}`)}
                       <Input type="number" inputMode="decimal" min="0" step="any" value={stockEntry.loose} onChange={(event) => draft.update((current) => ({ ...current, stockEntry: { ...stockEntry, loose: event.target.value } }))} />
                     </label>}
                   </div>
@@ -400,23 +390,11 @@ function ProductEditor({
               </section>
 
               <section className="space-y-4 border-t border-border pt-5" aria-labelledby="product-prices-heading">
-                <div><p className="text-xs font-semibold text-brand-ink">{t("3 · SELLING", "३ · बिक्री")}</p><h3 id="product-prices-heading" className="mt-1 text-base font-bold">{t("What do customers pay?", "ग्राहकले कति तिर्छन्?")}</h3></div>
+                <h3 id="product-prices-heading" className="font-semibold">{t("Selling prices", "बिक्री मूल्य")}</h3>
                 <label className="grid max-w-sm gap-1.5 font-medium">{t(`Selling price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को बिक्री मूल्य (रु.)`)}
-                  <Input id="product-retailPrice" aria-label={t(`Selling price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को बिक्री मूल्य (रु.)`)} type="number" inputMode="decimal" min="0" step="any" required={!hasSellingPackPrice} value={saleMode === "wholesale" ? wholesalePrice : retailPrice} onChange={(event) => set(saleMode === "wholesale" ? "wholesalePrice" : "retailPrice", event.target.value)} placeholder="0.00" className="h-12 text-lg font-semibold" />
+                  <Input id="product-sellingPrice" aria-label={t(`Selling price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को बिक्री मूल्य (रु.)`)} type="number" inputMode="decimal" min="0" step="any" required={!hasSellingPackPrice} value={wholesalePrice} onChange={(event) => set("wholesalePrice", event.target.value)} placeholder="0.00" className="h-12 text-lg font-semibold" />
                   {hasSellingPackPrice && <span className="text-xs font-normal text-ink-muted">{t("Leave this empty if you only sell the full packs priced above.", "माथि मूल्य राखिएका पूरा प्याक मात्र बेच्ने भए यो खाली छोड्नुहोस्।")}</span>}
                 </label>
-                <details className="rounded-xl border border-border" open={product && (product.sellAs === "WHOLESALE" || product.wholesalePrice !== product.retailPrice) ? true : undefined}>
-                  <summary className="cursor-pointer px-3 py-3 font-medium">{t("Wholesale & selling options", "थोक र बिक्री विकल्प")}</summary>
-                  <div className="grid gap-3 border-t border-border p-3 sm:grid-cols-2">
-                    <div className="space-y-1.5"><label htmlFor="product-sellAs" className="text-xs font-medium">{t("Sell As", "बिक्री प्रकार")}</label>
-                      <Select value={sellAs} items={{ BOTH: t("Retail and wholesale", "खुद्रा र थोक"), RETAIL: t("Retail only", "खुद्रा मात्र"), WHOLESALE: t("Wholesale only", "थोक मात्र") }} onValueChange={(value) => { if (value) set("sellAs", value); }}>
-                        <SelectTrigger id="product-sellAs" className="h-11 w-full rounded-xl bg-surface"><SelectValue /></SelectTrigger>
-                        <SelectContent alignItemWithTrigger={false}><SelectItem value="BOTH">{t("Retail and wholesale", "खुद्रा र थोक")}</SelectItem><SelectItem value="RETAIL">{t("Retail only", "खुद्रा मात्र")}</SelectItem><SelectItem value="WHOLESALE">{t("Wholesale only", "थोक मात्र")}</SelectItem></SelectContent>
-                      </Select>
-                    </div>
-                    <label className="grid content-start gap-1.5 text-xs font-medium">{t(`Wholesale price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को थोक मूल्य (रु.)`)}<Input id="product-wholesalePrice" type="number" inputMode="decimal" min="0" step="any" value={wholesalePrice} onChange={(event) => set("wholesalePrice", event.target.value)} placeholder={t("Same as selling price", "बिक्री मूल्य जस्तै")} /></label>
-                  </div>
-                </details>
               </section>
 
               <details className="rounded-xl border border-border">
@@ -534,7 +512,7 @@ function ProductEditor({
             <aside className="product-entry-summary">
             <section aria-label={t("Product summary", "सामानको सारांश")} className="space-y-4 rounded-2xl border border-border bg-surface-muted/40 p-4 text-sm">
               <div className="border-b border-border pb-3">
-                <p className="text-xs font-semibold text-brand-ink">{t("LIVE PREVIEW", "प्रत्यक्ष पूर्वावलोकन")}</p>
+                <p className="text-xs font-semibold text-brand-ink">{t("Product preview", "प्रत्यक्ष पूर्वावलोकन")}</p>
                 <h3 className="mt-2 break-words text-lg font-bold">{name.trim() || t("Your product", "तपाईंको सामान")}</h3>
                 <p className="mt-1 text-xs text-ink-muted">{t("Updates as you type. Saved when you choose Save.", "लेख्दा आफैँ बदलिन्छ। सुरक्षित गरेपछि मात्र दर्ता हुन्छ।")}</p>
               </div>

@@ -49,7 +49,14 @@ export function ChoiceInput({ id, value, onChange, options, label, placeholder, 
       }}
     >
       <Combobox.InputGroup className="relative">
-        <Combobox.Input id={id} aria-label={label} aria-describedby={describedBy} aria-invalid={invalid} placeholder={placeholder} autoFocus={autoFocus} render={<Input className="pr-10" />} />
+        <Combobox.Input id={id} aria-label={label} aria-describedby={describedBy} aria-invalid={invalid} placeholder={placeholder} autoFocus={autoFocus} onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing || event.currentTarget.getAttribute("aria-expanded") === "true") return;
+          const nextField = event.currentTarget.closest("form")?.querySelector<HTMLElement>(`[data-after-choice="${id}"]`);
+          if (nextField && exact) {
+            event.preventDefault();
+            if (!event.repeat) nextField.focus();
+          }
+        }} render={<Input className="pr-10" />} />
         <Combobox.Trigger tabIndex={-1} aria-label={label ? t(`Show ${label.toLowerCase()} options`, `${label} का विकल्पहरू`) : t("Show options", "विकल्प देखाउनुहोस्")} className="absolute inset-y-0 right-0 grid w-10 place-items-center text-ink-muted">
           <ChevronDown size={16} />
         </Combobox.Trigger>

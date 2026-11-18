@@ -42,7 +42,6 @@ test("stock navigation stays anchored across its workflows", async ({ page }) =>
 test("product preview keeps a draft and completes units with the keyboard", async ({ page }) => {
   await page.goto("/inventory");
   await page.getByRole("button", { name: "Add product", exact: true }).click();
-  await page.getByRole("menuitem", { name: "One product", exact: true }).click();
   await page.getByLabel("Product Name *", { exact: true }).fill("Draft keyboard check");
   const unit = page.getByRole("combobox", { name: "Count stock in", exact: true });
   await unit.fill("bott");
@@ -54,7 +53,6 @@ test("product preview keeps a draft and completes units with the keyboard", asyn
 
   await page.reload();
   await page.getByRole("button", { name: "Add product", exact: true }).click();
-  await page.getByRole("menuitem", { name: "One product", exact: true }).click();
   await page.getByRole("button", { name: "Continue draft", exact: true }).click();
   await expect(page.getByLabel("Product Name *", { exact: true })).toHaveValue("Draft keyboard check");
   await expect(page.getByRole("combobox", { name: "Count stock in", exact: true })).toHaveValue("bottle");

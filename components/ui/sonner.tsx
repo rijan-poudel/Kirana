@@ -1,18 +1,16 @@
 "use client"
 
-import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 import { useLanguage } from "@/components/language"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { resolvedTheme } = useTheme()
   const { t } = useLanguage()
 
   return (
     <div className="notification-dock">
     <Sonner
-      theme={resolvedTheme === "dark" ? "dark" : "light"}
+      theme="light"
       closeButton
       visibleToasts={1}
       position="top-center"

@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { setTheme } from "./helpers/theme";
 
 const VIEWPORTS = [
   { name: "desktop-1440", width: 1440, height: 900 },
@@ -33,14 +32,6 @@ test.describe("Phase 3 Restyled Pages Screenshots", () => {
           fullPage: true,
         });
 
-        // Dark mode
-        await setTheme(page, "dark");
-        await page.screenshot({
-          path: `redesign-screenshots/phase-3/${pageInfo.name}-${vp.name}-dark.png`,
-          fullPage: true,
-        });
-        // Restore light mode for next run
-        await setTheme(page, "light");
       });
     }
   }

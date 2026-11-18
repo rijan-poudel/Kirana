@@ -12,7 +12,7 @@ import { MONEY_IN_TYPE, MONEY_OUT_TYPE, SALE_TYPES, isMoneyMovement, isMoneyOut 
 import { assertBooksUnlocked } from "@/lib/pin";
 import { pinMatches } from "@/lib/pin-crypto";
 import { describeItems, writeAudit, writeAuditTx } from "@/lib/audit";
-import { catalogSellingRate, PACK_USES, packUse } from "@/lib/selling-units";
+import { sellingUnits, requiresWholeQuantity, isPieceUnit, catalogSellingRate, PACK_USES, packUse } from "@/lib/selling-units";
 import { parseBillInput } from "@/lib/purchase-bill-input";
 import { parseVatQr } from "@/lib/vat-qr";
 import { bulkCustomer, bulkProduct, parseBulkRows, type BulkEntryKind } from "@/lib/bulk-entry";
@@ -138,33 +138,27 @@ function parseProductInput(input: ProductInput) {
 
   const category = (input.category ?? "").trim() || "General";
   const baseUnit = (input.baseUnit ?? "").trim().toLowerCase();
-  if (!baseUnit) throw new Error("Base unit is required (pcs, kg or liter).");
+  if (!baseUnit) throw new Error("Choose the stock pack (packet, box, carton or bag).");
 
   const barcode = (input.barcode ?? "").trim() || null;
-  const retailPrice = round2(Number(input.retailPrice));
   const wholesalePrice = round2(Number(input.wholesalePrice));
+  const retailPrice = wholesalePrice;
   const costPrice = Number(input.costPrice ?? 0);
   const lowStockAt = Number(input.lowStockAt) || 0;
   const openingStock = Number(input.openingStock) || 0;
   const manufacturingDate = parseBatchDate(input.manufacturingDate);
   const expiryDate = parseBatchDate(input.expiryDate);
 
-  // "Sells to" — retail, wholesale, or both. A price entered for a mode implies
-  // the shop sells it in that mode, so a retail-only item with a wholesale price
-  // (or vice versa) is promoted to "both", never silently dropped.
-  let sellAs: "RETAIL" | "WHOLESALE" | "BOTH" =
-    input.sellAs === "RETAIL" || input.sellAs === "WHOLESALE" ? input.sellAs : "BOTH";
-  if (sellAs === "RETAIL" && wholesalePrice > 0) sellAs = "BOTH";
-  if (sellAs === "WHOLESALE" && retailPrice > 0) sellAs = "BOTH";
+  const sellAs = "WHOLESALE" as const;
 
   if (expiryDate && manufacturingDate && expiryDate < manufacturingDate) {
     throw new Error("Expiry date cannot be before the manufacturing date.");
   }
 
-  if (!Number.isFinite(retailPrice) || retailPrice < 0) throw new Error("Retail price must be zero or more.");
-  if (!Number.isFinite(wholesalePrice) || wholesalePrice < 0) throw new Error("Wholesale price must be zero or more.");
+  if (!Number.isFinite(wholesalePrice) || wholesalePrice < 0) throw new Error("Selling price must be zero or more.");
   if (!Number.isFinite(costPrice) || costPrice < 0) throw new Error("Cost price must be zero or more.");
   if (!Number.isFinite(openingStock) || openingStock < 0) throw new Error("Opening stock must be zero or more.");
+  if (requiresWholeQuantity(baseUnit) && !Number.isSafeInteger(openingStock)) throw new Error(`Enter a whole number of ${baseUnit} for opening stock.`);
   if (!Number.isFinite(lowStockAt) || lowStockAt < 0) throw new Error("Low-stock alert must be zero or more.");
 
   const rawUnits = Array.isArray(input.units) ? input.units : [];
@@ -184,9 +178,9 @@ function parseProductInput(input: ProductInput) {
     }
     const usage = PACK_USES.find((value) => value === u.usage) ?? null;
     if (u.usage != null && !usage) throw new Error(`Choose how "${unitName}" is used.`);
-    const effectiveUse = usage ?? (u.wholesaleOnly ? "WHOLESALE" : null);
+    const effectiveUse = usage === "PURCHASE" ? "PURCHASE" : "WHOLESALE";
     const retailPackPrice = u.retailPrice == null ? null : round2(Number(u.retailPrice));
-    const wholesalePackPrice = u.wholesalePrice == null ? null : round2(Number(u.wholesalePrice));
+    const wholesalePackPrice = u.wholesalePrice == null ? (u.retailPrice == null ? null : round2(Number(u.retailPrice))) : round2(Number(u.wholesalePrice));
     if ([retailPackPrice, wholesalePackPrice].some((price) => price !== null && (!Number.isFinite(price) || price <= 0))) {
       throw new Error(`Enter a valid price for "${unitName}".`);
     }
@@ -196,18 +190,14 @@ function parseProductInput(input: ProductInput) {
     if (effectiveUse && effectiveUse !== "PURCHASE" && (!Number.isSafeInteger(factor) || factor < 2)) {
       throw new Error(`Pack "${unitName}" needs a whole pack size of at least 2.`);
     }
-    const allowsRetail = effectiveUse === "RETAIL" || effectiveUse === "BOTH";
-    const allowsWholesale = effectiveUse === "WHOLESALE" || effectiveUse === "BOTH";
-    if ((allowsRetail && retailPackPrice === null && retailPrice <= 0) ||
-        (allowsWholesale && wholesalePackPrice === null && wholesalePrice <= 0)) {
-      throw new Error(`Enter a price for each selling mode used by "${unitName}".`);
+    const allowsWholesale = effectiveUse === "WHOLESALE";
+    if (allowsWholesale && wholesalePackPrice === null && wholesalePrice <= 0) {
+      throw new Error(`Enter a selling price for "${unitName}".`);
     }
-    if ((allowsWholesale || (effectiveUse === null && wholesalePackPrice !== null)) && sellAs === "RETAIL") sellAs = "BOTH";
-    if ((allowsRetail || (effectiveUse === null && retailPackPrice !== null)) && sellAs === "WHOLESALE") sellAs = "BOTH";
     units.push({
-      name: unitName, factor, usage, wholesaleOnly: effectiveUse === "WHOLESALE",
-      retailPrice: effectiveUse === "PURCHASE" || effectiveUse === "WHOLESALE" ? null : retailPackPrice,
-      wholesalePrice: effectiveUse === "PURCHASE" || effectiveUse === "RETAIL" ? null : wholesalePackPrice,
+      name: unitName, factor, usage: effectiveUse, wholesaleOnly: effectiveUse === "WHOLESALE",
+      retailPrice: null,
+      wholesalePrice: effectiveUse === "PURCHASE" ? null : wholesalePackPrice,
     });
   }
 
@@ -228,12 +218,17 @@ function parseProductInput(input: ProductInput) {
     expiryDate,
     units,
     imageUrl,
+    supplierId: input.supplierId?.trim() || null,
   };
 }
 
 function writeProduct(tx: Prisma.TransactionClient, data: ReturnType<typeof parseProductInput>) {
+  if (isPieceUnit(data.baseUnit) && !data.units.some((unit) => unit.usage !== "PURCHASE" && unit.factor > 1)) {
+    throw new Error("Choose a packet, box or carton as the stock unit, or define a full selling pack. Individual pieces are not recorded.");
+  }
   return tx.product.create({
     data: {
+      supplierId: data.supplierId,
       name: data.name,
       category: data.category,
       barcode: data.barcode,
@@ -303,6 +298,7 @@ export async function updateProduct(id: string, input: ProductInput): Promise<Ac
       await tx.product.update({
         where: { id },
         data: {
+          supplierId: input.supplierId === undefined ? undefined : data.supplierId,
           name: data.name,
           category: data.category,
           barcode: data.barcode,
@@ -339,25 +335,17 @@ export async function updateProductPrices(
     if (!product) throw new Error("Product not found — it may have been removed.");
 
     const data: { retailPrice?: number; wholesalePrice?: number; sellAs?: string } = {};
-    const retailPrice = prices.retailPrice != null ? round2(Number(prices.retailPrice)) : product.retailPrice;
-    const wholesalePrice = prices.wholesalePrice != null ? round2(Number(prices.wholesalePrice)) : product.wholesalePrice;
-    if (!Number.isFinite(retailPrice) || retailPrice < 0 || !Number.isFinite(wholesalePrice) || wholesalePrice < 0) {
-      throw new Error("Prices cannot be negative.");
-    }
-    data.retailPrice = retailPrice;
+    const wholesalePrice = round2(Number(prices.wholesalePrice ?? prices.retailPrice ?? product.wholesalePrice));
+    const retailPrice = wholesalePrice;
+    if (!Number.isFinite(wholesalePrice) || wholesalePrice < 0) throw new Error("Enter a valid selling price.");
+    data.retailPrice = wholesalePrice;
     data.wholesalePrice = wholesalePrice;
-
-    // If a price is entered for a mode the product isn't sold in, promote it to
-    // "both" the same way create/update do — never silently drop the new price.
-    let sellAs = product.sellAs;
-    if (sellAs === "RETAIL" && wholesalePrice > 0) sellAs = "BOTH";
-    if (sellAs === "WHOLESALE" && retailPrice > 0) sellAs = "BOTH";
-    data.sellAs = sellAs;
+    data.sellAs = "WHOLESALE";
 
     await prisma.product.update({ where: { id }, data });
     await writeAudit(
       "price_change",
-      `${product.name}: retail ${formatNPR(product.retailPrice)} → ${formatNPR(retailPrice)}, wholesale ${formatNPR(product.wholesalePrice)} → ${formatNPR(wholesalePrice)}`,
+      `${product.name}: selling price ${formatNPR(product.wholesalePrice)} → ${formatNPR(wholesalePrice)}`,
       {
         product: product.name,
         oldRetail: product.retailPrice,
@@ -379,6 +367,7 @@ export async function deleteProduct(id: string): Promise<ActionResult<null>> {
       where: { id },
       select: {
         name: true,
+        stockQuantity: true,
         _count: { select: { stockMoves: true, transactionItems: true, deliveryItems: true, supplierOrderLines: true } },
       },
     });
@@ -391,14 +380,18 @@ export async function deleteProduct(id: string): Promise<ActionResult<null>> {
     // few on the shelf is far cheaper to live with than losing that, so only a
     // product that has never been stocked, sold or delivered can be removed.
     const { stockMoves, transactionItems, deliveryItems } = product._count;
-    if (stockMoves > 0 || transactionItems > 0 || deliveryItems > 0) {
+    if (product.stockQuantity !== 0 || stockMoves > 0 || transactionItems > 0 || deliveryItems > 0) {
       throw new Error(
         `${product.name} already has stock or sales history, so removing it would erase the purchase record. ` +
           `Adjust its stock to zero instead, and just stop selling it.`,
       );
     }
 
-    await prisma.product.delete({ where: { id } });
+    const deleted = await prisma.product.deleteMany({ where: {
+      id, stockQuantity: 0, stockMoves: { none: {} }, transactionItems: { none: {} },
+      deliveryItems: { none: {} }, supplierOrderLines: { none: {} },
+    } });
+    if (!deleted.count) throw new Error("This product changed. Refresh Stock before trying again.");
     await writeAudit("delete_product", `Removed ${product.name} from the catalog (no stock or sales history)`);
     refreshShopPaths(["/", "/inventory", "/reports", "/reorder"]);
     return { ok: true, data: null };
@@ -447,7 +440,7 @@ export async function countStock(
       if (line.expected !== undefined && !Number.isFinite(line.expected)) {
         throw new Error("Reload the count sheet before saving.");
       }
-      return { productId, counted: round2(counted), expected: line.expected };
+      return { productId, counted: round2(counted), enteredCount: counted, expected: line.expected };
     });
 
     const sharedNote = (note ?? "").trim() || null;
@@ -459,6 +452,9 @@ export async function countStock(
       const byId = new Map(products.map((p) => [p.id, p]));
       const missing = cleaned.find((l) => !byId.has(l.productId));
       if (missing) throw new Error("One of the products no longer exists — reload the sheet.");
+      const splitPack = cleaned.find((line) => requiresWholeQuantity(byId.get(line.productId)!.baseUnit) && !Number.isSafeInteger(line.enteredCount));
+      if (splitPack) throw new Error(`Enter a whole number of ${byId.get(splitPack.productId)!.baseUnit} for ${byId.get(splitPack.productId)!.name}.`);
+
 
       const stale = cleaned.find((line) => {
         const current = round2(byId.get(line.productId)!.stockQuantity);
@@ -572,11 +568,13 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
         }
       }
 
-      const { unitName, factor } = resolveUnit(product, input.unitName);
+      const orderedLine = receipt ? await tx.supplierOrderLine.findUnique({ where: { id: receipt.lineId }, include: { order: true } }) : null;
+      if (receipt && (!orderedLine || orderedLine.productId !== product.id)) throw new Error("This supplier order line is unavailable.");
+      const { unitName, factor } = orderedLine?.unitName && input.unitName?.trim().toLowerCase() === orderedLine.unitName.toLowerCase()
+        ? { unitName: orderedLine.unitName, factor: orderedLine.unitFactor } : resolveUnit(product, input.unitName);
       const quantity = Number(input.quantity);
       if (!Number.isFinite(quantity)) throw new Error("Enter a valid quantity.");
-      const purchasePack = product.units.find((unit) => unit.name === unitName);
-      if (mode === "PURCHASE" && purchasePack && packUse(purchasePack) !== null && !Number.isSafeInteger(quantity)) {
+      if (requiresWholeQuantity(unitName) && !Number.isSafeInteger(quantity)) {
         throw new Error(`Enter a whole number of ${unitName} packs for ${product.name}.`);
       }
 
@@ -623,10 +621,7 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
 
       let orderSupplierId: string | null = null;
       if (receipt) {
-        const line = await tx.supplierOrderLine.findUnique({
-          where: { id: receipt.lineId },
-          include: { order: true },
-        });
+        const line = orderedLine;
         if (!line || line.productId !== product.id) throw new Error("This supplier order line is unavailable.");
         const existingMove = await tx.stockMove.findUnique({ where: { id: receipt.id } });
         if (existingMove) {
@@ -682,6 +677,7 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
         if (supplierId) {
           const supplier = await tx.supplier.findUnique({ where: { id: supplierId }, select: { id: true, name: true } });
           if (!supplier) throw new Error("That supplier no longer exists.");
+          await tx.product.update({ where: { id: product.id }, data: { supplierId } });
           if (supplierBillNo) {
             const payload = parseBillInput({
               vendorName: supplier.name, vendorBillNo: supplierBillNo, totalAmount: costTotal,
@@ -804,7 +800,9 @@ export async function receiveStock(
     supplierBillNo?: string | null;
     operationId?: string;
     useCurrentCost?: boolean;
-    bill?: { operationId: string; raw?: string; total?: number };
+    bill?: { operationId: string; raw?: string; total?: number; date?: string };
+    paidAmount?: number;
+    supplierOrderId?: string;
 
   },
 ): Promise<ActionResult<{ received: number; newProducts: number }>> {
@@ -819,6 +817,7 @@ export async function receiveStock(
     const supplierId = (batch?.supplierId ?? "").trim() || null;
     const supplierBillNo = (batch?.supplierBillNo ?? "").trim() || null;
 
+    if (!supplierId) throw new Error("Choose the supplier for this purchase bill.");
     const bill = batch?.bill;
     const operationId = bill?.operationId ?? batch?.operationId;
     if (bill && (!supplierId || !/^[a-f0-9]{32}$/.test(bill.operationId))) {
@@ -853,10 +852,19 @@ export async function receiveStock(
         }
         return { received: 0, newProducts: 0 };
       }
+      const order = batch?.supplierOrderId ? await tx.supplierOrder.findUnique({
+        where: { id: batch.supplierOrderId }, include: { lines: true },
+      }) : null;
+      if (batch?.supplierOrderId && (!bill || !order || order.status !== "OPEN" || order.supplierId !== supplierId)) {
+        throw new Error("This order is no longer open for receiving from this supplier.");
+      }
+      const orderedLines = new Map(order?.lines.map((line) => [line.productId, line]));
+      let orderReceipts = 0;
       const moveSupplierId = supplierId;
       const moveBillNo = supplierId ? supplierBillNo : null;
       let purchaseBillId: string | null = null;
       let accumulateBillTotal = false;
+      let declaredTotal = bill?.total ?? fields?.totalAmount;
       if (bill && supplier && billNumber) {
         const totalAmount = bill.total ?? fields?.totalAmount ?? 0;
         const payload = parseBillInput({
@@ -864,13 +872,19 @@ export async function receiveStock(
           vendorPan: fields?.vendorPan,
           vendorBillNo: moveBillNo,
           billDateBs: fields?.billDateBs,
-          billDateAd: fields?.billDateAd,
+          billDateAd: bill.date || fields?.billDateAd,
           taxableAmount: fields?.taxableAmount ?? 0,
           vatAmount: fields?.vatAmount ?? 0,
           totalAmount,
           isVatBill: fields?.taxableAmount !== undefined && fields.vatAmount !== undefined,
         });
         const existing = await findStockPurchaseBill(tx, payload, supplier.id);
+        if (existing && declaredTotal === undefined && existing.totalAmount > 0) declaredTotal = existing.totalAmount;
+
+        if (existing && await tx.stockMove.count({ where: { purchaseBillId: existing.id } }) > 0) {
+          throw new Error("Stock for this supplier bill is already recorded. Check Purchase bills before receiving it again.");
+        }
+
         const useLineCosts = bill.total === undefined && fields?.totalAmount === undefined && !payload.isVatBill;
         const purchaseBill = existing
           ? existing.source === "STOCK" && !useLineCosts
@@ -893,6 +907,9 @@ export async function receiveStock(
         const displayName = (raw.name ?? "").trim() || "Unknown product";
         const quantity = Number(raw.quantity);
         const landedCost = landedCostFor(raw.landedCost);
+        if (bill && (!Number.isFinite(Number(raw.costTotal)) || Number(raw.costTotal) <= 0)) {
+          throw new Error(`Enter the total purchase cost for ${displayName}.`);
+        }
         if (!Number.isFinite(quantity) || quantity <= 0) {
           throw new Error(`Quantity for “${displayName}” must be greater than zero.`);
         }
@@ -903,13 +920,28 @@ export async function receiveStock(
           const product = await tx.product.findUnique({ where: { id: raw.productId }, include: { units: true } });
           if (!product) throw new Error(`“${displayName}” is no longer in the catalog.`);
 
-          const { unitName, factor } = resolveUnit(product, raw.unitName);
+          const ordered = orderedLines.get(product.id);
+          const { unitName, factor } = ordered?.unitName && ordered.unitName === raw.unitName
+            ? { unitName: ordered.unitName, factor: ordered.unitFactor }
+            : resolveUnit(product, raw.unitName);
           const pack = product.units.find((entry) => entry.name === unitName);
-          if (pack && packUse(pack) !== null && !Number.isSafeInteger(quantity)) {
+          if (requiresWholeQuantity(unitName) && !Number.isSafeInteger(quantity)) {
             throw new Error(`Enter a whole number of ${unitName} packs for ${product.name}.`);
           }
           const delta = round2(quantity * factor);
           if (delta <= 0) throw new Error(`Quantity for “${displayName}” must be greater than zero.`);
+
+          if (ordered) {
+            const remaining = round2(ordered.quantity - ordered.receivedQuantity);
+            if (delta > remaining) throw new Error(`Only ${formatQuantity(remaining)} ${product.baseUnit} remain on the order for ${product.name}.`);
+            const updated = await tx.supplierOrderLine.updateMany({
+              where: { id: ordered.id, receivedQuantity: ordered.receivedQuantity, order: { status: "OPEN" } },
+              data: { receivedQuantity: round2(ordered.receivedQuantity + delta) },
+            });
+            if (!updated.count) throw new Error("The order changed. Reopen it before receiving stock.");
+            ordered.receivedQuantity = round2(ordered.receivedQuantity + delta);
+            orderReceipts += 1;
+          }
 
           const costTotal = Number(raw.costTotal ?? 0);
           if (!Number.isFinite(costTotal) || costTotal < 0) {
@@ -922,7 +954,7 @@ export async function receiveStock(
 
           await tx.product.update({
             where: { id: product.id },
-            data: { stockQuantity: { increment: delta } },
+            data: { stockQuantity: { increment: delta }, ...(supplierId ? { supplierId } : {}) },
           });
           await tx.stockMove.create({
             data: {
@@ -980,10 +1012,14 @@ export async function receiveStock(
           const newCost = round2(rawNewCost);
           const unitCost = newCost > 0 ? weightedStockCost(0, 0, quantity, round2(newCost + landedCost)) : 0;
 
-          const baseUnit = (raw.baseUnit || "pcs").trim().toLowerCase() || "pcs";
+          const baseUnit = (raw.baseUnit || "packet").trim().toLowerCase() || "packet";
+          if (isPieceUnit(baseUnit)) throw new Error("Choose a packet, box or carton as the stock unit. Individual pieces are not recorded.");
+          if (requiresWholeQuantity(baseUnit) && !Number.isSafeInteger(quantity)) throw new Error(`Enter a whole number of ${baseUnit} for ${name}.`);
           await tx.product.create({
             data: {
               name,
+              supplierId,
+              sellAs: "WHOLESALE",
               category: (raw.category ?? "").trim() || "General",
               barcode: null,
               baseUnit,
@@ -1016,6 +1052,27 @@ export async function receiveStock(
         }
       }
 
+      if (order) {
+        if (!orderReceipts) throw new Error("Enter a quantity for at least one product on this order.");
+        if (order.lines.every((line) => line.receivedQuantity >= line.quantity)) {
+          await tx.supplierOrder.update({
+            where: { id: order.id }, data: { status: "RECEIVED", closedAt: new Date() },
+          });
+        }
+      }
+
+      const paidAmount = round2(Number(batch?.paidAmount ?? 0));
+      if (!Number.isFinite(paidAmount) || paidAmount < 0 || paidAmount > round2(payableAdded)) {
+        throw new Error("Amount paid must be between zero and the purchase total.");
+      }
+      if (bill && declaredTotal !== undefined && Math.abs(round2(declaredTotal) - round2(payableAdded)) > 0.01) {
+        throw new Error("The item costs must add up to the bill total. Include VAT and other bill charges in the item costs.");
+      }
+      if (paidAmount > 0 && supplierId) {
+        await tx.supplierPayment.create({ data: { supplierId, amount: paidAmount, note: `Paid on purchase bill ${supplierBillNo ?? billNumber ?? ""}` } });
+        await tx.supplier.update({ where: { id: supplierId }, data: { balance: { decrement: paidAmount } } });
+      }
+
       // One increment for the whole delivery keeps the payable and the ledger
       // in step even if a line's cost was entered without a supplier lot date.
       if (supplierId && payableAdded > 0) {
@@ -1040,7 +1097,7 @@ export async function receiveStock(
           orderBy: { billNumber: "desc" }, select: { billNumber: true },
         }))?.billNumber), receive)
       : await receive();
-    refreshShopPaths(["/", "/inventory", "/inventory/history", "/bills", "/reports", "/suppliers", "/reorder"]);
+    refreshShopPaths(["/", "/inventory", "/inventory/history", "/bills", "/reports", "/suppliers", "/reorder", "/reorder/orders"]);
     return { ok: true, data: result };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
@@ -1957,9 +2014,9 @@ export async function getCartPrices(input: {
       const lines = input.items.map((item) => {
         const product = productMap.get(item.productId);
         if (!product) throw new Error("A product was removed from the catalog.");
-        return priceLine(product, item, input.type);
+        return priceLine(product, item, "WHOLESALE");
       });
-      return quotePrices(tx, await readPricingSettings(tx), lines, input.customerId, input.type, input.vat);
+      return quotePrices(tx, await readPricingSettings(tx), lines, input.customerId, "WHOLESALE", input.vat);
     });
     return { ok: true, data: result };
   } catch (error) {
@@ -1995,7 +2052,7 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
     const cartItems = Array.isArray(input.items) ? input.items : [];
     if (cartItems.length === 0) throw new Error("The cart is empty — add products before checkout.");
 
-    const type = input.type === "WHOLESALE" ? "WHOLESALE" : "RETAIL";
+    const type = "WHOLESALE" as const;
 
     const { attemptId, creditOverridePin: _pin, ...sale } = input;
     if (attemptId !== undefined && !/^[a-f0-9]{32}$/.test(attemptId)) {
@@ -2686,13 +2743,7 @@ export async function createDeliveryLog(
         const product = deliveryProductMap.get(item.productId);
         if (!product) throw new Error(`Line ${index + 1} references a product that isn't in the catalogue.`);
         const unit = resolveUnit(product, item.unitName);
-        const selectedPack = product.units.find((entry) => entry.name === unit.unitName);
-        if (selectedPack && (packUse(selectedPack) === "PURCHASE" || packUse(selectedPack) === "RETAIL")) {
-          throw new Error(`${product.name} is unavailable in that wholesale unit.`);
-        }
-        if (selectedPack && packUse(selectedPack) !== null && !Number.isSafeInteger(quantity)) {
-          throw new Error(`Enter a whole number of ${unit.unitName} packs for ${product.name}.`);
-        }
+        priceLine(product, { productId: product.id, quantity, unitName: unit.unitName }, "WHOLESALE");
         return {
           productId: item.productId,
           quantity: round2(quantity * unit.factor),
@@ -3271,6 +3322,8 @@ export async function searchReturnableBills(query: string): Promise<
         unitPrice: number;
         subtotal: number;
         unitName: string;
+        returnUnitName: string;
+        returnUnitFactor: number;
       }[];
     }[]
   >
@@ -3285,15 +3338,16 @@ export async function searchReturnableBills(query: string): Promise<
         returns: { select: { items: { select: { productId: true, quantity: true } } } },
         items: {
           include: {
-            product: { select: { name: true, baseUnit: true } },
+            product: { select: { name: true, baseUnit: true, retailPrice: true, wholesalePrice: true, units: true } },
           },
         },
       },
     });
 
     const data = txns.map((bill) => {
-      const sold = new Map<string, { id: string; productId: string; productName: string; quantity: number; subtotal: number; unitName: string }>();
+      const sold = new Map<string, { id: string; productId: string; productName: string; quantity: number; subtotal: number; unitName: string; returnUnitName: string; returnUnitFactor: number }>();
       for (const item of bill.items) {
+        const unit = sellingUnits(item.product)[0];
         const line = sold.get(item.productId);
         if (line) {
           line.quantity += item.quantity;
@@ -3306,6 +3360,8 @@ export async function searchReturnableBills(query: string): Promise<
             quantity: item.quantity,
             subtotal: item.subtotal,
             unitName: item.product.baseUnit,
+            returnUnitName: unit?.name ?? item.product.baseUnit,
+            returnUnitFactor: unit?.factor ?? 1,
           });
         }
       }

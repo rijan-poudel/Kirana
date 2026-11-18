@@ -133,7 +133,7 @@ function DaySummarySheet({ summary, rows }: { summary: DaySummaryData; rows: Rep
           {rows.map((row) => (
             <tr key={row.id} className="border-b border-black/20 align-top">
               <td className="py-1 whitespace-nowrap">{formatTime(row.time)}</td>
-              <td className="py-1">{row.typeLabel}</td>
+              <td className="py-1">{["RETAIL", "WHOLESALE"].includes(row.typeLabel) ? "Sale" : row.typeLabel}</td>
               <td className="py-1">{row.customerName ?? "Cash walk-in"}</td>
               <td className="py-1">
                 {row.items

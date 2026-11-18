@@ -55,7 +55,7 @@ export function CartPanel({
   products,
   customers,
   pinnedCustomerId,
-  mode = "retail",
+  mode = "wholesale",
   onCustomerChange,
   onCustomerCreated,
   onUpdateQuantity,
@@ -302,13 +302,11 @@ export function CartPanel({
                   className={cn(
                     "rounded-full px-2 py-0.5 text-xs font-semibold uppercase",
                     mode === "wholesale"
-                      ? "bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300"
+                      ? "bg-purple-100 text-purple-700  "
                       : "bg-brand/10 text-brand-ink"
                   )}
                 >
-                  {mode === "wholesale"
-                    ? lang === "ne" ? "थोक" : "Wholesale"
-                    : lang === "ne" ? "खुद्रा" : "Retail"}
+                  {lang === "ne" ? "बिक्री" : "Sale"}
                 </span>
               </div>
               <p className="text-xs text-ink-muted font-medium">
@@ -765,7 +763,6 @@ export function CartPanel({
         <div className="hidden [@media(min-width:640px)_and_(pointer:fine)]:flex items-center justify-between text-xs font-semibold text-ink-muted px-1 pt-0.5">
           <span><kbd className="font-mono">F2</kbd> {lang === "ne" ? "भुक्तानी" : "Pay"}</span>
           <span>•</span>
-          <span><kbd className="font-mono">F4</kbd> {lang === "ne" ? "मोड फेर्नुहोस्" : "Mode"}</span>
           <span><kbd className="font-mono">F6</kbd> {lang === "ne" ? "ग्राहक" : "Customer"}</span>
           <span><kbd className="font-mono">F7</kbd> {lang === "ne" ? "छुट" : "Discount"}</span>
           <span><kbd className="font-mono">F8</kbd> {lang === "ne" ? "थाँती" : "Hold"}</span>

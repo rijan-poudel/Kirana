@@ -40,7 +40,7 @@ try {
       name: "Sugar 1kg",
       category: "Grocery",
       retailPrice: 100,
-      wholesalePrice: 90,
+      wholesalePrice: 100,
       costPrice: 80,
       stockQuantity: 20,
       baseUnit: "kg",

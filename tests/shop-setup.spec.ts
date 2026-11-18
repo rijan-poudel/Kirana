@@ -2,16 +2,17 @@ import { test, expect } from "@playwright/test";
 
 test.skip(process.env.KIRANA_E2E_SETUP !== "1", "Runs against a fresh disposable database with KIRANA_E2E_SETUP=1");
 
-test("fresh shop setup preserves a draft, previews branding and survives restart", async ({ page, browser }) => {
+test("fresh shop setup preserves a draft, previews branding and survives restart", async ({ page, browser }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "A little about your shop." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Shop details" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("setup-phone.png"), animations: "disabled" });
   await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
   await page.getByLabel("Company / shop name").fill("Himalayan Mart");
   await page.reload();
   await expect(page.getByLabel("Company / shop name")).toHaveValue("Himalayan Mart");
   await page.locator('#shop-logo').setInputFiles({ name: "bad.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg/>') });
-  await expect(page.getByRole("alert")).toContainText("Choose a PNG");
+  await expect(page.getByRole("alert").filter({ hasText: "Choose a PNG" })).toBeVisible();
   const logo = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 16;
@@ -23,7 +24,7 @@ test("fresh shop setup preserves a draft, previews branding and survives restart
   await page.locator('#shop-logo').setInputFiles({
     name: "logo.png", mimeType: "image/png", buffer: Buffer.from(logo, "base64"),
   });
-  await expect(page.getByAltText("Shop logo preview")).toBeVisible();
+  await expect(page.getByAltText("Selected shop logo")).toBeVisible();
   await page.getByRole("button", { name: "Preview my receipt", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Receipt preview", exact: true });
   await expect(preview).toBeVisible();
@@ -37,9 +38,11 @@ test("fresh shop setup preserves a draft, previews branding and survives restart
   await page.getByLabel("Phone (optional)").fill("9800000000");
   await page.getByLabel("PAN / VAT number (optional)").fill("123456789");
   await page.getByRole("radio", { name: "80 mm" }).check();
-  await expect(page.getByRole("complementary")).toContainText("123456789");
+  await page.getByRole("button", { name: "Preview my receipt", exact: true }).click();
+  await expect(preview).toContainText("123456789");
+  await page.keyboard.press("Escape");
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Put your name on every bill." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Receipt details" })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "unfinished setup" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "80 mm" })).toBeChecked();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -62,7 +65,7 @@ test("fresh shop setup preserves a draft, previews branding and survives restart
   await page.getByRole("button", { name: "Finish setup" }).click();
   await expect(page.getByRole("heading", { name: "Your shop is ready!" })).toBeVisible();
   await page.getByRole("button", { name: "Open counter" }).click();
-  await expect(page.getByRole("heading", { name: "A little about your shop." })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Shop details" })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("link", { name: "Himalayan Mart Home" })).toBeVisible();
   // New browser on the same shop should use its saved identity, not start setup again.
@@ -70,15 +73,13 @@ test("fresh shop setup preserves a draft, previews branding and survives restart
   const other = await context.newPage();
   await other.goto("/");
   await expect(other.getByRole("link", { name: "Himalayan Mart Home" })).toBeVisible();
-  await expect(other.getByRole("heading", { name: "A little about your shop." })).toHaveCount(0);
+  await expect(other.getByRole("heading", { name: "Shop details" })).toHaveCount(0);
   await other.goto("/settings?section=shop");
   await expect(other.getByLabel("Company / shop name")).toHaveValue("Himalayan Mart");
   await expect(other.getByRole("complementary")).toContainText("9800000000");
   await other.getByLabel("Company / shop name").fill("Himalayan Market");
-  await other.getByRole("button", { name: "Continue", exact: true }).click();
-  await other.getByRole("button", { name: "Continue", exact: true }).click();
   await other.getByRole("button", { name: "Save shop details" }).click();
-  await expect(other.getByRole("heading", { name: "Shop details saved" })).toBeVisible();
+  await expect(other.getByRole("status").filter({ hasText: "Shop details saved" })).toBeVisible();
   await other.reload();
   await expect(other.getByLabel("Company / shop name")).toHaveValue("Himalayan Market");
   await expect(other.getByRole("link", { name: "Himalayan Market Home" })).toBeVisible();

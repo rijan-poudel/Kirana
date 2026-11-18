@@ -25,6 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
 import type { ProductCardData } from "@/lib/types";
+import { sellingPrice } from "@/lib/selling-units";
 import { formatNPR } from "@/lib/format";
 import { generateBarcodeSvg } from "@/lib/barcode-svg";
 import { useShopProfile } from "@/components/shop-profile";
@@ -54,14 +55,14 @@ export function BarcodeLabelsDialog({
 
   useEffect(() => {
     if (open) {
-      if (initialProductId) {
+      if (initialProductId && products.some((product) => product.id === initialProductId && product.barcode && sellingPrice(product))) {
         setSelectedIds({ [initialProductId]: 1 });
       } else {
         setSelectedIds({});
       }
-      setQuery("");
+      setQuery(products.find((product) => product.id === initialProductId)?.name ?? "");
     }
-  }, [open, initialProductId]);
+  }, [open, initialProductId, products]);
 
   // Filter products by search
   const filteredProducts = useMemo(() => {
@@ -106,7 +107,7 @@ export function BarcodeLabelsDialog({
     setSelectedIds((prev) => {
       const copy = { ...prev };
       for (const p of filteredProducts) {
-        if (!copy[p.id]) copy[p.id] = 1;
+        if (p.barcode && sellingPrice(p) && !copy[p.id]) copy[p.id] = 1;
       }
       return copy;
     });
@@ -122,7 +123,7 @@ export function BarcodeLabelsDialog({
     for (const [id, count] of Object.entries(selectedIds)) {
       if (count > 0) {
         const prod = products.find((p) => p.id === id);
-        if (prod) list.push({ product: prod, count });
+        if (prod && prod.barcode && sellingPrice(prod)) list.push({ product: prod, count });
       }
     }
     return list;
@@ -220,12 +221,13 @@ export function BarcodeLabelsDialog({
 
               <div className="flex-1 overflow-y-auto space-y-1 pr-1">
                 {filteredProducts.map((p) => {
+                  const price = sellingPrice(p);
+                  const canPrint = Boolean(price && p.barcode);
                   const count = selectedIds[p.id] ?? 0;
                   const isSelected = count > 0;
                   return (
                     <div
                       key={p.id}
-                      onClick={() => toggleProduct(p.id)}
                       className={cn(
                         "flex items-center justify-between p-2 rounded-xl border text-xs transition-all cursor-pointer",
                         isSelected
@@ -233,13 +235,15 @@ export function BarcodeLabelsDialog({
                           : "bg-surface border-border hover:border-brand/40 text-ink"
                       )}
                     >
-                      <div className="min-w-0 flex-1 pr-2">
+                      <button type="button" aria-label={`Select ${p.name} for labels`} aria-pressed={isSelected}
+                        disabled={!canPrint} onClick={() => toggleProduct(p.id)} className="min-w-0 flex-1 rounded-lg pr-2 text-left focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default">
                         <p className="font-bold truncate">{p.name}</p>
                         <p className="text-[11px] text-ink-muted">
                           {p.barcode ? `#${p.barcode} • ` : ""}
-                          {formatNPR(p.retailPrice)} / {p.baseUnit}
+                          {price ? `${formatNPR(price.price)} / ${price.unit}` : t("Set a selling pack in Stock first", "पहिले स्टकमा बिक्री प्याक राख्नुहोस्")}
                         </p>
-                      </div>
+                        {!p.barcode && <p className="mt-1 text-[11px] text-ink-muted">{t("Add a barcode in Stock before printing.", "प्रिन्ट गर्नुअघि स्टकमा बारकोड राख्नुहोस्।")}</p>}
+                      </button>
 
                       {isSelected ? (
                         <div
@@ -248,6 +252,7 @@ export function BarcodeLabelsDialog({
                         >
                           <button
                             type="button"
+                            aria-label={`Remove one label for ${p.name}`}
                             onClick={() => updateCount(p.id, -1)}
                             className="h-6 w-6 flex items-center justify-center rounded-lg border border-border bg-surface hover:bg-surface-muted"
                           >
@@ -258,6 +263,7 @@ export function BarcodeLabelsDialog({
                           </span>
                           <button
                             type="button"
+                            aria-label={`Add one label for ${p.name}`}
                             onClick={() => updateCount(p.id, 1)}
                             className="h-6 w-6 flex items-center justify-center rounded-lg border border-border bg-surface hover:bg-surface-muted"
                           >
@@ -267,6 +273,9 @@ export function BarcodeLabelsDialog({
                       ) : (
                         <button
                           type="button"
+                          aria-label={`Add labels for ${p.name}`}
+                          disabled={!canPrint}
+                          onClick={() => toggleProduct(p.id)}
                           className="h-6 w-6 flex items-center justify-center rounded-lg border border-border bg-surface text-ink-muted hover:text-brand-ink"
                         >
                           <Plus className="h-3.5 w-3.5" />
@@ -349,7 +358,7 @@ export function BarcodeLabelsDialog({
                     <div className="barcode-box">
                       <div
                         dangerouslySetInnerHTML={{
-                          __html: generateBarcodeSvg(product.barcode || product.id.slice(-8), {
+                          __html: generateBarcodeSvg(product.barcode!, {
                             height: preset === "38x25" ? 22 : 28,
                             barWidth: 1.2,
                             showText: true,
@@ -358,8 +367,8 @@ export function BarcodeLabelsDialog({
                       />
                     </div>
                     <div className="label-footer">
-                      <span className="unit-info">Per {product.baseUnit}</span>
-                      <span className="price-tag">{formatNPR(product.retailPrice)}</span>
+                      <span className="unit-info">Per {sellingPrice(product)?.unit}</span>
+                      <span className="price-tag">{formatNPR(sellingPrice(product)?.price ?? 0)}</span>
                     </div>
                   </div>
                 ))
@@ -380,7 +389,7 @@ function SingleLabelPreview({
   preset: LabelPreset;
 }) {
   const shop = useShopProfile();
-  const code = product.barcode || product.id.slice(-8);
+  const code = product.barcode!;
 
   return (
     <div className="border border-border shadow-xs rounded-xl p-2.5 bg-surface text-black font-sans select-none">
@@ -402,9 +411,9 @@ function SingleLabelPreview({
         />
       </div>
       <div className="flex justify-between items-baseline border-t border-border/40 pt-1">
-        <span className="text-[10px] text-ink-muted">Per {product.baseUnit}</span>
+        <span className="text-[10px] text-ink-muted">Per {sellingPrice(product)?.unit}</span>
         <span className="text-sm font-extrabold text-brand-ink font-mono">
-          {formatNPR(product.retailPrice)}
+          {formatNPR(sellingPrice(product)?.price ?? 0)}
         </span>
       </div>
     </div>

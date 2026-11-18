@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { setTheme } from "./helpers/theme";
 
 const VIEWPORTS = [
   { name: "desktop-1440", width: 1440, height: 900 },
@@ -26,13 +25,6 @@ test.describe("Phase 4 Features Verification", () => {
         fullPage: true,
       });
 
-      // Dark mode screenshot
-      await setTheme(page, "dark");
-      await page.screenshot({
-        path: `redesign-screenshots/phase-4/analytics-${vp.name}-dark.png`,
-        fullPage: true,
-      });
-      await setTheme(page, "light");
     });
 
     test(`Capture Phase 4 Reorder Sheet with Suppliers (${vp.name})`, async ({ page }) => {
@@ -50,13 +42,6 @@ test.describe("Phase 4 Features Verification", () => {
         fullPage: true,
       });
 
-      // Dark mode screenshot
-      await setTheme(page, "dark");
-      await page.screenshot({
-        path: `redesign-screenshots/phase-4/reorder-${vp.name}-dark.png`,
-        fullPage: true,
-      });
-      await setTheme(page, "light");
     });
 
     test(`Capture Phase 4 Inventory with Images (${vp.name})`, async ({ page }) => {

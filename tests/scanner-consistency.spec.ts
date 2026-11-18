@@ -34,7 +34,7 @@ async function submitBarcode(page: Page, code = "9800000000017") {
   await page.getByRole("button", { name: "Scan", exact: true }).click();
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   for (const width of [390, 1366]) {
     test(`scanner matches the ${theme} site theme at ${width}px`, async ({
       page,
@@ -100,13 +100,8 @@ for (const theme of ["light", "dark"] as const) {
           exact: true,
         })
         .click();
-      await page
-        .getByRole("button", { name: "Toggle theme", exact: true })
-        .click();
+      await expect(page.getByRole("button", { name: "Toggle theme", exact: true })).toHaveCount(0);
       await page.keyboard.press("Escape");
-      await expect(page.locator("html")).toHaveClass(
-        theme === "light" ? /dark/ : /light/,
-      );
       await expect(
         result.getByRole("heading", { name: "Salt (1kg Packet)", exact: true }),
       ).toBeVisible();
@@ -221,7 +216,7 @@ test("a late delivery response does not overwrite a newer price check", async ({
   await expect(rows.last()).toContainText("Not sent");
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`minimized counter scanner matches the ${theme} site theme`, async ({
     page,
   }) => {

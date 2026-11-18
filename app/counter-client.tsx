@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -10,9 +11,7 @@ import {
   Pause,
   Receipt,
   RotateCcw,
-  ShoppingBag,
   ShoppingCart,
-  Store,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -20,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import type { CustomerOption, PriceMode, ProductCardData } from "@/lib/types";
 import { previewSalesBillNumber, recordDiscardedPricing } from "@/actions/shop-actions";
 import { useLanguage } from "@/components/language";
-import { canAddSellingUnit, packUse, preferredSellingUnit, sellingUnits } from "@/lib/selling-units";
+import { canAddSellingUnit, preferredSellingUnit, sellingUnits } from "@/lib/selling-units";
 import { useCart } from "@/hooks/use-cart";
 import { useCartPricing } from "@/hooks/use-cart-pricing";
 import { useHeldBills } from "@/hooks/use-held-bills";
@@ -59,8 +58,8 @@ export default function CounterClient({
   const router = useRouter();
   const { lang, t } = useLanguage();
 
-  // Mode: retail vs wholesale
-  const [mode, setMode] = useState<PriceMode>("retail");
+  // One shop, one selling price. Historical mode fields remain readable.
+  const mode: PriceMode = "wholesale";
   const [panMode, setPanMode] = useState(false);
   const [previewBillNo, setPreviewBillNo] = useState<string | null>(null);
 
@@ -98,7 +97,6 @@ export default function CounterClient({
     const attempt = readPendingCheckout();
     if (!attempt) return;
     setPendingCheckout(attempt);
-    setMode(attempt.input.type === "WHOLESALE" ? "wholesale" : "retail");
     setPanMode(attempt.input.isPanBill ?? false);
     const discount = attempt.input.discount;
     if (discount) setCartDiscount({ type: discount.type, value: discount.value, note: discount.note ?? undefined });
@@ -155,7 +153,6 @@ export default function CounterClient({
       const raw = localStorage.getItem("kirana:counter-bill-options");
       if (!raw) return;
       const saved = JSON.parse(raw);
-      if (saved.mode === "wholesale") setMode("wholesale");
       if (saved.pan === true) setPanMode(true);
       const discount = saved.discount;
       if (discount && ["none", "flat", "percent"].includes(discount.type) &&
@@ -179,16 +176,6 @@ export default function CounterClient({
   const pricing = useCartPricing(cart, products, pinnedCustomerId, mode, panMode);
   const subtotal = pricing.subtotal;
 
-  const hasWholesalePacks = cart.some((line) =>
-    products.find((product) => product.id === line.productId)?.units.some((unit) =>
-      unit.name === line.unitName && packUse(unit) === "WHOLESALE"
-    )
-  );
-
-  useEffect(() => {
-    if (cartHydrated && hasWholesalePacks) setMode("wholesale");
-  }, [cartHydrated, hasWholesalePacks]);
-
   const productsById = useMemo(() => new Map(products.map((product) => [product.id, product])), [products]);
   const availableStock = useMemo(() => {
     const remaining = new Map<string, number>();
@@ -203,14 +190,10 @@ export default function CounterClient({
   }, [cart, productsById]);
 
   function addProduct(product: ProductCardData, requestedUnit?: string) {
-    if (product.sellAs !== "BOTH" && product.sellAs !== (mode === "wholesale" ? "WHOLESALE" : "RETAIL")) {
-      toast.error(t("This product is unavailable in the current selling mode.", "यो सामान हालको बिक्री मोडमा उपलब्ध छैन।"));
-      return false;
-    }
     const requested = requestedUnit ?? preferredSellingUnit(product, mode);
     const unit = sellingUnits(product, mode).find((entry) => entry.name === requested);
     if (!unit) {
-      toast.error(t("This pack is unavailable in the current selling mode.", "यो प्याक हालको बिक्री मोडमा उपलब्ध छैन।"));
+      toast.error(t("Set up a selling pack for this product in Stock first.", "यो प्याक हालको बिक्री मोडमा उपलब्ध छैन।"));
       return false;
     }
     if (!canAddSellingUnit(availableStock.get(product.id) ?? product.stockQuantity, unit)) {
@@ -277,7 +260,6 @@ export default function CounterClient({
     scanCameraActive,
     setScanCameraActive,
     playScanBeep,
-    playModeSwitchSound,
   } = useScanner({
     products,
     enabled: !checkoutOpen,
@@ -353,21 +335,6 @@ export default function CounterClient({
     };
   }, [checkoutOpen]);
 
-  // Switch pricing mode with sound feedback
-  function handleModeChange(newMode: PriceMode) {
-    if (newMode === mode) return;
-    const hasIncompatiblePack = cart.some((line) => {
-      const product = products.find((entry) => entry.id === line.productId);
-      return product && !sellingUnits(product, newMode).some((unit) => unit.name === line.unitName);
-    });
-    if (hasIncompatiblePack) {
-      toast.error(t("Hold the bill or remove packs unavailable in the other selling mode.", "बिल थाँती राख्नुहोस् वा अर्को बिक्री मोडमा उपलब्ध नभएका प्याक हटाउनुहोस्।"));
-      return;
-    }
-    playModeSwitchSound(newMode);
-    setMode(newMode);
-  }
-
   // Hold current bill (cart, pricing mode, customer pin AND discount travel together)
   function handleHoldBill() {
     if (cart.length === 0) return;
@@ -399,7 +366,6 @@ export default function CounterClient({
     if (restored) {
       billRevision.current += 1;
       setCart(restored.cart);
-      setMode(restored.mode);
       // Restore the bill's exact context — including no-customer walk-ins,
       // so a stale pin can't attach udharo to the wrong customer.
       setPinnedCustomerId(restored.customerId ?? null);
@@ -459,9 +425,6 @@ export default function CounterClient({
       } else if (!event.altKey && event.key === "F2" && !event.repeat) {
         event.preventDefault();
         openCheckout();
-      } else if (!event.altKey && event.key === "F4" && !event.repeat) {
-        event.preventDefault();
-        handleModeChange(mode === "retail" ? "wholesale" : "retail");
       } else if (!event.altKey && event.key === "F6" && !event.repeat) {
         event.preventDefault();
         setMobileTab("bill");
@@ -522,8 +485,13 @@ export default function CounterClient({
         </div>
       )}
 
+      <section className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+        <h1 className="text-lg font-semibold tracking-tight">{t("Record a sale", "बिक्री दर्ता")}</h1>
+        <div className="flex gap-2"><Link href="/inventory?purchase=1" className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-brand-soft px-2.5 text-xs font-semibold text-brand-ink hover:bg-accent"><Boxes className="size-4" />{t("Record purchase", "खरिद दर्ता")}</Link>
+          <Link href="/bills" className="hidden min-h-9 items-center rounded-lg px-3 text-xs font-medium hover:bg-surface-muted sm:inline-flex">{t("Purchase bills", "खरिद बिल")}</Link></div>
+      </section>
       {/* Held Bills Chip Bar */}
-      <h1 className="sr-only">{t("Counter", "बिक्री")}</h1>
+
       <div className="shrink-0" inert={checkoutOpen}>
         <HeldBillsBar
           heldBills={heldBills}
@@ -580,7 +548,6 @@ export default function CounterClient({
             products={products}
             quickIds={[...new Set([...recentIds, ...frequentIds])]}
             mode={mode}
-            onModeChange={handleModeChange}
             availableStock={availableStock}
             onAddToCart={(product, unit) => {
               if (!addProduct(product, unit)) return false;

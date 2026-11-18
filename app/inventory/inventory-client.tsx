@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Chip } from "@/components/ui/chip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/page-header";
@@ -35,6 +36,7 @@ import { RowActionsMenu } from "@/components/row-actions-menu";
 import { DataTable } from "@/components/data-table";
 import { Amount } from "@/components/ui/amount";
 import type { ProductCardData, SupplierOption } from "@/lib/types";
+import { catalogSellingRate, preferredSellingUnit, sellingUnits, sellingPricePerStockUnit, sellingPrice } from "@/lib/selling-units";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { getCategoryTheme } from "@/lib/category-colors";
 import { useLanguage } from "@/components/language";
@@ -56,6 +58,9 @@ const PAGE_SIZE = 60;
 
 export default function InventoryClient({
   products,
+  purchaseOpen = false,
+  supplierOrder,
+  initialSupplier = "",
   suppliers,
   receiveId,
   receiveQty,
@@ -65,6 +70,9 @@ export default function InventoryClient({
   returnTo,
 }: {
   products: ProductCardData[];
+  purchaseOpen?: boolean;
+  supplierOrder?: import("./receive-delivery-dialog").ReceiptOrder;
+  initialSupplier?: string;
   suppliers: SupplierOption[];
   receiveId?: string;
   receiveQty?: number;
@@ -79,6 +87,7 @@ export default function InventoryClient({
 
   const [query, setQuery] = useState(initialSearch || "");
   const [scannedBarcode, setScannedBarcode] = useState("");
+  const [selectedSupplier, setSelectedSupplier] = useState(initialSupplier);
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [stockFilter, setStockFilter] = useState<StockFilter>(
     STOCK_FILTERS.find((filter) => filter === initialFilter) ?? "all"
@@ -86,12 +95,15 @@ export default function InventoryClient({
   const [displayLimit, setDisplayLimit] = useState(PAGE_SIZE);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { setDisplayLimit(PAGE_SIZE); }, [query, scannedBarcode, selectedCategory, stockFilter]);
+  useEffect(() => { setDisplayLimit(PAGE_SIZE); }, [query, scannedBarcode, selectedCategory, stockFilter, selectedSupplier]);
 
   // Dialog targets
-  const [deliveryOpen, setDeliveryOpen] = useState(false);
+  const [deliveryOpen, setDeliveryOpen] = useState(purchaseOpen);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [stockScanOpen, setStockScanOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ProductCardData | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [productFormTarget, setProductFormTarget] = useState<"new" | ProductCardData | null>(null);
   const [stockAdjustTarget, setStockAdjustTarget] = useState<{ product: ProductCardData; workflow: "receive" | "adjust" } | null>(null);
   const [labelsDialogOpen, setLabelsDialogOpen] = useState(false);
@@ -144,8 +156,8 @@ export default function InventoryClient({
     () => products.filter((p) => p.stockQuantity <= 0).length,
     [products]
   );
-  const totalRetailValuation = useMemo(
-    () => round2(products.reduce((sum, p) => sum + Math.max(0, p.stockQuantity) * p.retailPrice, 0)),
+  const totalSellingValuation = useMemo(
+    () => round2(products.reduce((sum, p) => sum + Math.max(0, p.stockQuantity) * sellingPricePerStockUnit(p), 0)),
     [products]
   );
   const totalCostValuation = useMemo(
@@ -153,11 +165,16 @@ export default function InventoryClient({
     [products]
   );
 
+  const stockSearchText = useMemo(() => new Map(products.map((product) => [
+    product.id, [product.name, product.category, product.supplierName, product.barcode].join("\n").toLowerCase(),
+  ])), [products]);
+
   // Filtered products list
   const filteredProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
     const in15Days = Date.now() + 15 * 86400000;
     return products.filter((p) => {
+      if (selectedSupplier && p.supplierId !== selectedSupplier) return false;
       if (scannedBarcode && p.barcode !== scannedBarcode) return false;
       if (selectedCategory !== "all" && p.category !== selectedCategory) return false;
       if (stockFilter === "low" && (p.stockQuantity > p.lowStockAt || p.stockQuantity <= 0)) return false;
@@ -169,17 +186,12 @@ export default function InventoryClient({
         if (new Date(p.expiryDate).getTime() > in15Days) return false;
       }
 
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        (p.category ?? "").toLowerCase().includes(q) ||
-        (p.barcode ?? "").toLowerCase().includes(q)
-      );
+      return !q || stockSearchText.get(p.id)?.includes(q);
     });
-  }, [products, scannedBarcode, selectedCategory, stockFilter, query]);
+  }, [products, scannedBarcode, selectedCategory, stockFilter, query, selectedSupplier, stockSearchText]);
 
   const visibleProducts = useMemo(() => filteredProducts.slice(0, displayLimit), [filteredProducts, displayLimit]);
-  const hasFilters = Boolean(query || stockFilter !== "all" || selectedCategory !== "all");
+  const hasFilters = Boolean(query || stockFilter !== "all" || selectedCategory !== "all" || selectedSupplier);
 
   function changeStockSearch(value: string) {
     setQuery(value);
@@ -190,22 +202,31 @@ export default function InventoryClient({
     changeStockSearch("");
     setStockFilter("all");
     setSelectedCategory("all");
+    setSelectedSupplier("");
     searchRef.current?.focus({ preventScroll: true });
   }
 
   async function handleDeleteProduct(p: ProductCardData) {
-    if (!confirm(lang === "ne" ? `के तपाईं ${p.name} क्याटलगबाट मेटाउन चाहनुहुन्छ?` : `Delete ${p.name} from inventory?`)) return;
-
-    const res = await books.run(() => deleteProduct(p.id), {
-      what: `Deleting product ${p.name}`,
-      onDone: () => {
-        toast.success(lang === "ne" ? `${p.name} हटाइयो` : `Deleted ${p.name}`);
-        router.refresh();
-      },
-    });
-
-    if (!res.ok && res.code !== "LOCKED") {
-      toast.error(res.error);
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const res = await books.run(() => deleteProduct(p.id), {
+        what: t(`Deleting ${p.name}`, `${p.name} मेटाउँदै`),
+        onDone: () => {
+          setDeleteTarget(null);
+          toast.success(t(`Deleted ${p.name}`, `${p.name} हटाइयो`));
+          router.refresh();
+        },
+      });
+      if (!res.ok) {
+        if (res.code === "LOCKED") setDeleteTarget(null);
+        else setDeleteError(res.error);
+      }
+    } catch {
+      setDeleteError(t("Couldn’t confirm removal. Refresh Stock and try again.", "सामान हटेको पुष्टि भएन। स्टक फेरि खोल्नुहोस्।"));
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -267,7 +288,7 @@ export default function InventoryClient({
             {
               label: lang === "ne" ? "सामान मेटाउनुहोस्" : "Delete Product",
               variant: "destructive",
-              onClick: () => handleDeleteProduct(p),
+              onClick: () => { setDeleteError(""); setDeleteTarget(p); },
             },
           ]}
         />
@@ -283,28 +304,18 @@ export default function InventoryClient({
         subtitle={
           lang === "ne"
             ? "सामानको मौज्दात, खरिद दाखिला, नोक्सानी मिलान तथा प्याक एकाइहरू।"
-            : "Find a product to receive stock, change its price, or check what’s on the shelf."
+            : "Find products, check quantities, and receive stock."
         }
         icon={<Package className="h-6 w-6" />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={() => setDeliveryOpen(true)}>
-              <PackageCheck size={16} /> {lang === "ne" ? "स्टक प्राप्त गर्नुहोस्" : "Receive delivery"}
+            <Button onClick={() => setDeliveryOpen(true)}>
+              <PackageCheck size={16} /> {lang === "ne" ? "स्टक प्राप्त गर्नुहोस्" : "Record purchase"}
             </Button>
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger render={<Button />}>
-                <Plus size={16} />
-                {lang === "ne" ? "सामान थप्नुहोस्" : "Add product"}
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem onClick={() => setProductFormTarget("new")}>
-                  {lang === "ne" ? "एउटा सामान" : "One product"}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setBulkOpen(true)}>
-                  {lang === "ne" ? "धेरै सामान" : "Multiple products"}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Button variant="outline" onClick={() => setProductFormTarget("new")}>
+              <Plus size={16} /> {t("Add product", "सामान थप्नुहोस्")}
+            </Button>
+            <Button variant="outline" onClick={() => setBulkOpen(true)}><Layers size={16} />{t("Import products", "धेरै सामान दर्ता")}</Button>
             {bulkOpen && <BulkEntryDialog kind="products" categories={existingCategories} units={products.map((product) => product.baseUnit)} packs={products.flatMap((product) => product.units.map((unit) => unit.name))} controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />}
           </div>
         }
@@ -374,9 +385,9 @@ export default function InventoryClient({
             }}
           />
           <StatCard
-            label={lang === "ne" ? "कुल खुद्रा स्टक मूल्य" : "Retail Valuation"}
-            value={<Amount value={totalRetailValuation} size="xl" color="brand" weight="bold" />}
-            subtitle={lang === "ne" ? "हालको बिक्री मूल्यमा" : "At active retail shelf price"}
+            label={lang === "ne" ? "कुल बिक्री स्टक मूल्य" : "Selling Value"}
+            value={<Amount value={totalSellingValuation} size="xl" color="brand" weight="bold" />}
+            subtitle={lang === "ne" ? "हालको बिक्री मूल्यमा" : "At current selling prices"}
             icon={Wallet}
             variant="brand"
           />
@@ -408,7 +419,7 @@ export default function InventoryClient({
                 placeholder={
                   lang === "ne"
                     ? "सामानको नाम, बारकोड वा वर्ग खोज्नुहोस्..."
-                    : "Search products by name, barcode or category..."
+                    : "Search products or barcode"
                 }
                 className="h-10 w-full rounded-full border border-border bg-surface-muted/50 pl-10 pr-9 text-xs font-semibold text-ink placeholder:text-ink-muted transition-all outline-none focus:border-ring focus:bg-surface focus:ring-3 focus:ring-ring/20"
               />
@@ -483,6 +494,14 @@ export default function InventoryClient({
             );
           })}
         </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2">
+        <label htmlFor="stock-supplier" className="text-sm font-medium">{t("Supplier", "सप्लायर")}</label>
+        <select id="stock-supplier" value={selectedSupplier} onChange={(event) => setSelectedSupplier(event.target.value)} className="min-h-9 min-w-32 max-w-full flex-1 rounded-xl border border-control-border bg-surface px-3 text-sm sm:max-w-xs">
+          <option value="">{t("All suppliers", "सबै सप्लायर")}</option>
+          {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+        </select>
+        <Link href="/suppliers" className="text-sm font-medium text-brand-ink hover:underline">{t("Manage suppliers", "सप्लायर व्यवस्थापन")}</Link>
+      </div>
       </div>
 
       {products.length > 0 && (
@@ -503,7 +522,7 @@ export default function InventoryClient({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h2 className="font-semibold text-ink [overflow-wrap:anywhere]">{product.name}</h2>
-                  <p className="text-xs text-ink-muted">{product.category}</p>
+                  <p className="text-xs text-ink-muted">{product.category} · {product.supplierName ?? t("Supplier not linked", "सप्लायर जोडिएको छैन")}</p>
                   {product.units.length > 0 && <p className="mt-1 break-words text-xs text-ink-muted">
                     {product.units.map((unit) => `${unit.name} × ${unit.factor}`).join(" · ")}
                   </p>}
@@ -511,8 +530,8 @@ export default function InventoryClient({
                 {stockBalance(product)}
               </div>
               <dl className="grid grid-cols-2 gap-3 rounded-lg bg-surface-muted/50 px-2.5 py-2">
-                <div><dt className="text-xs text-ink-muted">{t("Retail", "खुद्रा")}</dt><dd><Amount value={product.retailPrice} size="sm" color="brand" /></dd></div>
-                <div><dt className="text-xs text-ink-muted">{t("Wholesale", "थोक")}</dt><dd><Amount value={product.wholesalePrice} size="sm" /></dd></div>
+
+                <div><dt className="text-xs text-ink-muted">{t("Selling price", "बिक्री मूल्य")}</dt><dd>{preferredSellingUnit(product) ? <><Amount value={catalogSellingRate(product, preferredSellingUnit(product), "wholesale")} size="sm" /><span className="ml-1 text-xs text-ink-muted">/ {preferredSellingUnit(product)}</span></> : <span className="text-xs text-status-warning-text">{t("Set up a selling pack", "बिक्री प्याक राख्नुहोस्")}</span>}</dd></div>
               </dl>
               {stockActions(product)}
             </li>
@@ -566,6 +585,7 @@ export default function InventoryClient({
                         <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", theme.badgeBg)}>
                           {p.category}
                         </span>
+                        <span>{p.supplierName ?? t("Supplier not linked", "सप्लायर जोडिएको छैन")}</span>
                         {p.barcode && <span className="font-mono">#{p.barcode}</span>}
                         {p.units.length > 0 && (
                           <span className="font-mono text-brand-ink font-medium">
@@ -583,31 +603,25 @@ export default function InventoryClient({
               cell: stockBalance,
             },
             {
-              header: lang === "ne" ? "दर (खुद/थोक)" : "Prices (Retail / Whol)",
-              cell: (p) => (
-                <div className="space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-bold text-ink-muted">R:</span>
-                    <Amount value={p.retailPrice} size="sm" color="brand" weight="bold" />
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-semibold text-ink-muted">W:</span>
-                    <Amount value={p.wholesalePrice} size="sm" color="default" weight="semibold" />
-                  </div>
-                </div>
-              ),
+              header: t("Selling price / pack", "बिक्री मूल्य / प्याक"),
+              cell: (p) => {
+                const unit = preferredSellingUnit(p, "wholesale");
+                return unit ? <div><Amount value={catalogSellingRate(p, unit, "wholesale")} size="sm" color="brand" weight="bold" /><p className="mt-1 text-xs text-ink-muted">/ {unit}</p></div>
+                  : <span className="text-xs text-status-warning-text">{t("Set up a selling pack", "बिक्री प्याक राख्नुहोस्")}</span>;
+              },
             },
             {
               header: lang === "ne" ? "लागत तथा नाफा" : "Cost & Margin",
               cell: (p) => {
-                const margin = p.retailPrice > 0 && p.costPrice > 0
-                  ? Math.round(((p.retailPrice - p.costPrice) / p.retailPrice) * 100)
-                  : null;
+                const price = sellingPrice(p);
+                const cost = p.costPrice * (price?.factor ?? 1);
+                const margin = price && price.price > 0 && cost > 0
+                  ? Math.round(((price.price - cost) / price.price) * 100) : null;
                 return (
                   <div className="space-y-1 text-xs">
                     <div>
                       {p.costPrice > 0 ? (
-                        <Amount value={p.costPrice} size="xs" color="muted" />
+                        <><Amount value={cost} size="xs" color="muted" /><p className="mt-1 text-ink-muted">/ {price?.unit ?? p.baseUnit}</p></>
                       ) : (
                         <span className="text-ink-muted font-mono">—</span>
                       )}
@@ -644,9 +658,13 @@ export default function InventoryClient({
         setScannedBarcode(code);
         setStockScanOpen(false);
       }} />}
-      {deliveryOpen && <ReceiveDeliveryDialog products={products} suppliers={suppliers}
-        onClose={() => setDeliveryOpen(false)} onSaved={() => router.refresh()} />}
+      {deliveryOpen && <ReceiveDeliveryDialog products={products} suppliers={suppliers} order={supplierOrder}
+        onClose={() => {
+          setDeliveryOpen(false);
+          if (supplierOrder) router.push("/reorder/orders");
+        }} onSaved={() => { if (!supplierOrder) router.refresh(); }} />}
       {productFormTarget && <ProductDialog
+        suppliers={suppliers}
         target={productFormTarget}
         existingCategories={existingCategories}
         existingUnits={[...new Set(products.map((product) => product.baseUnit))]}
@@ -655,7 +673,12 @@ export default function InventoryClient({
         onSaved={() => router.refresh()}
       />}
 
-      {stockAdjustTarget && (
+      {stockAdjustTarget?.workflow === "receive" && <ReceiveDeliveryDialog
+        products={products} suppliers={suppliers} initialProduct={stockAdjustTarget.product}
+        initialQuantity={stockAdjustTarget.product.id === receiveId ? receiveQty : undefined}
+        initialUnit={stockAdjustTarget.product.id === receiveId ? receiveUnit : undefined}
+        onClose={handleCloseStockAdjust} onSaved={() => router.refresh()} />}
+      {stockAdjustTarget?.workflow === "adjust" && (
         <StockAdjustDialog
           product={stockAdjustTarget.product}
           workflow={stockAdjustTarget.workflow}
@@ -670,6 +693,21 @@ export default function InventoryClient({
         />
       )}
 
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null); }}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>{t(`Remove ${deleteTarget?.name ?? ""}?`, `${deleteTarget?.name ?? ""} हटाउने?`)}</DialogTitle>
+            <DialogDescription>{t("Only products with zero stock and no recorded activity can be removed.", "शून्य स्टक र कुनै कारोबार नभएका सामान मात्र हटाउन सकिन्छ।")}</DialogDescription>
+          </DialogHeader>
+          {deleteError && <p role="alert" className="text-sm text-danger">{deleteError}</p>}
+          <DialogFooter>
+            <Button variant="outline" autoFocus disabled={deleting} onClick={() => setDeleteTarget(null)}>{t("Cancel", "रद्द गर्नुहोस्")}</Button>
+            <Button variant="destructive" disabled={deleting} onClick={() => { if (deleteTarget) void handleDeleteProduct(deleteTarget); }}>
+              {deleting ? t("Removing…", "हटाउँदै…") : t("Remove product", "सामान हटाउनुहोस्")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {books.prompt}
 
       {labelsDialogOpen && <BarcodeLabelsDialog

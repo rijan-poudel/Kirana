@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { canAddSellingUnit, catalogSellingRate, preferredSellingUnit, sellingUnits } from "@/lib/selling-units";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -19,10 +20,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
+import { Chip } from "@/components/ui/chip";
 import type { PriceMode, ProductCardData } from "@/lib/types";
 import { formatNPR, formatQuantity } from "@/lib/format";
-import { InfoTip } from "@/components/ui/info-tip";
 import { Amount } from "@/components/ui/amount";
 import { getCategoryTheme } from "@/lib/category-colors";
 import { playScanBeep } from "@/lib/scan-sound";
@@ -53,7 +53,6 @@ export function ProductShelf({
   products,
   quickIds,
   mode,
-  onModeChange,
   onAddToCart,
   availableStock,
   onOpenScanner,
@@ -68,7 +67,6 @@ export function ProductShelf({
   products: ProductCardData[];
   quickIds: string[];
   mode: PriceMode;
-  onModeChange: (m: PriceMode) => void;
   onAddToCart: (product: ProductCardData, unit?: string) => boolean;
   availableStock: ReadonlyMap<string, number>;
   onOpenScanner: () => void;
@@ -180,8 +178,7 @@ export function ProductShelf({
   }, [products]);
 
   const quickProducts = useMemo(() => {
-    const eligible = products.filter((product) => product.stockQuantity > 0 &&
-      (product.sellAs === "BOTH" || product.sellAs === (mode === "retail" ? "RETAIL" : "WHOLESALE")));
+    const eligible = products.filter((product) => product.stockQuantity > 0 && sellingUnits(product, mode).length > 0);
     const byId = new Map(eligible.map((product) => [product.id, product]));
     const ranked = quickIds.map((id) => byId.get(id)).filter((product): product is ProductCardData => Boolean(product));
     return (ranked.length > 0 ? ranked : eligible).slice(0, 8);
@@ -196,12 +193,9 @@ export function ProductShelf({
   const catalogMatches = useMemo(() => term
     ? searchIndex.filter((entry) => entry.text.includes(term)).map((entry) => entry.product)
     : products, [products, searchIndex, term]);
-  const modeMatches = useMemo(() => catalogMatches.filter((product) =>
-    product.sellAs === "BOTH" || product.sellAs === (mode === "retail" ? "RETAIL" : "WHOLESALE"),
-  ), [catalogMatches, mode]);
+  const modeMatches = catalogMatches;
   const filteredProducts = useMemo(() => selectedCategory === "all" ? modeMatches :
     modeMatches.filter((product) => product.category === selectedCategory), [modeMatches, selectedCategory]);
-  const otherMode = mode === "retail" ? "wholesale" : "retail";
 
   const visibleProducts = useMemo(
     () => filteredProducts.slice(0, displayLimit),
@@ -216,12 +210,6 @@ export function ProductShelf({
       const exactNames = catalogMatches.filter((product) => product.name.trim().toLowerCase() === term);
       const match = barcodeMatch ?? (exactNames.length === 1 ? exactNames[0] :
         exactNames.length === 0 && filteredProducts.length === 1 ? filteredProducts[0] : undefined);
-      if (match && !modeMatches.includes(match)) {
-        toast.info(otherMode === "wholesale"
-          ? t("This item is available in Wholesale.", "यो सामान थोकमा उपलब्ध छ।")
-          : t("This item is available in Retail.", "यो सामान खुद्रामा उपलब्ध छ।"));
-        return;
-      }
       if (exactNames.length > 1 && !barcodeMatch) {
         setSelectedCategory("all");
         toast.info(t("More than one product has that name. Choose the correct item.", "यो नामका धेरै सामान छन्। सही सामान छान्नुहोस्।"));
@@ -351,27 +339,7 @@ export function ProductShelf({
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/* Mode Switch: Retail ⇄ Wholesale */}
-            <Segmented aria-label="Pricing Mode">
-              <SegmentedItem
-                checked={mode === "retail"}
-                onClick={() => onModeChange("retail")}
-              >
-                {lang === "ne" ? "खुद्रा" : "Retail"}
-              </SegmentedItem>
-              <SegmentedItem
-                checked={mode === "wholesale"}
-                onClick={() => onModeChange("wholesale")}
-              >
-                {lang === "ne" ? "थोक" : "Wholesale"}
-              </SegmentedItem>
-            </Segmented>
-            <InfoTip label={t("Retail and wholesale prices", "खुद्रा र थोक मूल्य")}>
-              <p className="font-semibold">{t("Retail", "खुद्रा")}</p>
-              <p>{t("Uses the product’s regular selling price.", "सामानको सामान्य बिक्री मूल्य प्रयोग हुन्छ।")}</p>
-              <p className="mt-3 font-semibold">{t("Wholesale", "थोक")}</p>
-              <p>{t("Uses wholesale item or full-pack prices. The unit shown beside the price is what one tap adds to the bill.", "थोक एकाइ वा पूरा प्याकको मूल्य प्रयोग हुन्छ। मूल्यसँग देखाइएको एकाइ एकपटक थिच्दा बिलमा थपिन्छ।")}</p>
-            </InfoTip>
+
           </div>
         </div>
 
@@ -402,10 +370,10 @@ export function ProductShelf({
           {selectedCategory !== "all" && ` · ${selectedCategory}`}
         </p>
         {(query || selectedCategory !== "all") ? (
-          <button type="button" className="min-h-8 px-2 font-semibold text-brand-ink hover:underline dark:text-accent" onClick={() => { setSelectedCategory("all"); clearSearch(); }}>
+          <button type="button" className="min-h-8 px-2 font-semibold text-brand-ink hover:underline " onClick={() => { setSelectedCategory("all"); clearSearch(); }}>
             {t("Reset filters", "फिल्टर हटाउनुहोस्")}
           </button>
-        ) : <span>{t("Tap a product to add", "बिलमा थप्न सामान थिच्नुहोस्")}</span>}
+        ) : <span>{t("Tap to add one full pack", "बिलमा थप्न सामान थिच्नुहोस्")}</span>}
       </div>
       {/* ── INDEPENDENT SCROLLABLE ITEM GRID CONTAINER ── */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 space-y-3 scrollbar-thin [scrollbar-gutter:stable]">
@@ -449,7 +417,6 @@ export function ProductShelf({
         {/* ── PRODUCT TILES GRID ── */}
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
           {visibleProducts.map((product) => {
-            const theme = getCategoryTheme(product.category);
             const unit = preferredSellingUnit(product, mode);
             const price = catalogSellingRate(product, unit, mode);
             const options = sellingUnits(product, mode);
@@ -457,6 +424,9 @@ export function ProductShelf({
             const available = availableStock.get(product.id) ?? product.stockQuantity;
             const isOut = !defaultUnit || !canAddSellingUnit(available, defaultUnit);
             const isLowStock = available <= product.lowStockAt;
+            const stockLabel = defaultUnit
+              ? `${formatQuantity(defaultUnit.factor === 1 ? available : Math.floor(available / defaultUnit.factor))} ${unit}`
+              : `${formatQuantity(available)} ${product.baseUnit}`;
 
             return (
               <div
@@ -471,13 +441,13 @@ export function ProductShelf({
               >
                 {/* Top row: Category tag & stock status */}
                 <div className="pointer-events-none flex items-start justify-between gap-2">
-                  <span className={cn("min-w-0 break-words rounded-full px-2 py-0.5 text-xs font-semibold", theme.badgeBg)}>
+                  <span className="min-w-0 truncate text-xs font-medium text-ink-muted">
                     {product.category || "General"}
                   </span>
 
                   {isOut ? (
-                    <span className="rounded-full bg-status-danger-bg text-status-danger-text px-1.5 py-0.5 text-xs font-bold">
-                      {lang === "ne" ? "सकियो" : "Out"}
+                    <span className="shrink-0 rounded-md bg-status-danger-bg px-1.5 text-xs font-semibold text-status-danger-text">
+                      {!defaultUnit ? t("Set pack", "प्याक राख्नुहोस्") : lang === "ne" ? "सकियो" : "Out"}
                     </span>
                   ) : isLowStock ? (
                     <span className="rounded-full bg-status-warning-bg text-status-warning-text px-1.5 py-0.5 text-xs font-bold">
@@ -501,6 +471,7 @@ export function ProductShelf({
                     <h4 className="font-heading text-sm font-bold text-ink line-clamp-2 leading-snug">
                       {product.name}
                     </h4>
+                    {!defaultUnit && <Link href={`/inventory?search=${encodeURIComponent(product.name)}`} className="pointer-events-auto relative z-10 mt-1 inline-flex min-h-8 items-center text-xs font-semibold text-brand-ink hover:underline">{t("Set up a selling pack", "बिक्री प्याक राख्नुहोस्")}</Link>}
                     {options.length > 1 && (
                       <button
                         type="button"
@@ -521,9 +492,9 @@ export function ProductShelf({
                 {/* Bottom: Price & Quick Add Button */}
                 <div className="pointer-events-none flex items-end justify-between border-t border-border/40 pt-2">
                   <div>
-                    <Amount value={price} size="lg" color="brand" weight="bold" />{unit !== product.baseUnit && <span className="text-xs text-ink-muted"> / {unit}</span>}
+                    {defaultUnit && <p className="text-sm font-semibold tabular-nums text-brand-ink">{formatNPR(price)} <span className="text-xs font-normal text-ink-muted">/ {unit}</span></p>}
                     <div className="mt-0.5 text-xs font-medium text-ink-muted">
-                      {formatQuantity(Math.max(0, available))} {product.baseUnit} {t("left", "बाँकी")}
+                      {stockLabel} {t("left", "बाँकी")}
                     </div>
                   </div>
 
@@ -559,7 +530,7 @@ export function ProductShelf({
                 {t("Available after this cart", "यो बिलपछि उपलब्ध")}{" "}
                 <strong>{formatQuantity(Math.max(0, availableStock.get(packProduct.id) ?? packProduct.stockQuantity))} {packProduct.baseUnit}</strong>
               </p>
-              <p className="text-xs font-semibold text-brand-ink">{mode === "wholesale" ? t("Wholesale prices", "थोक मूल्य") : t("Retail prices", "खुद्रा मूल्य")}</p>
+              <p className="text-xs font-semibold text-brand-ink">{t("Selling prices · per full pack", "बिक्री मूल्य · प्रति पूरा प्याक")}</p>
               <div className="grid max-h-[50vh] gap-2 overflow-y-auto">
                 {sellingUnits(packProduct, mode).map((unit) => {
                   const canAdd = canAddSellingUnit(availableStock.get(packProduct.id) ?? packProduct.stockQuantity, unit);
@@ -608,16 +579,15 @@ export function ProductShelf({
             </p>
             <p className="mt-1 text-xs text-ink-muted">
               {modeMatches.length > 0 ? t("Matches are in another category.", "मिल्ने सामान अर्को वर्गमा छन्।") :
-                catalogMatches.length > 0 ? t("Matches are available in the other selling mode.", "मिल्ने सामान अर्को बिक्री मोडमा छन्।") :
+
                 t("Try another search or add a new product.", "अर्को शब्द खोज्नुहोस् वा नयाँ सामान थप्नुहोस्।")}
             </p>
             {catalogMatches.length > 0 ? (
               <Button variant="outline" className="mt-4" onClick={() => {
                 setSelectedCategory("all");
-                if (modeMatches.length === 0) onModeChange(otherMode);
+
               }}>
-                {modeMatches.length > 0 ? t("Search all categories", "सबै वर्गमा खोज्नुहोस्") : otherMode === "wholesale" ?
-                  t("Switch to Wholesale", "थोकमा जानुहोस्") : t("Switch to Retail", "खुद्रामा जानुहोस्")}
+                {t("Search all categories", "सबै वर्गमा खोज्नुहोस्")}
               </Button>
             ) : onOpenQuickAdd && (
               <div className="mt-4 flex justify-center">

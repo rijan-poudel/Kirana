@@ -5,7 +5,6 @@ import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
-import { ThemeProvider } from "@/components/theme-provider";
 import { CommandMenu } from "@/components/command-menu";
 import { PageProgress } from "@/components/page-progress";
 import { LanguageProvider } from "@/components/language";
@@ -19,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: name, template: `%s — ${name}` },
     description: `Offline billing, khata, inventory and delivery management for ${name}.`,
     manifest: "/manifest.webmanifest",
-    other: { "color-scheme": "light dark" },
+    other: { "color-scheme": "light" },
   };
 }
 
@@ -27,10 +26,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#1E4D43" },
-    { media: "(prefers-color-scheme: dark)", color: "#111816" },
-  ],
+  themeColor: "#F5F7F3",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -38,7 +34,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="antialiased min-h-screen bg-canvas text-ink">
-        <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
           <LanguageProvider>
             <Suspense fallback={null}>
               <PageProgress />
@@ -52,7 +47,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </ShopSetupGate>
             </ShopProfileProvider>
           </LanguageProvider>
-        </ThemeProvider>
       </body>
     </html>
   );

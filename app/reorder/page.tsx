@@ -16,7 +16,7 @@ export default async function ReorderPage() {
     prisma.product.findMany({
       where: { stockQuantity: { lte: prisma.product.fields.lowStockAt } },
       orderBy: [{ category: "asc" }, { name: "asc" }],
-      include: { units: { orderBy: { factor: "desc" } } },
+      include: { units: { orderBy: { factor: "desc" } }, supplier: { select: { name: true } } },
     }),
     prisma.transactionItem.groupBy({
       by: ["productId"],
@@ -54,6 +54,8 @@ export default async function ReorderPage() {
 
   const productData: ProductCardData[] = products.map((p) => ({
     id: p.id,
+    supplierId: p.supplierId,
+    supplierName: p.supplier?.name ?? null,
     name: p.name,
     category: p.category,
     barcode: p.barcode,
@@ -66,7 +68,7 @@ export default async function ReorderPage() {
     lowStockAt: p.lowStockAt,
     manufacturingDate: p.manufacturingDate ? p.manufacturingDate.toISOString() : null,
     expiryDate: p.expiryDate ? p.expiryDate.toISOString() : null,
-    units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor })),
+    units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor, usage: u.usage, wholesaleOnly: u.wholesaleOnly, wholesalePrice: u.wholesalePrice, retailPrice: u.retailPrice })),
     imageUrl: p.imageUrl,
   }));
 
@@ -80,6 +82,10 @@ export default async function ReorderPage() {
     if (move.productId && move.supplierId && !productSupplierMap[move.productId]) {
       productSupplierMap[move.productId] = move.supplierId;
     }
+  }
+
+  for (const product of products) {
+    if (product.supplierId) productSupplierMap[product.id] = product.supplierId;
   }
 
   return (

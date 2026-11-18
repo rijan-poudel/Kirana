@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { setTheme } from "./helpers/theme";
 
 const VIEWPORTS = [
   { name: "desktop-1440", width: 1440, height: 900 },
@@ -32,14 +31,6 @@ test.describe("Verification Visual QA & Screenshots", () => {
           fullPage: true,
         });
 
-        // Dark mode screenshot
-        await setTheme(page, "dark");
-        await page.screenshot({
-          path: `redesign-screenshots/verify/${pageInfo.name}-${vp.name}-dark.png`,
-          fullPage: true,
-        });
-        // Restore light mode
-        await setTheme(page, "light");
       });
     }
   }

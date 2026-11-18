@@ -7,13 +7,12 @@ import { useLanguage } from "@/components/language";
 
 /**
  * Press ? anywhere for the shortcut cheat-sheet. The app has real keyboard
- * speed (1–6 screens, F2/F4/F8 at the counter, ⌘K palette, / to search) —
  * helpers never discover any of it on their own, so it's written down and
  * one keypress away.
  */
 
 const ROWS: { keys: string; en: string; ne: string }[] = [
-  { keys: "1–6", en: "Jump to screens (Counter, Khata, Stock, etc.)", ne: "स्क्रिनहरूमा जानुहोस् (काउन्टर, खाता, स्टक...)" },
+  { keys: "1–7", en: "Jump to screens (Sales, Khata, Stock, Purchases, etc.)", ne: "स्क्रिनहरूमा जानुहोस् (बिक्री, खाता, स्टक, खरिद...)" },
   { keys: "⌘K / Ctrl+K", en: "Command palette: search every screen", ne: "कमान्ड प्यालेट: सबै स्क्रिन र सेटिङ" },
   { keys: "/", en: "Focus counter search bar", ne: "काउन्टरको खोजपटीमा जानुहोस्" },
   { keys: "Enter", en: "Search: add match to cart / Complete sale", ne: "खोज: सामान थप्नुहोस् / बिक्री सम्पन्न" },
@@ -21,7 +20,6 @@ const ROWS: { keys: string; en: string; ne: string }[] = [
   { keys: "C / Q / U / S", en: "In Payment: Cash / QR / Udharo / Split", ne: "भुक्तानीमा: नगद / क्यूआर / उधारो / स्प्लिट" },
   { keys: "Alt+R", en: "Recent bills recall & reprint", ne: "हालैका बिलहरू र रसिद" },
   { keys: "N", en: "New sale (after checkout)", ne: "नयाँ बिल (भुक्तानी पछि)" },
-  { keys: "F4", en: "Switch Retail ⇄ Wholesale", ne: "खुद्रा ⇄ थोक बदल्नुहोस्" },
   { keys: "F6", en: "Choose a customer for this bill", ne: "बिलको ग्राहक छान्नुहोस्" },
   { keys: "F7", en: "Open the discount controls", ne: "छुट खोल्नुहोस्" },
   { keys: "+ / −", en: "Change the selected bill line quantity", ne: "छानिएको बिल लाइनको मात्रा बदल्नुहोस्" },

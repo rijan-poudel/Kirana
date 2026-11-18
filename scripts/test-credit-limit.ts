@@ -27,7 +27,7 @@ async function run() {
       name: `Credit Test Item ${testKey}`,
       category: "Test",
       barcode: `LIMIT-${Date.now()}`,
-      baseUnit: "pcs",
+      baseUnit: "packet",
       retailPrice: 10,
       wholesalePrice: 10,
       costPrice: 5,

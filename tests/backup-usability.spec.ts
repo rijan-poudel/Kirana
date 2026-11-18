@@ -14,6 +14,15 @@ test("settings shows the automatic snapshot on its first render", async ({ page 
   await page.screenshot({ path: testInfo.outputPath("backups-phone.png") });
 });
 
+test("a backup check persists across reloads without replacing the books", async ({ page }) => {
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Check backup", exact: true }).first().click();
+  const check = page.getByRole("status").filter({ hasText: "Last database check passed" });
+  await expect(check).toBeVisible();
+  await page.reload();
+  await expect(check).toBeVisible();
+});
+
 test("database and full downloads are valid files and never leave page progress running", async ({ page }) => {
   await page.goto("/settings");
   for (const [name, extension] of [["Download database", ".db"], ["Download full backup", ".kirana"]]) {
@@ -38,6 +47,8 @@ test("database and full downloads are valid files and never leave page progress 
 
 test("saving a snapshot disables conflicting controls and ignores duplicate clicks", async ({ page }) => {
   await page.goto("/settings");
+  await page.getByRole("button", { name: "Check backup", exact: true }).first().click();
+  await expect(page.getByRole("status").filter({ hasText: "Last database check passed" })).toBeVisible();
   let saves = 0;
   await page.route("**/settings", async (route) => {
     if (route.request().method() === "POST") {

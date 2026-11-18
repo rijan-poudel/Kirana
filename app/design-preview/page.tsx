@@ -199,7 +199,7 @@ export default function DesignPreviewPage() {
 
           {/* Wholesale Indigo Pill */}
           <Button variant="wholesale" size="lg">
-            <span>Wholesale Mode</span>
+            <span>Pack action</span>
           </Button>
         </div>
 
@@ -366,10 +366,10 @@ export default function DesignPreviewPage() {
               <div>
                 <Segmented aria-label="Sale Mode">
                   <SegmentedItem checked={segState === "retail"} onClick={() => setSegState("retail")}>
-                    Retail (खुद्रा)
+                    Packs (प्याक)
                   </SegmentedItem>
                   <SegmentedItem checked={segState === "wholesale"} onClick={() => setSegState("wholesale")}>
-                    Wholesale (थोक)
+                    Cartons (कार्टन)
                   </SegmentedItem>
                 </Segmented>
               </div>
@@ -411,7 +411,7 @@ export default function DesignPreviewPage() {
                 <DialogHeader>
                   <DialogTitle>Confirm Cash Checkout</DialogTitle>
                   <DialogDescription>
-                    Record a retail sale for Rs. 2,150 paid in cash. This will print an 80mm receipt and decrement stock.
+                    Record a sale for Rs. 2,150 paid in cash. This will print an 80mm receipt and decrement stock.
                   </DialogDescription>
                 </DialogHeader>
 

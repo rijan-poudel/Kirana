@@ -2,8 +2,6 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
-
 /* Coarse pointer guideline support (44px touch ergonomics) */
 @custom-variant coarse {
   @media (pointer: coarse) {
@@ -107,26 +105,26 @@
   color-scheme: light;
 
   /* Surfaces & canvas */
-  --canvas: #F3F5F8;
+  --canvas: #F5F7F3;
   --surface: #FFFFFF;
-  --surface-muted: #EEF1F5;
+  --surface-muted: #EFF3EE;
   --surface-elevated: #FFFFFF;
-  --border: #E4E8EE;
+  --border: #DCE4DA;
   --control-border: #89939A;
-  --border-subtle: #EDF1F5;
+  --border-subtle: #E9EFE7;
 
   /* Typography */
   --ink: #0F1B17;
   --ink-muted: #5D6A73;
 
   /* Brand primary & accent */
-  --brand: #1E4D43;
-  --brand-ink: #1E4D43;
-  --brand-hover: #173D35;
+  --brand: #2D583B;
+  --brand-ink: #2D583B;
+  --brand-hover: #23482F;
   --brand-foreground: #FFFFFF;
-  --brand-soft: #E8F4F0;
-  --accent: #A6E86A;
-  --accent-hover: #93D953;
+  --brand-soft: #EDF5E9;
+  --accent: #D9ECCD;
+  --accent-hover: #C7E0B8;
   --accent-foreground: #12301F;
 
   /* Status pastel pairs */
@@ -149,54 +147,6 @@
   --status-wholesale-bg: #EEF2FF;
   --status-wholesale-text: #3730A3;
   --status-wholesale-border: #C7D2FE;
-}
-
-.dark {
-  color-scheme: dark;
-
-  /* Dark mode: Deep green-tinted charcoal (not flat black) */
-  --canvas: #111816;
-  --surface: #172320;
-  --surface-muted: #1E2C28;
-  --surface-elevated: #21322D;
-  --border: #283C35;
-  --control-border: #798A81;
-  --border-subtle: #20312B;
-
-  /* Typography */
-  --ink: #F0F5F2;
-  --ink-muted: #8E9F98;
-
-  /* Brand primary & accent */
-  --brand: #296A5D;
-  --brand-ink: #A6E86A;
-  --brand-hover: #337E6F;
-  --brand-foreground: #FFFFFF;
-  --brand-soft: #1E3730;
-  --accent: #A6E86A;
-  --accent-hover: #93D953;
-  --accent-foreground: #12301F;
-
-  /* Status pastel pairs (dark mode adjusted for high contrast WCAG AA) */
-  --status-success-bg: #14352B;
-  --status-success-text: #54D6A7;
-  --status-success-border: #1D4F40;
-
-  --status-warning-bg: #38280D;
-  --status-warning-text: #F7C06D;
-  --status-warning-border: #523B15;
-
-  --status-danger-bg: #38141B;
-  --status-danger-text: #FF8A9E;
-  --status-danger-border: #531F28;
-
-  --status-info-bg: #14283F;
-  --status-info-text: #79B3F4;
-  --status-info-border: #1E3B5C;
-
-  --status-wholesale-bg: #1E2045;
-  --status-wholesale-text: #A5B4FC;
-  --status-wholesale-border: #2D3169;
 }
 
 @layer base {
@@ -423,7 +373,7 @@
 }
 
 @utility surface-card {
-  @apply rounded-[24px] border border-border bg-surface text-ink shadow-[0_2px_12px_rgba(15,27,23,0.04)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.25)];
+  @apply rounded-[24px] border border-border bg-surface text-ink shadow-[0_2px_12px_rgba(15,27,23,0.04)];
 }
 
 @utility surface-card-hover {

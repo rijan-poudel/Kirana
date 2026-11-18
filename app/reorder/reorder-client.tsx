@@ -1,5 +1,7 @@
 "use client";
 
+import { purchasingUnits, preferredPurchasingUnit, requiresWholeQuantity } from "@/lib/selling-units";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -34,12 +36,9 @@ import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useLanguage } from "@/components/language";
 import { getCategoryTheme } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
-import { useBooksAction } from "@/components/use-books-action";
 import dynamic from "next/dynamic";
 import { saveSupplierOrder } from "@/actions/supplier-order-actions";
 import { newOperationId } from "@/lib/operation-id";
-
-const StockAdjustDialog = dynamic(() => import("@/app/inventory/stock-adjust-dialog").then((module) => module.StockAdjustDialog));
 
 const SupplierPicker = dynamic(() => import("@/app/supplier-picker"), {
   loading: SupplierPickerLoading,
@@ -70,6 +69,12 @@ type SupplierGroup = {
   items: OrderLine[];
 };
 
+function orderQuantityLabel(line: OrderLine) {
+  const unit = "orderUnit" in line ? (line as OrderLine & { orderUnit: { name: string; factor: number } }).orderUnit : preferredPurchasingUnit(line.p);
+  const quantity = line.suggest / unit.factor;
+  return `${formatQuantity(requiresWholeQuantity(unit.name) ? Math.ceil(quantity - 1e-9) : quantity)} ${unit.name}`;
+}
+
 export default function ReorderClient({
   products,
   velocity,
@@ -85,7 +90,6 @@ export default function ReorderClient({
 }) {
   const shop = useShopProfile();
   const { lang, t } = useLanguage();
-  const books = useBooksAction();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -98,12 +102,11 @@ export default function ReorderClient({
   const [printingGroup, setPrintingGroup] = useState<SupplierGroup | null>(null);
   const emptyOrder = { review: null as { id: string; items: OrderLine[] } | null,
     supplierId: null as string | null, quantities: {} as Record<string, string> };
-  const orderDraft = useEntryDraft("supplier-order", emptyOrder);
+  const orderDraft = useEntryDraft<typeof emptyOrder & { unitNames?: Record<string, string> }>("supplier-order", emptyOrder);
   const { review, supplierId, quantities } = orderDraft.value;
   const [reviewOpen, setReviewOpen] = useState(false);
   const [addedSuppliers, setAddedSuppliers] = useState<SupplierInfo[]>([]);
   const [saving, setSaving] = useState(false);
-  const [receiveTarget, setReceiveTarget] = useState<ProductCardData | null>(null);
   const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const categories = useMemo(() => {
@@ -217,13 +220,18 @@ export default function ReorderClient({
   }, [itemsToDisplay, productSupplierMap, suppliers, lang]);
 
   const reviewedItems = (review?.items ?? []).map((line) => {
-    const raw = quantities[line.p.id] ?? String(line.suggest);
+    const choices = purchasingUnits(line.p);
+    const orderUnit = choices.find((unit) => unit.name === orderDraft.value.unitNames?.[line.p.id]) ?? preferredPurchasingUnit(line.p);
+    const suggestedPacks = line.suggest / orderUnit.factor;
+    const raw = quantities[line.p.id] ?? String(requiresWholeQuantity(orderUnit.name) ? Math.ceil(suggestedPacks) : round2(suggestedPacks));
     const amount = Number(raw);
     return {
       ...line,
       raw,
-      valid: raw.trim() !== "" && Number.isFinite(amount) && amount >= 0 && Number.isFinite(round2(amount)),
-      suggest: round2(amount),
+      orderUnit,
+      orderQuantity: amount,
+      valid: raw.trim() !== "" && Number.isFinite(amount) && amount >= 0 && (amount === 0 || choices.length > 0) && (!requiresWholeQuantity(orderUnit.name) || Number.isSafeInteger(amount)) && Number.isFinite(round2(amount * orderUnit.factor)),
+      suggest: round2(amount * orderUnit.factor),
     };
   });
   const orderItems = reviewedItems.filter((item) => item.valid && item.suggest > 0);
@@ -233,7 +241,7 @@ export default function ReorderClient({
   const orderText = [
     `${shop.name} · ${t("Purchase order", "खरिद अर्डर")} · ${formatDate(new Date())}`,
     ...(selectedSupplier ? [selectedSupplier.name] : []),
-    ...orderItems.map((item, index) => `${index + 1}. ${item.p.name} — ${formatQuantity(item.suggest)} ${item.p.baseUnit}`),
+    ...orderItems.map((item, index) => `${index + 1}. ${item.p.name} — ${formatQuantity(item.orderQuantity)} ${item.orderUnit.name}`),
   ].join("\n");
   const shareUrl = whatsappLink(selectedSupplier?.phone, orderText) ?? `https://wa.me/?text=${encodeURIComponent(orderText)}`;
 
@@ -250,7 +258,7 @@ export default function ReorderClient({
       const result = await saveSupplierOrder({
         id: review.id,
         supplierId: selectedSupplier.id,
-        lines: orderItems.map(({ p, suggest }) => ({ productId: p.id, quantity: suggest })),
+        lines: orderItems.map(({ p, orderQuantity, orderUnit }) => ({ productId: p.id, quantity: orderQuantity, unitName: orderUnit.name, unitFactor: orderUnit.factor })),
       });
       if (!result.ok) {
         toast.error(result.error);
@@ -293,7 +301,7 @@ export default function ReorderClient({
             <Truck size={14} /> {t("View supplier orders", "सप्लायर अर्डर हेर्नुहोस्")}
           </Link>
         ) : (
-          <Button size="sm" variant="outline" onClick={() => setReceiveTarget(product)}>
+          <Button size="sm" variant="outline" onClick={() => router.push(`/inventory?receive=${encodeURIComponent(product.id)}&returnTo=/reorder`)}>
             <PackagePlus size={14} /> {t("Receive stock", "स्टक थप्नुहोस्")}
           </Button>
         )}
@@ -517,7 +525,7 @@ export default function ReorderClient({
                       <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted">
                         <span>{t("On hand", "मौज्दात")} {formatQuantity(p.stockQuantity)} {p.baseUnit}</span>
                         {onOrder[p.id] > 0 && <span>{t("On order", "अर्डरमा")} {formatQuantity(onOrder[p.id])} {p.baseUnit}</span>}
-                        <span>{t("Suggested", "सुझाव")} {formatQuantity(suggest)} {p.baseUnit}</span>
+                        <span>{t("Suggested", "सुझाव")} {orderQuantityLabel({ p, suggest, daily: 0 })}</span>
                       </div>
                       {itemActions(p)}
                     </li>
@@ -593,7 +601,7 @@ export default function ReorderClient({
                             <td className="px-4 py-3 text-right sm:px-6">
                               {suggest > 0 ? (
                                 <span className="inline-flex rounded-full bg-status-success-bg px-2.5 py-1 font-mono text-xs font-bold text-status-success-text shadow-2xs">
-                                  {formatQuantity(suggest)} {p.baseUnit}
+                                  {orderQuantityLabel({ p, suggest, daily })}
                                 </span>
                               ) : (
                                 <span className="text-ink-muted">—</span>
@@ -675,7 +683,7 @@ export default function ReorderClient({
                       {item.daily > 0 ? `${formatQuantity(round2(item.daily))} /day` : "—"}
                     </td>
                     <td className="py-2 pr-3 text-right font-bold font-mono">
-                      {formatQuantity(item.suggest)} {item.p.baseUnit}
+                      {orderQuantityLabel(item)}
                     </td>
                     <td className="py-2 pl-3 border-l border-gray-200 text-gray-400">
                       __________________________
@@ -741,7 +749,7 @@ export default function ReorderClient({
                       {formatQuantity(item.p.stockQuantity)} {item.p.baseUnit}
                     </td>
                     <td className="py-2 pr-3 text-right font-bold font-mono">
-                      {formatQuantity(item.suggest)} {item.p.baseUnit}
+                      {orderQuantityLabel(item)}
                     </td>
                     <td className="py-2 pl-3 border-l border-gray-200 text-gray-400">
                       __________________________
@@ -780,40 +788,53 @@ export default function ReorderClient({
               label={t("Choose a supplier", "सप्लायर छान्नुहोस्")} />
           </fieldset>
           <ul className="max-h-72 divide-y divide-border overflow-y-auto rounded-xl border border-border">
-            {reviewedItems.map(({ p, raw, valid }, index) => (
+            {reviewedItems.map(({ p, raw, valid, orderUnit }, index) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                 <div className="min-w-0 flex-1 basis-36">
                   <label htmlFor={`reorder-quantity-${index}`} className="text-sm font-semibold [overflow-wrap:anywhere]">{p.name}</label>
                   <p className="text-xs text-ink-muted">{t("On hand", "मौज्दात")} {formatQuantity(p.stockQuantity)} {p.baseUnit}</p>
+                  {orderUnit.factor !== 1 && <p className="mt-1 text-xs text-brand-ink">1 {orderUnit.name} = {formatQuantity(orderUnit.factor)} {p.baseUnit}</p>}
+                  {purchasingUnits(p).length === 0 && <Link href={`/inventory?search=${encodeURIComponent(p.name)}`} className="text-xs font-medium text-brand-ink underline">{t("Set up a buying pack in Stock", "स्टकमा किन्ने प्याक राख्नुहोस्")}</Link>}
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Input
                     id={`reorder-quantity-${index}`}
                     type="number"
                     min="0"
-                    step="any"
-                    inputMode="decimal"
+                    step={requiresWholeQuantity(orderUnit.name) ? "1" : "any"}
+                    inputMode={requiresWholeQuantity(orderUnit.name) ? "numeric" : "decimal"}
                     value={raw}
                     disabled={saving}
                     aria-invalid={!valid}
                     onChange={(event) => orderDraft.set("quantities", (previous) => ({ ...previous, [p.id]: event.target.value }))}
                     className="w-24"
                   />
-                  <span className="text-xs text-ink-muted">{p.baseUnit}</span>
+                  <NativeSelect aria-label={`Buying unit for ${p.name}`} className="min-h-10 min-w-0 max-w-36 rounded-xl border border-control-border bg-surface px-2 text-sm" value={orderUnit.name}
+                    disabled={saving || purchasingUnits(p).length === 0} onChange={(event) => {
+                      const next = purchasingUnits(p).find((unit) => unit.name === event.target.value);
+                      if (!next) return;
+                      const count = Number(raw) * orderUnit.factor / next.factor;
+                      orderDraft.update((current) => ({ ...current,
+                        unitNames: { ...current.unitNames, [p.id]: next.name },
+                        quantities: { ...current.quantities, [p.id]: String(Number.isFinite(count) && count >= 0 ? requiresWholeQuantity(next.name) ? Math.ceil(count) : round2(count) : 0) },
+                      }));
+                    }}>
+                    {purchasingUnits(p).map((unit) => <option key={unit.name} value={unit.name}>{unit.name}</option>)}
+                  </NativeSelect>
                 </div>
               </li>
             ))}
           </ul>
           <p className="text-sm text-ink-muted" aria-live="polite">
             {reviewedItems.some((item) => !item.valid)
-              ? t("Enter zero or more for each quantity.", "हरेक मात्रामा शून्य वा बढी लेख्नुहोस्।")
-              : t(`${orderItems.length} items in this order`, `यो अर्डरमा ${orderItems.length} सामान`)}
+              ? t("Enter whole packs, or zero to leave an item out.", "हरेक मात्रामा शून्य वा बढी लेख्नुहोस्।")
+              : t(`${orderItems.length} ${orderItems.length === 1 ? "item" : "items"} in this order`, `यो अर्डरमा ${orderItems.length} सामान`)}
           </p>
           <DialogFooter>
             <Button variant="outline" disabled={saving || !orderReady} onClick={copyOrder}><Copy size={15} /> {t("Copy order", "अर्डर कपी गर्नुहोस्")}</Button>
             <Button variant="outline" disabled={saving || !orderReady} onClick={printReviewedOrder}><Printer size={15} /> {t("Print order", "अर्डर छाप्नुहोस्")}</Button>
             {orderReady && !saving && (
-              <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground">
+              <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <MessageCircle size={15} /> {t("Open in WhatsApp", "WhatsApp मा खोल्नुहोस्")}
               </a>
             )}
@@ -824,19 +845,7 @@ export default function ReorderClient({
         </DialogContent>
       </Dialog>
 
-      {/* ── In-place Receive Stock Dialog ── */}
-      {receiveTarget && (
-        <StockAdjustDialog
-          product={receiveTarget}
-          workflow="receive"
-          suppliers={suppliers}
-          runBooksAction={books.run}
-          initialSupplierId={productSupplierMap[receiveTarget.id]}
-          onClose={() => setReceiveTarget(null)}
-          onSaved={() => router.refresh()}
-        />
-      )}
-      {books.prompt}
+
     </div>
   );
 }
