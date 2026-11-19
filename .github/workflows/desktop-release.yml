@@ -84,7 +84,7 @@ jobs:
 
   build-macos:
     name: Build macOS (Apple Silicon)
-    needs: [prepare-release, verify]
+    needs: prepare-release
     runs-on: macos-latest
     env:
       DATABASE_URL: "file:./shop.db"
@@ -152,7 +152,7 @@ jobs:
 
   build-windows:
     name: Build Windows (x64)
-    needs: [prepare-release, verify]
+    needs: prepare-release
     runs-on: windows-latest
     env:
       DATABASE_URL: "file:./shop.db"
@@ -214,7 +214,7 @@ jobs:
 
   publish-release:
     name: Publish Release to GitHub
-    needs: [build-macos, build-windows]
+    needs: [verify, build-macos, build-windows]
     runs-on: ubuntu-latest
 
     env:

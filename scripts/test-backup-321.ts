@@ -69,7 +69,9 @@ try {
   assert.strictEqual((reader.prepare('SELECT count(*) as c FROM "Product"').get() as { c: number }).c, 2, "The reader must retain its older snapshot");
   const latest = await create321BackupArchive();
   assert.strictEqual(latest.manifest.database.productCount, 3);
-  const extracted = path.join(TEST_DIR, "wal-snapshot");
+  // Relative destinations (and Windows drive-root-relative paths) must be
+  // resolved before comparing them with the absolute extraction boundary.
+  const extracted = path.relative(process.cwd(), path.join(TEST_DIR, "wal-snapshot"));
   fs.mkdirSync(extracted);
   unpackTarGz(latest.filePath, extracted);
   const snapshot = new DatabaseSync(path.join(extracted, "db", "shop.db"), { readOnly: true });

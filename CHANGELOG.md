@@ -1,6 +1,6 @@
 # Release notes
 
-## v1.1.0 — Stable v1
+## v1.1.1 — Stable v1
 
 ### Daily shop work
 
@@ -20,9 +20,10 @@
 
 - macOS Apple Silicon disk image and Windows x64 setup wizard.
 - Application, installer, dependency lock and tag versions checked together before release.
-- Full shop workflow verification gates both platform builds.
+- Full shop workflow verification and both platform builds must pass before publication.
 - Existing-installation upgrade tests verify both packaged apps before publication.
 - Installers are staged in a draft release and published together with SHA-256 checksums, avoiding Actions artifact-storage limits.
+- Backup extraction resolves its destination before checking archive boundaries, allowing valid relative destinations on Windows as well as macOS.
 
 Save a full backup before upgrading. Existing shop data remains in the persistent Kirana app data folder. Intel macOS builds are not provided. Physical cameras, USB scanners and receipt printers require checks on the shop's own hardware.
 

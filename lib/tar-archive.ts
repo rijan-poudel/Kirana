@@ -142,7 +142,7 @@ export function unpackTarGz(archivePath: string, outputDir: string): string[] {
 
     // Prevent path traversal: ensure extracted path stays within outputDir
     const safeRelPath = path.normalize(rawName).replace(/^(\.\.[\/\\])+/, "");
-    const targetPath = path.join(outputDir, safeRelPath);
+    const targetPath = path.resolve(outputDir, safeRelPath);
 
     if (!targetPath.startsWith(path.resolve(outputDir) + path.sep)) {
       throw new Error(`Security violation: Archive entry points outside target directory: ${rawName}`);
