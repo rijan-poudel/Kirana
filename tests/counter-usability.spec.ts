@@ -17,6 +17,8 @@ test("counter waits for bill recovery before accepting product actions", async (
     await expect(workspace).toHaveAttribute("aria-busy", "true");
     const search = page.getByRole("textbox", { name: "Search products by name or barcode" });
     await expect(search).toBeDisabled();
+    const customer = page.getByRole("combobox", { name: "Type customer name", exact: true });
+    await expect(customer).toBeDisabled();
     const add = page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true });
     await add.focus();
     await expect(add).not.toBeFocused();
@@ -25,8 +27,12 @@ test("counter waits for bill recovery before accepting product actions", async (
     await expect(workspace).toHaveAttribute("aria-busy", "false");
     await expect(search).toBeEnabled();
     await expect(search).toBeFocused();
+    await expect(customer).toBeEnabled();
     await page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true }).click();
     await expect(page.getByRole("button", { name: /^Proceed to Payment/ })).toBeEnabled();
+    await customer.fill("Startup customer search");
+    await expect(customer).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("listbox", { name: "Customers", exact: true })).toBeVisible();
   } finally {
     release();
   }
