@@ -259,7 +259,7 @@ export function RecentBillsDialog({
                   <article
                     key={b.id}
                     aria-label={t(`Bill #${receiptLabel(b.billNumber, b.id)}`, `बिल #${receiptLabel(b.billNumber, b.id)}`)}
-                    className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-3.5 shadow-2xs hover:border-brand/40 transition-all"
+                    className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-3.5 shadow-2xs hover:border-brand/40 transition-colors"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">

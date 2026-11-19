@@ -12,10 +12,8 @@ import {
   ImageOff,
   ReceiptText,
   ScanLine,
-  Search,
   StickyNote,
   Trash2,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -32,7 +30,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { ListSearch } from "@/components/list-search";
+import { CollectionSummary } from "@/components/collection-summary";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { SummaryDisclosure } from "@/components/summary-disclosure";
@@ -137,6 +136,10 @@ export default function BillsClient({
     return [...years].sort().reverse();
   }, [bills]);
 
+  const billSearch = useMemo(() => new Map(bills.map((bill) => [bill.id,
+    [bill.vendorName, bill.vendorPan, bill.billNumber, bill.vendorBillNo, bill.note, ...(bill.stockItems ?? []).map((item) => item.name)].filter(Boolean).join("\n").toLowerCase(),
+  ])), [bills]);
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return bills.filter((bill) => {
@@ -144,11 +147,9 @@ export default function BillsClient({
       if (fyFilter === "none" && bill.fiscalYear !== null) return false;
       if (fyFilter !== "all" && fyFilter !== "none" && bill.fiscalYear !== fyFilter) return false;
       if (!needle) return true;
-      return [bill.vendorName, bill.vendorPan, bill.billNumber, bill.vendorBillNo, bill.note, ...(bill.stockItems ?? []).map((item) => item.name)]
-        .filter(Boolean)
-        .some((field) => String(field).toLowerCase().includes(needle));
+      return billSearch.get(bill.id)?.includes(needle);
     });
-  }, [bills, query, fyFilter, vatOnly]);
+  }, [bills, query, fyFilter, vatOnly, billSearch]);
 
   useEffect(() => { setDisplayLimit(60); }, [query, fyFilter, vatOnly]);
   const visibleBills = useMemo(() => filtered.slice(0, displayLimit), [filtered, displayLimit]);
@@ -162,6 +163,7 @@ export default function BillsClient({
   const totals = useMemo(
     () => ({
       vat: filtered.reduce((sum, b) => sum + (b.isVatBill ? b.vatAmount : 0), 0),
+      vatCount: filtered.reduce((count, bill) => count + Number(bill.isVatBill), 0),
       total: filtered.reduce((sum, b) => sum + b.totalAmount, 0),
     }),
     [filtered],
@@ -174,7 +176,7 @@ export default function BillsClient({
     const parsed = parseVatQr(raw);
     if (parsed.kind === "payment") {
       toast.error(t("That is a payment QR (Khalti / eSewa / Fonepay), not a bill QR.", "यो भुक्तानी QR हो (Khalti/eSewa/Fonepay), बिल QR होइन."), {
-        description: "Scan the square QR printed on the bill itself.",
+        description: t("Scan the square QR printed on the bill itself.", "बिलमा छापिएको QR स्क्यान गर्नुहोस्।"),
       });
       return;
     }
@@ -236,10 +238,10 @@ export default function BillsClient({
     URL.revokeObjectURL(url);
   }
 
-  const scopeLabel = fyFilter === "all" ? "all records" : fyFilter === "none" ? "undated bills" : `FY ${fyFilter}`;
+  const scopeLabel = query || vatOnly ? t("matching records", "मिल्ने विवरण") : fyFilter === "all" ? t("all records", "सबै विवरण") : fyFilter === "none" ? t("undated bills", "आर्थिक वर्ष नभएका बिल") : `FY ${fyFilter}`;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title={t("Purchase bills", "खरिद बिल")}
         icon={<ReceiptText size={22} />}
@@ -260,28 +262,28 @@ export default function BillsClient({
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
-            label="Input VAT (13%)"
+            label={t("Input VAT (13%)", "खरिद भ्याट (१३%)")}
             value={formatNPR(totals.vat)}
             subtitle={`Paid on purchases • ${scopeLabel}`}
             icon={ReceiptText}
             variant="brand"
           />
           <StatCard
-            label="Billed Total"
+            label={t("Billed Total", "कुल बिल रकम")}
             value={formatNPR(totals.total)}
             subtitle={`${filtered.length} bills in ${scopeLabel}`}
             icon={FileText}
             variant="default"
           />
           <StatCard
-            label="VAT Invoices"
-            value={`${filtered.filter((b) => b.isVatBill).length} Bills`}
+            label={t("VAT Invoices", "भ्याट बिलहरू")}
+            value={`${totals.vatCount} Bills`}
             subtitle="Carry verified PAN number"
             icon={ScanLine}
             variant="success"
           />
           <StatCard
-            label="Photos Storage"
+            label={t("Photos Storage", "फोटो भण्डारण")}
             value={photoStats.count === 0 ? "None" : formatBytes(photoStats.bytes)}
             subtitle={`${photoStats.count} cached photos on disk`}
             icon={HardDrive}
@@ -305,45 +307,23 @@ export default function BillsClient({
 
       {/* ── Filters ─────────────────────────────────────────────────────── */}
       <div className="mt-5 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[200px] flex-1">
-          <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            ref={searchRef}
-            autoComplete="off"
-            spellCheck={false}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("Search vendor, bill number, or product…", "बिक्रेता, बिल नं. वा सामान खोज्नुहोस्…")}
-            className="pr-9 pl-9"
-            aria-label={t("Search bills", "बिल खोज्नुहोस्")}
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
-              onClick={() => { setQuery(""); searchRef.current?.focus(); }}
-              className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground"
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
+        <ListSearch inputRef={searchRef} value={query} onValueChange={setQuery} label={t("Search bills", "बिल खोज्नुहोस्")} placeholder={t("Search vendor, bill number or product", "बिक्रेता, बिल नं. वा सामान खोज्नुहोस्")} className="basis-full sm:basis-0 flex-1" />
         <Select
           value={fyFilter}
-          items={{ all: "All fiscal years", none: "No fiscal year", ...Object.fromEntries(fiscalYears.map((fy) => [fy, `FY ${fy}`])) }}
+          items={{ all: t("All fiscal years", "सबै आर्थिक वर्ष"), none: t("No fiscal year", "आर्थिक वर्ष छैन"), ...Object.fromEntries(fiscalYears.map((fy) => [fy, `FY ${fy}`])) }}
           onValueChange={(v) => v && setFyFilter(v)}
         >
-          <SelectTrigger className="w-[160px]" aria-label="Filter by fiscal year">
+          <SelectTrigger className="w-[160px]" aria-label={t("Filter by fiscal year", "आर्थिक वर्ष छान्नुहोस्")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All fiscal years</SelectItem>
+            <SelectItem value="all">{t("All fiscal years", "सबै आर्थिक वर्ष")}</SelectItem>
             {fiscalYears.map((fy) => (
               <SelectItem key={fy} value={fy}>
                 FY {fy}
               </SelectItem>
             ))}
-            <SelectItem value="none">No fiscal year</SelectItem>
+            <SelectItem value="none">{t("No fiscal year", "आर्थिक वर्ष छैन")}</SelectItem>
           </SelectContent>
         </Select>
         <Button
@@ -360,9 +340,17 @@ export default function BillsClient({
         </Button>
       </div>
 
-      {bills.length > 0 && <p role="status" className="mt-3 text-sm text-ink-muted">
-        {t(`Showing ${visibleBills.length} of ${filtered.length} bills`, `${filtered.length} मध्ये ${visibleBills.length} बिल`)}
-      </p>}
+      {bills.length > 0 && <>
+        <CollectionSummary label={t("Matching purchase totals", "मिल्ने खरिदको जम्मा")} items={[
+          { label: t("Matching purchases", "मिल्ने खरिद"), value: formatNPR(totals.total) },
+          { label: t("Input VAT", "खरिद भ्याट"), value: formatNPR(totals.vat) },
+          { label: t("Bills found", "भेटिएका बिल"), value: filtered.length },
+        ]} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="status" className="text-sm text-ink-muted">{t(`Showing ${visibleBills.length} of ${filtered.length} bills`, `${filtered.length} मध्ये ${visibleBills.length} बिल`)}</p>
+          {(query || fyFilter !== "all" || vatOnly) && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button>}
+        </div>
+      </>}
 
       {/* ── List ────────────────────────────────────────────────────────── */}
       {filtered.length === 0 ? (
@@ -376,11 +364,7 @@ export default function BillsClient({
           }
           className="mt-4"
         >
-          {bills.length > 0 && (
-            <Button variant="outline" onClick={clearFilters}>
-              {t("Clear filters", "फिल्टर हटाउनुहोस्")}
-            </Button>
-          )}
+          {bills.length === 0 && <Link href="/bills?record=1" prefetch={false} className={buttonVariants()}>{t("Record your first purchase", "पहिलो खरिद दर्ता गर्नुहोस्")}</Link>}
         </EmptyState>
       ) : (
         <>

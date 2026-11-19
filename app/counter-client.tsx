@@ -5,13 +5,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
+  ArrowRight,
   Boxes,
-  Camera,
   Layers,
-  Pause,
-  Receipt,
-  RotateCcw,
-  ShoppingCart,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -31,7 +27,7 @@ import { PaymentPanel } from "@/components/counter/payment-panel";
 import { HeldBillsBar } from "@/components/counter/held-bills";
 import { playSuccessChime } from "@/lib/scan-sound";
 import { cn } from "@/lib/utils";
-import { round2 } from "@/lib/format";
+import { formatNPR, round2 } from "@/lib/format";
 import { readPendingCheckout, storePendingCheckout, type PendingCheckout } from "@/lib/pending-checkout";
 import { CART_STORAGE_KEY, PINNED_CUSTOMER_STORAGE_KEY } from "@/lib/constants";
 
@@ -175,6 +171,9 @@ export default function CounterClient({
 
   const pricing = useCartPricing(cart, products, pinnedCustomerId, mode, panMode);
   const subtotal = pricing.subtotal;
+  const mobileDiscount = cartDiscount.type === "flat" ? round2(cartDiscount.value)
+    : cartDiscount.type === "percent" ? round2(subtotal * cartDiscount.value / 100) : 0;
+  const mobilePayable = Math.max(0, round2(subtotal - Math.max(0, mobileDiscount)));
 
   const productsById = useMemo(() => new Map(products.map((product) => [product.id, product])), [products]);
   const availableStock = useMemo(() => {
@@ -485,19 +484,13 @@ export default function CounterClient({
 
       <section className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{t("Record a sale", "बिक्री दर्ता")}</h1>
-        <Link href="/bills?record=1" prefetch={false} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-surface px-4 text-sm font-medium text-ink hover:bg-brand-soft">
-          <Boxes className="size-4" />{t("Record purchase", "खरिद दर्ता")}
+        <Link href="/bills?record=1" prefetch={false} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-ink-muted hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-ring">
+          <Boxes className="size-4" aria-hidden="true" />{t("Record purchase", "खरिद दर्ता")}
         </Link>
       </section>
-      {/* Held Bills Chip Bar */}
-
-      <div className="shrink-0" inert={checkoutOpen}>
-        <HeldBillsBar
-          heldBills={heldBills}
-          onRestore={handleRestoreHeldBill}
-          onRemove={removeHeldBill}
-        />
-      </div>
+      {heldBills.length > 0 && <div className="shrink-0" inert={checkoutOpen}>
+        <HeldBillsBar heldBills={heldBills} onRestore={handleRestoreHeldBill} onRemove={removeHeldBill} />
+      </div>}
 
       {/* Phone View Mode Toggle (< 768px only) */}
       <div className="shrink-0 flex md:hidden items-center justify-between gap-2 rounded-2xl bg-surface p-1">
@@ -507,20 +500,20 @@ export default function CounterClient({
           aria-pressed={mobileTab === "shelf"}
           disabled={checkoutOpen}
           className={cn(
-            "flex-1 rounded-xl py-2 text-xs font-bold transition-all cursor-pointer",
+            "flex-1 min-h-11 rounded-xl py-2 text-sm font-medium transition-colors cursor-pointer",
             mobileTab === "shelf"
               ? "bg-brand text-brand-foreground shadow-2xs"
               : "text-ink-muted hover:text-ink"
           )}
         >
-          {lang === "ne" ? "सामान सूची (Shelf)" : "Products Shelf"}
+          {lang === "ne" ? "सामान" : "Products"}
         </button>
         <button
           type="button"
           onClick={() => setMobileTab("bill")}
           aria-pressed={mobileTab === "bill"}
           className={cn(
-            "flex-1 rounded-xl py-2 text-xs font-bold transition-all cursor-pointer relative",
+            "flex-1 min-h-11 rounded-xl py-2 text-sm font-medium transition-colors cursor-pointer relative",
             mobileTab === "bill"
               ? "bg-brand text-brand-foreground shadow-2xs"
               : "text-ink-muted hover:text-ink"
@@ -683,16 +676,17 @@ export default function CounterClient({
             size="lg"
             disabled={!pricing.ready && !pricing.error}
             onClick={() => pricing.error ? setMobileTab("bill") : openCheckout()}
-            className="w-full justify-between shadow-lg"
+            className="min-h-14 w-full justify-between gap-2 rounded-2xl bg-brand px-4 text-brand-foreground shadow-lg hover:bg-brand-hover"
           >
-            <div className="flex items-center gap-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-xs font-semibold">
                 {cart.length}
               </span>
-              <span>{lang === "ne" ? "बिल हेर्नुहोस् र भुक्तानी" : "View Bill & Checkout"}</span>
+              <span className="text-left whitespace-normal text-sm leading-tight">{pricing.error ? t("Review bill", "बिल जाँच्नुहोस्") : t("View Bill & Checkout", "बिल हेर्नुहोस् र भुक्तानी")}</span>
             </div>
-            <span className="font-mono text-sm font-bold">
-              Rs. {subtotal}
+            <span className="flex shrink-0 items-center gap-2 tabular-nums text-sm font-semibold">
+              {formatNPR(mobilePayable)}
+              <ArrowRight className="size-4" aria-hidden="true" />
             </span>
           </Button>
         </div>

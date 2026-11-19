@@ -141,7 +141,7 @@ test("keyboard help opens from the profile and closes with Escape without errors
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   await page.getByRole("button", { name: "Profile and quick settings", exact: true }).click();
-  await page.getByRole("button", { name: /Keyboard Shortcuts/ }).click();
+  await page.getByRole("button", { name: /Keyboard shortcuts/i }).click();
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts", exact: true });
   await expect(help).toBeVisible();
   await expect(help).toContainText("1–7");
@@ -166,8 +166,9 @@ for (const theme of ["light", "dark"] as const) {
       await expect(notification).toContainText("Open it again from Held bills.");
       await expect(search).toBeFocused();
       const toastBox = (await notification.boundingBox())!;
-      const mainBox = (await page.locator("main").boundingBox())!;
-      expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(mainBox.y + 1);
+      const safeBottom = width < 1024 ? 844 - 72 : 844;
+      expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(safeBottom);
+      expect(toastBox.y).toBeGreaterThan(844 / 2);
       expect(toastBox.x).toBeGreaterThanOrEqual(0);
       expect(toastBox.x + toastBox.width).toBeLessThanOrEqual(width);
       const colors = await notification.evaluate((node) => {
@@ -184,6 +185,11 @@ for (const theme of ["light", "dark"] as const) {
       await page.screenshot({ path: testInfo.outputPath(`hold-${theme}-${width}.png`) });
       await page.getByTitle("Click to restore this bill", { exact: true }).first().click();
       await expect(notification).toContainText("Restored bill");
+      if (width >= 768) {
+        const restoredToast = (await notification.boundingBox())!;
+        const footer = (await page.locator("[data-cart-footer]").boundingBox())!;
+        expect(restoredToast.y + restoredToast.height).toBeLessThanOrEqual(footer.y);
+      }
       await expect(page.getByRole("button", { name: "Proceed to Payment" }).or(page.getByRole("button", { name: /View Bill & Checkout/ }))).toBeEnabled();
       await notification.getByRole("button", { name: "Dismiss notification", exact: true }).click();
       await expect(notification).toBeHidden();

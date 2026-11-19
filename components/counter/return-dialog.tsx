@@ -264,7 +264,7 @@ export function CounterReturnDialog({
                       key={b.id}
                       type="button"
                       onClick={() => handleSelectBill(b)}
-                      className="flex w-full items-center justify-between rounded-xl text-left border border-border bg-surface p-3 hover:border-brand/40 hover:bg-surface-muted/50 cursor-pointer transition-all"
+                      className="flex w-full items-center justify-between rounded-xl text-left border border-border bg-surface p-3 hover:border-brand/40 hover:bg-surface-muted/50 cursor-pointer transition-colors"
                     >
                       <div>
                         <div className="flex items-center gap-2">

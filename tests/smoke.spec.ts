@@ -79,7 +79,7 @@ test("mobile checkout shortcut opens payment and preserves the bill on return", 
 
   await page.keyboard.press("F2");
   await expect(page.getByRole("heading", { name: "Tender & Checkout" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Products Shelf" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Products", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Back to bill items" }).click();
 
   await expect(page.getByRole("button", { name: "Proceed to Payment" })).toBeVisible();
@@ -269,8 +269,10 @@ test("reorder tracks a partial supplier delivery and releases a closed remainder
   await expect(page.getByRole("dialog")).toBeHidden();
 
   await page.goto("/reorder");
+  await page.waitForLoadState("networkidle");
   await page.getByRole("textbox", { name: "Search products to reorder" }).fill(name);
-  await page.getByRole("button", { name: "Review supplier order" }).first().click();
+  await expect(page.getByRole("button", { name: "Review supplier order", exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Review supplier order", exact: true }).click();
   const review = page.getByRole("dialog", { name: "Review purchase order" });
   const quantity = review.getByRole("spinbutton", { name, exact: true });
   await quantity.fill("0");
@@ -333,6 +335,7 @@ test("reorder tracks a partial supplier delivery and releases a closed remainder
   await expect(order.getByText(`Still due ${suggestion + 20 - partial}`, { exact: false })).toBeVisible();
 
   await page.goto("/reorder");
+  await page.waitForLoadState("networkidle");
   await page.getByRole("textbox", { name: "Search products to reorder" }).fill(name);
   await expect(page.getByText(/No low or out-of-stock products|No suggested orders/)).toBeVisible();
   await page.getByRole("link", { name: "Supplier orders", exact: true }).click();

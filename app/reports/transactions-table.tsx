@@ -13,14 +13,13 @@ import {
   Printer,
   Search,
   Undo2,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
+import { ListSearch } from "@/components/list-search";
 import {
   Dialog,
   DialogContent,
@@ -96,7 +95,12 @@ export default function TransactionsTable({
     [rows],
   );
 
+  const transactionSearch = useMemo(() => new Map(rows.map((row) => [row.id, {
+    text: [row.customerName, row.typeLabel, ...row.items.map((item) => item.name), String(row.totalAmount), formatNPR(row.totalAmount)].join("\n").toLowerCase(),
+    bill: row.billNumber?.toLowerCase() ?? "",
+  }])), [rows]);
   const q = searchQuery.trim().toLowerCase();
+  const billTerm = q.replace(/^#\s*/, "");
   const visibleRows = useMemo(() => {
     return rows.filter((row) => {
       if (typeFilter === "SALES" && !isSaleType(row.typeLabel)) return false;
@@ -107,16 +111,12 @@ export default function TransactionsTable({
       )
         return false;
       if (q) {
-        const matchCust = row.customerName?.toLowerCase().includes(q);
-        const billTerm = q.replace(/^#\s*/, "");
-        const matchBill = Boolean(billTerm && row.billNumber?.toLowerCase().includes(billTerm));
-        const matchType = row.typeLabel.toLowerCase().includes(q);
-        const matchItem = row.items.some((i) => i.name.toLowerCase().includes(q));
-        if (!matchCust && !matchBill && !matchType && !matchItem) return false;
+        const indexed = transactionSearch.get(row.id);
+        if (!indexed?.text.includes(q) && !(billTerm && indexed?.bill.includes(billTerm))) return false;
       }
       return true;
     });
-  }, [rows, typeFilter, q]);
+  }, [rows, typeFilter, q, billTerm, transactionSearch]);
 
   useEffect(() => { setDisplayLimit(60); }, [searchQuery, typeFilter, rows]);
   const displayedRows = useMemo(() => visibleRows.slice(0, displayLimit), [visibleRows, displayLimit]);
@@ -198,29 +198,7 @@ export default function TransactionsTable({
       {/* Search and filter bar */}
       <div className="border-b border-border/60 bg-muted/20 p-3 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1">
-            <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              ref={searchRef}
-              autoComplete="off"
-              spellCheck={false}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("Search by customer, bill number, or item…", "ग्राहक, बिल नं. वा सामानले खोज्नुहोस्…")}
-              aria-label={t("Search transactions", "कारोबार खोज्नुहोस्")}
-              className="h-9 pl-9 pr-8 text-sm coarse:h-10"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => { setSearchQuery(""); searchRef.current?.focus(); }}
-                className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground"
-                aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
+          <ListSearch inputRef={searchRef} value={searchQuery} onValueChange={setSearchQuery} label={t("Search transactions", "कारोबार खोज्नुहोस्")} placeholder={t("Search bill, customer, item or amount", "बिल, ग्राहक, सामान वा रकम खोज्नुहोस्")} className="basis-full sm:basis-0 flex-1" />
 
           <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x scrollbar-thin">
             <Chip

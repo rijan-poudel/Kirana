@@ -37,9 +37,9 @@ const LanguageContext = createContext<{
   t: (en) => en,
 });
 
-export function LanguageProvider({ children }: { children: ReactNode }) {
+export function LanguageProvider({ children, initialLang = "en" }: { children: ReactNode; initialLang?: Lang }) {
   const router = useRouter();
-  const [lang, setLangState] = useState<Lang>("en");
+  const [lang, setLangState] = useState<Lang>(initialLang);
 
   useEffect(() => {
     // The cookie is the source of truth (it reaches the server); localStorage

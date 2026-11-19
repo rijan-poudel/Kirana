@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { MobileNavigation } from "@/components/mobile-navigation";
 import { MAIN_NAV_ITEMS, WORKFLOW_GROUPS, isNavActive } from "@/components/navigation-items";
-import { pillControl } from "@/lib/pill-styles";
 import { InventorySubNav } from "@/components/sub-nav";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -17,28 +16,24 @@ import {
   Barcode,
   Bell,
   BookUser,
-  Calendar,
-  Check,
   ChevronDown,
   ChevronRight,
-  CircleHelp,
   Clock,
   Compass,
   Download,
   Languages,
-  Laptop,
   Package,
   ShieldCheck,
   Store,
   Volume2,
   VolumeX,
   Truck,
-  Wifi,
+  Settings,
+  Keyboard,
 } from "lucide-react";
 import { useShopProfile } from "@/components/shop-profile";
-import { APP_VERSION } from "@/lib/constants";
 import { isScanSoundOn, setScanSound, subscribeScanSound } from "@/lib/scan-sound";
-import { getStoreCleanDate, getStoreCurrentDateHeader } from "@/lib/nepali-date";
+import { getStoreCleanDate } from "@/lib/nepali-date";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import {
@@ -58,6 +53,8 @@ import {
 
 const ShiftDialog = dynamic(() => import("@/components/shifts/shift-dialog").then((module) => module.ShiftDialog));
 
+const profileActionClass = "flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm text-ink transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring";
+
 function WorkflowMenu({ pathname }: { pathname: string }) {
   const { t } = useLanguage();
   const active = !MAIN_NAV_ITEMS.some(item => isNavActive(item, pathname)) &&
@@ -67,9 +64,8 @@ function WorkflowMenu({ pathname }: { pathname: string }) {
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger className={cn(
         "flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-ring",
-        pillControl,
-        "h-10 hover:bg-surface",
-        active ? "bg-brand text-brand-foreground" : "text-ink-muted hover:text-ink"
+        "h-10 rounded-xl px-3 text-xs font-medium transition-colors hover:bg-surface-muted",
+        active ? "bg-brand-soft text-brand-ink" : "text-ink-muted hover:text-ink"
       )}>
         <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
         {t("Workflows", "कामहरू")}
@@ -114,11 +110,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  const storeDate = useMemo(() => {
-    if (!mounted) return { bsDate: "", adDate: "", combined: "" };
-    return getStoreCurrentDateHeader(lang);
-  }, [mounted, lang]);
 
   const cleanDate = useMemo(() => {
     if (!mounted) return "";
@@ -257,17 +248,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {t("Skip to main content", "मुख्य सामग्रीमा जानुहोस्")}
       </a>
       <header className="sticky top-0 z-30 w-full shrink-0 border-0 bg-canvas/95 pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex w-full max-w-[1520px] min-w-0 items-center justify-between px-3 py-2 sm:px-6 lg:px-8">
-          {/* Left: Store Logo & Meat & Grocery Branding */}
+        <div className="mx-auto flex w-full max-w-[1520px] min-w-0 items-center justify-between gap-3 px-3 py-2 sm:px-6 lg:px-8">
+          {/* Shop identity */}
           <div className="flex items-center gap-2.5 shrink-0">
             <Link
               href="/"
               prefetch={true}
-              className="group relative flex h-11 w-11 sm:h-10.5 sm:w-10.5 shrink-0 items-center justify-center rounded-2xl bg-brand text-accent shadow-xs transition-transform duration-100 hover:scale-[1.02] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="group relative flex h-11 w-11 sm:h-10.5 sm:w-10.5 shrink-0 items-center justify-center rounded-xl bg-brand text-brand-foreground transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               title={shop.name}
               aria-label={`${shop.name} Home`}
             >
-              {shop.logo ? <img src={shop.logo} alt="" className="size-9 rounded-xl bg-white object-contain" /> : <Store className="h-5 w-5 transition-transform duration-150 group-hover:scale-105" />}
+              {shop.logo ? <img src={shop.logo} alt="" className="size-9 rounded-xl bg-white object-contain" /> : <Store className="h-5 w-5 " />}
             </Link>
             <div className="flex flex-col min-w-0 max-w-32 sm:max-w-48 lg:hidden xl:flex">
               <span className="font-heading text-sm font-bold tracking-tight text-ink leading-tight truncate">
@@ -279,15 +270,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          {/* Right: Items (Counter, Dashboard, etc.) + Profile Icon */}
+          {/* Navigation and quick settings */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link href="/scan" prefetch={false} aria-label={t("Phone scanner", "फोन स्क्यानर")} title={t("Phone scanner", "फोन स्क्यानर")}
               aria-current={pathname === "/scan" ? "page" : undefined}
               className="grid size-11 place-items-center rounded-full text-ink-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-ink  lg:hidden">
               <Barcode className="size-6" aria-hidden="true" />
             </Link>
-            {/* Desktop Nav Items (Clean, Instant, Tactile) */}
-            <nav aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="hidden lg:flex items-center gap-0.5 min-w-0 rounded-full bg-surface p-1">
+            {/* Desktop navigation */}
+            <nav aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="hidden lg:flex items-center gap-0.5 min-w-0">
               {MAIN_NAV_ITEMS.map((item) => {
                 const active = isNavActive(item, pathname);
                 const Icon = item.icon;
@@ -299,13 +290,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "group relative flex items-center gap-2 transition-colors duration-100 ease-out shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring select-none cursor-pointer",
-                      pillControl,
+                      "h-10 rounded-xl px-2.5 xl:px-3 text-xs font-medium",
                       active
-                        ? "bg-accent text-accent-foreground"
+                        ? "bg-brand-soft text-brand-ink"
                         : "text-ink-muted hover:bg-surface-muted hover:text-ink"
                     )}
                   >
-                    <Icon aria-hidden="true" className="size-5 shrink-0" />
+                    <Icon aria-hidden="true" className="size-4 shrink-0" />
                     {/* Devanagari reads smaller than Latin at equal px — bump it
                         so both languages sit at the same optical size, and keep
                         pills nowrap so switching never reflows the bar. */}
@@ -317,76 +308,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     >
                       {lang === "ne" ? item.subLabel : item.label}
                     </span>
-                    <span
-                      className={cn(
-                        "hidden 2xl:flex h-5 w-5 items-center justify-center rounded-full text-xs font-mono font-semibold",
-                        active
-                          ? "bg-black/10 text-accent-foreground"
-                          : "bg-surface-muted text-ink-muted group-hover:bg-surface"
-                      )}
-                    >
-                      {item.shortcut}
-                    </span>
                   </Link>
                 );
               })}
               <WorkflowMenu pathname={pathname} />
             </nav>
 
-            {/* Profile Icon with Comprehensive Control Popup */}
             <Popover open={profileOpen} onOpenChange={setProfileOpen}>
               <PopoverTrigger
-                className={cn(
-                  "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface hover:bg-surface-elevated text-ink transition-all duration-150 hover:scale-[1.02] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer",
-                  profileOpen && "bg-surface-elevated shadow-xs ring-2 ring-brand/30"
-                )}
-                title={lang === "ne" ? "प्रोफाइल तथा सेटिङ" : "Profile & Quick Settings"}
+                className="relative ml-1 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-popup-open:bg-brand-soft"
+                title={t("Profile & quick settings", "प्रोफाइल तथा सेटिङ")}
                 aria-label="Profile and quick settings"
               >
-                <div className="flex h-8.5 w-8.5 items-center justify-center rounded-full bg-brand text-accent font-heading font-bold text-xs sm:text-sm shadow-2xs">
-                  M
-                </div>
-                {updateReady && <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full bg-accent ring-2 ring-canvas">
-                  <span className="sr-only">Update ready</span>
+                {shop.logo ? <img src={shop.logo} alt="" className="size-8 rounded-full object-contain" /> : Array.from(shop.name.trim())[0]?.toLocaleUpperCase() || <Store className="size-5" aria-hidden="true" />}
+                {(alerts.totalAlerts > 0 || updateReady) && <span className="absolute right-0 top-0 size-2.5 rounded-full bg-status-warning-text ring-2 ring-canvas">
+                  <span className="sr-only">{alerts.totalAlerts > 0 ? t(`${alerts.totalAlerts} alerts`, `${alerts.totalAlerts} सूचना`) : t("Update ready", "अपडेट तयार")}</span>
                 </span>}
-                {alerts.totalAlerts > 0 ? (
-                  <span className="absolute -top-0.5 -right-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-status-danger-text px-1 text-xs font-bold text-white shadow-2xs ring-2 ring-canvas animate-pulse">
-                    {alerts.totalAlerts}
-                  </span>
-                ) : (
-                  <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-canvas" />
-                )}
               </PopoverTrigger>
 
               <PopoverContent
                 align="end"
                 side="bottom"
                 sideOffset={10}
-                className="w-[360px] max-w-[calc(100vw-24px)] rounded-3xl border border-border/80 bg-surface/95  p-4 shadow-2xl backdrop-blur-2xl text-ink outline-none"
+                aria-label={t("Profile & quick settings", "प्रोफाइल तथा सेटिङ")}
+                className="w-[320px] max-w-[calc(100vw-24px)] max-h-[min(640px,var(--available-height))] overflow-y-auto overscroll-contain rounded-2xl border border-border bg-surface p-0 gap-0 shadow-lg text-ink outline-none"
               >
-                {/* 1. Shop / Profile Header */}
-                <div className="flex items-center gap-3 pb-3 border-b border-border/60">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand text-accent font-heading font-bold text-base shadow-xs">
-                    M
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="font-heading text-sm font-bold tracking-tight text-ink truncate">
-                      {shop.name}
-                    </h4>
-                    <p className="text-xs font-medium text-ink-muted truncate">
-                      {shop.address || t("Your shop", "तपाईंको पसल")}
-                    </p>
-                    {mounted && cleanDate && (
-                      <div className="flex items-center gap-1.5 mt-0.5 text-xs text-brand-ink font-semibold">
-                        <Calendar className="h-3.5 w-3.5 shrink-0" />
-                        <span>{cleanDate}</span>
-                      </div>
-                    )}
-                  </div>
+                <div className="border-b border-border px-4 py-4">
+                  <p className="mb-1 text-xs text-ink-muted">{t("Your shop", "तपाईंको पसल")}</p>
+                  <h2 className="truncate text-sm font-semibold text-ink">{shop.name}</h2>
+                  {shop.address && <p className="mt-0.5 truncate text-xs text-ink-muted">{shop.address}</p>}
+                  {mounted && cleanDate && <p className="mt-2 text-xs text-ink-muted">{cleanDate}</p>}
                 </div>
 
                 {updateVisible && (
-                  <div className="mt-3 space-y-2 rounded-xl border border-border bg-surface-muted p-3">
+                  <div className="mx-3 mt-3 space-y-2 rounded-xl border border-border bg-surface-muted p-3">
                     <p role="status" className="text-sm">{desktopUpdateMessage(desktopUpdate.status)}</p>
                     {updateReady && desktopUpdate.status?.version && (
                       <Button size="sm" onClick={() => void desktopUpdate.restart(desktopUpdate.status!.version!)}>
@@ -402,84 +357,46 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </div>
                 )}
 
-                {/* 2. Quick Action Toggles (Language, Theme, Scan Sound) */}
-                <div className="grid grid-cols-2 gap-2 py-3 border-b border-border/60">
-
-                  {/* Language */}
-                  <button
-                    type="button"
-                    onClick={() => setLang(lang === "en" ? "ne" : "en")}
-                    className="group flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-muted/70 hover:bg-surface-muted p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    title="Switch Language / भाषा फेर्नुहोस्"
-                  >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink-muted group-hover:text-brand-ink shadow-2xs">
-                      <span className="text-xs font-bold text-brand-ink">{lang === "en" ? "ने" : "EN"}</span>
+                <div className="space-y-1 border-b border-border px-4 py-3">
+                  <div className="flex min-h-12 items-center justify-between gap-3">
+                    <span className="flex items-center gap-2.5 text-sm"><Languages className="size-4 text-ink-muted" aria-hidden="true" />{t("Language", "भाषा")}</span>
+                    <div role="group" aria-label={t("Language", "भाषा")} className="flex rounded-lg bg-surface-muted p-1">
+                      {(["en", "ne"] as const).map((language) => <button
+                        key={language}
+                        type="button"
+                        aria-label={language === "en" ? "English language" : "नेपाली भाषा"}
+                        aria-pressed={lang === language}
+                        onClick={() => setLang(language)}
+                        className={cn("min-h-9 min-w-12 cursor-pointer rounded-md px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring coarse:min-h-11", lang === language ? "bg-surface text-ink shadow-xs" : "text-ink-muted hover:text-ink")}
+                      >{language === "en" ? "EN" : "नेपाली"}</button>)}
                     </div>
-                    <span className="text-xs font-semibold text-ink">
-                      {lang === "ne" ? "भाषा" : "Language"}
-                    </span>
-                    <span className="rounded-md bg-surface px-1.5 py-0.5 text-xs font-medium text-ink-muted">
-                      {lang === "en" ? "English" : "नेपाली"}
-                    </span>
-                  </button>
-
-                  {/* Scan Sound — the counter's beep toggle lives here, not on the billing screen */}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setScanSound(!scanSoundOn)}
                     aria-label="Toggle scan sound"
                     aria-pressed={scanSoundOn}
-                    className={cn(
-                      "group flex flex-col items-center justify-center gap-1.5 rounded-2xl p-2.5 text-center transition-all duration-150 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                      scanSoundOn
-                        ? "bg-brand/10 hover:bg-brand/15"
-                        : "bg-surface-muted/70 hover:bg-surface-muted"
-                    )}
-                    title={scanSoundOn ? "Scan beep: ON" : "Scan beep: OFF"}
+                    className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-lg text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
-                    <div
-                      className={cn(
-                        "flex h-8 w-8 items-center justify-center rounded-full shadow-2xs",
-                        scanSoundOn ? "bg-brand text-accent" : "bg-surface text-ink-muted group-hover:text-brand-ink"
-                      )}
-                    >
-                      {scanSoundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-                    </div>
-                    <span className="text-xs font-semibold text-ink">
-                      {lang === "ne" ? "साउन्ड" : "Sound"}
-                    </span>
-                    <span className={cn(
-                      "rounded-md px-1.5 py-0.5 text-xs font-medium",
-                      scanSoundOn ? "bg-brand/15 text-brand-ink" : "bg-surface text-ink-muted"
-                    )}>
-                      {scanSoundOn ? (lang === "ne" ? "चालु" : "On") : (lang === "ne" ? "बन्द" : "Off")}
+                    <span className="flex items-center gap-2.5">{scanSoundOn ? <Volume2 className="size-4 text-ink-muted" aria-hidden="true" /> : <VolumeX className="size-4 text-ink-muted" aria-hidden="true" />}{t("Scan sound", "स्क्यानको आवाज")}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="text-xs text-ink-muted">{scanSoundOn ? t("On", "चालु") : t("Off", "बन्द")}</span>
+                      <span aria-hidden="true" className={cn("flex h-6 w-10 items-center rounded-full p-0.5 transition-colors", scanSoundOn ? "bg-brand" : "bg-control-border")}>
+                        <span className={cn("size-5 rounded-full bg-white shadow-xs motion-safe:transition-transform", scanSoundOn && "translate-x-4")} />
+                      </span>
                     </span>
                   </button>
                 </div>
 
-                {/* 3. System Alerts & Health */}
-                <div className="py-2.5 border-b border-border/60">
-                  <div className="flex items-center justify-between mb-1.5 px-0.5">
-                    <span className="text-xs font-bold text-ink-muted uppercase tracking-wider">
-                      {lang === "ne" ? "सूचना तथा अलर्ट" : "Alerts & Health"}
+                <details className="group border-b border-border px-4 py-1">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 rounded-lg text-sm focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                    <Bell className="size-4 text-ink-muted" aria-hidden="true" />
+                    <span className="flex-1">{t("Alerts", "सूचनाहरू")}</span>
+                    <span className={cn("text-xs", alerts.totalAlerts > 0 ? "text-status-warning-text" : "text-ink-muted")}>
+                      {alerts.totalAlerts > 0 ? t(`${alerts.totalAlerts} to review`, `${alerts.totalAlerts} सूचना`) : t("All clear", "सबै सामान्य")}
                     </span>
-                    {alerts.totalAlerts > 0 ? (
-                      <span className="rounded-full bg-status-danger-bg text-status-danger-text px-2 py-0.5 text-xs font-bold">
-                        {alerts.totalAlerts}{" "}
-                        {lang === "ne"
-                          ? "सक्रिय अलर्ट"
-                          : alerts.totalAlerts === 1
-                            ? "active alert"
-                            : "active alerts"}
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-1 text-xs font-semibold text-emerald-600">
-                        <ShieldCheck className="h-3 w-3" />
-                        {lang === "ne" ? "सबै सामान्य" : "All Normal"}
-                      </span>
-                    )}
-                  </div>
-
+                    <ChevronDown className="size-3.5 text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+                  </summary>
                   {alerts.totalAlerts > 0 ? (
                     <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5 text-xs">
                       {/* Critical 7-day backup */}
@@ -607,83 +524,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       </span>
                     </div>
                   )}
-                </div>
+                </details>
 
-                {/* 4. Action Tools */}
-                <div className="pt-2.5 space-y-1">
-                  {/* Shift */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProfileOpen(false);
-                      setShiftDialogOpen(true);
-                    }}
-                    className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand/10 text-brand-ink group-hover:bg-brand/20 transition-colors">
-                        <Clock className="h-3.5 w-3.5" />
-                      </div>
-                      <div className="text-left">
-                        <p className="font-semibold text-ink leading-tight">
-                          {lang === "ne" ? "सिफ्ट व्यवस्थापन" : "Cashier Shift"}
-                        </p>
-                        <p className="text-xs text-ink-muted">
-                          {lang === "ne" ? "सिफ्ट खोल्ने / बन्द गर्ने" : "Open, count, and close shift"}
-                        </p>
-                      </div>
-                    </div>
-                    <ChevronRight className="h-3.5 w-3.5 text-ink-muted group-hover:text-ink transition-transform group-hover:translate-x-0.5" />
-                  </button>
-
-                  {/* Shortcuts */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProfileOpen(false);
-                      openShortcutHelp();
-                    }}
-                    className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-surface-muted text-ink-muted group-hover:bg-surface transition-colors">
-                        <CircleHelp className="h-3.5 w-3.5" />
-                      </div>
-                      <div className="text-left">
-                        <p className="font-semibold text-ink leading-tight">
-                          {lang === "ne" ? "किबोर्ड सर्टकटहरू" : "Keyboard Shortcuts"}
-                        </p>
-                        <p className="text-xs text-ink-muted">
-                          {lang === "ne" ? "छिटो चलाउन किबोर्ड" : "Keys 1-7, F1, F2, ⌘K, Esc"}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="rounded-md bg-surface-muted px-1.5 py-0.2 text-xs font-mono text-ink-muted">
-                      ?
-                    </span>
-                  </button>
-
-                  {/* Shop settings */}
-                  <Link
-                    href="/settings"
-                    onClick={() => setProfileOpen(false)}
-                    className="w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted/80 transition-colors group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 group-hover:bg-emerald-500/20 transition-colors">
-                        <Wifi className="h-3.5 w-3.5" />
-                      </div>
-                      <div className="text-left">
-                        <p className="font-semibold text-ink leading-tight">
-                          {lang === "ne" ? "पसलको सेटिङ" : "Shop settings"}
-                        </p>
-                        <p className="text-xs text-ink-muted">
-                          {lang === "ne" ? "ब्याकअप, बिल, मालिकको पहुँच र फोन" : "Backups, receipts, owner access & phone setup"}
-                        </p>
-                      </div>
-                    </div>
-                    <ChevronRight className="h-3.5 w-3.5 text-ink-muted group-hover:text-ink transition-transform group-hover:translate-x-0.5" />
+                <div className="p-2">
+                  <Link href="/settings" onClick={() => setProfileOpen(false)} className={profileActionClass}>
+                    <Settings className="size-4 text-ink-muted" aria-hidden="true" />
+                    <span className="flex-1">{t("Shop settings", "पसलको सेटिङ")}</span>
+                    <ChevronRight className="size-3.5 text-ink-muted" aria-hidden="true" />
                   </Link>
+                  <button type="button" onClick={() => { setProfileOpen(false); setShiftDialogOpen(true); }} className={profileActionClass}>
+                    <Clock className="size-4 text-ink-muted" aria-hidden="true" />
+                    <span className="flex-1 text-left">{t("Cashier shift", "सिफ्ट व्यवस्थापन")}</span>
+                    <ChevronRight className="size-3.5 text-ink-muted" aria-hidden="true" />
+                  </button>
+                  <button type="button" onClick={() => { setProfileOpen(false); openShortcutHelp(); }} className={profileActionClass}>
+                    <Keyboard className="size-4 text-ink-muted" aria-hidden="true" />
+                    <span className="flex-1 text-left">{t("Keyboard shortcuts", "किबोर्ड सर्टकटहरू")}</span>
+                    <span aria-hidden="true" className="text-xs text-ink-muted">?</span>
+                  </button>
                 </div>
               </PopoverContent>
             </Popover>
@@ -706,7 +564,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <div
           className={cn(
-            "pt-2 sm:pt-3",
+            isCounter ? "pt-0" : "pt-2 sm:pt-3",
             isCounter
               ? "pb-2 md:flex md:h-full md:min-h-0 md:flex-col md:overflow-hidden"
               : "min-h-[calc(100vh-120px)] pb-4 sm:pb-7"

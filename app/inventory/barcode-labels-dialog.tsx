@@ -229,7 +229,7 @@ export function BarcodeLabelsDialog({
                     <div
                       key={p.id}
                       className={cn(
-                        "flex items-center justify-between p-2 rounded-xl border text-xs transition-all cursor-pointer",
+                        "flex items-center justify-between p-2 rounded-xl border text-xs transition-colors cursor-pointer",
                         isSelected
                           ? "bg-brand/10 border-brand text-ink"
                           : "bg-surface border-border hover:border-brand/40 text-ink"

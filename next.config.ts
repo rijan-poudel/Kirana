@@ -9,7 +9,9 @@ const nextConfig: NextConfig = {
   // `next dev` uses .next-dev. Sharing one folder let a production build leave
   // stale chunks behind that made every dev page load unstyled and dead
   // (hydration 404s) until the folder was deleted by hand.
-  distDir: process.env.NODE_ENV === "production" ? ".next-prod" : ".next-dev",
+  // Browser verification can also select a private output directory so another
+  // production build cannot replace scripts underneath an active test server.
+  distDir: process.env.KIRANA_NEXT_DIST_DIR ?? (process.env.NODE_ENV === "production" ? ".next-prod" : ".next-dev"),
   // A single-shop LAN app doesn't advertise its framework, and the PIN-gated
   // screens must not be framable (clickjacking against an unlocked session).
   poweredByHeader: false,

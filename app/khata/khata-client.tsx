@@ -9,11 +9,9 @@ import {
   Download,
   MessageCircle,
   Plus,
-  Search,
   Star,
   Users,
   Wallet,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -21,6 +19,8 @@ import { Chip } from "@/components/ui/chip";
 import type { CustomerOption } from "@/lib/types";
 import { formatNPR } from "@/lib/format";
 import { buildReminderText, whatsappLink } from "@/lib/statement";
+import { ListSearch } from "@/components/list-search";
+import { CollectionSummary } from "@/components/collection-summary";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { SummaryDisclosure } from "@/components/summary-disclosure";
@@ -84,6 +84,8 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
     [customers]
   );
 
+  const customerSearch = useMemo(() => new Map(customers.map((customer) => [customer.id, [customer.name, customer.phone, customer.address].join("\n").toLowerCase()])), [customers]);
+
   // Filtered customers
   const filteredCustomers = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -92,13 +94,9 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
       if (filter === "advance" && c.currentBalance >= -0.01) return false;
       if (filter === "regulars" && !c.isFavorite) return false;
       if (!term) return true;
-      return (
-        c.name.toLowerCase().includes(term) ||
-        (c.phone ?? "").toLowerCase().includes(term) ||
-        c.address.toLowerCase().includes(term)
-      );
+      return customerSearch.get(c.id)?.includes(term);
     });
-  }, [customers, filter, query]);
+  }, [customers, filter, query, customerSearch]);
 
   const visibleCustomers = useMemo(() => filteredCustomers.slice(0, displayLimit), [filteredCustomers, displayLimit]);
   function clearFilters() {
@@ -138,7 +136,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* ── PAGE HEADER ── */}
       <PageHeader
         title={lang === "ne" ? "उधारो खाता" : "Customer Khata"}
@@ -204,38 +202,21 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         </div>
       </SummaryDisclosure>
 
+      <CollectionSummary label={t("Customer balance overview", "ग्राहक हिसाब सारांश")} items={[
+        { label: t("Customers owe you", "ग्राहकबाट उठ्न बाँकी"), value: formatNPR(totalOutstanding), tone: customersWithDues > 0 ? "warning" : "default", active: filter === "dues", onClick: () => { setQuery(""); setFilter("dues"); } },
+        { label: t("Customer advances", "ग्राहकको अग्रिम"), value: formatNPR(totalAdvance), active: filter === "advance", onClick: () => { setQuery(""); setFilter("advance"); } },
+        { label: t("All customers", "सबै ग्राहक"), value: customers.length, active: filter === "all", onClick: clearFilters },
+      ]} />
+
       {/* ── SEARCH & FILTER CONTROLS ── */}
       <div className="surface-card flex flex-col gap-3 p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Search Input */}
-          <div className="relative flex-1 min-w-[240px]">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
-            <input
-              ref={searchRef}
-              type="text"
-              autoComplete="off"
-              spellCheck={false}
-              aria-label={lang === "ne" ? "ग्राहक खोज्नुहोस्" : "Search customers"}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={
-                lang === "ne"
-                  ? "ग्राहकको नाम, फोन वा ठेगाना खोज्नुहोस्..."
-                  : "Search customer by name, phone or address..."
-              }
-              className="h-10 w-full rounded-full border border-border bg-surface-muted/50 pl-10 pr-9 text-xs font-semibold text-ink placeholder:text-ink-muted transition-all outline-none focus:border-ring focus:bg-surface focus:ring-3 focus:ring-ring/20"
-            />
-            {query && (
-              <button
-                type="button"
-                aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
-                onClick={() => { setQuery(""); searchRef.current?.focus(); }}
-                className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:bg-surface hover:text-ink"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+          <ListSearch inputRef={searchRef} value={query} onValueChange={setQuery}
+            label={t("Search customers", "ग्राहक खोज्नुहोस्")}
+            placeholder={t("Search name, phone or address", "नाम, फोन वा ठेगाना खोज्नुहोस्")}
+            className="flex-1 min-w-0 sm:min-w-60"
+          />
 
           {/* Filter Chips */}
           <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin">
@@ -265,9 +246,11 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         </div>
       </div>
 
-      {customers.length > 0 && <p role="status" className="text-sm text-ink-muted">
-        {t(`Showing ${visibleCustomers.length} of ${filteredCustomers.length} customers`, `${filteredCustomers.length} मध्ये ${visibleCustomers.length} ग्राहक`)}
-      </p>}
+      {customers.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2">
+        <p role="status" className="text-sm text-ink-muted">{t(`Showing ${visibleCustomers.length} of ${filteredCustomers.length} customers`, `${filteredCustomers.length} मध्ये ${visibleCustomers.length} ग्राहक`)}</p>
+        {(query || filter !== "all") && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button>}
+      </div>}
+
 
       {filteredCustomers.length === 0 ? (
         <EmptyState
@@ -277,11 +260,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
             ? t("Try a different search or clear the filters.", "अर्को शब्द खोज्नुहोस् वा फिल्टर हटाउनुहोस्।")
             : t("Add a customer to track what they owe or the advance they’ve paid.", "बाँकी उधारो वा अग्रिम रकमको हिसाब राख्न ग्राहक थप्नुहोस्।")}
         >
-          {customers.length > 0 && (
-            <Button variant="outline" onClick={clearFilters}>
-              {t("Clear filters", "फिल्टर हटाउनुहोस्")}
-            </Button>
-          )}
+          {customers.length === 0 && <Button onClick={() => setCustomerFormTarget({ mode: "new" })}><Plus aria-hidden="true" />{t("Add your first customer", "पहिलो ग्राहक थप्नुहोस्")}</Button>}
         </EmptyState>
       ) : (
         <ul aria-label={t("Customer accounts", "ग्राहक खाताहरू")} className="surface-card divide-y divide-border-subtle px-4">

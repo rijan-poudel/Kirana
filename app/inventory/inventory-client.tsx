@@ -15,18 +15,18 @@ import {
   PackageCheck,
   Plus,
   Printer,
-  Search,
   SlidersHorizontal,
   Trash2,
   TriangleAlert,
   Wallet,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Chip } from "@/components/ui/chip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ListSearch } from "@/components/list-search";
+import { CollectionSummary } from "@/components/collection-summary";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { SummaryDisclosure } from "@/components/summary-disclosure";
@@ -37,6 +37,7 @@ import { Amount } from "@/components/ui/amount";
 import type { ProductCardData, SupplierOption } from "@/lib/types";
 import { catalogSellingRate, preferredSellingUnit, sellingUnits, sellingPricePerStockUnit, sellingPrice } from "@/lib/selling-units";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { formatCalendarDate } from "@/lib/calendar-date";
 import { getCategoryTheme } from "@/lib/category-colors";
 import { useLanguage } from "@/components/language";
 import { deleteProduct } from "@/actions/shop-actions";
@@ -50,7 +51,7 @@ const StockAdjustDialog = dynamic(() => import("./stock-adjust-dialog").then((mo
 const BarcodeLabelsDialog = dynamic(() => import("./barcode-labels-dialog").then((module) => module.BarcodeLabelsDialog));
 const ScanDialog = dynamic(() => import("@/app/scan-dialog"));
 
-const STOCK_FILTERS = ["all", "ok", "low", "out", "expiring", "restock"] as const;
+const STOCK_FILTERS = ["all", "ok", "low", "out", "expiring", "restock", "setup"] as const;
 type StockFilter = typeof STOCK_FILTERS[number];
 const PAGE_SIZE = 60;
 
@@ -77,6 +78,7 @@ export default function InventoryClient({
   const [scannedBarcode, setScannedBarcode] = useState("");
   const [selectedSupplier, setSelectedSupplier] = useState(initialSupplier);
   const [selectedCategory, setSelectedCategory] = useState("all");
+  const [extraFiltersOpen, setExtraFiltersOpen] = useState(Boolean(initialSupplier));
   const [stockFilter, setStockFilter] = useState<StockFilter>(
     STOCK_FILTERS.find((filter) => filter === initialFilter) ?? "all"
   );
@@ -111,6 +113,8 @@ export default function InventoryClient({
     return products.filter((p) => p.expiryDate && new Date(p.expiryDate).getTime() <= in15Days);
   }, [products]);
 
+  const setupCount = useMemo(() => products.filter((product) => sellingUnits(product).length === 0).length, [products]);
+
   // Statistics
   const totalProducts = products.length;
   const lowStockProducts = useMemo(
@@ -142,6 +146,7 @@ export default function InventoryClient({
       if (selectedSupplier && p.supplierId !== selectedSupplier) return false;
       if (scannedBarcode && p.barcode !== scannedBarcode) return false;
       if (selectedCategory !== "all" && p.category !== selectedCategory) return false;
+      if (stockFilter === "setup" && sellingUnits(p).length > 0) return false;
       if (stockFilter === "low" && (p.stockQuantity > p.lowStockAt || p.stockQuantity <= 0)) return false;
       if (stockFilter === "out" && p.stockQuantity > 0) return false;
       if (stockFilter === "ok" && p.stockQuantity <= p.lowStockAt) return false;
@@ -263,7 +268,7 @@ export default function InventoryClient({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* ── PAGE HEADER & ACTIONS ── */}
       <PageHeader
         title={lang === "ne" ? "स्टक तथा सामान सूची" : "Stock & Inventory"}
@@ -275,13 +280,13 @@ export default function InventoryClient({
         icon={<Package className="h-6 w-6" />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/bills?record=1" prefetch={false} className={buttonVariants()}>
+            <Link href="/bills?record=1" prefetch={false} className={cn(buttonVariants(), "min-h-11 px-3 text-xs sm:px-4 sm:text-sm")}>
               <PackageCheck size={16} /> {lang === "ne" ? "स्टक प्राप्त गर्नुहोस्" : "Record purchase"}
             </Link>
-            <Button variant="secondary" onClick={() => setProductFormTarget("new")}>
+            <Button variant="secondary" className="min-h-11 px-3 text-xs sm:px-4 sm:text-sm" onClick={() => setProductFormTarget("new")}>
               <Plus size={16} /> {t("Add product", "सामान थप्नुहोस्")}
             </Button>
-            <Button variant="outline" onClick={() => setBulkOpen(true)}><Layers size={16} />{t("Import products", "धेरै सामान दर्ता")}</Button>
+            <Button variant="outline" className="min-h-11 px-3 text-xs sm:px-4 sm:text-sm" onClick={() => setBulkOpen(true)}><Layers size={16} />{t("Import products", "धेरै सामान दर्ता")}</Button>
             {bulkOpen && <BulkEntryDialog kind="products" categories={existingCategories} units={products.map((product) => product.baseUnit)} packs={products.flatMap((product) => product.units.map((unit) => unit.name))} controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />}
           </div>
         }
@@ -367,39 +372,23 @@ export default function InventoryClient({
         </div>
       </SummaryDisclosure>
 
+      <CollectionSummary label={t("Stock overview", "स्टकको अवस्था")} items={[
+        { label: t("Needs restock", "थप्नुपर्ने स्टक"), value: lowStockProducts + outOfStockProducts, tone: lowStockProducts + outOfStockProducts > 0 ? "warning" : "default", active: stockFilter === "restock", onClick: () => { clearStockFilters(); setStockFilter("restock"); } },
+        { label: t("Expiring soon", "म्याद सकिँदै"), value: expiringProducts.length, active: stockFilter === "expiring", onClick: () => { clearStockFilters(); setStockFilter("expiring"); } },
+        { label: t("Needs selling pack", "बिक्री प्याक चाहिने"), value: setupCount, active: stockFilter === "setup", onClick: () => { clearStockFilters(); setStockFilter("setup"); } },
+      ]} />
+
       {/* ── SEARCH & FILTER CONTROLS ── */}
       <div className="surface-card flex flex-col gap-3 p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Search Box */}
           <div className="flex w-full min-w-0 items-center gap-2 lg:w-auto lg:flex-1">
-            <div className="relative min-w-0 flex-1">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
-              <input
-                ref={searchRef}
-                type="search"
-                autoComplete="off"
-                spellCheck={false}
-                aria-label={lang === "ne" ? "सामान खोज्नुहोस्" : "Search stock"}
-                value={query}
-                onChange={(e) => changeStockSearch(e.target.value)}
-                placeholder={
-                  lang === "ne"
-                    ? "सामानको नाम, बारकोड वा वर्ग खोज्नुहोस्..."
-                    : "Search products or barcode"
-                }
-                className="h-10 w-full rounded-full border border-border bg-surface-muted/50 pl-10 pr-9 text-xs font-semibold text-ink placeholder:text-ink-muted transition-all outline-none focus:border-ring focus:bg-surface focus:ring-3 focus:ring-ring/20"
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => { changeStockSearch(""); searchRef.current?.focus(); }}
-                  aria-label={lang === "ne" ? "खोज हटाउनुहोस्" : "Clear stock search"}
-                  className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:bg-surface hover:text-ink"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
+            <ListSearch
+              inputRef={searchRef} type="search" value={query} onValueChange={changeStockSearch}
+              label={t("Search stock", "सामान खोज्नुहोस्")}
+              placeholder={t("Search product, barcode or supplier", "सामान, बारकोड वा सप्लायर खोज्नुहोस्")}
+              clearLabel={t("Clear stock search", "खोज हटाउनुहोस्")} className="flex-1"
+            />
             <Button variant="outline" size="icon" aria-label={lang === "ne" ? "बारकोडबाट सामान खोज्नुहोस्" : "Find stock by barcode"}
               title={lang === "ne" ? "बारकोडबाट सामान खोज्नुहोस्" : "Find stock by barcode"} onClick={() => setStockScanOpen(true)}>
               <Camera size={16} />
@@ -407,12 +396,16 @@ export default function InventoryClient({
           </div>
 
           {/* Stock Level Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin">
+          <div className="flex min-w-0 w-full items-center gap-2 lg:w-auto">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto scrollbar-thin">
             <Chip pressed={stockFilter === "all"} onClick={() => setStockFilter("all")}>
               {lang === "ne" ? "सबै" : "All"} ({products.length})
             </Chip>
             {stockFilter === "restock" && <Chip pressed tone="danger" onClick={() => setStockFilter("all")}>
               {lang === "ne" ? "थप्नुपर्ने स्टक" : "Needs restock"} ({lowStockProducts + outOfStockProducts})
+            </Chip>}
+            {stockFilter === "setup" && <Chip pressed onClick={() => setStockFilter("all")}>
+              {t("Needs selling pack", "बिक्री प्याक चाहिने")} ({setupCount})
             </Chip>}
             <Chip pressed={stockFilter === "ok"} onClick={() => setStockFilter("ok")}>
               {lang === "ne" ? "स्टकमा छ" : "In Stock"}
@@ -441,9 +434,16 @@ export default function InventoryClient({
                 {lang === "ne" ? "म्याद सकिँदै" : "Expiring Soon"} ({expiringProducts.length})
               </Chip>
             )}
+            </div>
+        <button type="button" aria-expanded={extraFiltersOpen} aria-controls="stock-extra-filters" onClick={() => setExtraFiltersOpen((open) => !open)} aria-label={t("Category & supplier", "वर्ग र सप्लायर")} className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-ring md:hidden">
+          <SlidersHorizontal aria-hidden="true" className="size-3.5" />
+          <span>{t("Filters", "फिल्टर")}</span>
+          {(selectedCategory !== "all" || selectedSupplier) && <span aria-hidden="true" className="size-1.5 rounded-full bg-brand" />}
+        </button>
           </div>
         </div>
 
+        <div id="stock-extra-filters" className={cn("space-y-3", !extraFiltersOpen && "hidden md:block")}>
         {/* Categories Strip */}
         <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin pt-1">
           <Chip pressed={selectedCategory === "all"} onClick={() => setSelectedCategory("all")}>
@@ -462,12 +462,13 @@ export default function InventoryClient({
         </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2">
         <label htmlFor="stock-supplier" className="text-sm font-medium">{t("Supplier", "सप्लायर")}</label>
-        <select id="stock-supplier" value={selectedSupplier} onChange={(event) => setSelectedSupplier(event.target.value)} className="min-h-9 min-w-32 max-w-full flex-1 rounded-xl border border-control-border bg-surface px-3 text-sm sm:max-w-xs">
+        <select id="stock-supplier" value={selectedSupplier} onChange={(event) => setSelectedSupplier(event.target.value)} className="min-h-11 min-w-32 max-w-full flex-1 rounded-xl border border-control-border bg-surface px-3 text-sm sm:max-w-xs">
           <option value="">{t("All suppliers", "सबै सप्लायर")}</option>
           {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
         </select>
         <Link href="/suppliers" className="text-sm font-medium text-brand-ink hover:underline">{t("Manage suppliers", "सप्लायर व्यवस्थापन")}</Link>
       </div>
+        </div>
       </div>
 
       {products.length > 0 && (
@@ -489,6 +490,7 @@ export default function InventoryClient({
                 <div className="min-w-0">
                   <h2 className="font-semibold text-ink [overflow-wrap:anywhere]">{product.name}</h2>
                   <p className="text-xs text-ink-muted">{product.category} · {product.supplierName ?? t("Supplier not linked", "सप्लायर जोडिएको छैन")}</p>
+                  {product.expiryDate && <p className="mt-1 text-xs text-ink-muted">{t("Expiry", "म्याद")} · {formatCalendarDate(product.expiryDate)}</p>}
                   {product.units.length > 0 && <p className="mt-1 break-words text-xs text-ink-muted">
                     {product.units.map((unit) => `${unit.name} × ${unit.factor}`).join(" · ")}
                   </p>}
@@ -498,6 +500,7 @@ export default function InventoryClient({
               <dl className="grid grid-cols-2 gap-3 rounded-lg bg-surface-muted/50 px-2.5 py-2">
 
                 <div><dt className="text-xs text-ink-muted">{t("Selling price", "बिक्री मूल्य")}</dt><dd>{preferredSellingUnit(product) ? <><Amount value={catalogSellingRate(product, preferredSellingUnit(product), "wholesale")} size="sm" /><span className="ml-1 text-xs text-ink-muted">/ {preferredSellingUnit(product)}</span></> : <span className="text-xs text-status-warning-text">{t("Set up a selling pack", "बिक्री प्याक राख्नुहोस्")}</span>}</dd></div>
+                <div><dt className="text-xs text-ink-muted">{t("Cost", "लागत")} / {sellingPrice(product)?.unit ?? product.baseUnit}</dt><dd>{product.costPrice > 0 ? <Amount value={product.costPrice * (sellingPrice(product)?.factor ?? 1)} size="sm" color="muted" weight="medium" /> : <span className="text-xs text-ink-muted">{t("Not recorded", "दर्ता गरिएको छैन")}</span>}</dd></div>
               </dl>
               {stockActions(product)}
             </li>
@@ -559,6 +562,7 @@ export default function InventoryClient({
                           </span>
                         )}
                       </div>
+                      {p.expiryDate && <p className="mt-1 text-xs text-ink-muted">{t("Expiry", "म्याद")} · {formatCalendarDate(p.expiryDate)}</p>}
                     </div>
                   </div>
                 );

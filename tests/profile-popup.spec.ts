@@ -33,9 +33,20 @@ test.describe("Profile Popup & Navbar Execution Verification", () => {
     const profile = page.getByRole("dialog");
     await expect(profile.getByRole("heading", { name: /Milan Meat & Grocery|मिलन मासु तथा किराना/i })).toBeVisible();
 
-    // Quick action buttons: Language, Theme, Scan Sound
+    // Quick settings expose an explicit language choice and scan sound.
     await expect(profile.getByRole("button", { name: /Toggle scan sound/i })).toBeVisible();
-    await expect(profile.getByRole("button", { name: /Language|भाषा/i })).toBeVisible();
+    await expect(profile.getByRole("button", { name: "नेपाली भाषा", exact: true })).toBeVisible();
+    const sound = profile.getByRole("button", { name: "Toggle scan sound", exact: true });
+    await sound.click();
+    await expect(sound).toHaveAttribute("aria-pressed", "false");
+    expect(await page.evaluate(() => localStorage.getItem("milan_scan_sound"))).toBe("false");
+    await sound.click();
+    await expect(sound).toHaveAttribute("aria-pressed", "true");
+    const alerts = profile.locator("details");
+    await expect(alerts).not.toHaveAttribute("open");
+    await alerts.locator("summary").click();
+    await expect(alerts).toHaveAttribute("open", "");
+    await alerts.locator("summary").click();
     const themeBtn = profile.getByRole("button", { name: /Toggle theme/i });
     await expect(themeBtn).toHaveCount(0);
 
@@ -44,10 +55,12 @@ test.describe("Profile Popup & Navbar Execution Verification", () => {
     await expect(page.getByText(/Keyboard Shortcuts|किबोर्ड सर्टकटहरू/i).first()).toBeVisible();
     await expect(page.getByText(/Shop settings|पसलको सेटिङ/i).first()).toBeVisible();
 
-    // 8. Click Language toggle inside popup and verify language switches
-    const langBtn = page.getByRole("button", { name: /Language|भाषा/i });
+    // Select Nepali and verify the preference updates the app.
+    const langBtn = page.getByRole("button", { name: "नेपाली भाषा", exact: true });
     await langBtn.click();
     await expect(page.locator("html")).toHaveAttribute("lang", "ne");
+
+    await expect(profile.getByRole("button", { name: "नेपाली भाषा", exact: true })).toHaveAttribute("aria-pressed", "true");
 
     // 9. Take screenshot of open popup
     await page.screenshot({
@@ -72,6 +85,11 @@ test.describe("Profile Popup & Navbar Execution Verification", () => {
     // Open popup
     await profileBtn.click();
     await expect(page.getByRole("dialog").getByRole("heading", { name: /Milan Meat & Grocery|मिलन मासु तथा किराना/i })).toBeVisible();
+
+    const box = (await page.getByRole("dialog").boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(box.y + box.height).toBeLessThanOrEqual(844);
 
     await page.screenshot({
       path: testInfo.outputPath("navbar-profile-popup-phone.png"),

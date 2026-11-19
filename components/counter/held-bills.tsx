@@ -37,7 +37,7 @@ export function HeldBillsBar({
         {heldBills.map((bill) => (
           <div
             key={bill.id}
-            className="group flex items-center gap-1.5 rounded-full border border-status-warning-border bg-surface px-2.5 py-1 text-ink shadow-2xs transition-all hover:border-brand/40"
+            className="group flex items-center gap-1.5 rounded-full border border-status-warning-border bg-surface px-2.5 py-1 text-ink shadow-2xs transition-colors hover:border-brand/40"
           >
             <button
               type="button"

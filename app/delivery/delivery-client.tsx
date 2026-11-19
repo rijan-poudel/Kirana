@@ -23,14 +23,13 @@ import { StatusPill } from "@/components/status-pill";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ListSearch } from "@/components/list-search";
+import { CollectionSummary } from "@/components/collection-summary";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   Loader2,
   Truck,
   Bike,
-  Search,
-  X,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -226,6 +225,11 @@ export default function DeliveryClient({
       .reduce((sum, l) => sum + (l.totalValue || 0), 0);
   }, [logs]);
 
+  const deliverySearch = useMemo(() => new Map(logs.map((log) => [log.id,
+    [log.destinationClient, log.customerName, log.driverName, log.driverPhone, log.vehicleNumber, log.customerAddress, log.itemsSummary].join("\n").toLowerCase(),
+  ])), [logs]);
+  const deliveredValue = useMemo(() => logs.reduce((total, log) => total + (log.status === "DELIVERED" ? log.totalValue || 0 : 0), 0), [logs]);
+
   const visible = useMemo(() => {
     let list: DeliveryLogData[];
     switch (filter) {
@@ -253,17 +257,8 @@ export default function DeliveryClient({
     }
     const q = search.trim().toLowerCase();
     if (!q) return list;
-    return list.filter(
-      (l) =>
-        l.destinationClient.toLowerCase().includes(q) ||
-        (l.customerName ?? "").toLowerCase().includes(q) ||
-        (l.driverName ?? "").toLowerCase().includes(q) ||
-        (l.driverPhone ?? "").toLowerCase().includes(q) ||
-        (l.vehicleNumber ?? "").toLowerCase().includes(q) ||
-        (l.customerAddress ?? "").toLowerCase().includes(q) ||
-        l.itemsSummary.toLowerCase().includes(q)
-    );
-  }, [logs, filter, search]);
+    return list.filter((log) => deliverySearch.get(log.id)?.includes(q));
+  }, [logs, filter, search, deliverySearch]);
 
   const displayed = useMemo(() => visible.slice(0, displayLimit), [visible, displayLimit]);
 
@@ -311,7 +306,7 @@ export default function DeliveryClient({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header */}
       <PageHeader
         title={t("Deliveries", "डेलिभरी")}
@@ -366,39 +361,17 @@ export default function DeliveryClient({
         </div>
       </SummaryDisclosure>
 
+      <CollectionSummary label={t("Delivery overview", "ढुवानीको अवस्था")} items={[
+        { label: t("Active deliveries", "चालु ढुवानी"), value: activeCount, active: filter === "ACTIVE", onClick: () => { setSearch(""); setFilter("ACTIVE"); } },
+        { label: t("Late deliveries", "ढिला ढुवानी"), value: counts.OVERDUE, tone: counts.OVERDUE > 0 ? "danger" : "default", active: filter === "OVERDUE", onClick: () => { setSearch(""); setFilter("OVERDUE"); } },
+        { label: t("Delivered · unpaid", "डेलिभर भयो · भुक्तानी बाँकी"), value: formatNPR(deliveredValue), active: filter === "DELIVERED", onClick: () => { setSearch(""); setFilter("DELIVERED"); } },
+      ]} />
+
       <section aria-label={t("Delivery list", "ढुवानी सूची")}>
         <div className="min-w-0 space-y-4">
           {/* Controls: Search + Filter Pills */}
           <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-            <div className="relative flex-1">
-              <Search
-                size={16}
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted"
-              />
-              <Input
-                ref={searchRef}
-                autoComplete="off"
-                spellCheck={false}
-                aria-label={t("Search deliveries", "ढुवानी खोज्नुहोस्")}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t(
-                  "Search by client, driver, phone, vehicle…",
-                  "ग्राहक, चालक, फोन वा गाडीले खोज्नुहोस्…"
-                )}
-                className="pl-9 pr-8"
-              />
-              {search && (
-                <button
-                  type="button"
-                  aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
-                  onClick={() => { setSearch(""); searchRef.current?.focus(); }}
-                  className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink"
-                >
-                  <X size={15} />
-                </button>
-              )}
-            </div>
+            <ListSearch inputRef={searchRef} value={search} onValueChange={setSearch} label={t("Search deliveries", "ढुवानी खोज्नुहोस्")} placeholder={t("Search client, driver, phone or vehicle", "ग्राहक, चालक, फोन वा गाडी खोज्नुहोस्")} />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -435,7 +408,7 @@ export default function DeliveryClient({
 
           {/* List of Deliveries */}
           {visible.length === 0 ? (
-            <div className="rounded-2xl border border-border bg-surface p-12">
+            <div className="rounded-2xl border border-border bg-surface px-3 py-8 sm:p-10">
               <EmptyState
                 icon={<Bike size={32} className="text-ink-muted" />}
                 title={

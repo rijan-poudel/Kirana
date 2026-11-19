@@ -15,7 +15,6 @@ import {
 } from "recharts";
 import { formatNPR } from "@/lib/format";
 import { useLanguage } from "@/components/language";
-import { useReducedMotion } from "@/hooks/use-reduced-motion";
 
 interface DayData {
   date: string;
@@ -35,7 +34,6 @@ export function SalesTrendChart({ data }: { data: DayData[] }) {
   const salesGradient = `sales-${chartId}`;
   const profitGradient = `profit-${chartId}`;
   const { t } = useLanguage();
-  const reducedMotion = useReducedMotion();
 
   return (
     <div className="h-64 w-full">
@@ -88,7 +86,7 @@ export function SalesTrendChart({ data }: { data: DayData[] }) {
             }}
           />
           <Area
-            isAnimationActive={!reducedMotion}
+            isAnimationActive={false}
             type="monotone"
             dataKey="sales"
             stroke="var(--brand-ink)"
@@ -98,7 +96,7 @@ export function SalesTrendChart({ data }: { data: DayData[] }) {
             name="Sales"
           />
           <Area
-            isAnimationActive={!reducedMotion}
+            isAnimationActive={false}
             type="monotone"
             dataKey="profit"
             stroke="var(--status-success-text)"
@@ -116,7 +114,6 @@ export function SalesTrendChart({ data }: { data: DayData[] }) {
 
 export function CategoryPieChart({ data }: { data: CategoryData[] }) {
   const { t } = useLanguage();
-  const reducedMotion = useReducedMotion();
 
   const chartData = useMemo(() => {
     return data.slice(0, 6);
@@ -137,7 +134,7 @@ export function CategoryPieChart({ data }: { data: CategoryData[] }) {
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
-            isAnimationActive={!reducedMotion}
+            isAnimationActive={false}
             data={chartData}
             cx="50%"
             cy="50%"

@@ -187,6 +187,51 @@ This pass reviewed the main shop routes at phone and laptop widths, plus the eve
 - Reminder/statement clipboard failures have caught, localized feedback instead of unhandled promise rejections. Reminder text follows the selected language. New tabs opened by the existing WhatsApp action use noopener/noreferrer. No messages were sent during this work.
 - Added four browser regressions for keyboard dispatch selection, small-phone selected items and fixed actions, dispatch error focus, statement clipboard failures and history retry/readiness. Browser checks are discovered but remain unexecuted under the previously recorded local-server/browser restrictions. All 23 core suites passed (private-fixture verification skips without its data), and build/type checking passed. No schema, dispatch calculations or account totals were changed.
 
+## Sales workspace polish — 19 November 2026
+
+- Simplified navigation and profile controls. Language is an explicit English/Nepali choice, scan sound uses a compact toggle, and alerts expand on demand. Shop settings, shifts and keyboard help remain available in the profile menu, including short phone screens.
+- Product cards emphasize the selling price and unit and offer 44px add actions. Products without a selling pack appear after configured products in a separate Needs setup section with a direct stock-setup link. This ordering does not change as quantities are added to a bill.
+- Recent and frequent products share one horizontally scrolling row. Empty held-bill spacing and extra counter top padding are removed. Phone product/bill controls use larger targets and simpler labels; camera scanning remains visibly labeled.
+- The mobile checkout shortcut now formats the payable amount consistently and applies the current bill discount. A regression follows a percentage discount from the bill through the shortcut into payment, with 320px fit checks.
+- Added sales layout/setup regressions at 320, 390 and 1366px and registered them with the workflow runner. Existing keyboard, recovery, navigation and sale-completion checks are retained.
+
+- Verification: all 55 selected browser checks passed across the full run and focused rerun, including the complete sale/receipt flow, recovery, account/stock/reorder workflows, 14-page fit checks at four widths and automated WCAG checks. Type checking and the optimized production build passed. The core runner completed successfully; proprietary-data verification skipped because private fixtures are absent. Screenshots were reviewed at desktop and phone sizes.
+
+## Stock, accounts and operations refinement — 19 November 2026
+
+- Stock, customer accounts, suppliers, purchases and deliveries expose compact summaries without requiring the detailed disclosure to be opened. Stock attention counts and account/delivery balances act as filter shortcuts. Purchase totals explicitly cover all matching records rather than only the visible batch.
+- Supplier advances are separate from settled accounts. The settled filter and count now agree with the balance badge: negative balances are advances, and only balances within the existing zero tolerance are settled. Customer and supplier summaries use explicit wording about who owes whom.
+- Six workspaces share consistent search fields with 44px clear controls, phone-readable 16px text, keyboard focus recovery and Escape-to-clear behavior. A visible reset is available while filtering accounts, suppliers and purchase bills. Empty customer/purchase lists offer a direct first-entry action.
+- Customer, supplier, purchase, delivery and report search text is normalized once when the records change. Supplier balance counts are memoized. Existing rendering batches, full-catalog search and full-result CSV/totals are retained. Report searches also accept numeric or formatted bill amounts while preserving hash-prefixed bill lookup.
+- Phone stock controls use a compact header and an expandable category/supplier filter area, keeping products nearer the top. Initial supplier filters open that area automatically. Stock cards show cost per selling unit, and expiry dates are visible in both phone cards and desktop product details.
+- Added eight focused browser regressions for actionable summaries, supplier advances after a real payment, full-result purchase totals, amount search, phone stock controls, focus recovery and automated accessibility at 320/1366px. Registered the fixture-specific checks with the customer, operations and supplier workflow groups.
+- Production compilation, type checking and the core test runner passed. The private-data suite skips without proprietary fixtures. Focused browser verification passed across populated supplier/report, customer, purchase/delivery and large-catalog fixtures, and the all-page fit/accessibility checks passed. Development-preview interference was avoided by running the final checks against the optimized build with disposable databases. Phone and desktop screenshots were inspected.
+
 ## Practical limits
 
 Real camera permission flows, USB scanner hardware, receipt printers, and packaged desktop installation were not exercised. Browser checks use Chromium and demo records. Changes are in the working tree; no release has been published.
+
+## UI stability pass — 19 November 2026
+
+- Removed button press scaling and popup zoom/slide effects. Interactive surfaces retain color feedback and visible keyboard focus without moving their targets. Broad `transition-all` rules now transition colors, avoiding accidental animation when a control changes size.
+- Bill auto-scroll now changes only the register's scroll position, before paint. It does not scroll the surrounding page or queue smooth scrolling while products are scanned rapidly.
+- Notifications float at the bottom right and occupy no layout space. They stay above phone navigation and the counter payment controls, retain their dismiss controls and descriptions, and allow long messages to scroll. The former reserved status strip has been removed.
+- Financial values render their actual formatted totals immediately, including server-rendered report values. Removed count-up and chart entrance animations, and corrected the contrast of the outstanding-account total.
+- Saved language initializes both server and client rendering. Nepali users no longer see the interface start in English and change after hydration.
+- Shared popovers stay within the available viewport and scroll on short screens. Browser regressions cover page widths, control clipping, notification geometry, rapid bill entry, short-screen profile actions, initial language rendering, accessibility and dialog positions across animation frames.
+- Browser verification can select a separate Next build directory with `KIRANA_NEXT_DIST_DIR`, preventing a concurrent production build from replacing an active verification server's scripts and styles.
+
+Verification completed with an optimized isolated build and explicit type checking. All 29 core suites passed (the proprietary-data comparison skips without its private fixtures). Across the isolated browser runs, 166 distinct test cases passed, covering all workflow groups; the final run repeated the affected counter, sale-card, purchasing and stability cases and completed the large-catalog, customer, delivery and supplier/report groups. All 14 main screens passed the accessibility scan. Layout checks cover 320, 820, 1024 and 1366 px widths, with additional Nepali navigation checks at 320, 1024 and 1366 px. No live shop records were used. Physical camera, touch-keyboard and desktop-device behavior remain outside these browser checks.
+
+
+## Rounded bill rows and floating feedback — 19 November 2026
+
+- Selected and unselected bill lines share rounded 16 px corners, a consistent border and internal padding. Selection changes color without changing row dimensions. The bill register leaves enough inset for the rows and keyboard focus treatment.
+- Product names wrap instead of being truncated. Quantity and price fields have visible focus, price fields allow more digits, and remove/calculator actions have larger touch targets. Corrected the suggested-price background token and used the shared wholesale status colors.
+- Removed the notification/status row from page layout. Notifications now float at the bottom right with a bounded width, readable solid surface, internal dismiss button and no entrance translation. Counter placement measures the actual payment footer, including an expanded discount drawer, and keeps payment and phone navigation controls clear.
+
+- The bill header now wraps Hold/Clear onto another line when needed. Payment text wraps without squeezing its amount, totals and discount actions can wrap, and keyboard hints no longer overflow narrow tablet panels. Regression checks inspect controls inside the bill panel, including content hidden by an overflow boundary.
+
+- Tablet shelf search uses a full row so its text is not squeezed between camera and tools actions.
+
+Follow-up verification: optimized build and explicit type checking passed. All 46 targeted browser checks passed; after the tablet search adjustment, all 19 affected stability and sale-card checks passed again. Visual touch-layout checks at 320, 820 and 1366 px found no bill controls clipped by the panel boundary. Tests confirm that notifications occupy no page layout space, selected rows keep their dimensions, restored-bill notifications clear the payment footer, and all 14 main screens remain accessible.

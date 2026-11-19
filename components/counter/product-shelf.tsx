@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { canAddSellingUnit, catalogSellingRate, preferredSellingUnit, sellingUnits } from "@/lib/selling-units";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   Boxes,
   Camera,
@@ -197,10 +197,14 @@ export function ProductShelf({
   const filteredProducts = useMemo(() => selectedCategory === "all" ? modeMatches :
     modeMatches.filter((product) => product.category === selectedCategory), [modeMatches, selectedCategory]);
 
-  const visibleProducts = useMemo(
-    () => filteredProducts.slice(0, displayLimit),
-    [filteredProducts, displayLimit]
-  );
+  const visibleProducts = useMemo(() => {
+    const ready: ProductCardData[] = [];
+    const needsSetup: ProductCardData[] = [];
+    for (const product of filteredProducts) {
+      (sellingUnits(product, mode).length > 0 ? ready : needsSetup).push(product);
+    }
+    return [...ready, ...needsSetup].slice(0, displayLimit);
+  }, [filteredProducts, displayLimit, mode]);
 
   function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) {
@@ -225,7 +229,7 @@ export function ProductShelf({
       <div className="shrink-0 flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Search Box with Scan Flash Cue & Voice Search */}
-          <div className="relative flex-1 min-w-[180px]">
+          <div className="relative min-w-0 basis-full xl:basis-0 flex-1">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
             <input
               ref={searchRef}
@@ -249,7 +253,7 @@ export function ProductShelf({
                     : "Search or scan barcode"
               }
               className={cn(
-                "h-11 w-full rounded-xl border bg-surface-muted/50 pl-10 pr-20 text-base md:text-sm font-medium text-ink placeholder:text-ink-muted transition-all outline-none focus:border-ring focus:bg-surface focus:ring-3 focus:ring-ring/20",
+                "h-12 w-full rounded-xl border bg-surface-muted/50 pl-10 pr-24 text-base md:text-sm font-medium text-ink placeholder:text-ink-muted transition-colors outline-none focus:border-ring focus:bg-surface focus:ring-3 focus:ring-ring/20",
                 listening
                   ? "border-status-danger-text ring-4 ring-status-danger-text/20 bg-status-danger-bg/40 animate-pulse"
                   : scanFlash
@@ -262,7 +266,7 @@ export function ProductShelf({
                 <button
                   type="button"
                   onClick={clearSearch}
-                  className="flex size-8 items-center justify-center rounded-full text-ink-muted hover:bg-surface hover:text-ink"
+                  className="flex size-9 coarse:size-11 items-center justify-center rounded-lg text-ink-muted hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
                   aria-label="Clear search"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -272,7 +276,7 @@ export function ProductShelf({
                 type="button"
                 onClick={toggleVoiceSearch}
                 className={cn(
-                  "flex h-8 w-8 items-center justify-center rounded-full transition-all cursor-pointer",
+                  "flex size-9 coarse:size-11 items-center justify-center rounded-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ring",
                   listening
                     ? "bg-status-danger-text text-white animate-pulse"
                     : "text-ink-muted hover:text-brand-ink hover:bg-surface"
@@ -292,7 +296,7 @@ export function ProductShelf({
           </div>
 
           {/* Quick Action Tools Group */}
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <div className="flex w-full xl:w-auto items-center justify-between gap-1.5 shrink-0">
             {/* Camera Scanner Trigger */}
             <button
               type="button"
@@ -313,7 +317,7 @@ export function ProductShelf({
               }
             >
               <Camera className="h-4 w-4 text-brand-ink" />
-              <span className="hidden sm:inline">{lang === "ne" ? "क्यामेरा" : "Camera"}</span>
+              <span>{lang === "ne" ? "क्यामेरा" : "Camera"}</span>
             </button>
 
             <DropdownMenu>
@@ -381,11 +385,11 @@ export function ProductShelf({
         {/* ── TOP-SELLERS / QUICK-ITEMS ROW (Pinned when active) ── */}
         {quickProducts.length > 0 && !query && selectedCategory === "all" && (
           <div className="shrink-0 pb-2">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-ink-muted px-1 mb-1.5">
-              <Flame className="h-3.5 w-3.5 text-amber-500" />
+            <div className="flex items-center gap-1.5 text-xs font-medium text-ink-muted px-1 mb-1.5">
+              <Flame className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
               <span>{lang === "ne" ? "हालै र धेरै बिक्री भएका सामान" : "Recent & frequent"}</span>
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-3 xl:grid-cols-4">
+            <div className="flex gap-2 overflow-x-auto pb-1">
               {quickProducts.map((p) => {
                 const unit = preferredSellingUnit(p, mode);
                 const price = catalogSellingRate(p, unit, mode);
@@ -397,7 +401,7 @@ export function ProductShelf({
                     disabled={!quickUnit || !canAddSellingUnit(availableStock.get(p.id) ?? p.stockQuantity, quickUnit)}
                     onClick={() => onAddToCart(p)}
                     className={cn(
-                      "group grid disabled:cursor-not-allowed w-40 shrink-0 sm:w-auto min-h-12 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-surface-muted px-3 py-2 text-left text-xs hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
+                      "group grid disabled:cursor-not-allowed w-40 shrink-0 min-h-12 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-surface-muted px-3 py-2 text-left text-xs hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
                     )}
                   >
                     <span className="font-semibold text-ink [overflow-wrap:anywhere]">{p.name}{unit !== p.baseUnit ? ` · ${unit}` : ""}</span>
@@ -414,7 +418,7 @@ export function ProductShelf({
 
         {/* ── PRODUCT TILES GRID ── */}
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
-          {visibleProducts.map((product) => {
+          {visibleProducts.map((product, index) => {
             const unit = preferredSellingUnit(product, mode);
             const price = catalogSellingRate(product, unit, mode);
             const options = sellingUnits(product, mode);
@@ -427,11 +431,16 @@ export function ProductShelf({
               : `${formatQuantity(available)} ${product.baseUnit}`;
 
             return (
+              <Fragment key={product.id}>
+              {!defaultUnit && (index === 0 || sellingUnits(visibleProducts[index - 1], mode).length > 0) && <div className="col-span-full pt-3 pb-1">
+                <h3 className="text-sm font-medium text-ink">{t("Needs setup", "सेटअप आवश्यक")}</h3>
+                <p className="mt-1 text-xs text-ink-muted">{t("Choose a selling pack in Stock before adding these items to a bill.", "यी सामान बिलमा थप्नुअघि स्टकमा बिक्री प्याक राख्नुहोस्।")}</p>
+              </div>}
               <div
-                key={product.id}
+                data-product-card={product.id}
                 className={cn(
-                  "group relative flex min-w-0 flex-col justify-between rounded-2xl bg-surface-muted p-2.5 sm:p-3 transition-colors duration-150 select-none",
-                  !isOut && "hover:bg-brand-soft"
+                  "group relative flex min-w-0 flex-col justify-between rounded-xl border p-3 transition-colors duration-150 select-none",
+                  !defaultUnit ? "border-dashed border-control-border bg-surface" : isOut ? "border-border bg-surface-muted" : "border-transparent bg-surface-muted hover:border-brand/20 hover:bg-brand-soft"
                 )}
               >
                 {/* Top row: Category tag & stock status */}
@@ -441,8 +450,8 @@ export function ProductShelf({
                   </span>
 
                   {isOut ? (
-                    <span className="shrink-0 rounded-md bg-status-danger-bg px-1.5 text-xs font-semibold text-status-danger-text">
-                      {!defaultUnit ? t("Set pack", "प्याक राख्नुहोस्") : lang === "ne" ? "सकियो" : "Out"}
+                    defaultUnit && <span className="shrink-0 rounded-md bg-status-danger-bg px-1.5 text-xs font-medium text-status-danger-text">
+                      {available <= 0 ? t("Sold out", "सकियो") : t("Low stock", "कम स्टक")}
                     </span>
                   ) : isLowStock ? (
                     <span className="rounded-full bg-status-warning-bg text-status-warning-text px-1.5 py-0.5 text-xs font-bold">
@@ -466,7 +475,6 @@ export function ProductShelf({
                     <h4 className="font-heading text-sm font-semibold text-ink [overflow-wrap:anywhere] leading-snug">
                       {product.name}
                     </h4>
-                    {!defaultUnit && <Link href={`/inventory?search=${encodeURIComponent(product.name)}`} className="pointer-events-auto relative z-10 mt-1 inline-flex min-h-8 items-center text-xs font-semibold text-brand-ink hover:underline">{t("Set up a selling pack", "बिक्री प्याक राख्नुहोस्")}</Link>}
                     {options.length > 1 && (
                       <button
                         type="button"
@@ -485,29 +493,30 @@ export function ProductShelf({
                 </div>
 
                 {/* Bottom: Price & Quick Add Button */}
-                <div className="pointer-events-none flex flex-wrap items-end justify-between gap-1 pt-1">
+                <div className="pointer-events-none flex flex-wrap items-end justify-between gap-2 pt-1">
                   <div>
-                    {defaultUnit && <p className="text-sm font-semibold tabular-nums text-brand-ink">{formatNPR(price)} <span className="text-xs font-normal text-ink-muted">/ {unit}</span></p>}
+                    {defaultUnit ? <p className="text-base font-semibold tabular-nums leading-snug text-ink">{formatNPR(price)}<span className="block text-xs font-normal text-ink-muted">{t(`per ${unit}`, `प्रति ${unit}`)}</span></p> : <Link href={`/inventory?search=${encodeURIComponent(product.name)}`} className="pointer-events-auto relative z-10 inline-flex min-h-11 items-center text-xs font-medium text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring">{t("Set up selling pack", "बिक्री प्याक राख्नुहोस्")}</Link>}
                     <div className="mt-0.5 text-xs font-medium text-ink-muted">
                       {stockLabel} {t("left", "बाँकी")}
                     </div>
                   </div>
 
-                  <button
+                  {defaultUnit && <button
                     type="button"
                     disabled={isOut}
                     onClick={() => onAddToCart(product)}
-                    title={isOut ? t("Out of stock", "स्टक सकियो") : `Add 1 ${unit} to bill`}
+                    title={isOut ? t("Insufficient stock for this pack", "यो प्याकका लागि स्टक अपर्याप्त") : `Add 1 ${unit} to bill`}
                     aria-label={t(`Add one ${unit} of ${product.name}`, `${product.name} को एक ${unit} थप्नुहोस्`)}
                     className={cn(
-                      "pointer-events-auto flex size-8 items-center justify-center rounded-full outline-none transition-colors after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-brand focus-visible:after:ring-offset-2 focus-visible:after:ring-offset-surface disabled:pointer-events-none",
+                      "pointer-events-auto flex size-11 items-center justify-center rounded-full outline-none transition-colors after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-brand focus-visible:after:ring-offset-2 focus-visible:after:ring-offset-surface disabled:pointer-events-none",
                       isOut ? "bg-surface-muted text-ink-muted" : "bg-brand-soft text-brand-ink group-hover:bg-brand group-hover:text-brand-foreground"
                     )}
                   >
-                    <Plus className="size-4" aria-hidden="true" />
-                  </button>
+                    <Plus className="size-5" aria-hidden="true" />
+                  </button>}
                 </div>
               </div>
+              </Fragment>
             );
           })}
         </div>

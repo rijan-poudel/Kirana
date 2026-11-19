@@ -37,7 +37,7 @@ export function RowActionsMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         className={cn(
-          "flex h-8 w-8 coarse:h-11 coarse:w-11 items-center justify-center rounded-full border border-border bg-surface text-ink-muted transition-all hover:border-brand/40 hover:bg-surface-muted hover:text-ink active:scale-95 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex h-8 w-8 coarse:h-11 coarse:w-11 items-center justify-center rounded-full border border-border bg-surface text-ink-muted transition-colors hover:border-brand/40 hover:bg-surface-muted hover:text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring",
           className
         )}
         aria-label={label}

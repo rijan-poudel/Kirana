@@ -13,7 +13,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme="light"
       closeButton
       visibleToasts={1}
-      position="top-center"
+      position="bottom-right"
       duration={4000}
       richColors={false}
       swipeDirections={[]}
@@ -41,7 +41,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-bg": "var(--surface)",
           "--normal-text": "var(--ink)",
           "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
+          "--border-radius": "16px",
         } as React.CSSProperties
       }
       toastOptions={{

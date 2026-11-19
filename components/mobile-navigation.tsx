@@ -58,7 +58,7 @@ export function MobileNavigation({ pathname }: { pathname: string }) {
           <span className={indicatorClass}><Grid2X2 aria-hidden="true" className="size-6" strokeWidth={moreActive ? 2.3 : 1.8} /></span>
           <span className={cn(lang === "ne" ? "text-[13px] leading-4" : "text-xs leading-4", moreActive ? "font-semibold text-ink" : "font-medium")}>{t("More", "अरू")}</span>
         </DialogTrigger>
-        <DialogContent showCloseButton={false} className="mobile-navigation-sheet top-auto right-0 bottom-0 left-0 w-full max-w-none translate-x-0 translate-y-0 gap-0 rounded-none rounded-t-3xl p-0 max-h-[85dvh] sm:left-1/2 sm:max-w-lg sm:-translate-x-1/2 motion-safe:data-open:zoom-in-100 motion-safe:data-closed:zoom-out-100">
+        <DialogContent showCloseButton={false} className="mobile-navigation-sheet top-auto right-0 bottom-0 left-0 w-full max-w-none translate-x-0 translate-y-0 gap-0 rounded-none rounded-t-3xl p-0 max-h-[85dvh] sm:left-1/2 sm:max-w-lg sm:-translate-x-1/2  ">
           <div className="sticky top-0 z-10 flex items-start justify-between gap-3 bg-surface px-5 pt-5 pb-4">
             <DialogHeader className="min-w-0 flex-1 pr-0">
               <DialogTitle>{t("More", "अरू")}</DialogTitle>

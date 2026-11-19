@@ -11,6 +11,7 @@ import { PageProgress } from "@/components/page-progress";
 import { LanguageProvider } from "@/components/language";
 import PwaRegister from "@/components/pwa";
 import ShortcutHelp from "@/components/shortcut-help";
+import { getLang } from "@/lib/server-lang";
 
 // Shop identity and setup state belong to the running installation, not the
 // build machine. This also keeps error/offline pages from querying an
@@ -39,11 +40,11 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { profile, required } = await getShopSetup();
+  const [{ profile, required }, lang] = await Promise.all([getShopSetup(), getLang()]);
   return (
-    <html lang="en" className={`${jakarta.variable} ${devanagari.variable}`} suppressHydrationWarning>
+    <html lang={lang} className={`${jakarta.variable} ${devanagari.variable}`} suppressHydrationWarning>
       <body className="antialiased min-h-screen bg-canvas text-ink">
-          <LanguageProvider>
+          <LanguageProvider initialLang={lang}>
             <Suspense fallback={null}>
               <PageProgress />
             </Suspense>

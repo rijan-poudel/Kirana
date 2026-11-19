@@ -756,7 +756,7 @@ export default async function ReportsPage({
         <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
           <div className="rounded-lg border border-border px-3 py-2.5">
             <p className="text-xs text-muted-foreground">{t("Outstanding khata", "बाँकी उधारो")}</p>
-            <p className="mt-0.5 text-lg font-bold text-red-600">
+            <p className="mt-0.5 text-lg font-bold text-status-danger-text">
               <CountUpNpr value={outstandingTotal} />
             </p>
           </div>

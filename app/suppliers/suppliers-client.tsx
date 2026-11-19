@@ -4,9 +4,11 @@ import Link from "next/link";
 
 import { useBooksAction } from "@/components/use-books-action";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Banknote, History, Plus, Search, Truck, Wallet, X } from "lucide-react";
+import { Banknote, History, Plus, Truck, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ListSearch } from "@/components/list-search";
+import { CollectionSummary } from "@/components/collection-summary";
+import { Chip } from "@/components/ui/chip";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { SummaryDisclosure } from "@/components/summary-disclosure";
@@ -33,26 +35,34 @@ export default function SuppliersClient({
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const [displayLimit, setDisplayLimit] = useState(60);
-  const [filter, setFilter] = useState<"all" | "owed" | "settled">("all");
+  const [filter, setFilter] = useState<"all" | "owed" | "settled" | "advance">("all");
   const [formOpen, setFormOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [payId, setPayId] = useState<string | null>(null);
 
   useEffect(() => { setDisplayLimit(60); }, [query, filter]);
 
-  const owedCount = suppliers.filter((s) => s.balance > 0.01).length;
+  const { owedCount, settledCount, advanceCount, totalAdvance } = useMemo(() => {
+    let owedCount = 0, settledCount = 0, advanceCount = 0, totalAdvance = 0;
+    for (const supplier of suppliers) {
+      if (supplier.balance > 0.01) owedCount++;
+      else if (supplier.balance < -0.01) { advanceCount++; totalAdvance -= supplier.balance; }
+      else settledCount++;
+    }
+    return { owedCount, settledCount, advanceCount, totalAdvance };
+  }, [suppliers]);
+  const supplierSearch = useMemo(() => new Map(suppliers.map((supplier) => [supplier.id, [supplier.name, supplier.phone, supplier.address].join("\n").toLowerCase()])), [suppliers]);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
     return suppliers.filter((s) => {
-      if (term && !s.name.toLowerCase().includes(term) && !(s.phone ?? "").toLowerCase().includes(term) && !(s.address ?? "").toLowerCase().includes(term)) {
-        return false;
-      }
+      if (term && !supplierSearch.get(s.id)?.includes(term)) return false;
       if (filter === "owed" && s.balance <= 0.01) return false;
-      if (filter === "settled" && s.balance > 0.01) return false;
+      if (filter === "settled" && Math.abs(s.balance) > 0.01) return false;
+      if (filter === "advance" && s.balance >= -0.01) return false;
       return true;
     });
-  }, [suppliers, query, filter]);
+  }, [suppliers, query, filter, supplierSearch]);
 
   const visibleSuppliers = useMemo(() => filtered.slice(0, displayLimit), [filtered, displayLimit]);
   function clearFilters() { setQuery(""); setFilter("all"); searchRef.current?.focus({ preventScroll: true }); }
@@ -62,7 +72,7 @@ export default function SuppliersClient({
   const { t } = useLanguage();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title={t("Suppliers", "सप्लायरहरू")}
         subtitle={
@@ -91,15 +101,15 @@ export default function SuppliersClient({
             variant="warning"
           />
           <StatCard
-            label={t("Active Suppliers", "सक्रिय सप्लायरहरू")}
-            value={`${suppliers.length} Vendors`}
+            label={t("Registered suppliers", "दर्ता भएका सप्लायरहरू")}
+            value={suppliers.length}
             subtitle={t("Registered purchase partners", "दर्ता भएका बिक्रेता")}
             icon={Truck}
             variant="brand"
           />
           <StatCard
             label={t("Settled Accounts", "चुक्ता हिसाब")}
-            value={`${suppliers.length - owedCount} Vendors`}
+            value={settledCount}
             subtitle={t("Zero balance accounts", "कुनै रकम बाँकी नभएको")}
             icon={Banknote}
             variant="success"
@@ -107,51 +117,26 @@ export default function SuppliersClient({
         </div>
       </SummaryDisclosure>
 
-      {suppliers.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1">
-            <Search size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              ref={searchRef}
-              autoComplete="off"
-              spellCheck={false}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("Search name, phone or address…", "नाम, फोन वा ठेगाना खोज्नुहोस्…")}
-              aria-label={t("Search suppliers", "सप्लायर खोज्नुहोस्")}
-              className="pr-9 pl-10"
-            />
-            {query && (
-              <button
-                type="button"
-                aria-label={t("Clear search", "खोजी खाली गर्नुहोस्")}
-                onClick={() => { setQuery(""); searchRef.current?.focus(); }}
-                className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground"
-              >
-                <X size={16} />
-              </button>
-            )}
+      {suppliers.length > 0 && <>
+        <CollectionSummary label={t("Supplier balance overview", "सप्लायर हिसाब सारांश")} items={[
+          { label: t("You owe suppliers", "सप्लायरलाई तिर्न बाँकी"), value: formatNPR(totalOwed), tone: owedCount > 0 ? "warning" : "default", active: filter === "owed", onClick: () => { setQuery(""); setFilter("owed"); } },
+          { label: t("Paid in advance", "तिरेको अग्रिम"), value: formatNPR(totalAdvance), active: filter === "advance", onClick: () => { setQuery(""); setFilter("advance"); } },
+          { label: t("Settled accounts", "चुक्ता खाताहरू"), value: settledCount, active: filter === "settled", onClick: () => { setQuery(""); setFilter("settled"); } },
+        ]} />
+        <div className="surface-card space-y-3 p-3 sm:p-4">
+          <ListSearch inputRef={searchRef} value={query} onValueChange={setQuery} label={t("Search suppliers", "सप्लायर खोज्नुहोस्")} placeholder={t("Search name, phone or address", "नाम, फोन वा ठेगाना खोज्नुहोस्")} />
+          <div className="flex gap-1.5 overflow-x-auto">
+            <Chip pressed={filter === "all"} onClick={() => setFilter("all")}>{t("All", "सबै")} ({suppliers.length})</Chip>
+            <Chip pressed={filter === "owed"} onClick={() => setFilter("owed")}>{t("Owed", "बाँकी")} ({owedCount})</Chip>
+            <Chip pressed={filter === "advance"} onClick={() => setFilter("advance")}>{t("Advance", "अग्रिम")} ({advanceCount})</Chip>
+            <Chip pressed={filter === "settled"} onClick={() => setFilter("settled")}>{t("Settled", "चुक्ता")} ({settledCount})</Chip>
           </div>
-          <Button
-            variant={filter === "owed" ? "secondary" : "outline"}
-            onClick={() => setFilter((f) => (f === "owed" ? "all" : "owed"))}
-            aria-pressed={filter === "owed"}
-          >
-            {t("Owed", "बाँकी")} ({owedCount})
-          </Button>
-          <Button
-            variant={filter === "settled" ? "secondary" : "outline"}
-            onClick={() => setFilter((f) => (f === "settled" ? "all" : "settled"))}
-            aria-pressed={filter === "settled"}
-          >
-            {t("Settled", "चुक्ता")}
-          </Button>
         </div>
-      )}
-
-      {suppliers.length > 0 && <p role="status" className="text-sm text-ink-muted">
-        {t(`Showing ${visibleSuppliers.length} of ${filtered.length} suppliers`, `${filtered.length} मध्ये ${visibleSuppliers.length} सप्लायर`)}
-      </p>}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="status" className="text-sm text-ink-muted">{t(`Showing ${visibleSuppliers.length} of ${filtered.length} suppliers`, `${filtered.length} मध्ये ${visibleSuppliers.length} सप्लायर`)}</p>
+          {(query || filter !== "all") && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button>}
+        </div>
+      </>}
 
       {suppliers.length === 0 ? (
         <EmptyState
@@ -166,10 +151,10 @@ export default function SuppliersClient({
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<Truck size={26} />}
-          title={t("No supplier matches your search", "कुनै सप्लायर भेटिएन")}
+          title={query ? t("No supplier matches your search", "कुनै सप्लायर भेटिएन") : filter === "owed" ? t("No outstanding supplier balances", "सप्लायरलाई तिर्न बाँकी छैन") : filter === "advance" ? t("No supplier advances", "सप्लायरलाई अग्रिम छैन") : t("No settled supplier accounts", "चुक्ता सप्लायर खाता छैन")}
           description={t("Try another name, phone or address, or clear the filters.", "अर्को नाम, फोन वा ठेगाना खोज्नुहोस् वा फिल्टर हटाउनुहोस्।")}
           className="py-10"
-        ><Button variant="outline" onClick={clearFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button></EmptyState>
+         />
       ) : (
         <ul aria-label={t("Supplier accounts", "सप्लायर खाताहरू")} className="surface-card divide-y divide-border-subtle px-4">
           {visibleSuppliers.map((supplier) => (
@@ -190,7 +175,7 @@ export default function SuppliersClient({
                     {supplier.address && <span className="truncate">{supplier.address}</span>}
                     {supplier.lastPurchaseAt && (
                       <span className="flex items-center gap-1">
-                        <History size={11} /> last lot {formatDate(supplier.lastPurchaseAt)}
+                        <History size={11} aria-hidden="true" /> {t("Last purchase", "पछिल्लो खरिद")} {formatDate(supplier.lastPurchaseAt)}
                       </span>
                     )}
                   </span>
@@ -201,16 +186,16 @@ export default function SuppliersClient({
                     <p className="text-xs text-muted-foreground">{t("Purchased", "खरिद")} {formatNPR(supplier.totalBought)}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Link href={`/inventory?supplier=${encodeURIComponent(supplier.id)}`} className="inline-flex min-h-9 items-center rounded-xl border border-border px-3 text-xs font-medium hover:bg-surface-muted">{t("Products", "सामान")}</Link>
+                    <Link href={`/inventory?supplier=${encodeURIComponent(supplier.id)}`} className="inline-flex min-h-11 items-center rounded-xl border border-border px-3 text-xs font-medium hover:bg-surface-muted">{t("Products", "सामान")}</Link>
                     <BalanceBadge balance={supplier.balance} />
                     <Button
                       size="sm"
                       variant="outline"
                       onClick={() => setPayId(supplier.id)}
                       disabled={supplier.balance <= 0.01}
-                      title={supplier.balance <= 0.01 ? "Nothing owed to this supplier" : undefined}
+                      title={supplier.balance <= 0.01 ? t("Nothing owed to this supplier", "यो सप्लायरलाई तिर्न बाँकी छैन") : undefined}
                     >
-                      <Banknote /> Pay
+                      <Banknote /> {t("Pay", "भुक्तानी")}
                     </Button>
                   </div>
                 </div>

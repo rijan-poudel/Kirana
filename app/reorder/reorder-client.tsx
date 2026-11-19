@@ -480,7 +480,7 @@ export default function ReorderClient({
             return (
               <div
                 key={group.supplierId}
-                className="overflow-hidden rounded-[24px] border border-border bg-surface shadow-2xs transition-all hover:border-brand/30"
+                className="overflow-hidden rounded-[24px] border border-border bg-surface shadow-2xs transition-colors hover:border-brand/30"
               >
                 {viewMode === "by-supplier" && (
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-muted/40 p-4 sm:px-6">

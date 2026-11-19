@@ -95,7 +95,7 @@ test("phone tabs remain readable in Nepali and dark mode on a short screen", asy
   await page.addInitScript(() => localStorage.setItem("theme", "dark"));
   await page.goto("/inventory");
   await page.getByRole("button", { name: "Profile and quick settings", exact: true }).click();
-  await page.getByRole("button", { name: /Language/ }).click();
+  await page.getByRole("button", { name: "नेपाली भाषा", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "ne");
   await page.keyboard.press("Escape");
   const nav = page.getByRole("navigation", { name: "पसलको नेभिगेसन", exact: true });
