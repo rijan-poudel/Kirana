@@ -8,19 +8,93 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ${{ github.repository }}
+
 jobs:
+  verify:
+    name: Verify release workflows
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  prepare-release:
+    name: Prepare draft release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v5
+
+      - name: Verify release version
+        run: node scripts/check-release-version.mjs "$GITHUB_REF_NAME"
+
+      - name: Create or resume the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+            if [ "$draft" != "true" ]; then
+              echo "Refusing to replace an already published release. Push a new version tag."
+              exit 1
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Kirana POS $GITHUB_REF_NAME" --notes "Builds are being verified."
+          fi
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          ## Kirana POS ${{ github.ref_name }} — Stable v1
+
+          - Clearer wholesale billing, pack prices, held bills and interrupted-sale recovery.
+          - Improved stock, purchases, supplier accounts, customer payments and reports.
+          - Readable English and Nepali layouts across phones, tablets and desktop screens.
+          - Steady bill rows, floating notifications, keyboard controls and accessibility improvements.
+          - First-time shop setup, consistent backups and checks for upgrading existing installations.
+
+          Your existing shop database stays in the persistent app data folder. Save a full backup from **Shop settings → Backups** before upgrading.
+
+          ### 📥 Which file should I download?
+
+          | Your Computer / Laptop | Download Installer | Notes |
+          | :--- | :--- | :--- |
+          | 🍏 **Mac (Apple Silicon, including M5)** | **`Kirana-POS-${{ github.ref_name }}-macOS-AppleSilicon.dmg`** | All modern Macs (MacBook Air/Pro, iMac, Mac mini) |
+          | 🪟 **Windows PC / Laptop** | **`Kirana-POS-${{ github.ref_name }}-Windows-Setup.exe`** | Setup Wizard for Windows 10 & 11 (64-bit) |
+
+          ---
+
+          ### Updates from Kirana
+
+          If you already connected updates in Kirana, wait for **Restart to update**
+          in the profile menu. You can also check from **Shop settings → Updates**.
+
+          If you're on v1.0.4 or older, install this release once. Open **Shop settings → Updates**
+          and connect a fine-grained token with read-only Contents access to this repository.
+          Kirana stores the token encrypted on that device and downloads future releases in the background.
+
+          ### ⚡ macOS First-Time Setup (If Gatekeeper says "cannot verify"):
+          Apple blocks independent apps on first run. Open **Terminal** (`Cmd + Space` → Terminal), paste and press Enter:
+          ```bash
+          xattr -cr "/Applications/Kirana POS.app"
+          ```
+          Then launch **Kirana POS** from Applications!
+          NOTES
+          gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
+
   build-macos:
     name: Build macOS (Apple Silicon)
+    needs: [prepare-release, verify]
     runs-on: macos-latest
     env:
       DATABASE_URL: "file:./shop.db"
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: "npm"
@@ -61,27 +135,34 @@ jobs:
           candidate=$(find dist-packages -maxdepth 1 -name '*.dmg' -print -quit)
           GH_TOKEN= node scripts/test-packaged-update.mjs "$baseline" "$candidate" "${previous#v}" "${GITHUB_REF_NAME#v}"
 
-      - name: Upload macOS Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-arm64
-          path: dist-packages/*.dmg
-          retention-days: 1
-          compression-level: 0
-          if-no-files-found: error
+      - name: Upload macOS installer to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = "true"
+          mkdir -p release-dist
+          shopt -s nullglob
+          installers=(dist-packages/*.dmg)
+          test "${#installers[@]}" -eq 1
+          destination="release-dist/Kirana-POS-${GITHUB_REF_NAME}-macOS-AppleSilicon.dmg"
+          cp "${installers[0]}" "$destination"
+          test -s "$destination"
+          gh release upload "$GITHUB_REF_NAME" "$destination" --clobber
 
   build-windows:
     name: Build Windows (x64)
+    needs: [prepare-release, verify]
     runs-on: windows-latest
     env:
       DATABASE_URL: "file:./shop.db"
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: "npm"
@@ -116,87 +197,45 @@ jobs:
           candidate=$(find dist-packages -maxdepth 1 -name '*.exe' -print -quit)
           GH_TOKEN= node scripts/test-packaged-update.mjs "$baseline" "$candidate" "${previous#v}" "${GITHUB_REF_NAME#v}"
 
-      - name: Upload Windows Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-x64
-          path: dist-packages/*.exe
-          retention-days: 1
-          compression-level: 0
-          if-no-files-found: error
+      - name: Upload Windows installer to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = "true"
+          mkdir -p release-dist
+          shopt -s nullglob
+          installers=(dist-packages/*.exe)
+          test "${#installers[@]}" -eq 1
+          destination="release-dist/Kirana-POS-${GITHUB_REF_NAME}-Windows-Setup.exe"
+          cp "${installers[0]}" "$destination"
+          test -s "$destination"
+          gh release upload "$GITHUB_REF_NAME" "$destination" --clobber
 
   publish-release:
     name: Publish Release to GitHub
     needs: [build-macos, build-windows]
     runs-on: ubuntu-latest
 
+    env:
+      GH_TOKEN: ${{ github.token }}
+
     steps:
-      - name: Download all built artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: release-artifacts
-
-      - name: Flatten, Rename and Compute Checksums
+      - name: Download verified installers from the draft
         run: |
-          python3 -c '
-          import os, shutil
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = "true"
+          mkdir release-dist
+          gh release download "$GITHUB_REF_NAME" --pattern "Kirana-POS-${GITHUB_REF_NAME}-macOS-AppleSilicon.dmg" --dir release-dist
+          gh release download "$GITHUB_REF_NAME" --pattern "Kirana-POS-${GITHUB_REF_NAME}-Windows-Setup.exe" --dir release-dist
 
-          os.makedirs("release-dist", exist_ok=True)
-          ref_name = "${{ github.ref_name }}"
+      - name: Verify installers and upload checksums
+        working-directory: release-dist
+        run: |
+          test -s "Kirana-POS-${GITHUB_REF_NAME}-macOS-AppleSilicon.dmg"
+          test -s "Kirana-POS-${GITHUB_REF_NAME}-Windows-Setup.exe"
+          sha256sum "Kirana-POS-${GITHUB_REF_NAME}-macOS-AppleSilicon.dmg" "Kirana-POS-${GITHUB_REF_NAME}-Windows-Setup.exe" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" SHA256SUMS.txt --clobber
 
-          for root, _, files in os.walk("release-artifacts"):
-              for file in files:
-                  if file.endswith(".blockmap"):
-                      continue
-                  full_path = os.path.join(root, file)
-                  dest = None
-                  if "arm64" in file and file.endswith(".dmg"):
-                      dest = f"release-dist/Kirana-POS-{ref_name}-macOS-AppleSilicon.dmg"
-                  elif file.endswith(".exe"):
-                      dest = f"release-dist/Kirana-POS-{ref_name}-Windows-Setup.exe"
-
-                  if dest:
-                      print(f"Formatting artifact: {full_path} -> {dest}")
-                      shutil.copy2(full_path, dest)
-          '
-          cd release-dist
-          test -s "Kirana-POS-${{ github.ref_name }}-macOS-AppleSilicon.dmg"
-          test -s "Kirana-POS-${{ github.ref_name }}-Windows-Setup.exe"
-          sha256sum * > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: "Kirana POS ${{ github.ref_name }}"
-          body: |
-            ### 📥 Which file should I download?
-
-            | Your Computer / Laptop | Download Installer | Notes |
-            | :--- | :--- | :--- |
-            | 🍏 **Mac (Apple Silicon, including M5)** | **`Kirana-POS-${{ github.ref_name }}-macOS-AppleSilicon.dmg`** | All modern Macs (MacBook Air/Pro, iMac, Mac mini) |
-            | 🪟 **Windows PC / Laptop** | **`Kirana-POS-${{ github.ref_name }}-Windows-Setup.exe`** | Setup Wizard for Windows 10 & 11 (64-bit) |
-
-            ---
-
-            ### Updates from Kirana
-
-            If you already connected updates in Kirana, wait for **Restart to update**
-            in the profile menu. You can also check from **Shop settings → Updates**.
-
-            If you're on v1.0.4 or older, install this release once. Open **Shop settings → Updates**
-            and connect a fine-grained token with read-only Contents access to this repository.
-            Kirana stores the token encrypted on that device and downloads future releases in the background.
-
-            ### ⚡ macOS First-Time Setup (If Gatekeeper says "cannot verify"):
-            Apple blocks independent apps on first run. Open **Terminal** (`Cmd + Space` → Terminal), paste and press Enter:
-            ```bash
-            xattr -cr "/Applications/Kirana POS.app"
-            ```
-            Then launch **Kirana POS** from Applications!
-          files: |
-            release-dist/*.dmg
-            release-dist/*.exe
-            release-dist/SHA256SUMS.txt
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the complete release
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest

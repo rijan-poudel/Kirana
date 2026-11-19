@@ -10,6 +10,19 @@ Runs entirely on one computer. **No internet connection is ever needed** — all
 data lives in a single local SQLite file (`prisma/shop.db`). Phones on the same
 WiFi can use it too (see *Using from a phone* below).
 
+## Stable desktop release — v1.1.0
+
+Download installers from [GitHub Releases](https://github.com/rijan-poudel/Kirana/releases/latest):
+
+- **macOS, Apple Silicon (M-series):** `Kirana-POS-v1.1.0-macOS-AppleSilicon.dmg`. Open the disk image and drag **Kirana POS** to Applications. Intel Macs are not included in this release.
+- **Windows 10/11, 64-bit:** `Kirana-POS-v1.1.0-Windows-Setup.exe`. Run the setup wizard and launch **Kirana POS** from the desktop or Start menu.
+
+The desktop app includes its own runtime; Node.js is only needed for development. These installers are independently distributed; macOS is ad-hoc signed rather than Apple-notarized. Repository access is required while the GitHub project is private.
+
+Before upgrading, save a full backup from **Shop settings → Backups**. Existing installations keep their database in the persistent Kirana app data folder. Connected desktop installations can use **Shop settings → Updates**; otherwise, close Kirana and install the newer version over the existing app. The release includes `SHA256SUMS.txt` for checking downloaded installers.
+
+See [release notes](CHANGELOG.md) for the v1 improvements. A release stays a draft until the shop workflow checks and both packaged upgrade tests pass; installers and checksums are published together.
+
 ---
 
 ## Quick Start (first time)
