@@ -1,6 +1,8 @@
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const checks = [
@@ -13,8 +15,18 @@ const checks = [
 ];
 for (const check of checks) {
   console.log(`\nVerifying: ${check.name}\n`);
-  const env = check.name === "Shop workflows" ? { ...process.env, KIRANA_E2E_BUILD_READY: "1" } : process.env;
-  const result = spawnSync(process.execPath, check.args.map((arg, index) => index === 0 ? path.join(root, arg) : arg), { cwd: root, env, stdio: "inherit" });
+  // A fresh CI checkout has no shop schema. Test that condition explicitly,
+  // instead of letting an existing developer database hide prerender queries.
+  const buildData = check.name === "Production build" ? mkdtempSync(path.join(tmpdir(), "kirana-build-")) : null;
+  const env = buildData
+    ? { ...process.env, DATABASE_URL: `file:${path.join(buildData, "shop.db")}`, KIRANA_DATA_DIR: buildData }
+    : check.name === "Shop workflows" ? { ...process.env, KIRANA_E2E_BUILD_READY: "1" } : process.env;
+  let result;
+  try {
+    result = spawnSync(process.execPath, check.args.map((arg, index) => index === 0 ? path.join(root, arg) : arg), { cwd: root, env, stdio: "inherit" });
+  } finally {
+    if (buildData) rmSync(buildData, { recursive: true, force: true });
+  }
   if (result.error) console.error(result.error.message);
   if (result.status !== 0) process.exit(result.status ?? 1);
 }

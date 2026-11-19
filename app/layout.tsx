@@ -12,6 +12,11 @@ import { LanguageProvider } from "@/components/language";
 import PwaRegister from "@/components/pwa";
 import ShortcutHelp from "@/components/shortcut-help";
 
+// Shop identity and setup state belong to the running installation, not the
+// build machine. This also keeps error/offline pages from querying an
+// uninitialized database while Next prerenders a fresh checkout in CI.
+export const dynamic = "force-dynamic";
+
 const jakarta = localFont({ src: "./fonts/plus-jakarta-sans-latin-wght-normal.woff2", variable: "--font-plus-jakarta", weight: "200 800", adjustFontFallback: false });
 const devanagari = localFont({ src: "./fonts/noto-sans-devanagari-devanagari-wght-normal.woff2", variable: "--font-noto-devanagari", weight: "100 900", adjustFontFallback: false });
 
