@@ -3,6 +3,31 @@ import { CART_STORAGE_KEY } from "../lib/constants";
 
 test.use({ serviceWorkers: "block" });
 
+test("counter waits for bill recovery before accepting product actions", async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/_next/static/**/*.js", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  try {
+    await page.goto("/", { waitUntil: "commit" });
+    const workspace = page.locator("[data-counter-workspace]");
+    await expect(workspace).toHaveAttribute("inert", "");
+    await expect(workspace).toHaveAttribute("aria-busy", "true");
+    const add = page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true });
+    await add.focus();
+    await expect(add).not.toBeFocused();
+    release();
+    await expect(workspace).not.toHaveAttribute("inert");
+    await expect(workspace).toHaveAttribute("aria-busy", "false");
+    await page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true }).click();
+    await expect(page.getByRole("button", { name: /^Proceed to Payment/ })).toBeEnabled();
+  } finally {
+    release();
+  }
+});
+
 test("rapid additions keep current price details steady while fresh prices are checked", async ({ page }) => {
   await page.goto("/");
   const add = page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true });

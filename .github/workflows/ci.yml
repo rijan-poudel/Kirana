@@ -57,8 +57,26 @@ jobs:
           KIRANA_E2E_BUILD_READY: "1"
         run: npm run test:workflows
 
+      - name: Print browser failure context
+        if: failure()
+        continue-on-error: true
+        run: |
+          node --input-type=module <<'NODE'
+          import { existsSync, readdirSync, readFileSync } from "node:fs";
+          import path from "node:path";
+          if (existsSync("test-results")) {
+            const contexts = readdirSync("test-results", { recursive: true })
+              .filter((file) => file.endsWith("error-context.md")).slice(0, 5);
+            for (const file of contexts) {
+              console.log(`Failure context: ${file}`);
+              console.log(readFileSync(path.join("test-results", file), "utf8").split("\n").slice(0, 180).join("\n"));
+            }
+          }
+          NODE
+
       - name: Save browser failure diagnostics
         if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: workflow-failure-diagnostics
@@ -66,4 +84,4 @@ jobs:
             test-results/
             playwright-report/
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1

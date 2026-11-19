@@ -459,7 +459,7 @@ export default function CounterClient({
   }, [cart, mode, pinnedCustomerId, cartDiscount, checkoutOpen, counterDialogOpen, activeLineKey, updateQuantity, pricing.ready, pricing.error, availableStock, productsById, t]);
 
   return (
-    <div className="flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-2">
+    <div data-counter-workspace aria-busy={!cartHydrated} inert={!cartHydrated} className="flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-2">
       {/* Multi-tab Collision Alert */}
       {hasMultipleTabs && !tabAlertDismissed && (
         <div className="shrink-0 flex items-center justify-between gap-2 rounded-2xl border border-status-warning-border bg-status-warning-bg/60 px-3 py-1.5 text-xs font-semibold text-status-warning-text animate-in fade-in">
