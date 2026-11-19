@@ -397,7 +397,7 @@ export default function CounterClient({
   const activeLineKey = activeLine ? `${activeLine.productId}:${activeLine.unitName}` : null;
 
   useEffect(() => {
-    if (checkoutOpen || counterDialogOpen || !window.matchMedia("(min-width: 768px) and (pointer: fine)").matches) return;
+    if (!cartHydrated || checkoutOpen || counterDialogOpen || !window.matchMedia("(min-width: 768px) and (pointer: fine)").matches) return;
     const frame = requestAnimationFrame(() => {
       const active = document.activeElement;
       if (active === document.body || active?.id === "main-content" || active?.matches('a[href="/"]')) {
@@ -405,7 +405,7 @@ export default function CounterClient({
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [checkoutOpen, counterDialogOpen]);
+  }, [cartHydrated, checkoutOpen, counterDialogOpen]);
 
   // Keep shortcuts synchronized with the rendered payment readiness before
   // the browser can accept another key after a price response.
@@ -545,7 +545,7 @@ export default function CounterClient({
           )}
         >
           <ProductShelf
-            disabled={checkoutOpen}
+            disabled={checkoutOpen || !cartHydrated}
             products={products}
             quickIds={[...new Set([...recentIds, ...frequentIds])]}
             mode={mode}

@@ -235,6 +235,7 @@ export function ProductShelf({
               enterKeyHint="search"
               aria-label={lang === "ne" ? "सामान खोज्नुहोस्" : "Search products by name or barcode"}
               type="text"
+              disabled={disabled}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleSearchKeyDown}

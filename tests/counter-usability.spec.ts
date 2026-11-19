@@ -15,12 +15,16 @@ test("counter waits for bill recovery before accepting product actions", async (
     const workspace = page.locator("[data-counter-workspace]");
     await expect(workspace).toHaveAttribute("inert", "");
     await expect(workspace).toHaveAttribute("aria-busy", "true");
+    const search = page.getByRole("textbox", { name: "Search products by name or barcode" });
+    await expect(search).toBeDisabled();
     const add = page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true });
     await add.focus();
     await expect(add).not.toBeFocused();
     release();
     await expect(workspace).not.toHaveAttribute("inert");
     await expect(workspace).toHaveAttribute("aria-busy", "false");
+    await expect(search).toBeEnabled();
+    await expect(search).toBeFocused();
     await page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true }).click();
     await expect(page.getByRole("button", { name: /^Proceed to Payment/ })).toBeEnabled();
   } finally {
