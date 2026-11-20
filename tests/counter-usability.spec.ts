@@ -123,7 +123,7 @@ test("F2 uses the current bill as soon as payment becomes ready", async ({ page 
   // before a later passive effect has a chance to replace a stale listener.
   await page.evaluate(() => {
     const observer = new MutationObserver(() => {
-      const payment = Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.includes("Proceed to Payment"));
+      const payment = document.querySelector<HTMLButtonElement>('button[aria-label="Proceed to Payment"]');
       if (payment && !payment.disabled) {
         observer.disconnect();
         document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
@@ -183,6 +183,7 @@ for (const theme of ["light", "dark"] as const) {
       });
       expect(colors.background).toBe(colors.expected);
       await page.screenshot({ path: testInfo.outputPath(`hold-${theme}-${width}.png`) });
+      await page.getByRole("button", { name: /Held bills \(/ }).click();
       await page.getByTitle("Click to restore this bill", { exact: true }).first().click();
       await expect(notification).toContainText("Restored bill");
       if (width >= 768) {

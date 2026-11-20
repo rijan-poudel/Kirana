@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { InfoTip } from "@/components/ui/info-tip";
 
 /**
  * Standard Page Header (v2)
@@ -32,14 +33,10 @@ export function PageHeader({
             </span>
           )}
           <div className="min-w-0">
-            <h1 className="font-heading text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">
-              {title}
-            </h1>
-            {subtitle && (
-              <p className="mt-0.5 text-sm font-medium text-ink-muted">
-                {subtitle}
-              </p>
-            )}
+            <div className="flex items-center gap-2">
+              <h1 className="font-heading text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">{title}</h1>
+              {subtitle && <InfoTip label={`About ${title}`}>{subtitle}</InfoTip>}
+            </div>
           </div>
         </div>
         {actions && (

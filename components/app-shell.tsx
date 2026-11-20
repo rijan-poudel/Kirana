@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import type { KiranaDesktopAPI } from "@/electron/preload";
@@ -33,7 +33,6 @@ import {
 } from "lucide-react";
 import { useShopProfile } from "@/components/shop-profile";
 import { isScanSoundOn, setScanSound, subscribeScanSound } from "@/lib/scan-sound";
-import { getStoreCleanDate } from "@/lib/nepali-date";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import {
@@ -53,11 +52,13 @@ import {
 
 const ShiftDialog = dynamic(() => import("@/components/shifts/shift-dialog").then((module) => module.ShiftDialog));
 
+const PRIMARY_NAV_ITEMS = MAIN_NAV_ITEMS.slice(0, 3);
+
 const profileActionClass = "flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm text-ink transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring";
 
 function WorkflowMenu({ pathname }: { pathname: string }) {
   const { t } = useLanguage();
-  const active = !MAIN_NAV_ITEMS.some(item => isNavActive(item, pathname)) &&
+  const active = !PRIMARY_NAV_ITEMS.some(item => isNavActive(item, pathname)) &&
     WORKFLOW_GROUPS.some((group) => group.links.some((item) => item.href === pathname));
 
   return (
@@ -76,7 +77,7 @@ function WorkflowMenu({ pathname }: { pathname: string }) {
           <DropdownMenuGroup key={group.label}>
             {index > 0 && <DropdownMenuSeparator />}
             <DropdownMenuLabel>{t(group.label, group.labelNe)}</DropdownMenuLabel>
-            {group.links.filter(link => !MAIN_NAV_ITEMS.some(item => item.href === link.href)).map(({ href, label, labelNe, icon: Icon }) => (
+            {group.links.filter(link => !PRIMARY_NAV_ITEMS.some(item => item.href === link.href)).map(({ href, label, labelNe, icon: Icon }) => (
               <DropdownMenuItem
                 key={href}
                 render={<Link href={href} prefetch={false} aria-current={pathname === href ? "page" : undefined} />}
@@ -98,7 +99,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { lang, setLang, t } = useLanguage();
-  const [mounted, setMounted] = useState(false);
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const desktopUpdate = useDesktopUpdate(true);
@@ -106,15 +106,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const updateVisible = updateReady || desktopUpdate.status?.phase === "downloading" || desktopUpdate.status?.phase === "installing" ||
     desktopUpdate.status?.phase === "connection-required";
   const [scanSoundOn, setScanSoundOnState] = useState(true);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const cleanDate = useMemo(() => {
-    if (!mounted) return "";
-    return getStoreCleanDate(lang);
-  }, [mounted, lang]);
 
   // Scan-beep preference (shared with the counter's scanner via lib/scan-sound)
   useEffect(() => {
@@ -250,7 +241,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-30 w-full shrink-0 border-0 bg-canvas/95 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex w-full max-w-[1520px] min-w-0 items-center justify-between gap-3 px-3 py-2 sm:px-6 lg:px-8">
           {/* Shop identity */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Link
               href="/"
               prefetch={true}
@@ -264,14 +255,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="font-heading text-sm font-bold tracking-tight text-ink leading-tight truncate">
                 {shop.name}
               </span>
-              <span className="text-[11px] font-medium text-ink-muted leading-tight truncate">
-                {shop.address || t("Your shop", "तपाईंको पसल")}
-              </span>
             </div>
           </div>
 
           {/* Navigation and quick settings */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div id="held-bills-slot" className="flex shrink-0 items-center" />
             <Link href="/scan" prefetch={false} aria-label={t("Phone scanner", "फोन स्क्यानर")} title={t("Phone scanner", "फोन स्क्यानर")}
               aria-current={pathname === "/scan" ? "page" : undefined}
               className="grid size-11 place-items-center rounded-full text-ink-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-ink  lg:hidden">
@@ -279,7 +268,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
             {/* Desktop navigation */}
             <nav aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="hidden lg:flex items-center gap-0.5 min-w-0">
-              {MAIN_NAV_ITEMS.map((item) => {
+              {PRIMARY_NAV_ITEMS.map((item) => {
                 const active = isNavActive(item, pathname);
                 const Icon = item.icon;
                 return (
@@ -334,10 +323,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="w-[320px] max-w-[calc(100vw-24px)] max-h-[min(640px,var(--available-height))] overflow-y-auto overscroll-contain rounded-2xl border border-border bg-surface p-0 gap-0 shadow-lg text-ink outline-none"
               >
                 <div className="border-b border-border px-4 py-4">
-                  <p className="mb-1 text-xs text-ink-muted">{t("Your shop", "तपाईंको पसल")}</p>
                   <h2 className="truncate text-sm font-semibold text-ink">{shop.name}</h2>
-                  {shop.address && <p className="mt-0.5 truncate text-xs text-ink-muted">{shop.address}</p>}
-                  {mounted && cleanDate && <p className="mt-2 text-xs text-ink-muted">{cleanDate}</p>}
                 </div>
 
                 {updateVisible && (

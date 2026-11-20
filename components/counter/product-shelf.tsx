@@ -4,6 +4,7 @@ import Link from "next/link";
 import { canAddSellingUnit, catalogSellingRate, preferredSellingUnit, sellingUnits } from "@/lib/selling-units";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ChevronDown,
   Boxes,
   Camera,
   Flame,
@@ -24,7 +25,6 @@ import { Chip } from "@/components/ui/chip";
 import type { PriceMode, ProductCardData } from "@/lib/types";
 import { formatNPR, formatQuantity } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
-import { getCategoryTheme } from "@/lib/category-colors";
 import { playScanBeep } from "@/lib/scan-sound";
 import { pillControl } from "@/lib/pill-styles";
 import { cn } from "@/lib/utils";
@@ -168,14 +168,16 @@ export function ProductShelf({
     setDisplayLimit(80);
   }, [query, selectedCategory, mode]);
 
-  // Derive all unique categories present in the products catalog
+  const sellableProducts = useMemo(() => products.filter(product => sellingUnits(product, mode).length > 0), [products, mode]);
+
+  // Derive categories only from products that can be sold on this counter.
   const categories = useMemo(() => {
     const set = new Set<string>();
-    for (const p of products) {
+    for (const p of sellableProducts) {
       if (p.category) set.add(p.category);
     }
     return Array.from(set).sort();
-  }, [products]);
+  }, [sellableProducts]);
 
   const quickProducts = useMemo(() => {
     const eligible = products.filter((product) => product.stockQuantity > 0 && sellingUnits(product, mode).length > 0);
@@ -185,26 +187,19 @@ export function ProductShelf({
   }, [products, quickIds, mode]);
 
   // Normalize once per catalog update, rather than for every keystroke.
-  const searchIndex = useMemo(() => products.map((product) => ({
+  const searchIndex = useMemo(() => sellableProducts.map((product) => ({
     product,
     text: `${product.name}\n${product.category ?? ""}\n${product.barcode ?? ""}`.toLowerCase(),
-  })), [products]);
+  })), [sellableProducts]);
   const term = query.trim().toLowerCase();
   const catalogMatches = useMemo(() => term
     ? searchIndex.filter((entry) => entry.text.includes(term)).map((entry) => entry.product)
-    : products, [products, searchIndex, term]);
+    : sellableProducts, [sellableProducts, searchIndex, term]);
   const modeMatches = catalogMatches;
   const filteredProducts = useMemo(() => selectedCategory === "all" ? modeMatches :
     modeMatches.filter((product) => product.category === selectedCategory), [modeMatches, selectedCategory]);
 
-  const visibleProducts = useMemo(() => {
-    const ready: ProductCardData[] = [];
-    const needsSetup: ProductCardData[] = [];
-    for (const product of filteredProducts) {
-      (sellingUnits(product, mode).length > 0 ? ready : needsSetup).push(product);
-    }
-    return [...ready, ...needsSetup].slice(0, displayLimit);
-  }, [filteredProducts, displayLimit, mode]);
+  const visibleProducts = useMemo(() => filteredProducts.slice(0, displayLimit), [filteredProducts, displayLimit]);
 
   function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) {
@@ -253,7 +248,7 @@ export function ProductShelf({
                     : "Search or scan barcode"
               }
               className={cn(
-                "h-12 w-full rounded-xl border bg-surface-muted/50 pl-10 pr-24 text-base md:text-sm font-medium text-ink placeholder:text-ink-muted transition-colors outline-none focus:border-ring focus:bg-surface focus:ring-3 focus:ring-ring/20",
+                "h-11 w-full rounded-control border bg-surface-muted/50 pl-10 pr-24 text-base md:text-sm font-medium text-ink placeholder:text-ink-muted transition-colors outline-none focus:border-ring focus:bg-surface focus:ring-3 focus:ring-ring/20",
                 listening
                   ? "border-status-danger-text ring-4 ring-status-danger-text/20 bg-status-danger-bg/40 animate-pulse"
                   : scanFlash
@@ -266,7 +261,7 @@ export function ProductShelf({
                 <button
                   type="button"
                   onClick={clearSearch}
-                  className="flex size-9 coarse:size-11 items-center justify-center rounded-lg text-ink-muted hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
+                  className="flex size-9 coarse:size-11 items-center justify-center rounded-control text-ink-muted hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
                   aria-label="Clear search"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -276,7 +271,7 @@ export function ProductShelf({
                 type="button"
                 onClick={toggleVoiceSearch}
                 className={cn(
-                  "flex size-9 coarse:size-11 items-center justify-center rounded-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ring",
+                  "flex size-9 coarse:size-11 items-center justify-center rounded-control transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ring",
                   listening
                     ? "bg-status-danger-text text-white animate-pulse"
                     : "text-ink-muted hover:text-brand-ink hover:bg-surface"
@@ -326,6 +321,9 @@ export function ProductShelf({
                 {lang === "ne" ? "बिक्रीका काम" : "Sales tools"}
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem render={<Link href="/bills?record=1" prefetch={false} />} className="px-2 py-2">
+                  <Boxes /> {lang === "ne" ? "खरिद दर्ता" : "Record purchase"}
+                </DropdownMenuItem>
                 {onOpenRecentBills && (
                   <DropdownMenuItem onClick={onOpenRecentBills} className="px-2 py-2">
                     <ReceiptText /> {lang === "ne" ? "हालैका बिल र पुनः प्रिन्ट" : "Find or reprint a bill"}
@@ -354,14 +352,12 @@ export function ProductShelf({
             pressed={selectedCategory === "all"}
             onClick={() => setSelectedCategory("all")}
           >
-            {lang === "ne" ? "सबै" : "All"} ({products.length})
+            {lang === "ne" ? "सबै" : "All"}
           </Chip>
           {categories.map((cat) => {
-            const theme = getCategoryTheme(cat);
             const active = selectedCategory === cat;
             return (
               <Chip key={cat} pressed={active} onClick={() => setSelectedCategory(cat)}>
-                <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", active ? "bg-accent" : theme.dot)} />
                 <span>{cat}</span>
               </Chip>
             );
@@ -369,26 +365,16 @@ export function ProductShelf({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 px-1 text-xs text-ink-muted">
-        <p role="status" aria-live="polite" aria-atomic="true">
-          {filteredProducts.length} {t("products", "सामान")}
-          {selectedCategory !== "all" && ` · ${selectedCategory}`}
-        </p>
-        {(query || selectedCategory !== "all") ? (
-          <button type="button" className="min-h-8 px-2 font-semibold text-brand-ink hover:underline " onClick={() => { setSelectedCategory("all"); clearSearch(); }}>
-            {t("Reset filters", "फिल्टर हटाउनुहोस्")}
-          </button>
-        ) : <span>{t("Tap to add one full pack", "बिलमा थप्न सामान थिच्नुहोस्")}</span>}
-      </div>
+      {(query || selectedCategory !== "all") && <div className="flex justify-end"><button type="button" className="min-h-8 px-2 text-sm font-semibold text-brand-ink hover:underline" onClick={() => { setSelectedCategory("all"); clearSearch(); }}>{t("Reset filters", "फिल्टर हटाउनुहोस्")}</button></div>}
       {/* ── INDEPENDENT SCROLLABLE ITEM GRID CONTAINER ── */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 space-y-3 scrollbar-thin [scrollbar-gutter:stable]">
         {/* ── TOP-SELLERS / QUICK-ITEMS ROW (Pinned when active) ── */}
         {quickProducts.length > 0 && !query && selectedCategory === "all" && (
-          <div className="shrink-0 pb-2">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-ink-muted px-1 mb-1.5">
+          <details className="shrink-0 pb-2">
+            <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg text-xs font-medium text-ink-muted px-1 mb-1.5 hover:text-ink focus-visible:outline-2 focus-visible:outline-ring">
               <Flame className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-              <span>{lang === "ne" ? "हालै र धेरै बिक्री भएका सामान" : "Recent & frequent"}</span>
-            </div>
+              <span>{lang === "ne" ? "हालै र धेरै बिक्री भएका सामान" : "Recent & frequent"}</span><ChevronDown className="size-3" aria-hidden="true" />
+            </summary>
             <div className="flex gap-2 overflow-x-auto pb-1">
               {quickProducts.map((p) => {
                 const unit = preferredSellingUnit(p, mode);
@@ -401,7 +387,7 @@ export function ProductShelf({
                     disabled={!quickUnit || !canAddSellingUnit(availableStock.get(p.id) ?? p.stockQuantity, quickUnit)}
                     onClick={() => onAddToCart(p)}
                     className={cn(
-                      "group grid disabled:cursor-not-allowed w-40 shrink-0 min-h-12 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-surface-muted px-3 py-2 text-left text-xs hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
+                      "group grid disabled:cursor-not-allowed w-40 shrink-0 min-h-12 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-control bg-surface-muted px-3 py-2 text-left text-xs hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
                     )}
                   >
                     <span className="font-semibold text-ink [overflow-wrap:anywhere]">{p.name}{unit !== p.baseUnit ? ` · ${unit}` : ""}</span>
@@ -413,7 +399,7 @@ export function ProductShelf({
                 );
               })}
             </div>
-          </div>
+          </details>
         )}
 
         {/* ── PRODUCT TILES GRID ── */}
@@ -432,22 +418,16 @@ export function ProductShelf({
 
             return (
               <Fragment key={product.id}>
-              {!defaultUnit && (index === 0 || sellingUnits(visibleProducts[index - 1], mode).length > 0) && <div className="col-span-full pt-3 pb-1">
-                <h3 className="text-sm font-medium text-ink">{t("Needs setup", "सेटअप आवश्यक")}</h3>
-                <p className="mt-1 text-xs text-ink-muted">{t("Choose a selling pack in Stock before adding these items to a bill.", "यी सामान बिलमा थप्नुअघि स्टकमा बिक्री प्याक राख्नुहोस्।")}</p>
-              </div>}
               <div
                 data-product-card={product.id}
                 className={cn(
-                  "group relative flex min-w-0 flex-col justify-between rounded-xl border p-3 transition-colors duration-150 select-none",
-                  !defaultUnit ? "border-dashed border-control-border bg-surface" : isOut ? "border-border bg-surface-muted" : "border-transparent bg-surface-muted hover:border-brand/20 hover:bg-brand-soft"
+                  "group relative flex min-w-0 flex-col justify-between rounded-card border p-3 transition-colors duration-150 select-none",
+                  !defaultUnit ? "border-dashed border-control-border bg-surface-muted" : isOut ? "border-border bg-surface-muted" : "border-border bg-surface-muted shadow-xs hover:border-control-border hover:bg-brand-soft"
                 )}
               >
                 {/* Top row: Category tag & stock status */}
                 <div className="pointer-events-none flex items-start justify-between gap-2">
-                  <span className="min-w-0 truncate text-xs font-medium text-ink-muted">
-                    {product.category || "General"}
-                  </span>
+
 
                   {isOut ? (
                     defaultUnit && <span className="shrink-0 rounded-md bg-status-danger-bg px-1.5 text-xs font-medium text-status-danger-text">
@@ -461,7 +441,7 @@ export function ProductShelf({
                 </div>
 
                 {/* Middle: Product Name & Packs (with thumbnail if present) */}
-                <div className="pointer-events-none my-2 flex items-start gap-2.5 min-h-[44px]">
+                <div className="pointer-events-none mb-4 flex items-start gap-2.5 min-h-10">
                   {product.imageUrl ? (
                     <img
                       loading="lazy"
@@ -475,28 +455,15 @@ export function ProductShelf({
                     <h4 className="font-heading text-sm font-semibold text-ink [overflow-wrap:anywhere] leading-snug">
                       {product.name}
                     </h4>
-                    {options.length > 1 && (
-                      <button
-                        type="button"
-                        className="pointer-events-auto relative z-10 mt-1 inline-flex min-h-8 coarse:min-h-11 items-center gap-1 rounded border border-border px-1.5 text-xs font-medium text-ink hover:bg-surface-muted"
-                        aria-label={t(`Choose a selling unit for ${product.name}`, `${product.name} को बिक्री एकाइ छान्नुहोस्`)}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setPackProductId(product.id);
-                        }}
-                      >
-                        <Boxes size={13} />
-                        {t("Choose unit", "एकाइ छान्नुहोस्")}
-                      </button>
-                    )}
+
                   </div>
                 </div>
 
                 {/* Bottom: Price & Quick Add Button */}
                 <div className="pointer-events-none flex flex-wrap items-end justify-between gap-2 pt-1">
                   <div>
-                    {defaultUnit ? <p className="text-base font-semibold tabular-nums leading-snug text-ink">{formatNPR(price)}<span className="block text-xs font-normal text-ink-muted">{t(`per ${unit}`, `प्रति ${unit}`)}</span></p> : <Link href={`/inventory?search=${encodeURIComponent(product.name)}`} className="pointer-events-auto relative z-10 inline-flex min-h-11 items-center text-xs font-medium text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring">{t("Set up selling pack", "बिक्री प्याक राख्नुहोस्")}</Link>}
-                    <div className="mt-0.5 text-xs font-medium text-ink-muted">
+                    {defaultUnit ? <p className="text-base font-semibold tabular-nums leading-snug text-ink">{formatNPR(price)}{options.length > 1 ? <button type="button" className="pointer-events-auto relative z-10 mt-1 flex min-h-8 items-center gap-1 rounded-control text-xs font-normal text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-ring" aria-label={t(`Choose a selling unit for ${product.name}`, `${product.name} को बिक्री एकाइ छान्नुहोस्`)} onClick={(event) => { event.stopPropagation(); setPackProductId(product.id); }}>{t(`per ${unit}`, `प्रति ${unit}`)}<ChevronDown className="size-3" aria-hidden="true" /></button> : <span className="block text-xs font-normal text-ink-muted">{t(`per ${unit}`, `प्रति ${unit}`)}</span>}</p> : <Link href={`/inventory?search=${encodeURIComponent(product.name)}`} className="pointer-events-auto relative z-10 inline-flex min-h-11 items-center text-xs font-medium text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring">{t("Set up selling pack", "बिक्री प्याक राख्नुहोस्")}</Link>}
+                    <div className="sr-only">
                       {stockLabel} {t("left", "बाँकी")}
                     </div>
                   </div>
@@ -505,14 +472,14 @@ export function ProductShelf({
                     type="button"
                     disabled={isOut}
                     onClick={() => onAddToCart(product)}
+                    data-card-action
                     title={isOut ? t("Insufficient stock for this pack", "यो प्याकका लागि स्टक अपर्याप्त") : `Add 1 ${unit} to bill`}
                     aria-label={t(`Add one ${unit} of ${product.name}`, `${product.name} को एक ${unit} थप्नुहोस्`)}
                     className={cn(
-                      "pointer-events-auto flex size-11 items-center justify-center rounded-full outline-none transition-colors after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-brand focus-visible:after:ring-offset-2 focus-visible:after:ring-offset-surface disabled:pointer-events-none",
-                      isOut ? "bg-surface-muted text-ink-muted" : "bg-brand-soft text-brand-ink group-hover:bg-brand group-hover:text-brand-foreground"
+                      "pointer-events-auto absolute inset-0 z-[1] rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none"
                     )}
                   >
-                    <Plus className="size-5" aria-hidden="true" />
+                    <Plus className="sr-only" aria-hidden="true" />
                   </button>}
                 </div>
               </div>
@@ -543,7 +510,7 @@ export function ProductShelf({
                       key={unit.name}
                       variant="outline"
                       disabled={!canAdd}
-                      className="h-auto min-h-14 justify-between gap-3 rounded-xl px-3 py-2 text-left whitespace-normal"
+                      className="h-auto min-h-14 justify-between gap-3 rounded-control px-3 py-2 text-left whitespace-normal"
                       onClick={() => { if (onAddToCart(packProduct, unit.name)) setPackProductId(null); }}
                     >
                       <span className="min-w-0 break-words">
@@ -567,7 +534,7 @@ export function ProductShelf({
             <Button
               variant="outline"
               onClick={() => setDisplayLimit((prev) => prev + 80)}
-              className="rounded-full border-border bg-surface text-ink hover:bg-surface-muted px-6 text-xs font-bold shadow-2xs cursor-pointer"
+              className="rounded-control border-border bg-surface text-ink hover:bg-surface-muted px-6 text-xs font-bold shadow-2xs cursor-pointer"
             >
               {lang === "ne"
                 ? `थप सामान देखाउनुहोस् (${filteredProducts.length - displayLimit} बाँकी)`
@@ -577,7 +544,7 @@ export function ProductShelf({
         )}
 
         {filteredProducts.length === 0 && (
-          <div className="rounded-[22px] border border-dashed border-border bg-surface p-8 text-center my-4">
+          <div className="rounded-panel border border-dashed border-border bg-surface p-8 text-center my-4">
             <p className="text-base font-bold text-ink">
               {lang === "ne" ? "कुनै सामान भेटिएन" : "No products found"}
             </p>
@@ -597,7 +564,7 @@ export function ProductShelf({
               <div className="mt-4 flex justify-center">
                 <Button
                   onClick={() => onOpenQuickAdd(query)}
-                  className="rounded-full bg-brand text-brand-foreground shadow-xs hover:bg-brand/90 px-5 text-xs font-bold"
+                  className="rounded-control bg-brand text-brand-foreground shadow-xs hover:bg-brand/90 px-5 text-xs font-bold"
                 >
                   <Plus className="h-4 w-4 mr-1" />
                   <span>

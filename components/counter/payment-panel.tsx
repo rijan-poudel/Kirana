@@ -559,7 +559,7 @@ export function PaymentPanel({
   if (!isOpen) return null;
   if (pendingCheckout) {
     return (
-      <section className="flex h-full min-h-56 flex-col items-start justify-center gap-3 rounded-[22px] border border-border bg-surface p-5">
+      <section className="flex h-full min-h-56 flex-col items-start justify-center gap-3 rounded-panel border border-border bg-surface p-5">
         <h2 className="font-heading text-xl font-bold">{t("Confirm this sale", "यो बिक्री पुष्टि गर्नुहोस्")}</h2>
         <p className="text-sm text-ink-muted">
           {t("The last reply was interrupted. Check whether this bill was saved before starting another.", "बिक्रीको जवाफ रोकियो। अर्को बिल सुरु गर्नुअघि यो बिल सुरक्षित भयो कि जाँच्नुहोस्।")}

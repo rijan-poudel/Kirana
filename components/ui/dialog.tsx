@@ -31,7 +31,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-ink/30 duration-150 backdrop-blur-xs motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-ink/40 duration-150 backdrop-blur-sm motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0",
         className
       )}
       {...props}
@@ -60,7 +60,7 @@ function DialogContent({
         data-glance={glance === "workspace" ? "workspace" : undefined}
         data-expanded={expanded || undefined}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[28px] border border-border bg-surface p-6 text-sm text-ink shadow-2xl outline-none duration-150 sm:max-w-md motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-panel border border-brand/20 bg-surface p-6 text-sm text-ink shadow-[0_24px_80px_rgba(14,40,23,0.28)] outline-none duration-150 sm:max-w-md motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0",
           className,
           glance && "transition-none",
           glance === "workspace"
@@ -82,7 +82,7 @@ function DialogContent({
               render={
                 <Button
                   variant="ghost"
-                  className={cn("rounded-full", glance && "pointer-events-auto bg-surface shadow-xs")}
+                  className={cn("rounded-control bg-brand-soft text-brand hover:bg-accent", glance && "pointer-events-auto bg-surface shadow-xs")}
                   size="icon"
                 />
               }
@@ -102,7 +102,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-1.5 pr-20", className)}
+      className={cn("flex flex-col gap-2 border-b border-brand/15 pb-4 pr-20", className)}
       {...props}
     />
   )
@@ -121,7 +121,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-6 -mb-6 mt-2 flex flex-col-reverse gap-2 rounded-b-[28px] border-t border-border/60 bg-surface-muted/40 p-4 sm:flex-row sm:justify-end",
+        "-mx-6 -mb-6 mt-2 flex flex-col-reverse gap-2 rounded-b-panel border-t border-border bg-surface-muted p-4 sm:flex-row sm:justify-end",
         className
       )}
       {...props}
@@ -141,7 +141,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading text-xl leading-snug font-bold text-ink",
+        "font-heading text-xl leading-snug font-semibold text-brand",
         className
       )}
       {...props}
@@ -157,7 +157,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-xs font-medium text-ink-muted *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-ink",
+        "text-sm font-normal leading-relaxed text-ink-muted *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-ink",
         className
       )}
       {...props}

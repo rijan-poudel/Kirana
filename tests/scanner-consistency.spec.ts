@@ -240,7 +240,8 @@ for (const theme of ["light"] as const) {
     await expect(
       scanner.getByRole("button", { name: "Expand scanner", exact: true }),
     ).toBeVisible();
-    await expect(scanner).toContainText("Camera unavailable");
+    expect((await scanner.boundingBox())!.width).toBeLessThanOrEqual(50);
+    await expect(scanner.getByRole("textbox")).toHaveCount(0);
     const matches = await scanner.evaluate((node) => {
       const probe = document.createElement("div");
       probe.style.backgroundColor = getComputedStyle(

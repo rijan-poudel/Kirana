@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Camera, CameraOff, CheckCircle2, Flashlight, FlashlightOff, Loader2, Maximize2, Minimize2, Pause, ScanBarcode, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -83,6 +83,8 @@ export default function ScanDialog({
   // The camera runs when the modal is open, or (inline) when the card is shown
   // and the shopkeeper has switched the scanner on.
   const camOn = open && (inline ? active : true);
+  const regionId = useId();
+  const [attempt, setAttempt] = useState(0);
 
   // Stable per-mount: is the camera API reachable at all, and which engine?
   const { secure, engine } = useCameraSupport();
@@ -91,7 +93,6 @@ export default function ScanDialog({
   const [error, setError] = useState<string | null>(null);
   const [torchOn, setTorchOn] = useState(false);
   const [hasTorch, setHasTorch] = useState(false);
-  const [isFrontCamera, setIsFrontCamera] = useState(false);
   const [addedCount, setAddedCount] = useState(0);
   const [justAdded, setJustAdded] = useState<string | null>(null);
   const [manualCode, setManualCode] = useState("");
@@ -204,13 +205,7 @@ export default function ScanDialog({
     setError(
       secure
         ? null
-        : [
-            t("The camera is hidden by the browser on http:// addresses.", "http:// ठेगानामा ब्राउजरले क्यामेरा लुकाउँछ।"),
-            "",
-            t("Fix: on the shop computer run  npm run phone  and open the https://…:3443", "समाधान: सपिङ कम्प्युटरमा  npm run phone  चलाउनुहोस् र https://…:3443 खोल्नुहोस्"),
-            t("address it prints (accept the one-time certificate warning).", "(एकपटकको सर्टिफिकेट चेतावनी स्वीकार गर्नुहोस्।)"),
-            t("Billing keeps working on the http:// address — only the camera needs https.", "http:// मा बिलिङ चल्छ — क्यामेरालाई मात्र https चाहिन्छ।"),
-          ].join("\n"),
+        : t("Camera access needs HTTPS. Open Phone setup in Settings, or type a barcode below.", "क्यामेराका लागि HTTPS चाहिन्छ। सेटिङमा फोन सेटअप खोल्नुहोस् वा तल बारकोड लेख्नुहोस्।"),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camOn, secure]);
@@ -240,6 +235,23 @@ export default function ScanDialog({
     if (!camOn || !secure || !engine) return;
     let cancelled = false;
     let stopFallback: (() => void) | undefined;
+    setStatus("starting");
+    setError(null);
+    const deadline = window.setTimeout(() => {
+      cancelled = true;
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      stopFallback?.();
+      setStatus("error");
+      setError("Camera did not respond. Check camera permission, then try again or type a barcode.");
+    }, 15000);
+    async function waitForPreview() {
+      for (let tries = 0; tries < 75 && !cancelled; tries++) {
+        if (engine === "native" ? videoRef.current : document.getElementById(regionId)) return;
+        await new Promise(resolve => setTimeout(resolve, 40));
+      }
+      throw new Error("Camera preview is unavailable");
+    }
 
     function handleDetection(code: string) {
       missCountRef.current = 0;
@@ -269,6 +281,8 @@ export default function ScanDialog({
 
     (async () => {
       try {
+        await waitForPreview();
+        if (cancelled) return;
         if (engine === "native") {
           const stream = await navigator.mediaDevices.getUserMedia({
             video: {
@@ -284,16 +298,15 @@ export default function ScanDialog({
           }
           streamRef.current = stream;
           const video = videoRef.current;
-          if (!video) return;
+          if (!video) { stream.getTracks().forEach(track => track.stop()); throw new Error("Camera preview is unavailable"); }
           video.srcObject = stream;
-          await video.play().catch(() => {});
+          await video.play();
+          if (cancelled) return;
 
           const track = stream.getVideoTracks()[0];
           torchTrackRef.current = track;
           const capabilities = track.getCapabilities?.() as { torch?: boolean } | undefined;
           if (capabilities?.torch) setHasTorch(true);
-          const settings = track.getSettings?.() as { facingMode?: string } | undefined;
-          setIsFrontCamera(settings?.facingMode === "user");
 
           let formats = PREFERRED_FORMATS;
           try {
@@ -305,10 +318,12 @@ export default function ScanDialog({
           } catch {
             // Format probing is optional — the defaults cover real barcodes.
           }
+          if (cancelled) return;
           const detector = new (window as unknown as { BarcodeDetector: BarcodeDetectorCtor }).BarcodeDetector({
             formats,
           });
 
+          window.clearTimeout(deadline);
           setStatus("scanning");
 
           // Frame-synced decode loop. requestAnimationFrame keeps decode cadence
@@ -344,12 +359,12 @@ export default function ScanDialog({
         } else {
           const { Html5Qrcode } = await import("html5-qrcode");
           if (cancelled) return;
-          const scanner = new Html5Qrcode("scan-region", { verbose: false });
+          const scanner = new Html5Qrcode(regionId, { verbose: false });
           const start = scanner.start(
             { facingMode: "environment" },
             // No qrbox on purpose: the WHOLE frame decodes, so a barcode
             // anywhere in view is read — no more "it only scans the middle".
-            { fps: 12 },
+            { fps: 12, disableFlip: true },
             (decodedText) => {
               if (!cancelled) handleDetection(decodedText);
             },
@@ -360,10 +375,15 @@ export default function ScanDialog({
           stopFallback = () => { void start.then(() => scanner.stop()).then(() => scanner.clear()).catch(() => {}); };
           await start;
           if (cancelled) return;
+          window.clearTimeout(deadline);
           setStatus("scanning");
         }
       } catch (err) {
         if (cancelled) return;
+        window.clearTimeout(deadline);
+        streamRef.current?.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
+        stopFallback?.();
         setStatus("error");
         const name = err instanceof DOMException ? err.name : "";
         if (name === "NotAllowedError" || /permission/i.test(String(err))) {
@@ -382,6 +402,7 @@ export default function ScanDialog({
 
     return () => {
       cancelled = true;
+      window.clearTimeout(deadline);
       noteFrame(null);
       if (rafRef.current) {
         cancelAnimationFrame(rafRef.current);
@@ -393,7 +414,7 @@ export default function ScanDialog({
       streamRef.current = null;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [camOn, secure, engine, acceptCode, noteFrame]);
+  }, [camOn, secure, engine, acceptCode, noteFrame, regionId, attempt]);
 
   async function toggleTorch() {
     const track = torchTrackRef.current;
@@ -482,7 +503,7 @@ export default function ScanDialog({
   const view = (
     <div
       className={cn(
-        "relative overflow-hidden rounded-lg bg-surface-muted",
+        "camera-preview relative overflow-hidden rounded-lg bg-surface-muted",
         camOn && status === "scanning" && "ring-2 ring-brand/70",
       )}
     >
@@ -492,12 +513,12 @@ export default function ScanDialog({
           playsInline
           muted
           autoPlay
-          className={cn("aspect-[4/3] w-full object-cover", isFrontCamera && "-scale-x-100", justAdded && "ring-4 ring-inset ring-green-400")}
+          className={cn("aspect-[4/3] w-full object-cover", justAdded && "ring-4 ring-inset ring-brand")}
         />
       ) : (
         <div
-          id="scan-region"
-          className={cn("min-h-[200px] w-full [&_video]:w-full", isFrontCamera && "[&_video]:-scale-x-100", justAdded && "ring-4 ring-inset ring-green-400")}
+          id={regionId}
+          className={cn("min-h-[200px] w-full [&_video]:w-full", justAdded && "ring-4 ring-inset ring-brand")}
         />
       )}
 
@@ -518,7 +539,8 @@ export default function ScanDialog({
       {camOn && status === "error" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center bg-surface-muted text-ink-muted">
           <CameraOff className="opacity-70" />
-          <p className="whitespace-pre-line text-xs leading-relaxed">{error}</p>
+          <p role="alert" className="text-sm leading-relaxed">{error}</p>
+          {secure && <Button type="button" variant="secondary" size="sm" onClick={() => setAttempt(value => value + 1)}>Try camera again</Button>}
           {engine && !secure && (
             <Button
               type="button"
@@ -611,7 +633,8 @@ export default function ScanDialog({
             <div className="flex flex-col gap-3">
               <div className="flex flex-col items-center gap-2 rounded-lg bg-muted p-6 text-center text-muted-foreground">
                 <CameraOff className="text-muted-foreground/70" />
-                <p className="whitespace-pre-line text-sm leading-relaxed">{error}</p>
+                <p role="alert" className="text-sm leading-relaxed">{error}</p>
+                {secure && <Button type="button" variant="secondary" onClick={() => setAttempt(value => value + 1)}>Try camera again</Button>}
                 {engine && !secure && (
                   <Button
                     type="button"
@@ -647,123 +670,6 @@ export default function ScanDialog({
     ? ({ left: cardPos.x, top: cardPos.y, right: "auto", bottom: "auto" } as const)
     : undefined;
 
-  // Minimal PiP mode: small floating camera box without cluttering text/forms
-  if (minimized) {
-    return (
-      <div
-        ref={cardRef}
-        role="dialog"
-        aria-label="Barcode scanner"
-        style={style}
-        className={cn(
-          "fixed z-50 flex w-44 sm:w-48 flex-col overflow-hidden rounded-2xl border-2 bg-surface text-ink shadow-xl transition-shadow",
-          camOn && status === "scanning"
-            ? "border-status-success-border ring-2 ring-status-success-border"
-            : "border-border",
-          !cardPos && "bottom-20 right-4 xl:bottom-6 xl:right-6",
-        )}
-      >
-        {/* Minimal header bar: acts as drag handle */}
-        <div
-          onPointerDown={startDrag}
-          onPointerMove={onDragMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-          className="flex touch-none items-center justify-between border-b border-border bg-surface px-2.5 py-1 select-none cursor-grab active:cursor-grabbing backdrop-blur-md"
-        >
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className={cn("size-2 shrink-0 rounded-full", camOn && status === "scanning" ? "animate-pulse bg-status-success-text" : "bg-ink-muted")} />
-            <ScanBarcode size={13} className="text-status-success-text shrink-0" />
-            <span className="text-xs font-bold text-ink truncate">{t("Scan", "स्क्यान")}</span>
-          </div>
-          <div className="flex items-center gap-0.5 shrink-0">
-            {camOn && hasTorch && (
-              <button
-                type="button"
-                aria-label={torchOn ? "Turn torch off" : "Turn torch on"}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={toggleTorch}
-                className="flex h-6 w-6 sm:h-5 sm:w-5 coarse:min-h-8 coarse:min-w-8 items-center justify-center rounded text-ink-muted hover:text-status-warning-text cursor-pointer"
-              >
-                {torchOn ? <FlashlightOff size={12} /> : <Flashlight size={12} />}
-              </button>
-            )}
-            <button
-              type="button"
-              aria-label="Expand scanner"
-              title="Expand scanner"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => toggleMinimized(false)}
-              className="flex h-6 w-6 sm:h-5 sm:w-5 coarse:min-h-8 coarse:min-w-8 items-center justify-center rounded text-ink-muted hover:text-ink cursor-pointer"
-            >
-              <Maximize2 size={12} />
-            </button>
-            <button
-              type="button"
-              aria-label="Close scanner"
-              title="Close scanner"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={done}
-              className="flex h-6 w-6 sm:h-5 sm:w-5 coarse:min-h-8 coarse:min-w-8 items-center justify-center rounded text-ink-muted hover:text-status-danger-text cursor-pointer"
-            >
-              <X size={13} />
-            </button>
-          </div>
-        </div>
-
-        {/* Minimal Camera Video — completely clean without any blocking text */}
-        <div
-          onPointerDown={startDrag}
-          onPointerMove={onDragMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-          className="relative overflow-hidden bg-black aspect-[4/3] w-full cursor-grab active:cursor-grabbing touch-none"
-        >
-          {engine === "native" ? (
-            <video
-              ref={setVideoRef}
-              playsInline
-              muted
-              autoPlay
-              className={cn("h-full w-full object-cover", isFrontCamera && "-scale-x-100", justAdded && "ring-4 ring-inset ring-emerald-400")}
-            />
-          ) : (
-            <div
-              id="scan-region-min"
-              className={cn("h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover", isFrontCamera && "[&_video]:-scale-x-100", justAdded && "ring-4 ring-inset ring-emerald-400")}
-            />
-          )}
-
-          {!camOn && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-surface-muted text-ink-muted">
-              <CameraOff size={18} />
-            </div>
-          )}
-
-          {camOn && status === "starting" && (
-            <div className="absolute inset-0 flex items-center justify-center bg-surface-muted text-ink-muted">
-              <Loader2 size={18} className="animate-spin text-ink-muted" />
-            </div>
-          )}
-
-          {camOn && status === "error" && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-muted p-3 text-center text-ink-muted">
-              <CameraOff size={20} />
-              <p className="text-xs">{t("Camera unavailable", "क्यामेरा उपलब्ध छैन")}</p>
-            </div>
-          )}
-
-          {/* Flash confirmation tag when scanned */}
-          {justAdded && (
-            <div className="pointer-events-none absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 rounded bg-emerald-600/90 py-0.5 px-1.5 text-xs font-bold text-white shadow-xs animate-in fade-in duration-100">
-              <CheckCircle2 size={11} />
-              <span className="truncate max-w-[120px]">{labelForCode?.(justAdded) ?? justAdded}</span>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div
@@ -772,7 +678,8 @@ export default function ScanDialog({
       aria-label="Barcode scanner"
       style={style}
       className={cn(
-        "fixed z-50 flex w-[min(20rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-surface  text-ink shadow-xl shadow-black/20",
+        "fixed z-50 flex flex-col overflow-hidden border bg-surface text-ink shadow-lg",
+        minimized ? "size-12 rounded-full" : "w-[min(20rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-9rem)] overflow-y-auto rounded-2xl",
         // Pulsing edge while live so it's obvious at a glance the scanner is on.
         camOn && status === "scanning"
           ? "border-brand"
@@ -780,6 +687,8 @@ export default function ScanDialog({
         !cardPos && "bottom-[calc(7rem+env(safe-area-inset-bottom,0px))] right-3 xl:bottom-6",
       )}
     >
+      {minimized && <button type="button" aria-label="Expand scanner" title={status === "scanning" ? "Scanner running — expand" : "Open scanner"} onClick={() => toggleMinimized(false)} className="absolute inset-0 z-10 grid size-12 place-items-center rounded-full text-ink focus-visible:outline-2 focus-visible:outline-ring"><ScanBarcode className="size-5" aria-hidden="true" />{camOn && status === "scanning" && <span className="absolute right-1 top-1 size-2 rounded-full bg-brand" />}</button>}
+      <div data-scanner-body aria-hidden={minimized || undefined} inert={minimized} className={minimized ? "pointer-events-none absolute size-px overflow-hidden opacity-0" : ""}>
       {/* Header — the drag handle */}
       <div
         onPointerDown={startDrag}
@@ -868,6 +777,7 @@ export default function ScanDialog({
           {t("Add", "थप्नुहोस्")}
         </Button>
       </form>
+      </div>
     </div>
   );
 }

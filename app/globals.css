@@ -94,6 +94,10 @@
   --radius-2xl: 1.5rem;
   --radius-3xl: 1.75rem;
   --radius-full: 9999px;
+  --radius-inset: 0.5rem;
+  --radius-control: 0.75rem;
+  --radius-card: 1rem;
+  --radius-panel: 1.5rem;
 }
 
 :root {
@@ -365,7 +369,12 @@ body:has(.counter-main) .notification-dock {
 }
 
 @utility surface-card {
-  @apply rounded-[22px] bg-surface text-ink shadow-[0_4px_20px_rgb(24_32_25/4%)];
+  @apply rounded-panel bg-surface text-ink shadow-[0_4px_20px_rgb(24_32_25/4%)];
+}
+
+/* Older screens use card; keep both names on the same panel system. */
+@utility card {
+  @apply rounded-panel bg-surface text-ink shadow-[0_4px_20px_rgb(24_32_25/4%)];
 }
 
 @keyframes page-progress {
@@ -564,3 +573,14 @@ input[type="search"]::-webkit-search-cancel-button {
 .delivery-entry-body > * + * {
   margin-top: 1.25rem;
 }
+
+/* Native picker arrows share one inset and remain centered at every height. */
+.native-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23586353' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  padding-right: 2.5rem;
+  text-overflow: ellipsis;
+}
+.camera-preview video { transform: none !important; }

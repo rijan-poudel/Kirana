@@ -1,5 +1,7 @@
 "use client";
 
+import { createPortal } from "react-dom";
+
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -53,6 +55,8 @@ export default function CounterClient({
 }) {
   const router = useRouter();
   const { lang, t } = useLanguage();
+  const [heldSlot, setHeldSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setHeldSlot(document.getElementById("held-bills-slot")); }, []);
 
   // One shop, one selling price. Historical mode fields remain readable.
   const mode: PriceMode = "wholesale";
@@ -473,7 +477,7 @@ export default function CounterClient({
           <button
             type="button"
             onClick={() => setTabAlertDismissed(true)}
-            className="rounded-full p-1 hover:bg-status-warning-bg text-status-warning-text cursor-pointer transition-colors"
+            className="rounded-control p-1 hover:bg-status-warning-bg text-status-warning-text cursor-pointer transition-colors"
             title="Dismiss notice"
             aria-label="Dismiss notice"
           >
@@ -482,15 +486,8 @@ export default function CounterClient({
         </div>
       )}
 
-      <section className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{t("Record a sale", "बिक्री दर्ता")}</h1>
-        <Link href="/bills?record=1" prefetch={false} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-ink-muted hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-ring">
-          <Boxes className="size-4" aria-hidden="true" />{t("Record purchase", "खरिद दर्ता")}
-        </Link>
-      </section>
-      {heldBills.length > 0 && <div className="shrink-0" inert={checkoutOpen}>
-        <HeldBillsBar heldBills={heldBills} onRestore={handleRestoreHeldBill} onRemove={removeHeldBill} />
-      </div>}
+      <h1 aria-label={t("Record a sale", "बिक्री दर्ता")} className="sr-only">{t("Sales", "बिक्री")}</h1>
+      {heldSlot && createPortal(<div inert={checkoutOpen || !cartHydrated}><HeldBillsBar heldBills={heldBills} onRestore={handleRestoreHeldBill} onRemove={removeHeldBill} /></div>, heldSlot)}
 
       {/* Phone View Mode Toggle (< 768px only) */}
       <div className="shrink-0 flex md:hidden items-center justify-between gap-2 rounded-2xl bg-surface p-1">
@@ -500,7 +497,7 @@ export default function CounterClient({
           aria-pressed={mobileTab === "shelf"}
           disabled={checkoutOpen}
           className={cn(
-            "flex-1 min-h-11 rounded-xl py-2 text-sm font-medium transition-colors cursor-pointer",
+            "flex-1 min-h-11 rounded-control py-2 text-sm font-medium transition-colors cursor-pointer",
             mobileTab === "shelf"
               ? "bg-brand text-brand-foreground shadow-2xs"
               : "text-ink-muted hover:text-ink"
@@ -513,7 +510,7 @@ export default function CounterClient({
           onClick={() => setMobileTab("bill")}
           aria-pressed={mobileTab === "bill"}
           className={cn(
-            "flex-1 min-h-11 rounded-xl py-2 text-sm font-medium transition-colors cursor-pointer relative",
+            "flex-1 min-h-11 rounded-control py-2 text-sm font-medium transition-colors cursor-pointer relative",
             mobileTab === "bill"
               ? "bg-brand text-brand-foreground shadow-2xs"
               : "text-ink-muted hover:text-ink"
@@ -658,6 +655,7 @@ export default function CounterClient({
               discount={cartDiscount}
               onUpdateDiscount={setCartDiscount}
               onHoldBill={handleHoldBill}
+              onStartShopping={() => { setMobileTab("shelf"); requestAnimationFrame(() => document.getElementById("pos-search-input")?.focus({ preventScroll: true })); }}
               onOpenCheckout={openCheckout}
               lastAddedKey={lastAddedKey}
               selectedLineKey={activeLineKey}
@@ -676,7 +674,7 @@ export default function CounterClient({
             size="lg"
             disabled={!pricing.ready && !pricing.error}
             onClick={() => pricing.error ? setMobileTab("bill") : openCheckout()}
-            className="min-h-14 w-full justify-between gap-2 rounded-2xl bg-brand px-4 text-brand-foreground shadow-lg hover:bg-brand-hover"
+            className="min-h-14 w-full justify-between gap-2 rounded-control bg-brand px-4 text-brand-foreground shadow-lg hover:bg-brand-hover"
           >
             <div className="flex min-w-0 items-center gap-2">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-xs font-semibold">

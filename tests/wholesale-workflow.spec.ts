@@ -4,10 +4,14 @@ test.use({ serviceWorkers: "block" });
 
 test("suppliers and purchase bills share navigation, including the purchase shortcut", async ({ page }) => {
   await page.goto("/suppliers");
-  const navigation = page.getByRole("navigation", { name: "Shop navigation", exact: true });
-  await expect(navigation.getByRole("link", { name: "Suppliers", exact: true })).toHaveAttribute("aria-current", "page");
-  await navigation.getByRole("link", { name: "Purchases", exact: true }).click();
-  await expect(navigation.getByRole("link", { name: "Purchases", exact: true })).toHaveAttribute("aria-current", "page");
+  const workflow = page.getByRole("button", { name: "Workflows", exact: true });
+  await workflow.click();
+  await expect(page.getByRole("menuitem", { name: "Manage suppliers", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("menuitem", { name: "Purchases", exact: true }).click();
+  await expect(page).toHaveURL(/\/bills$/);
+  await workflow.click();
+  await expect(page.getByRole("menuitem", { name: "Purchases", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
   await page.goto("/");
   await page.getByRole("button", { name: "Profile and quick settings", exact: true }).focus();
   await page.keyboard.press("7");
@@ -21,7 +25,8 @@ test("record a supplier purchase, then sell whole packs", async ({ page }, testI
   await expect(page.getByRole("heading", { name: "Record a sale", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retail", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Wholesale", exact: true })).toHaveCount(0);
-  await page.getByRole("link", { name: "Record purchase", exact: true }).click();
+  await page.getByRole("button", { name: "Sales tools", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Record purchase", exact: true }).click();
   const purchase = page.getByRole("dialog", { name: "Record a purchase bill", exact: true });
   await expect(purchase).toBeVisible();
   const supplier = purchase.getByRole("combobox", { name: "Choose supplier", exact: true });
@@ -121,7 +126,7 @@ test("pack-only products use the full carton price on stock cards and printed la
   await search.press("Enter");
   await expect(page.getByRole("button", { name: /View Bill & Checkout/ })).toBeEnabled();
   await page.getByRole("button", { name: /^Current Bill/ }).click();
-  await expect(page.getByRole("button", { name: /Proceed to Payment/ })).toContainText("1,200.00");
+  await expect(page.locator("[data-cart-footer]")).toContainText("1,200.00");
 });
 
 test("stock-count scanning counts the same full pack shown by the sales screen", async ({ page }) => {

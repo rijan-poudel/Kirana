@@ -96,6 +96,14 @@ export default function ScanBillDialog({
     if ((engine === "native") !== (cameraElement instanceof HTMLVideoElement)) return;
     let cancelled = false;
     let stopFallback: (() => void) | undefined;
+    const deadline = window.setTimeout(() => {
+      cancelled = true;
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      stopFallback?.();
+      setStatus("error");
+      setError("Camera did not respond. Try again, or use a photo or pasted code.");
+    }, 15000);
     setStatus("starting");
     setError(null);
 
@@ -124,6 +132,7 @@ export default function ScanBillDialog({
           const detector = new (window as unknown as { BarcodeDetector: BarcodeDetectorCtor }).BarcodeDetector({
             formats: ["qr_code"],
           });
+          window.clearTimeout(deadline);
           setStatus("scanning");
 
           const DETECT_INTERVAL_MS = 60;
@@ -158,6 +167,7 @@ export default function ScanBillDialog({
             { facingMode: "environment" },
             {
               fps: 10,
+              disableFlip: true,
               qrbox: (width, height) => {
                 const size = Math.floor(Math.min(width, height) * 0.8);
                 return { width: size, height: size };
@@ -173,10 +183,12 @@ export default function ScanBillDialog({
           stopFallback = () => { void start.then(() => scanner.stop()).then(() => scanner.clear()).catch(() => {}); };
           await start;
           if (cancelled) return;
+          window.clearTimeout(deadline);
           setStatus("scanning");
         }
       } catch (err) {
         if (cancelled) return;
+        window.clearTimeout(deadline);
         const name = err instanceof DOMException ? err.name : "";
         if (engine === "native" && !["NotAllowedError", "NotReadableError", "NotFoundError"].includes(name)) {
           setEngine("html5");
@@ -198,6 +210,7 @@ export default function ScanBillDialog({
 
     return () => {
       cancelled = true;
+      window.clearTimeout(deadline);
       if (rafRef.current) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = 0;
@@ -321,7 +334,7 @@ export default function ScanBillDialog({
               </div>
             ) : (
               <>
-                <div className="relative overflow-hidden rounded-xl bg-black">
+                <div className="camera-preview relative overflow-hidden rounded-xl bg-black">
                   {engine === "native" ? (
                     <video ref={setCameraRef} playsInline muted autoPlay className="aspect-[4/3] w-full object-cover" />
                   ) : (

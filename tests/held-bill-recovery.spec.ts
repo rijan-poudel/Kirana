@@ -22,6 +22,7 @@ test("a failed held-bill save keeps the active sale available", async ({ page })
   await page.keyboard.press("F8");
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("milan_held_bills") ?? "[]").length)).toBe(1);
   await page.reload();
+  await page.getByRole("button", { name: /Held bills \(/ }).click();
   await expect(page.getByTitle("Click to restore this bill")).toBeVisible();
   await page.getByTitle("Click to restore this bill").click();
   await expect(page.getByRole("button", { name: /^Proceed to Payment/ })).toBeEnabled();

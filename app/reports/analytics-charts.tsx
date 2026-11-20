@@ -4,6 +4,7 @@ import { useId, useMemo } from "react";
 import {
   ResponsiveContainer,
   AreaChart,
+  CartesianGrid,
   Area,
   XAxis,
   YAxis,
@@ -45,10 +46,11 @@ export function SalesTrendChart({ data }: { data: DayData[] }) {
               <stop offset="95%" stopColor="var(--brand-ink)" stopOpacity={0.0} />
             </linearGradient>
             <linearGradient id={profitGradient} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="var(--status-success-text)" stopOpacity={0.6} />
-              <stop offset="95%" stopColor="var(--status-success-text)" stopOpacity={0.0} />
+              <stop offset="5%" stopColor="var(--ink-muted)" stopOpacity={0.6} />
+              <stop offset="95%" stopColor="var(--ink-muted)" stopOpacity={0.0} />
             </linearGradient>
           </defs>
+          <CartesianGrid vertical={false} stroke="var(--border-subtle)" strokeDasharray="3 4" />
           <XAxis
             dataKey="dayLabel"
             stroke="var(--ink-muted)"
@@ -75,8 +77,8 @@ export function SalesTrendChart({ data }: { data: DayData[] }) {
                       <span className="h-2 w-2 rounded-full bg-brand-ink" />
                       {t("Sales", "बिक्री")}: {formatNPR(sales || 0)}
                     </p>
-                    <p className="flex items-center gap-1.5 text-status-success-text font-semibold mt-0.5">
-                      <span className="h-2 w-2 rounded-full bg-status-success-text" />
+                    <p className="flex items-center gap-1.5 text-ink font-semibold mt-0.5">
+                      <span className="h-2 w-2 rounded-full bg-ink-muted" />
                       {t("Profit", "नाफा")}: {profit == null ? "—" : formatNPR(profit)}
                     </p>
                   </div>
@@ -99,7 +101,7 @@ export function SalesTrendChart({ data }: { data: DayData[] }) {
             isAnimationActive={false}
             type="monotone"
             dataKey="profit"
-            stroke="var(--status-success-text)"
+            stroke="var(--ink-muted)"
             strokeDasharray="5 3"
             strokeWidth={2.5}
             fillOpacity={1}
@@ -116,10 +118,10 @@ export function CategoryPieChart({ data }: { data: CategoryData[] }) {
   const { t } = useLanguage();
 
   const chartData = useMemo(() => {
-    return data.slice(0, 6);
-  }, [data]);
+    return data.length <= 6 ? data : [...data.slice(0, 5), { category: t("Other", "अन्य"), revenue: data.slice(5).reduce((sum, entry) => sum + entry.revenue, 0) }];
+  }, [data, t]);
 
-  const COLORS = ["var(--brand-ink)", "var(--status-info-text)", "var(--status-success-text)", "var(--status-warning-text)", "var(--status-wholesale-text)", "var(--status-danger-text)"];
+  const COLORS = ["var(--brand-ink)", "var(--accent)", "var(--ink-muted)", "var(--control-border)", "var(--border)", "var(--brand-soft)"];
 
   if (chartData.length === 0) {
     return (

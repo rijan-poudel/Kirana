@@ -600,16 +600,16 @@ export default async function ReportsPage({
   // don't share one endless scroll.
   const overview = (
     <div className="space-y-6">
-      <section className="surface-card grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {metrics.map((m) => (
-          <div key={m.label} className="min-w-0 py-1">
+          <div key={m.label} className="surface-card min-w-0 p-5">
             <div className="flex items-start justify-between gap-2">
               <p className="text-xs font-semibold text-ink-muted">{m.label}</p>
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${m.iconClass}`}>
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-muted text-brand-ink`}>
                 {m.icon}
               </span>
             </div>
-            <p className={`mt-2 text-2xl font-bold ${m.valueClass}`}>
+            <p className={`mt-2 text-2xl font-bold text-ink`}>
               {m.value === null ? "—" : <CountUpNpr value={m.value} />}
             </p>
             <p className="mt-1 text-xs text-ink-muted">{m.sub}</p>
@@ -631,16 +631,16 @@ export default async function ReportsPage({
             <span className="flex items-center gap-1.5 font-semibold text-brand-ink">
               <span className="h-2 w-2 rounded-full bg-brand-ink" /> {t("Sales", "बिक्री")}
             </span>
-            <span className="flex items-center gap-1.5 font-semibold text-status-success-text">
-              <span className="h-2 w-2 rounded-full bg-status-success-text" /> {t("Profit", "नाफा")}
+            <span className="flex items-center gap-1.5 font-semibold text-ink-muted">
+              <span className="h-2 w-2 rounded-full bg-ink-muted" /> {t("Profit", "नाफा")}
             </span>
           </div>
         </div>
-        <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-5">
           <div className="lg:col-span-3">
             <SalesTrendChart data={trend} />
           </div>
-          <div className="lg:col-span-2">
+          <div className="border-t border-border pt-5 lg:col-span-2 lg:border-t-0 lg:border-l lg:pl-6 lg:pt-0">
             <CategoryPieChart data={weekCategorySales} />
           </div>
         </div>
@@ -732,7 +732,7 @@ export default async function ReportsPage({
                     <td className="px-3 py-2.5 text-muted-foreground">{p.category}</td>
                     <td className="px-3 py-2.5 text-right whitespace-nowrap">{formatQuantity(p.quantitySold)}</td>
                     <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">{formatNPR(p.revenue)}</td>
-                    <td className="px-3 py-2.5 text-right whitespace-nowrap text-green-700">
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap text-ink">
                       {p.cogs > 0 ? formatNPR(round2(p.revenue - p.cogs)) : <span className="text-muted-foreground">—</span>}
                     </td>
                   </tr>
@@ -772,7 +772,7 @@ export default async function ReportsPage({
           <p className="text-sm font-semibold text-foreground">{t("Low stock", "कम स्टक")} ({lowStock.length})</p>
           <div className="mt-2 space-y-1.5">
             {lowStock.length === 0 ? (
-              <p className="rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-700">
+              <p className="rounded-lg bg-surface-muted px-3 py-2 text-sm font-medium text-ink">
                 {t("All products are well stocked.", "सबै सामान पर्याप्त छ।")}
               </p>
             ) : (
@@ -871,14 +871,14 @@ export default async function ReportsPage({
                     </td>
                     <td className="px-4 py-2.5 text-right">{day.bills}</td>
                     <td className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">{formatNPR(day.salesTotal)}</td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap text-rose-600">
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap text-ink">
                       {day.discounts > 0 ? formatNPR(day.discounts) : "—"}
                     </td>
                     <td className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">{formatNPR(day.cash)}</td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap text-amber-600">
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap text-ink">
                       {day.udharoAdded > 0 ? formatNPR(day.udharoAdded) : "—"}
                     </td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap text-green-700">
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap text-ink">
                       {/* A day where refunds ran past payments shows the outflow —
                           a "—" would make the column refuse to reconcile. */}
                       {day.creditPayments !== 0 ? formatNPR(day.creditPayments) : "—"}
@@ -891,10 +891,10 @@ export default async function ReportsPage({
                   <td className="px-4 py-2.5">{t("Total", "जम्मा")}</td>
                   <td className="px-4 py-2.5 text-right">{sales.length}</td>
                   <td className="px-4 py-2.5 text-right whitespace-nowrap">{formatNPR(salesTotal)}</td>
-                  <td className="px-4 py-2.5 text-right whitespace-nowrap text-rose-600">{formatNPR(discountsGiven)}</td>
+                  <td className="px-4 py-2.5 text-right whitespace-nowrap text-ink">{formatNPR(discountsGiven)}</td>
                   <td className="px-4 py-2.5 text-right whitespace-nowrap">{formatNPR(cashFromSales)}</td>
-                  <td className="px-4 py-2.5 text-right whitespace-nowrap text-amber-600">{formatNPR(udharoAdded)}</td>
-                  <td className="px-4 py-2.5 text-right whitespace-nowrap text-green-700">{formatNPR(creditPayments)}</td>
+                  <td className="px-4 py-2.5 text-right whitespace-nowrap text-ink">{formatNPR(udharoAdded)}</td>
+                  <td className="px-4 py-2.5 text-right whitespace-nowrap text-ink">{formatNPR(creditPayments)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -953,13 +953,13 @@ export default async function ReportsPage({
           </h3>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
             {[
-              { label: t("Cash (नगद)", "Cash (नगद)"), val: methodTotals.CASH, color: "text-emerald-700  font-bold" },
-              { label: "Fonepay QR", val: methodTotals.FONEPAY, color: "text-rose-600 " },
-              { label: "eSewa", val: methodTotals.ESEWA, color: "text-green-600 " },
-              { label: "Khalti", val: methodTotals.KHALTI, color: "text-purple-600 " },
-              { label: t("Card (कार्ड)", "Card (कार्ड)"), val: methodTotals.CARD, color: "text-blue-600 " },
-              { label: t("Bank (बैंक)", "Bank (बैंक)"), val: methodTotals.BANK, color: "text-cyan-600 " },
-              { label: t("Udharo (उधारो)", "Udharo (उधारो)"), val: methodTotals.UDHARO, color: "text-amber-600  font-bold" },
+              { label: t("Cash (नगद)", "Cash (नगद)"), val: methodTotals.CASH, color: "text-ink  font-bold" },
+              { label: "Fonepay QR", val: methodTotals.FONEPAY, color: "text-ink " },
+              { label: "eSewa", val: methodTotals.ESEWA, color: "text-ink " },
+              { label: "Khalti", val: methodTotals.KHALTI, color: "text-ink " },
+              { label: t("Card (कार्ड)", "Card (कार्ड)"), val: methodTotals.CARD, color: "text-ink " },
+              { label: t("Bank (बैंक)", "Bank (बैंक)"), val: methodTotals.BANK, color: "text-ink " },
+              { label: t("Udharo (उधारो)", "Udharo (उधारो)"), val: methodTotals.UDHARO, color: "text-ink  font-bold" },
             ].map((m) => (
               <div key={m.label} className="rounded-xl border border-border bg-muted/30 p-2.5">
                 <p className="text-xs font-semibold text-muted-foreground truncate">{m.label}</p>

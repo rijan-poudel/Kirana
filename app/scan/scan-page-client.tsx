@@ -235,6 +235,14 @@ export default function ScanPageClient({
 
     let cancelled = false;
     let stopFallback: (() => void) | undefined;
+    const deadline = window.setTimeout(() => {
+      cancelled = true;
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      stopFallback?.();
+      setStatus("error");
+      setCameraError("unavailable");
+    }, 15000);
 
     function handleDetection(code: string) {
       const seen = seenRef.current;
@@ -309,6 +317,7 @@ export default function ScanPageClient({
             formats,
           });
 
+          window.clearTimeout(deadline);
           setStatus("scanning");
 
           const DETECT_INTERVAL_MS = 40;
@@ -347,7 +356,7 @@ export default function ScanPageClient({
           });
           const start = scanner.start(
             { facingMode: "environment" },
-            { fps: 14 },
+            { fps: 14, disableFlip: true },
             (decodedText) => {
               if (!cancelled) handleDetection(decodedText);
             },
@@ -363,10 +372,12 @@ export default function ScanPageClient({
           };
           await start;
           if (cancelled) return;
+          window.clearTimeout(deadline);
           setStatus("scanning");
         }
       } catch (err) {
         if (cancelled) return;
+        window.clearTimeout(deadline);
         setStatus("error");
         const name = err instanceof DOMException ? err.name : "";
         if (name === "NotAllowedError" || /permission/i.test(String(err))) {
@@ -381,6 +392,7 @@ export default function ScanPageClient({
 
     return () => {
       cancelled = true;
+      window.clearTimeout(deadline);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       torchTrackRef.current = null;
       stopFallback?.();
@@ -527,7 +539,7 @@ export default function ScanPageClient({
               </Badge>
             </div>
             <div
-              className={`relative w-full overflow-hidden bg-surface-muted ${status === "error" ? "min-h-64" : "aspect-[4/3]"}`}
+              className={`camera-preview relative w-full overflow-hidden bg-surface-muted ${status === "error" ? "min-h-64" : "aspect-[4/3]"}`}
             >
               {engine === "native" ? (
                 <video

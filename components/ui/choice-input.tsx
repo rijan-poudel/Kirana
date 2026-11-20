@@ -67,7 +67,7 @@ export function ChoiceInput({ id, value, onChange, options, label, placeholder, 
       </Combobox.InputGroup>
       <Combobox.Portal>
         <Combobox.Positioner sideOffset={5} className="z-[60] w-(--anchor-width)">
-          <Combobox.Popup className="max-h-[min(15rem,var(--available-height))] overflow-auto rounded-xl border border-border bg-surface p-1 text-sm shadow-lg">
+          <Combobox.Popup className="max-h-[min(15rem,var(--available-height))] overflow-auto rounded-card border border-border bg-surface p-1 text-sm shadow-lg">
             <Combobox.List>
               {(item: string) => (
                 <Combobox.Item key={item} value={item} className="cursor-default min-h-10 rounded-lg px-3 py-2 text-ink coarse:min-h-11 data-highlighted:bg-accent data-highlighted:text-accent-foreground">

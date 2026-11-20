@@ -1,5 +1,13 @@
 # Release notes
 
+## Unreleased — v1.1.1 design refinement
+
+- Keep the packaged v1.1.1 layout and palette, with Sales, Khata and Stock at the top right and secondary screens in Workflows.
+- Simplify product tiles, bill rows and shop identity; move page explanations and price details into accessible info popovers.
+- Keep held bills and discount controls from shifting the counter. Align native dropdown arrows and standardize field, card and panel corners.
+- Fix camera startup timing and retry, preserve the live preview when minimized, and remove mirroring.
+- Separate report metrics, clarify chart divisions and grid lines, include remaining categories in Other, and use consistent monetary colors.
+
 ## v1.1.1 — Stable v1
 
 ### Daily shop work

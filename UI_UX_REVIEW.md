@@ -235,3 +235,16 @@ Verification completed with an optimized isolated build and explicit type checki
 - Tablet shelf search uses a full row so its text is not squeezed between camera and tools actions.
 
 Follow-up verification: optimized build and explicit type checking passed. All 46 targeted browser checks passed; after the tablet search adjustment, all 19 affected stability and sale-card checks passed again. Visual touch-layout checks at 320, 820 and 1366 px found no bill controls clipped by the panel boundary. Tests confirm that notifications occupy no page layout space, selected rows keep their dimensions, restored-bill notifications clear the payment footer, and all 14 main screens remain accessible.
+
+## Released-layout refinement
+
+The starting point is the packaged v1.1.1 release. Keep its layout and brand palette; avoid replacing the navigation or introducing a new visual theme during small usability fixes.
+
+- Desktop: Sales, Khata and Stock stay at the top right. Secondary destinations belong in Workflows. Preserve the released phone tabs.
+- Geometry: 8px inset controls, 12px fields, 16px item cards and popovers, 24px panels and dialogs. Pills and circles remain intentional for actions, chips, avatars and the minimized scanner. Both `card` and `surface-card` use the shared panel treatment.
+- Keep ordinary monetary totals neutral. Use the existing semantic status tokens for actual errors and stock warnings. Charts use the shared palette and distinguish profit with a dashed line.
+- Page explanations and price controls open from accessible info buttons. Keep pricing failures and other actionable errors visible.
+- Held bills and discounts open in overlays without moving the counter. The shop title must contract before header controls leave a narrow screen.
+- Minimized scanning preserves the same preview element and stream. Camera startup has a deadline and explicit retry; video is never mirrored.
+
+Verification: production build, TypeScript checks, desktop compilation and 29 core suites passed. The final isolated browser run passed 188 checks across all seven workflow groups; 12 fixture-specific repeats were skipped in groups where they do not apply. The proprietary real-data fixture was unavailable, so live shop data was not used. Visual review covered the annotated 1090×823 counter and the narrow phone header.

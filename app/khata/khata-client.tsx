@@ -173,14 +173,14 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             label={lang === "ne" ? "कुल बाँकी उधारो" : "Total Outstanding"}
-            value={<Amount value={totalOutstanding} size="xl" color="danger" weight="bold" />}
+            value={<Amount value={totalOutstanding} size="xl" color="default" weight="bold" />}
             subtitle={`${customersWithDues} ${lang === "ne" ? "जनाको बाँकी" : "customers with dues"}`}
             icon={BookUser}
             variant="danger"
           />
           <StatCard
             label={lang === "ne" ? "जम्मा एडभान्स रकम" : "Advance Held On Account"}
-            value={<Amount value={totalAdvance} size="xl" color="success" weight="bold" />}
+            value={<Amount value={totalAdvance} size="xl" color="default" weight="bold" />}
             subtitle={`${customersWithAdvance} ${lang === "ne" ? "जनाको क्रेडिट" : "customers holding credit"}`}
             icon={Wallet}
             variant="success"

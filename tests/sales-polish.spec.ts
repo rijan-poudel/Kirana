@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 test.use({ serviceWorkers: "block" });
 
 for (const width of [320, 390, 1366]) {
-  test(`sale cards separate setup items and keep touch actions usable at ${width}px`, async ({ page }, testInfo) => {
+  test(`sale cards keep setup information out of the counter and retain touch targets at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
     const add = page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true });
@@ -13,9 +13,9 @@ for (const width of [320, 390, 1366]) {
     expect(target.height).toBeGreaterThanOrEqual(44);
     const search = page.getByRole("textbox", { name: "Search products by name or barcode", exact: true });
     await search.fill("Candle");
-    await expect(page.getByRole("heading", { name: "Needs setup", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Needs setup", exact: true })).toHaveCount(0);
     const setup = page.locator("[data-product-card]").filter({ hasText: "Candle" });
-    await expect(setup.getByRole("link", { name: "Set up selling pack", exact: true })).toBeVisible();
+    await expect(setup).toHaveCount(0);
     await expect(setup.getByRole("button", { name: /^Add one/ })).toHaveCount(0);
     await search.fill("");
     await expect(page.getByRole("button", { name: "Scan barcode", exact: true })).toBeVisible();

@@ -95,7 +95,8 @@ test("shop workflows keep everyday actions visible and secondary tools easy to f
   await expect(page.getByRole("menuitem", { name: "Return an item" })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await navigation.getByRole("link", { name: "Deliveries", exact: true }).click();
+  await navigation.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Dispatch & track deliveries", exact: true }).click();
   await expect(page).toHaveURL(/\/delivery$/);
   await expect(page.getByRole("button", { name: "Create delivery" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: /In progress/ })).toHaveAttribute("aria-pressed", "true");

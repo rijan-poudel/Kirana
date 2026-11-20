@@ -141,7 +141,7 @@ test("whole-pack wholesale products keep their pack price and counter default", 
   await page.getByRole("button", { name: "Add one Box of Entry wholesale box", exact: true }).click();
   const payment = page.getByRole("button", { name: /^Proceed to Payment/ });
   await expect(payment).toBeEnabled();
-  await expect(payment).toContainText("Rs. 180.00");
+  await expect(page.locator("[data-cart-footer]")).toContainText("Rs. 180.00");
 });
 
 test("product errors appear inside the form and can be corrected", async ({ page }) => {
