@@ -20,8 +20,8 @@ export function SubNav({ items }: { items: SubNavItem[] }) {
   const { lang } = useLanguage();
 
   return (
-    <nav aria-label="Secondary navigation" className="mb-5 max-w-full overflow-x-auto pb-1 sm:mb-6">
-      <div className={cn("inline-flex min-w-max items-center", pillTrack)}>
+    <nav aria-label="Secondary navigation" className="mb-5 max-w-full pb-1 sm:mb-6">
+      <div className={cn("inline-flex max-w-full flex-wrap items-center", pillTrack)}>
         {items.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
@@ -34,15 +34,15 @@ export function SubNav({ items }: { items: SubNavItem[] }) {
                 "group relative inline-flex items-center gap-2 transition-colors duration-150",
                 pillControl,
                 active
-                  ? "bg-accent text-accent-foreground shadow-xs"
-                  : "text-ink-muted hover:bg-surface hover:text-ink"
+                  ? "bg-brand text-brand-foreground"
+                  : "text-ink-muted hover:bg-brand-soft hover:text-ink"
               )}
             >
               {Icon && (
                 <Icon
                   className={cn(
                     "h-3.5 w-3.5 transition-colors",
-                    active ? "text-accent-foreground" : "text-ink-muted group-hover:text-ink"
+                    active ? "text-brand-foreground" : "text-ink-muted group-hover:text-ink"
                   )}
                 />
               )}
@@ -52,8 +52,8 @@ export function SubNav({ items }: { items: SubNavItem[] }) {
                   className={cn(
                     "inline-flex items-center justify-center rounded-full px-1.5 py-0.2 text-xs font-mono",
                     active
-                      ? "bg-accent-foreground/15 text-accent-foreground font-bold"
-                      : "bg-surface text-ink-muted group-hover:bg-border"
+                      ? "bg-brand-foreground/15 text-brand-foreground font-bold"
+                      : "bg-surface text-ink-muted group-hover:bg-brand-soft"
                   )}
                 >
                   {item.badge}

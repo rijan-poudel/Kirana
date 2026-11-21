@@ -348,7 +348,7 @@ export default function BillsClient({
         ]} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p role="status" className="text-sm text-ink-muted">{t(`Showing ${visibleBills.length} of ${filtered.length} bills`, `${filtered.length} मध्ये ${visibleBills.length} बिल`)}</p>
-          {(query || fyFilter !== "all" || vatOnly) && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button>}
+          {filtered.length > 0 && (query || fyFilter !== "all" || vatOnly) && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button>}
         </div>
       </>}
 
@@ -364,6 +364,7 @@ export default function BillsClient({
           }
           className="mt-4"
         >
+          {bills.length > 0 && <Button variant="outline" onClick={clearFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button>}
           {bills.length === 0 && <Link href="/bills?record=1" prefetch={false} className={buttonVariants()}>{t("Record your first purchase", "पहिलो खरिद दर्ता गर्नुहोस्")}</Link>}
         </EmptyState>
       ) : (
@@ -438,7 +439,7 @@ export default function BillsClient({
                 key={bill.id}
                 type="button"
                 onClick={() => setDetailId(bill.id)}
-                className="w-full rounded-2xl border border-border bg-card p-3.5 text-left transition-colors active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="w-full rounded-2xl border border-border bg-card p-3.5 text-left transition-colors active:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">

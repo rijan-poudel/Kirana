@@ -1,5 +1,7 @@
 "use client";
 
+import { HorizontalScroll } from "@/components/horizontal-scroll";
+
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -390,7 +392,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
           />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 touch-pan-x">
+        <div className="flex flex-wrap items-center gap-1.5 pb-1">
           <Chip
             type="button"
             pressed={filter === "all"}
@@ -429,7 +431,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
         </div>
 
         {categories.length > 1 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden touch-pan-x">
+          <HorizontalScroll>
             <Chip
               type="button"
               pressed={selectedCategory === "all"}
@@ -449,7 +451,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                 {cat}
               </Chip>
             ))}
-          </div>
+          </HorizontalScroll>
         )}
       </div>
 

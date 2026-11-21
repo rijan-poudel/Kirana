@@ -1,0 +1,39 @@
+import { test, expect } from '@playwright/test';
+
+for (const width of [320, 838, 1366]) {
+  test(`checkout reveals optional controls only when needed at ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 828 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Add one Dozen of Eggs', exact: true }).click();
+    if (width < 768) await page.getByRole('button', { name: /^Current Bill/ }).click();
+    await page.getByRole('button', { name: 'Proceed to Payment', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Cash received', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Clear cash amount', exact: true })).toBeHidden();
+    await expect(page.getByRole('combobox', { name: 'Pick a customer', exact: true })).toBeHidden();
+    await page.getByText('Number pad', { exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Clear cash amount', exact: true })).toBeVisible();
+    await page.getByText('Number pad', { exact: true }).click();
+    await page.getByRole('radio', { name: 'Udharo', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: 'Pick a customer', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Complete Sale/ })).toBeDisabled();
+    await page.getByRole('radio', { name: 'Cash', exact: true }).click();
+    await page.getByRole('button', { name: 'Exact', exact: true }).click();
+    const complete = page.getByRole('button', { name: /Complete Sale/ });
+    await expect(complete).toBeEnabled();
+    expect((await complete.boundingBox())!.y + (await complete.boundingBox())!.height).toBeLessThanOrEqual(828);
+    await page.screenshot({ path: info.outputPath(`payment-${width}.png`), animations: 'disabled' });
+  });
+}
+
+test('sale confirmation prioritizes the next sale and keeps printing available', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add one Dozen of Eggs', exact: true }).click();
+  await page.getByRole('button', { name: 'Proceed to Payment', exact: true }).click();
+  await page.getByRole('button', { name: /Complete Sale/ }).click();
+  await expect(page.getByRole('heading', { name: 'Sale Completed!', exact: true })).toBeVisible();
+  const next = page.getByRole('button', { name: 'New Sale', exact: true });
+  const print = page.getByRole('button', { name: 'Print Receipt', exact: true });
+  expect((await next.boundingBox())!.y).toBeLessThan((await print.boundingBox())!.y);
+  await next.click();
+  await expect(page.getByRole('textbox', { name: 'Search products by name or barcode', exact: true })).toBeVisible();
+});

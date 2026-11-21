@@ -64,7 +64,7 @@ test.describe("Offline & Zero-External-Asset Verification", () => {
       expect(response?.status()).toBe(200);
       await page.waitForLoadState("networkidle");
       await expect(page.locator("main")).toBeVisible();
-      if (path === "/reports") await expect(page.locator(".recharts-wrapper").first()).toBeVisible();
+      if (path === "/reports") await expect(page.getByRole("heading", { name: "Sales trend", exact: true })).toBeVisible();
     }
 
     // Assert that zero external requests were attempted

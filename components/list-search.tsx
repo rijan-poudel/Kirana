@@ -43,7 +43,7 @@ export function ListSearch({ value, onValueChange, label, placeholder, inputRef,
       enterKeyHint="search"
       className="h-12 w-full min-w-0 rounded-xl border border-control-border bg-surface pl-10 pr-12 text-base text-ink outline-none transition-colors placeholder:text-ink-muted hover:border-brand/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 md:text-sm [&::-webkit-search-cancel-button]:appearance-none"
     />
-    {value && <button type="button" onClick={clear} aria-label={clearLabel ?? t("Clear search", "खोजी खाली गर्नुहोस्")} className="absolute right-0.5 top-1/2 flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-ring">
+    {value && <button type="button" onClick={clear} aria-label={clearLabel ?? t("Clear search", "खोजी खाली गर्नुहोस्")} className="absolute right-0.5 top-1/2 flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-ink-muted hover:bg-brand-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ring">
       <X aria-hidden="true" className="size-4" />
     </button>}
   </div>;

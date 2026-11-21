@@ -40,8 +40,8 @@ export function ReportsTabs({
       else url.searchParams.delete("tab");
       window.history.replaceState(null, "", url);
     }}>
-      <div className="overflow-x-auto pb-1 scrollbar-thin">
-        <TabsList>
+      <div className="pb-1">
+        <TabsList className="max-w-full flex-wrap justify-start">
           <TabsTrigger value="overview">
             <TrendingUp size={14} /> {t("Overview", "सारांश")}
           </TabsTrigger>

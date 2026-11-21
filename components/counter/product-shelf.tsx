@@ -1,5 +1,7 @@
 "use client";
 
+import { HorizontalScroll } from "@/components/horizontal-scroll";
+
 import Link from "next/link";
 import { canAddSellingUnit, catalogSellingRate, preferredSellingUnit, sellingUnits } from "@/lib/selling-units";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -261,7 +263,7 @@ export function ProductShelf({
                 <button
                   type="button"
                   onClick={clearSearch}
-                  className="flex size-9 coarse:size-11 items-center justify-center rounded-control text-ink-muted hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
+                  className="flex size-9 coarse:size-11 items-center justify-center rounded-control text-ink-muted hover:bg-brand-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
                   aria-label="Clear search"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -274,7 +276,7 @@ export function ProductShelf({
                   "flex size-9 coarse:size-11 items-center justify-center rounded-control transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ring",
                   listening
                     ? "bg-status-danger-text text-white animate-pulse"
-                    : "text-ink-muted hover:text-brand-ink hover:bg-surface"
+                    : "text-ink-muted hover:text-brand-ink hover:bg-brand-soft"
                 )}
                 title={
                   listening
@@ -301,7 +303,7 @@ export function ProductShelf({
                 "flex items-center gap-1.5 transition-colors cursor-pointer",
                 scannerOpen
                   ? "border-brand bg-brand/10 text-brand-ink font-bold"
-                  : "border-border bg-surface text-ink hover:border-brand/40 hover:bg-surface-muted"
+                  : "border-border bg-surface text-ink hover:border-brand/40 hover:bg-brand-soft"
               )}
               aria-label={lang === "ne" ? "बारकोड स्क्यान गर्नुहोस्" : "Scan barcode"}
               aria-pressed={scannerOpen ?? false}
@@ -316,7 +318,7 @@ export function ProductShelf({
             </button>
 
             <DropdownMenu>
-              <DropdownMenuTrigger className={cn(pillControl, "flex items-center gap-1.5 border-border bg-surface text-ink hover:bg-surface-muted")}>
+              <DropdownMenuTrigger className={cn(pillControl, "flex items-center gap-1.5 border-border bg-surface text-ink hover:bg-brand-soft")}>
                 <Ellipsis className="h-4 w-4" aria-hidden="true" />
                 {lang === "ne" ? "बिक्रीका काम" : "Sales tools"}
               </DropdownMenuTrigger>
@@ -347,7 +349,7 @@ export function ProductShelf({
         </div>
 
         {/* Category Filter Chips Horizontal Strip */}
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin py-0.5">
+        <HorizontalScroll>
           <Chip
             pressed={selectedCategory === "all"}
             onClick={() => setSelectedCategory("all")}
@@ -362,7 +364,7 @@ export function ProductShelf({
               </Chip>
             );
           })}
-        </div>
+        </HorizontalScroll>
       </div>
 
       {(query || selectedCategory !== "all") && <div className="flex justify-end"><button type="button" className="min-h-8 px-2 text-sm font-semibold text-brand-ink hover:underline" onClick={() => { setSelectedCategory("all"); clearSearch(); }}>{t("Reset filters", "फिल्टर हटाउनुहोस्")}</button></div>}
@@ -534,7 +536,7 @@ export function ProductShelf({
             <Button
               variant="outline"
               onClick={() => setDisplayLimit((prev) => prev + 80)}
-              className="rounded-control border-border bg-surface text-ink hover:bg-surface-muted px-6 text-xs font-bold shadow-2xs cursor-pointer"
+              className="rounded-control border-border bg-surface text-ink hover:bg-brand-soft px-6 text-xs font-bold shadow-2xs cursor-pointer"
             >
               {lang === "ne"
                 ? `थप सामान देखाउनुहोस् (${filteredProducts.length - displayLimit} बाँकी)`

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import {
@@ -17,11 +17,11 @@ import {
   ReceiptText,
   Search,
   ShoppingCart,
-  Store,
   Truck,
   Warehouse,
+  X,
 } from "lucide-react";
-import { useShopProfile } from "@/components/shop-profile";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
@@ -60,10 +60,12 @@ const GROUPS = [
 ] as const;
 
 export function CommandMenu() {
-  const shop = useShopProfile();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
   const router = useRouter();
   const { lang, setLang, t } = useLanguage();
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (!open) setQuery(""); }, [open]);
 
   useEffect(() => {
     function onKey(event: globalThis.KeyboardEvent) {
@@ -87,17 +89,20 @@ export function CommandMenu() {
       <div className="flex items-center gap-2 border-b border-border px-4">
         <Search size={18} className="shrink-0 text-muted-foreground" />
         <Command.Input
-          placeholder={`${t("Go to a screen…", "स्क्रिन खोज्नुहोस्…")} (${shop.name})`}
-          className="h-14 w-full bg-transparent text-base placeholder:text-muted-foreground focus:outline-none"
+          ref={inputRef}
+          value={query}
+          onValueChange={setQuery}
+          aria-label={t("Search screens", "स्क्रिन खोज्नुहोस्")}
+          placeholder={t("Find a screen…", "स्क्रिन खोज्नुहोस्…")}
+          className="h-14 min-w-0 w-full bg-transparent text-base placeholder:text-muted-foreground focus:outline-none"
         />
-        <kbd className="shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 text-xs font-bold text-muted-foreground">
-          ESC
-        </kbd>
+        <Button type="button" variant="ghost" size="icon" aria-label={t("Close screen search", "स्क्रिन खोजी बन्द गर्नुहोस्")} onClick={() => setOpen(false)}><X aria-hidden="true" /></Button>
       </div>
 
       <Command.List className="max-h-[50vh] overflow-y-auto p-2">
         <Command.Empty className="px-4 py-8 text-center text-sm text-muted-foreground">
-          {t("No screens match — try “stock” or “khata”.", "कुनै स्क्रिन मिलेन — “स्टक” वा “खाता” खोज्नुहोस्.")}
+          <p className="[overflow-wrap:anywhere]">{t("No matching screens", "मिल्ने स्क्रिन छैन")}</p>
+          <Button type="button" variant="outline" size="sm" className="mt-3" onKeyDown={(event) => event.stopPropagation()} onClick={() => { setQuery(""); inputRef.current?.focus({ preventScroll: true }); }}>{t("Clear search", "खोजी खाली गर्नुहोस्")}</Button>
         </Command.Empty>
 
         {GROUPS.map((group) => (
@@ -154,15 +159,10 @@ export function CommandMenu() {
 
         </Command.Group>
 
-        <div className="flex items-center justify-between border-t border-border px-3.5 py-2.5">
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Store size={12} /> {shop.name} · {shop.address}
-          </span>
-          <span className="text-xs font-medium text-muted-foreground">
-            {t("Press 1–9 anywhere, or ↑↓ Enter", "जहाँबाट पनि 1–9 थिच्नुहोस्, वा ↑↓ Enter")}
-          </span>
-        </div>
       </Command.List>
+      <div className="border-t border-border px-4 py-2 text-xs text-ink-muted">
+        {t("↑ ↓ to choose · Enter to open", "↑ ↓ छान्नुहोस् · Enter खोल्नुहोस्")}
+      </div>
     </Command.Dialog>
   );
 }

@@ -38,6 +38,7 @@ yarn-error.log*
 !/backups/.gitkeep
 
 # uploads
+/uploads/
 /public/uploads/*
 !/public/uploads/.gitkeep
 

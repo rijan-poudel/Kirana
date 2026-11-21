@@ -82,7 +82,8 @@ test("counter choices support arrow keys without moving focus away", async ({ pa
 test("bulk products keep carton quantities in the entry table after reload", async ({ page }) => {
   await page.goto("/inventory");
   const openBulk = async () => {
-    await page.getByRole("button", { name: "Import products", exact: true }).click();
+    await page.getByText("Stock summary & tools", { exact: true }).click();
+  await page.getByRole("button", { name: "Import products", exact: true }).click();
   };
   await openBulk();
 

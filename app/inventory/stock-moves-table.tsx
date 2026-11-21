@@ -13,13 +13,14 @@ function MovementProduct({ move, lang }: { move: StockMoveData; lang: "en" | "ne
     <div className="min-w-0 [overflow-wrap:anywhere]">
       <p className="font-semibold text-ink">{move.productName}</p>
       {move.supplierName && <p className="text-xs text-ink-muted">{move.supplierName}{move.supplierBillNo && ` · ${move.supplierBillNo}`}</p>}
-      {move.costTotal != null && <p className="text-xs text-ink-muted">{lang === "ne" ? "खरिद लागत" : "Purchase cost"} {formatNPR(move.costTotal)}</p>}
-      {move.purchaseBillId && (
-        <Link href={`/bills?bill=${encodeURIComponent(move.purchaseBillId)}`} className="text-xs font-medium text-brand-ink underline underline-offset-2">
-          {lang === "ne" ? "खरिद बिल हेर्नुहोस्" : "View purchase bill"}
-        </Link>
-      )}
-      {move.note && <p className="text-xs text-ink-muted">{move.note}</p>}
+      {(move.costTotal != null || move.purchaseBillId || move.note || move.supplierBillNo) && <details className="mt-1">
+        <summary className="w-fit cursor-pointer rounded-lg px-1 py-1 text-xs font-medium text-brand-ink hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring">{lang === "ne" ? "थप विवरण" : "More details"}</summary>
+        <div className="mt-1 space-y-1 rounded-control bg-surface-muted p-2 text-xs text-ink-muted">
+          {move.costTotal != null && <p>{lang === "ne" ? "खरिद लागत" : "Purchase cost"} {formatNPR(move.costTotal)}</p>}
+          {move.purchaseBillId && <Link href={`/bills?bill=${encodeURIComponent(move.purchaseBillId)}`} className="inline-flex min-h-8 items-center font-medium text-brand-ink underline underline-offset-2">{lang === "ne" ? "खरिद बिल हेर्नुहोस्" : "View purchase bill"}</Link>}
+          {move.note && <p>{move.note}</p>}
+        </div>
+      </details>}
     </div>
   );
 }
@@ -29,7 +30,7 @@ function MovementQuantity({ move }: { move: StockMoveData }) {
   const Arrow = incoming ? ArrowUpRight : ArrowDownRight;
   return (
     <div className="font-mono text-xs font-bold">
-      <span className={incoming ? "flex items-center text-status-success-text" : "flex items-center text-status-danger-text"}>
+      <span className="flex flex-wrap items-center text-ink">
         <Arrow className="h-3.5 w-3.5" aria-hidden="true" />
         {incoming && "+"}{formatQuantity(move.delta)} {move.baseUnit}
       </span>
@@ -50,7 +51,7 @@ export function StockMovesTable({ moves }: { moves: StockMoveData[] }) {
         <ul aria-label={caption} className="space-y-2 md:hidden">
           {moves.map((move) => (
             <li key={move.id} className="space-y-2 rounded-xl border border-border bg-surface p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                 <MovementProduct move={move} lang={lang} />
                 <MovementQuantity move={move} />
               </div>

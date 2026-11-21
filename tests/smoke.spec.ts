@@ -111,8 +111,8 @@ test("shop workflows keep everyday actions visible and secondary tools easy to f
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/inventory");
-  await navigation.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("dialog", { name: "More", exact: true }).getByRole("link", { name: "Purchase bills", exact: true }).click();
+  await navigation.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Purchases", exact: true }).click();
   await expect(page).toHaveURL(/\/bills$/);
 });
 
@@ -163,7 +163,11 @@ test("a phone user can add a customer, record an advance, and open the statement
 
   await page.getByRole("textbox", { name: "Search customers" }).fill(name);
   const account = page.getByRole("list", { name: "Customer accounts" }).getByRole("listitem").filter({ hasText: name });
-  await expect(account.getByText(/Credit limit.*725/)).toBeVisible();
+  await expect(account.getByText(/Credit limit.*725/)).toHaveCount(0);
+  await account.getByRole("button", { name: `More actions for ${name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit Customer", exact: true }).click();
+  await expect(page.getByRole("dialog").getByLabel("Credit limit (Rs.)", { exact: true })).toHaveValue("725");
+  await page.keyboard.press("Escape");
   await account.getByRole("button", { name: "Add advance", exact: true }).click();
   const advance = page.getByRole("dialog", { name: "Add advance" });
   await advance.getByLabel("Amount received (Rs.)").fill("150");
@@ -171,9 +175,10 @@ test("a phone user can add a customer, record an advance, and open the statement
   await advance.getByRole("button", { name: "Save payment" }).click();
 
   await expect(account.getByRole("button", { name: "Refund advance" })).toBeVisible();
-  await account.getByRole("button", { name: "Statement" }).click();
+  await account.getByRole("button", { name: `View account for ${name}`, exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("dialog").getByText(name, { exact: false }).first()).toBeVisible();
+  await page.getByRole("dialog").getByText("Statement tools", { exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "Print Statement" })).toBeVisible();
   await expect(page.getByRole("dialog").getByRole("button", { name: "Copy Reminder" })).toBeHidden();
 });
@@ -385,7 +390,8 @@ test("counter keyboard checkout keeps the bill visible at tablet width", async (
   await expect(page.getByRole("textbox", { name: "Cash received" })).toHaveValue(/^[0-9.]+$/);
   const complete = await page.getByRole("button", { name: /Complete Sale/ }).boundingBox();
   const navigation = await page.getByRole("navigation", { name: "Shop navigation" }).boundingBox();
-  expect(complete!.y + complete!.height).toBeLessThanOrEqual(navigation!.y);
+  expect(complete!.y + complete!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  expect(navigation!.y + navigation!.height).toBeLessThanOrEqual((await tender.boundingBox())!.y);
 });
 
 test("counter and khata keep the navigation frame steady across repeated switches", async ({ page }) => {

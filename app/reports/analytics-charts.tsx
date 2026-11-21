@@ -12,7 +12,6 @@ import {
   PieChart,
   Pie,
   Cell,
-  Legend,
 } from "recharts";
 import { formatNPR } from "@/lib/format";
 import { useLanguage } from "@/components/language";
@@ -36,8 +35,12 @@ export function SalesTrendChart({ data }: { data: DayData[] }) {
   const profitGradient = `profit-${chartId}`;
   const { t } = useLanguage();
 
+  if (!data.some((day) => day.bills > 0 || day.sales !== 0 || (day.profit ?? 0) !== 0)) {
+    return <div className="flex h-64 items-center justify-center text-sm text-ink-muted">{t("No sales in the last 7 days", "पछिल्ला ७ दिनमा बिक्री छैन")}</div>;
+  }
+
   return (
-    <div className="h-64 w-full">
+    <div className="h-64 w-full" role="figure" aria-label={t("Sales trend", "बिक्रीको प्रवृत्ति")}>
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
           <defs>
@@ -123,7 +126,9 @@ export function CategoryPieChart({ data }: { data: CategoryData[] }) {
 
   const COLORS = ["var(--brand-ink)", "var(--accent)", "var(--ink-muted)", "var(--control-border)", "var(--border)", "var(--brand-soft)"];
 
-  if (chartData.length === 0) {
+  const total = chartData.reduce((sum, entry) => sum + entry.revenue, 0);
+
+  if (total <= 0) {
     return (
       <div className="flex h-64 items-center justify-center text-xs text-ink-muted">
         {t("No sales recorded this week.", "यस हप्ता कुनै बिक्री भएको छैन।")}
@@ -132,45 +137,33 @@ export function CategoryPieChart({ data }: { data: CategoryData[] }) {
   }
 
   return (
-    <div className="h-64 w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart>
-          <Pie
-            isAnimationActive={false}
-            data={chartData}
-            cx="50%"
-            cy="50%"
-            innerRadius={50}
-            outerRadius={80}
-            paddingAngle={3}
-            dataKey="revenue"
-            nameKey="category"
-          >
-            {chartData.map((entry, index) => (
-              <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-            ))}
-          </Pie>
-          <Tooltip
-            content={({ active, payload }) => {
-              if (active && payload && payload.length) {
-                const item = payload[0];
-                return (
-                  <div className="rounded-xl border border-border bg-surface p-2.5 shadow-md text-xs">
-                    <p className="font-semibold text-ink">{item.name}</p>
-                    <p className="font-bold text-brand-ink mt-0.5">{formatNPR(Number(item.value))}</p>
-                  </div>
-                );
-              }
-              return null;
-            }}
-          />
-          <Legend
-            verticalAlign="bottom"
-            iconType="circle"
-            formatter={(value) => <span className="text-xs text-ink">{value}</span>}
-          />
-        </PieChart>
-      </ResponsiveContainer>
+    <div className="@container/category min-h-64" role="figure" aria-label={t("Sales by category", "वर्ग अनुसार बिक्री")}>
+      <div className="grid items-center gap-4 @min-[22rem]/category:grid-cols-[128px_minmax(0,1fr)]">
+        <div className="mx-auto h-36 w-36 @min-[22rem]/category:w-32" aria-hidden="true" inert>
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart accessibilityLayer={false}>
+              <Pie isAnimationActive={false} data={chartData} cx="50%" cy="50%"
+                innerRadius={40} outerRadius={60} paddingAngle={3} dataKey="revenue" nameKey="category">
+                {chartData.map((entry, index) => <Cell key={entry.category} fill={COLORS[index % COLORS.length]} />)}
+              </Pie>
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+        <ul className="min-w-0 divide-y divide-border" aria-label={t("Category totals", "वर्गको जम्मा")}>
+          {chartData.map((entry, index) => (
+            <li key={entry.category} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5 text-xs">
+              <span className="flex min-w-0 items-center gap-2 text-ink">
+                <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
+                <span className="break-words">{entry.category}</span>
+              </span>
+              <span className="text-right tabular-nums">
+                <span className="block font-semibold text-ink">{formatNPR(entry.revenue)}</span>
+                <span className="text-ink-muted">{Math.round(entry.revenue / total * 100)}%</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

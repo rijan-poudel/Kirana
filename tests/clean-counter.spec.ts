@@ -13,10 +13,10 @@ for (const width of [320, 820, 1090, 1366]) {
     await page.goto("/");
     const search = page.getByRole("textbox", { name: "Search products by name or barcode", exact: true, includeHidden: true });
     await expect(search).toBeVisible();
-    const menu = page.getByRole("button", { name: width < 1024 ? "More" : "Workflows", exact: true });
+    const menu = page.getByRole("button", { name: "Workflows", exact: true });
     const beforeMenu = await search.boundingBox();
     await menu.click();
-    await expect(page.getByRole(width < 1024 ? "link" : "menuitem", { name: /Purchases|Purchase bills/, exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /Purchases|Purchase bills/, exact: true })).toBeVisible();
     expect((await search.boundingBox())!.y).toBeCloseTo(beforeMenu!.y, 0);
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
@@ -47,10 +47,12 @@ for (const width of [320, 820, 1090, 1366]) {
     const beforeHold = await search.boundingBox();
     await search.focus();
     await page.keyboard.press("F8");
-    await expect(page.getByRole("button", { name: /Held bills \(1\)/ })).toBeVisible();
+    if (width >= 768) await expect(page.getByRole("button", { name: /Held bills \(1\)/ })).toBeVisible();
+    else await expect(page.getByRole("button", { name: /^Current Bill/ }).getByLabel("1 held bills", { exact: true })).toBeVisible();
     expect((await search.boundingBox())!.y).toBeCloseTo(beforeHold!.y, 0);
     const profileBox = (await page.getByRole("button", { name: "Profile and quick settings", exact: true }).boundingBox())!;
     expect(profileBox.x + profileBox.width).toBeLessThanOrEqual(width);
+    if (width < 768) await page.getByRole("button", { name: /^Current Bill/ }).click();
     await page.getByRole("button", { name: /Held bills \(1\)/ }).click();
     await expect(page.getByText("Held bills", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -92,7 +94,7 @@ async function mockCamera(page: Page, fallback = false) {
 }
 
 for (const fallback of [false, true]) {
-  test(`camera stays live without mirroring when minimized (${fallback ? "fallback" : "native"})`, async ({ page }) => {
+  test(`camera stays live with adjustable preview direction when minimized (${fallback ? "fallback" : "native"})`, async ({ page }) => {
     await mockCamera(page, fallback);
     await page.goto("/");
     await page.getByRole("button", { name: "Scan barcode", exact: true }).click();
@@ -100,11 +102,13 @@ for (const fallback of [false, true]) {
     await expect(scanner.getByText("Scanning", { exact: true }).first()).toBeVisible();
     const video = scanner.locator("video");
     await expect(video).toHaveCount(1);
+    expect(await video.evaluate(node => getComputedStyle(node).transform)).toBe("matrix(-1, 0, 0, 1, 0, 0)");
+    await scanner.getByRole("button", { name: "Flip camera preview", exact: true }).click();
     expect(await video.evaluate(node => getComputedStyle(node).transform)).toBe("none");
     await video.evaluate(node => node.setAttribute("data-original-preview", "true"));
     await scanner.getByRole("button", { name: "Minimize scanner", exact: true }).click();
     await expect(scanner.getByRole("button", { name: "Expand scanner", exact: true })).toBeVisible();
-    expect((await scanner.boundingBox())!.width).toBeLessThanOrEqual(50);
+    await expect.poll(async () => (await scanner.boundingBox())!.width).toBeLessThanOrEqual(50);
     expect(await page.evaluate(() => (window as unknown as { cameraStarts: number }).cameraStarts)).toBe(1);
     expect(await page.evaluate(() => (window as unknown as { cameraStops: number }).cameraStops)).toBe(0);
     await scanner.getByRole("button", { name: "Expand scanner", exact: true }).click();
@@ -128,4 +132,38 @@ test("camera startup has a deadline and an explicit retry", async ({ page }) => 
   await page.clock.fastForward(16000);
   await expect(page.getByRole("dialog", { name: "Barcode scanner", exact: true }).getByRole("alert")).toContainText("Camera did not respond");
   await expect(page.getByRole("button", { name: "Try camera again", exact: true })).toBeVisible();
+});
+
+
+test("scanner shortcut opens and docks the same live camera at bottom right", async ({ page }) => {
+  await mockCamera(page);
+  await page.setViewportSize({ width: 838, height: 828 });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Scan barcode", exact: true })).toBeEnabled();
+  await page.keyboard.press("Control+Shift+B");
+  const scanner = page.getByRole("dialog", { name: "Barcode scanner", exact: true });
+  await expect(scanner.getByText("Scanning", { exact: true })).toBeVisible();
+  await scanner.locator("video").evaluate(node => node.setAttribute("data-live-session", "retained"));
+  await page.keyboard.press("Control+Shift+B");
+  await expect(scanner).toHaveAttribute("data-minimized", "true");
+  await expect.poll(async () => (await scanner.boundingBox())!.width).toBeLessThanOrEqual(49);
+  await expect.poll(async () => { const rect = (await scanner.boundingBox())!; return 838 - rect.x - rect.width; }).toBeCloseTo(16, 0);
+  const box = (await scanner.boundingBox())!;
+  expect(box.x + box.width).toBeCloseTo(838 - 16, 0);
+  const payment = (await page.locator("[data-cart-footer]").boundingBox())!;
+  await expect.poll(async () => { const rect = (await scanner.boundingBox())!; return rect.y + rect.height; }).toBeLessThanOrEqual(payment.y - 8);
+  await page.keyboard.press("Control+Shift+B");
+  await expect(scanner).toHaveAttribute("data-minimized", "false");
+  await expect(scanner.locator("video")).toHaveAttribute("data-live-session", "retained");
+  expect(await page.evaluate(() => (window as unknown as { cameraStarts: number }).cameraStarts)).toBe(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await scanner.evaluate(node => Math.max(...getComputedStyle(node).transitionDuration.split(",").map(value => parseFloat(value))))).toBeLessThanOrEqual(0.001);
+  const search = page.getByRole("textbox", { name: "Search products by name or barcode", exact: true });
+  await search.fill("9800000000017");
+  await search.press("Enter");
+  await expect(page.getByRole("button", { name: "Proceed to Payment", exact: true })).toBeEnabled();
+  await page.keyboard.press("F2");
+  await expect(page.getByRole("heading", { name: "Tender & Checkout", exact: true })).toBeVisible();
+  await expect(scanner).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { cameraStops: number }).cameraStops)).toBeGreaterThan(0);
 });

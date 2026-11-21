@@ -4,6 +4,7 @@ test.use({ serviceWorkers: "block" });
 
 async function openBulk(page: Page) {
   await page.goto("/inventory");
+  await page.getByText("Stock summary & tools", { exact: true }).click();
   await page.getByRole("button", { name: "Import products", exact: true }).click();
   return page.getByRole("dialog", { name: "Add multiple products", exact: true });
 }

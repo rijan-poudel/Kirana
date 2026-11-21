@@ -121,7 +121,7 @@
   --brand-ink: #173B20;
   --brand-hover: #102D18;
   --brand-foreground: #FFFFFF;
-  --brand-soft: #EFF8D9;
+  --brand-soft: #E8EFE8;
   --accent: #CEFF40;
   --accent-hover: #BFF027;
   --accent-foreground: #182019;
@@ -164,7 +164,7 @@
   }
 
   body {
-    @apply bg-canvas text-ink antialiased selection:bg-accent/30 selection:text-ink;
+    @apply bg-canvas text-ink antialiased selection:bg-brand-soft selection:text-brand-ink;
     min-height: 100vh;
   }
 
@@ -181,7 +181,7 @@
 
 /* One shared inset keeps phone content and checkout clear of navigation. */
 :root {
-  --mobile-nav-space: calc(72px + env(safe-area-inset-bottom));
+  --mobile-nav-space: env(safe-area-inset-bottom, 0px);
   --app-header-height: 60px;
 }
 .mobile-bottom-nav {
@@ -584,3 +584,63 @@ input[type="search"]::-webkit-search-cancel-button {
   text-overflow: ellipsis;
 }
 .camera-preview video { transform: none !important; }
+
+/* Direction changes affect the preview only; barcode decoding reads raw frames. */
+.camera-preview[data-mirrored="true"] video { transform: scaleX(-1) !important; }
+.scanner-station {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  width: min(20rem, calc(100vw - 2rem));
+  height: auto;
+  max-height: calc(100dvh - 8rem);
+  interpolate-size: allow-keywords;
+  border-radius: var(--radius-panel);
+  transform-origin: bottom right;
+  transition: width 280ms cubic-bezier(.22,1,.36,1), height 280ms cubic-bezier(.22,1,.36,1), border-radius 280ms ease, right 280ms cubic-bezier(.22,1,.36,1), bottom 280ms cubic-bezier(.22,1,.36,1), box-shadow 280ms ease;
+}
+.scanner-station[data-minimized="true"] { width: 48px; height: 48px; border-radius: 9999px; }
+.scanner-station [data-scanner-body] { width: min(20rem, calc(100vw - 2rem)); max-height: calc(100dvh - 8rem); transition: opacity 150ms ease; }
+.scanner-station[data-minimized="true"] [data-scanner-body] { opacity: 0; pointer-events: none; }
+@media (max-width: 767px) { .scanner-station { bottom: calc(5rem + env(safe-area-inset-bottom)); } }
+@media (prefers-reduced-motion: reduce) { .scanner-station, .scanner-station [data-scanner-body] { transition: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .scanner-station { animation: scanner-open 230ms cubic-bezier(.22,1,.36,1) both; }
+  @keyframes scanner-open { from { opacity: 0; transform: translateY(12px) scale(.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
+}
+
+@media (min-width: 768px) {
+  .scanner-station:not([data-minimized="true"]) { right: max(16px, calc(100vw - 21rem)); }
+}
+
+/* The dock occupies the lower-right workspace without covering payment. */
+.scanner-station[data-minimized="true"] { bottom: var(--counter-toast-clearance, calc(5rem + env(safe-area-inset-bottom))); }
+
+/* Scroll remains available by wheel, keyboard, touch and explicit strip arrows. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+.shop-nav-highlight {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 9999px;
+  background: var(--brand);
+  transition: transform 260ms cubic-bezier(.22,1,.36,1), width 260ms cubic-bezier(.22,1,.36,1), height 260ms cubic-bezier(.22,1,.36,1);
+}
+@media (prefers-reduced-motion: reduce) { .shop-nav-highlight { transition: none; } }
+
+[data-nav-highlight-ready="true"] > [aria-current="page"],
+[data-nav-highlight-ready="true"] > [data-shop-nav-active="true"] { background: transparent; }
+
+/* Reserve only the space used by a dialog's actual controls. */
+[data-dialog-controls="single"] [data-slot="dialog-header"] { padding-right: 3rem; }
+[data-dialog-controls="none"] [data-slot="dialog-header"] { padding-right: 0; }
+
+/* Keep account preview beside its list, including on wide desktop windows. */
+.khata-preview .product-entry-body { display: block; padding: 1rem; }
+.khata-preview .product-entry-summary { position: static; margin-top: 1rem; }
+.khata-preview .product-entry-fields { min-width: 0; }
+
+.khata-statement .product-entry-body { padding: 1rem; }
+.khata-statement .bulk-entry-header { padding: 1rem 7rem 1rem 1rem; }

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { parseCalendarDate } from "@/lib/calendar-date";
 import { formatDate } from "@/lib/format";
-import { adToBs } from "@/lib/nepali-date";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { describeRange, startOfToday, toDateKey } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
@@ -64,7 +64,7 @@ function RangeDates({ fromKey, toKey, todayKey, onApply, disabled }: {
         <Input type="date" aria-label={t("Range end", "अवधि अन्त्य")} max={todayKey} disabled={disabled} required value={to}
           onInput={(event) => setTo(event.currentTarget.value)} className="w-full min-w-0 sm:w-[150px]" />
       </label>
-      <Button type="submit" variant="outline" disabled={disabled || !from || !to || reversed || to > todayKey || (from === fromKey && to === toKey)}>
+      <Button type="submit" variant="outline" disabled={disabled || !from || !to || reversed || to > todayKey}>
         {t("Apply dates", "मिति लागू गर्नुहोस्")}
       </Button>
       {reversed && <p role="alert" className="w-full text-xs text-destructive">{t("The end date must be on or after the start date.", "अन्तिम मिति सुरु मिति वा त्यसपछि हुनुपर्छ।")}</p>}
@@ -77,7 +77,8 @@ function RangeDates({ fromKey, toKey, todayKey, onApply, disabled }: {
  * (week/month/custom) that switch the page into range mode via ?from=&to=.
  */
 export default function DateNav({ view }: { view: ReportsView }) {
-  const { t, lang } = useLanguage();
+  const { t } = useLanguage();
+  const [rangeOpen, setRangeOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -118,7 +119,7 @@ export default function DateNav({ view }: { view: ReportsView }) {
     const canGoNext = picked.getTime() < today.getTime();
     return (
       <div className="flex flex-wrap items-center gap-2" aria-busy={pending}>
-        {pending && <span role="status" className="w-full text-sm text-ink-muted">{t("Loading report…", "रिपोर्ट खोलिँदैछ…")}</span>}
+        {pending && <span role="status" className="sr-only">{t("Loading report…", "रिपोर्ट खोलिँदैछ…")}</span>}
         {dateError && <p role="alert" className="w-full text-sm text-destructive">{t("Choose today or an earlier date.", "आज वा अघिल्लो मिति छान्नुहोस्।")}</p>}
         <Button variant="outline" size="icon" aria-label={t("Previous day", "अघिल्लो दिन")} disabled={disabled} onClick={() => goDay(new Date(picked.getTime() - 86400000))}>
           <ChevronLeft />
@@ -146,29 +147,28 @@ export default function DateNav({ view }: { view: ReportsView }) {
           />
         </div>
         {isToday ? (
-          <span className="rounded-lg bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground">{t("Today", "आज")}</span>
+          <span className="inline-flex h-10 items-center rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground">{t("Today", "आज")}</span>
         ) : (
           <Button variant="outline" disabled={disabled} onClick={() => goDay(today)} className="font-semibold">
             {t("Today", "आज")}
           </Button>
         )}
-        <Button variant="outline" disabled={disabled} onClick={() => goRange(startOfWeek(picked), picked)}>
+        <Button variant="outline" disabled={disabled} onClick={() => setRangeOpen(true)}>
           <CalendarRange /> {t("Range view", "अवधि दृश्य")}
         </Button>
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted sm:ml-auto">
-          {(() => {
-            const bs = adToBs(picked);
-            return bs ? (
-              <span className="font-semibold text-brand-ink bg-brand/10 px-2.5 py-1 rounded-full">
-                {lang === "ne" ? bs.formattedNe : bs.formattedEn}
-              </span>
-            ) : null;
-          })()}
-          <span>•</span>
-          <span className="font-medium text-ink">
-            {lang === "ne" ? "" : `${WEEKDAYS[picked.getDay()]}, `}{formatDate(picked)}
-          </span>
-        </div>
+        <span className="text-xs font-medium text-ink-muted">{WEEKDAYS[picked.getDay()]}, {formatDate(picked)}</span>
+        <Dialog open={rangeOpen} onOpenChange={setRangeOpen}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>{t("Report range", "रिपोर्ट अवधि")}</DialogTitle></DialogHeader>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={disabled} onClick={() => goRange(startOfWeek(today), today)}>{t("This week", "यो हप्ता")}</Button>
+              <Button variant="outline" disabled={disabled} onClick={() => goRange(startOfMonth(today), today)}>{t("This month", "यो महिना")}</Button>
+              <Button variant="outline" disabled={disabled} onClick={() => { const previous = lastMonthRange(today); goRange(previous.from, previous.to); }}>{t("Last month", "गत महिना")}</Button>
+            </div>
+            <RangeDates fromKey={key(startOfWeek(picked))} toKey={key(picked)} todayKey={key(today)} disabled={disabled}
+              onApply={(start, end) => navigate(`/reports?from=${start}&to=${end}${tabQuery}`)} />
+          </DialogContent>
+        </Dialog>
       </div>
     );
   }
@@ -189,7 +189,7 @@ export default function DateNav({ view }: { view: ReportsView }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2" aria-busy={pending}>
-      {pending && <span role="status" className="w-full text-sm text-ink-muted">{t("Loading report…", "रिपोर्ट खोलिँदैछ…")}</span>}
+      {pending && <span role="status" className="sr-only">{t("Loading report…", "रिपोर्ट खोलिँदैछ…")}</span>}
       <Button variant="outline" disabled={disabled} onClick={() => goDay(to)}>
         <X /> {t("Day view", "दैनिक दृश्य")}
       </Button>
@@ -213,18 +213,7 @@ export default function DateNav({ view }: { view: ReportsView }) {
         <span className="font-medium text-ink">
           {t("Showing", "देखाइँदै")} {describeRange(view.fromKey, view.toKey)}
         </span>
-        {(() => {
-          const bsFrom = adToBs(from);
-          const bsTo = adToBs(to);
-          if (!bsFrom || !bsTo) return null;
-          return (
-            <span className="font-semibold text-brand-ink bg-brand/10 px-2.5 py-1 rounded-full">
-              {lang === "ne"
-                ? `${bsFrom.formattedNe.split(",")[0]} देखि ${bsTo.formattedNe.split(",")[0]} सम्म`
-                : `${bsFrom.formattedEn.split(",")[0]} to ${bsTo.formattedEn.split(",")[0]}`}
-            </span>
-          );
-        })()}
+
       </div>
     </div>
   );

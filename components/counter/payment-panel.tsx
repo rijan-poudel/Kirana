@@ -29,6 +29,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Segmented, SegmentedItem } from "@/components/ui/chip";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -93,6 +94,7 @@ export function PaymentPanel({
   receiptWidthMm,
   receiptLogoUrl,
   initialDiscount,
+  onDiscountChange,
   className,
 }: {
   cart: CartLine[];
@@ -115,11 +117,40 @@ export function PaymentPanel({
   paymentQrDataUrl?: string | null;
   receiptWidthMm?: number;
   receiptLogoUrl?: string | null;
+  onDiscountChange?: (discount: { type: "none" | "flat" | "percent"; value: number; note?: string }) => void;
   initialDiscount?: { type: "none" | "flat" | "percent"; value: number; note?: string } | null;
   className?: string;
 }) {
   const { lang, t } = useLanguage();
   const paymentId = useId();
+  const paymentViewportRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const panel = paymentViewportRef.current;
+    if (!isOpen || !panel || pendingCheckout) return;
+    const viewport = window.visualViewport;
+    const header = document.querySelector("header.sticky");
+    function update() {
+      if (!panel || window.innerWidth >= 768) return;
+      const offset = viewport?.offsetTop ?? 0;
+      const top = Math.max(offset, header?.getBoundingClientRect().bottom ?? 0) + 8;
+      const height = Math.max(240, (viewport?.height ?? window.innerHeight) + offset - top - 12);
+      panel.style.setProperty("--checkout-top", `${top}px`);
+      panel.style.setProperty("--checkout-height", `${height}px`);
+    }
+    update();
+    const observer = new ResizeObserver(update);
+    if (header) observer.observe(header);
+    window.addEventListener("resize", update);
+    viewport?.addEventListener("resize", update);
+    viewport?.addEventListener("scroll", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+      viewport?.removeEventListener("resize", update);
+      viewport?.removeEventListener("scroll", update);
+    };
+  }, [isOpen, pendingCheckout]);
+
 
   const billDiscount = pendingCheckout?.input.discount ?? initialDiscount;
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(
@@ -161,10 +192,10 @@ export function PaymentPanel({
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinVerifying, setPinVerifying] = useState(false);
 
-  // Sync pinned customer
+  // Keep the completed bill's customer when the active cart is cleared.
   useEffect(() => {
-    if (!pendingCheckout) setSelectedCustomerId(pinnedCustomerId);
-  }, [pinnedCustomerId]);
+    if (!pendingCheckout && !completedResult) setSelectedCustomerId(pinnedCustomerId);
+  }, [pinnedCustomerId, pendingCheckout, completedResult]);
 
   // Gross items total
   const grossTotal = useMemo(
@@ -235,11 +266,21 @@ export function PaymentPanel({
       ? t(`Enter the cost price for ${name} in Stock before taking payment.`, `भुक्तानी लिनुअघि स्टकमा ${name} को लागत मूल्य राख्नुहोस्।`)
       : t(`Review the price or discount for ${name} before taking payment.`, `भुक्तानी लिनुअघि ${name} को मूल्य वा छुट जाँच गर्नुहोस्।`);
   }
+  if (blockedLine?.quote?.minimumSubtotal != null && discountAmount > 0 && grossTotal > 0) {
+    const allocated = cartLineTotal(blockedLine) / grossTotal * netTotal;
+    if (allocated + 1e-9 < blockedLine.quote.minimumSubtotal) {
+      const name = products.find((product) => product.id === blockedLine.productId)?.name ?? t("this item", "यो सामान");
+      pricingIssue = t(
+        `The discount leaves ${name} at ${formatNPR(allocated)}, below its minimum of ${formatNPR(blockedLine.quote.minimumSubtotal)}. Reduce or remove the discount.`,
+        `छुटपछि ${name} को रकम ${formatNPR(allocated)} हुन्छ, जुन न्यूनतम ${formatNPR(blockedLine.quote.minimumSubtotal)} भन्दा कम छ। छुट घटाउनुहोस् वा हटाउनुहोस्।`
+      );
+    }
+  }
   const pricingBlocked = !pricingReady || !!pricingIssue;
 
   const nextRoundCash = Math.max(1500, (Math.floor(netTotal / 500) + 1) * 500);
   const quickCashOptions = [100, 200, 500, 1000, nextRoundCash, nextRoundCash + 500, nextRoundCash + 1000, nextRoundCash + 1500]
-    .filter((amount) => amount > netTotal).slice(0, 4);
+    .filter((amount) => amount > netTotal).slice(0, 2);
 
   // Selected customer object
   const activeCustomer = useMemo(
@@ -576,11 +617,13 @@ export function PaymentPanel({
     ? round2(Math.max(0, completedTendered - completedResult.totalAmount))
     : 0;
 
-  const keyClass = "h-9 coarse:min-h-11 rounded-lg bg-surface-muted text-sm tabular-nums text-ink hover:bg-border active:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring transition-colors cursor-pointer";
+  const keyClass = "h-9 coarse:min-h-11 rounded-lg bg-surface-muted text-sm tabular-nums text-ink hover:bg-brand-soft active:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring transition-colors cursor-pointer";
   return (
     <div
+      ref={paymentViewportRef}
+      data-payment-panel
       className={cn(
-        "surface-card relative flex h-full md:min-h-0 md:overflow-hidden flex-col p-3 sm:p-4",
+        "surface-card fixed inset-x-3 z-40 top-[var(--checkout-top,7rem)] flex h-[var(--checkout-height,calc(100dvh-8rem))] min-h-0 flex-col overflow-hidden p-3 sm:p-4 md:static md:z-auto md:h-full",
         className
       )}
     >
@@ -606,30 +649,30 @@ export function PaymentPanel({
               <span className="text-ink-muted">{lang === "ne" ? "कुल रकम:" : "Total Charged:"}</span>
               <Amount value={completedResult.totalAmount} size="md" color="default" weight="bold" />
             </div>
-            <div className="flex justify-between items-center font-semibold">
+            {completedResult.paidAmount !== completedResult.totalAmount && <div className="flex justify-between items-center font-semibold">
               <span className="text-ink-muted">{lang === "ne" ? "प्राप्त रकम:" : "Paid:"}</span>
-              <Amount value={completedResult.paidAmount} size="md" color="success" weight="bold" />
-            </div>
+              <Amount value={completedResult.paidAmount} size="md" color="default" weight="bold" />
+            </div>}
             {completedChange > 0 && (
               <div className="flex justify-between items-center border-t border-border pt-2 text-sm font-bold">
-                <span className="text-status-success-text">{lang === "ne" ? "फिर्ता दिनुपर्ने रकम:" : "Change to return:"}</span>
-                <Amount value={completedChange} size="lg" color="success" weight="bold" />
+                <span className="text-ink">{lang === "ne" ? "फिर्ता दिनुपर्ने रकम:" : "Change to return:"}</span>
+                <Amount value={completedChange} size="lg" color="default" weight="bold" />
               </div>
             )}
             {activeCustomer && (
               <div className="border-t border-border pt-2 text-left">
                 <span className="text-ink-muted">{lang === "ne" ? "ग्राहक:" : "Customer:"} </span>
                 <span className="font-bold text-ink">{activeCustomer.name}</span>
-                <span className="flex items-center gap-1 text-xs text-ink-muted mt-0.5">
-                  <span>{lang === "ne" ? "हालको बाँकी:" : "Outstanding balance:"}</span>
-                  <Amount value={activeCustomer.currentBalance} size="xs" color="muted" />
-                </span>
+                {completedResult.dueAmount > 0 && <span className="mt-1 flex flex-wrap items-center gap-1 text-sm text-ink">
+                  <span>{t("Added to khata:", "खातामा थपिएको:")}</span>
+                  <Amount value={completedResult.dueAmount} size="sm" color="default" weight="bold" />
+                </span>}
               </div>
             )}
           </div>
 
           {/* Action buttons: Print & New Sale */}
-          <div className="w-full max-w-sm space-y-2.5">
+          <div className="sticky bottom-0 w-full max-w-sm shrink-0 space-y-2.5 bg-surface py-2">
             <ReceiptPrintPortal widthMm={receiptWidthMm}>
               <Receipt
                 data={receiptData}
@@ -640,6 +683,15 @@ export function PaymentPanel({
             </ReceiptPrintPortal>
 
             <Button
+              size="lg"
+              onClick={handleResetNewSale}
+              className="min-h-12 w-full justify-center shadow-xs"
+            >
+              <RotateCcw className="h-4 w-4" />
+              <span>{lang === "ne" ? "नयाँ बिल (New Sale)" : "New Sale"}</span>
+            </Button>
+
+            <Button
               variant="outline"
               size="lg"
               onClick={() => window.print()}
@@ -647,15 +699,6 @@ export function PaymentPanel({
             >
               <Printer className="h-4 w-4" />
               <span>{lang === "ne" ? "बिल प्रिन्ट गर्नुहोस्" : "Print Receipt"}</span>
-            </Button>
-
-            <Button
-              size="lg"
-              onClick={handleResetNewSale}
-              className="min-h-12 w-full justify-center shadow-xs"
-            >
-              <RotateCcw className="h-4 w-4" />
-              <span>{lang === "ne" ? "नयाँ बिल (New Sale)" : "New Sale"}</span>
             </Button>
           </div>
         </div>
@@ -679,19 +722,11 @@ export function PaymentPanel({
               </h3>
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              aria-label={lang === "ne" ? "भुक्तानी बन्द गर्नुहोस्" : "Close checkout"}
-              className="grid size-9 coarse:size-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <X className="h-4 w-4" />
-            </button>
+
           </div>
 
             {/* Compact Net Total Summary Card */}
-            <div className="rounded-2xl bg-brand-soft mt-3 shrink-0 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-card bg-surface-muted mt-3 shrink-0 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-ink-muted uppercase tracking-wider">
                   {lang === "ne" ? "भुक्तानी गर्नुपर्ने कुल रकम" : "Total Amount to Pay"}
@@ -702,12 +737,12 @@ export function PaymentPanel({
                   </p>
                 )}
                 {discountAmount > 0 && (
-                  <p className="mt-0.5 text-xs font-bold text-status-danger-text">
+                  <p className="mt-0.5 text-xs font-medium text-ink-muted">
                     {lang === "ne" ? `छुट: -${formatNPR(discountAmount)}` : `Disc: -${formatNPR(discountAmount)}`}
                   </p>
                 )}
               </div>
-              <Amount value={netTotal} size="2xl" color="brand" weight="semibold" />
+              <Amount value={netTotal} size="2xl" color="default" weight="semibold" />
             </div>
 
           <div inert={loading} aria-busy={loading} className="min-h-0 flex-1 overflow-y-auto my-2 space-y-2.5 pr-1 scrollbar-thin [scrollbar-gutter:stable]">
@@ -717,27 +752,22 @@ export function PaymentPanel({
                 paymentDraft.resume();
               }}>{t("Continue payment draft", "भुक्तानीको मस्यौदा जारी राख्नुहोस्")}</Button>
             )}
-            <label className="flex min-h-9 cursor-pointer items-center gap-2 px-1 text-sm text-ink">
-              <input
-                type="checkbox"
-                checked={panMode}
-                disabled={loading}
-                onChange={(event) => {
-                  const pan = event.target.checked;
-                  onPanModeChange(pan);
-                  paymentDraft.update((current) => ({ ...current, signature, pan }));
-                }}
-                className="h-4 w-4 accent-brand"
-              />
-              {lang === "ne" ? "प्यान बिल जारी गर्नुहोस्" : "Issue a PAN invoice"}
-            </label>
-
             {/* Payment Method Switch: Cash / QR / Udharo / Split */}
             <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-bold text-ink-muted uppercase">
                 {lang === "ne" ? "भुक्तानी विधि" : "Payment Method"}
               </label>
-              <Segmented aria-label="Payment Method" aria-describedby={`${paymentId}-method-help`} className="grid w-full grid-cols-2 sm:flex">
+                <InfoTip label={t("About payment methods", "भुक्तानी विधिबारे जानकारी")}>
+              <p id={`${paymentId}-method-help`} className="text-sm leading-relaxed text-ink-muted">
+                {paymentMethod === "CASH" ? t("Enter the cash received. Any change or unpaid balance is shown below.", "प्राप्त नगद लेख्नुहोस्। फिर्ता वा तिर्न बाँकी रकम तल देखिन्छ।")
+                  : paymentMethod === "QR" ? t("Check the payment in your banking app, then confirm it below.", "बैंकिङ एपमा भुक्तानी जाँचेर तल पुष्टि गर्नुहोस्।")
+                  : paymentMethod === "UDHARO" ? t("Choose a customer to record this bill in their khata.", "यो बिल खातामा राख्न ग्राहक छान्नुहोस्।")
+                  : t("Divide the total between methods. The amounts must add up to the bill.", "जम्मा रकम विभिन्न विधिमा बाँड्नुहोस्। बाँडिएको रकम बिलसँग मिल्नुपर्छ।")}
+              </p>
+                </InfoTip>
+              </div>
+              <Segmented aria-label="Payment Method" className="grid w-full grid-cols-2 sm:flex">
                 <SegmentedItem
                   checked={paymentMethod === "CASH"}
                   onClick={() => setPaymentMethod("CASH")}
@@ -767,108 +797,7 @@ export function PaymentPanel({
                   {lang === "ne" ? "छुट्टाछुट्टै" : "Split"}
                 </SegmentedItem>
               </Segmented>
-              <p id={`${paymentId}-method-help`} className="min-h-9 text-xs leading-relaxed text-ink-muted">
-                {paymentMethod === "CASH" ? t("Enter the cash received. Any change or unpaid balance is shown below.", "प्राप्त नगद लेख्नुहोस्। फिर्ता वा तिर्न बाँकी रकम तल देखिन्छ।")
-                  : paymentMethod === "QR" ? t("Check the payment in your banking app, then confirm it below.", "बैंकिङ एपमा भुक्तानी जाँचेर तल पुष्टि गर्नुहोस्।")
-                  : paymentMethod === "UDHARO" ? t("Choose a customer to record this bill in their khata.", "यो बिल खातामा राख्न ग्राहक छान्नुहोस्।")
-                  : t("Divide the total between methods. The amounts must add up to the bill.", "जम्मा रकम विभिन्न विधिमा बाँड्नुहोस्। बाँडिएको रकम बिलसँग मिल्नुपर्छ।")}
-              </p>
-            </div>
 
-            {/* Customer Picker */}
-            <div className="space-y-1.5">
-              <label htmlFor="payment-customer-input" className="text-xs font-bold text-ink-muted uppercase">
-                {lang === "ne" ? "ग्राहक" : "Customer"}
-                {paymentMethod === "UDHARO" && (
-                  <span className="text-danger ml-1">*</span>
-                )}
-              </label>
-              <CustomerPicker
-                inputId="payment-customer-input"
-                customers={customers}
-                selectedId={selectedCustomerId}
-                onCustomerCreated={onCustomerCreated}
-                allowClear
-                onSelect={(id) => {
-                  setSelectedCustomerId(id);
-                  onCustomerChange(id);
-                  setCreditOverridePin(null);
-                }}
-              />
-
-              {activeCustomer && (
-                <p className="rounded-lg bg-surface-muted px-2.5 py-2 text-sm">
-                  {activeCustomer.currentBalance < 0
-                    ? (lang === "ne" ? "ग्राहकको अग्रिम" : "Customer advance")
-                    : (lang === "ne" ? "हालको बाँकी उधारो" : "Current outstanding")}{" "}
-                  <strong>{formatNPR(Math.abs(activeCustomer.currentBalance))}</strong>
-                </p>
-              )}
-
-              {/* Credit Limit Alert Banner */}
-              {creditLimitStatus && (
-                <div
-                  className={cn(
-                    "mt-2 rounded-xl p-2.5 text-xs border",
-                    creditLimitStatus.isExceeded
-                      ? "border-danger/40 bg-danger/10 text-danger"
-                      : creditLimitStatus.isNearLimit
-                      ? "border-warning/40 bg-warning/10 text-warning-foreground"
-                      : "border-border bg-surface-muted text-ink-muted"
-                  )}
-                >
-                  <div className="flex items-center justify-between font-semibold">
-                    <span className="flex items-center gap-1">
-                      <ShieldAlert size={14} />
-                      {lang === "ne" ? "उधारो सीमा:" : "Credit Limit:"} {formatNPR(creditLimitStatus.limit)}
-                    </span>
-                    <span>
-                      {lang === "ne" ? "पुग्ने बाँकी:" : "New Total:"} {formatNPR(creditLimitStatus.projectedTotal)}
-                    </span>
-                  </div>
-
-                  {creditLimitStatus.isExceeded && (
-                    <div className="mt-2 border-t border-danger/20 pt-2">
-                      {creditOverridePin ? (
-                        <div className="flex items-center justify-between text-brand-ink font-semibold">
-                          <span className="flex items-center gap-1.5 text-xs">
-                            <CheckCircle2 size={14} className="text-brand-ink" />
-                            {lang === "ne" ? "मालिकको PIN द्वारा ओभरराइड स्वीकृत" : "Owner PIN Override Approved"}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCreditOverridePin(null);
-                            }}
-                            className="text-xs text-ink-muted hover:text-danger underline cursor-pointer"
-                          >
-                            {lang === "ne" ? "रद्द" : "Reset"}
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-danger text-xs">
-                            {lang === "ne" ? "उधारो सीमा नाघ्यो (१००%)" : "Limit Reached (100%)"}
-                          </span>
-                          <Button
-                            type="button"
-                            size="xs"
-                            onClick={() => {
-                              setPinInput("");
-                              setPinError(null);
-                              setPinModalOpen(true);
-                            }}
-                            className="bg-brand text-brand-foreground hover:bg-brand-hover"
-                          >
-                            <LockKeyhole size={12} className="mr-1" />
-                            {lang === "ne" ? "मालिकको PIN प्रविष्ट गर्नुहोस्" : "Enter Owner PIN"}
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
 
             {/* CASH: Tender Input & Keypad */}
@@ -880,8 +809,8 @@ export function PaymentPanel({
                   </label>
                   <span role="status" className="inline-flex flex-wrap items-center justify-end gap-1.5 text-sm font-bold">
                     {changeDue > 0 ? <>
-                      <span className="text-status-success-text">{t("Change", "फिर्ता")}</span>
-                      <Amount value={changeDue} size="2xl" color="success" weight="bold" />
+                      <span className="text-ink">{t("Change", "फिर्ता")}</span>
+                      <Amount value={changeDue} size="2xl" color="default" weight="bold" />
                     </> : udharoAdded > 0 && <>
                       <span className="text-status-warning-text">{t("Still due", "तिर्न बाँकी")}</span>
                       <Amount value={udharoAdded} size="lg" color="warning" weight="bold" />
@@ -890,7 +819,7 @@ export function PaymentPanel({
                 </div>
 
                 {/* Quick Cash Chips */}
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="grid grid-cols-3 gap-2">
                   <Button type="button" size="sm" variant="outline" onClick={() => setTenderedStr(String(netTotal))} className="min-h-12">
                     {lang === "ne" ? "ठ्याक्कै" : "Exact"}
                   </Button>
@@ -899,9 +828,9 @@ export function PaymentPanel({
                       key={amt}
                       type="button"
                       onClick={() => setTenderedStr(String(amt))}
-                      className="min-h-12 rounded-full border border-border bg-surface px-3 text-sm font-semibold text-ink hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring"
+                      className="min-h-12 min-w-0 rounded-full border border-control-border bg-surface px-2 text-sm font-semibold text-ink hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <Amount value={amt} size="xs" color="default" weight="semibold" />
+                      <Amount value={amt} size="xs" color="default" weight="semibold" className="block whitespace-normal [overflow-wrap:anywhere]" />
                     </button>
                   ))}
                 </div>
@@ -928,7 +857,9 @@ export function PaymentPanel({
                     />
                   </div>
 
-                  <div className="grid grid-cols-4 gap-1 text-xs font-bold">
+                  <details className="rounded-control border border-border p-2.5">
+                    <summary className="cursor-pointer text-sm font-medium text-ink-muted">{t("Number pad", "अङ्क पाटी")}</summary>
+                  <div className="mt-2 grid grid-cols-4 gap-1 text-xs font-bold">
                     {["1", "2", "3", "CLEAR"].map((k) => (
                       <button
                         key={k}
@@ -976,9 +907,108 @@ export function PaymentPanel({
                       </button>
                     ))}
                   </div>
+                  </details>
                 </div>
               </div>
             )}
+
+            {/* Customer Picker */}
+            <details open={activeCustomer || paymentMethod === "UDHARO" || (paymentMethod === "CASH" && udharoAdded > 0) || (paymentMethod === "SPLIT" && splitCredit > 0) ? true : undefined} className="rounded-card border border-border p-3">
+              <summary className="min-h-8 cursor-pointer text-sm font-semibold text-ink">{t("Customer", "ग्राहक")} <span className="font-normal text-ink-muted">· {paymentMethod === "UDHARO" || (paymentMethod === "CASH" && udharoAdded > 0) || (paymentMethod === "SPLIT" && splitCredit > 0) ? t("Required", "अनिवार्य") : t("Optional", "वैकल्पिक")}</span></summary>
+              <div className="mt-2 space-y-2">
+              <label htmlFor="payment-customer-input" className="text-xs font-bold text-ink-muted uppercase">
+                {lang === "ne" ? "ग्राहक" : "Customer"}
+                <span className="ml-1.5 font-normal normal-case">{paymentMethod === "UDHARO" || (paymentMethod === "CASH" && udharoAdded > 0) || (paymentMethod === "SPLIT" && splitCredit > 0) ? t("Required", "अनिवार्य") : t("Optional", "वैकल्पिक")}</span>
+              </label>
+              <CustomerPicker
+                inputId="payment-customer-input"
+                customers={customers}
+                selectedId={selectedCustomerId}
+                onCustomerCreated={onCustomerCreated}
+                allowClear
+                onSelect={(id) => {
+                  setSelectedCustomerId(id);
+                  onCustomerChange(id);
+                  setCreditOverridePin(null);
+                }}
+              />
+
+              {activeCustomer && activeCustomer.currentBalance !== 0 && (
+                <p className="rounded-lg bg-surface-muted px-2.5 py-2 text-sm">
+                  {activeCustomer.currentBalance < 0
+                    ? (lang === "ne" ? "ग्राहकको अग्रिम" : "Customer advance")
+                    : (lang === "ne" ? "हालको बाँकी उधारो" : "Current outstanding")}{" "}
+                  <strong>{formatNPR(Math.abs(activeCustomer.currentBalance))}</strong>
+                </p>
+              )}
+
+              {/* Credit Limit Alert Banner */}
+              {creditLimitStatus && (creditLimitStatus.isNearLimit || creditLimitStatus.isExceeded) && (
+                <div
+                  className={cn(
+                    "mt-2 rounded-xl p-2.5 text-xs border",
+                    creditLimitStatus.isExceeded
+                      ? "border-danger/40 bg-danger/10 text-danger"
+                      : creditLimitStatus.isNearLimit
+                      ? "border-warning/40 bg-warning/10 text-warning-foreground"
+                      : "border-border bg-surface-muted text-ink-muted"
+                  )}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-semibold">
+                    <span className="flex items-center gap-1">
+                      <ShieldAlert size={14} />
+                      {lang === "ne" ? "उधारो सीमा:" : "Credit Limit:"} {formatNPR(creditLimitStatus.limit)}
+                    </span>
+                    <span>
+                      {lang === "ne" ? "पुग्ने बाँकी:" : "New Total:"} {formatNPR(creditLimitStatus.projectedTotal)}
+                    </span>
+                  </div>
+
+                  {creditLimitStatus.isExceeded && (
+                    <div className="mt-2 border-t border-danger/20 pt-2">
+                      {creditOverridePin ? (
+                        <div className="flex items-center justify-between text-brand-ink font-semibold">
+                          <span className="flex items-center gap-1.5 text-xs">
+                            <CheckCircle2 size={14} className="text-brand-ink" />
+                            {lang === "ne" ? "मालिकको PIN द्वारा ओभरराइड स्वीकृत" : "Owner PIN Override Approved"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCreditOverridePin(null);
+                            }}
+                            className="text-xs text-ink-muted hover:text-danger underline cursor-pointer"
+                          >
+                            {lang === "ne" ? "रद्द" : "Reset"}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold text-danger text-xs">
+                            {lang === "ne" ? "उधारो सीमा नाघ्यो (१००%)" : "Limit Reached (100%)"}
+                          </span>
+                          <Button
+                            type="button"
+                            size="xs"
+                            onClick={() => {
+                              setPinInput("");
+                              setPinError(null);
+                              setPinModalOpen(true);
+                            }}
+                            className="bg-brand text-brand-foreground hover:bg-brand-hover"
+                          >
+                            <LockKeyhole size={12} className="mr-1" />
+                            {lang === "ne" ? "मालिकको PIN प्रविष्ट गर्नुहोस्" : "Enter Owner PIN"}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+              </div>
+            </details>
+
 
             {qrAmount > 0 && !pricingBlocked && (
               <section className="space-y-2 rounded-2xl bg-surface-muted p-3 text-center">
@@ -1058,6 +1088,24 @@ export function PaymentPanel({
                 </Button>
               </div>
             )}
+            <details open={panMode || undefined} className="rounded-control border border-border px-3 py-2">
+              <summary className="min-h-8 cursor-pointer rounded-control py-1 text-sm font-medium text-ink-muted focus-visible:outline-2 focus-visible:outline-ring">{t("Invoice options", "बिलका विकल्पहरू")}</summary>
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 px-1 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={panMode}
+                disabled={loading}
+                onChange={(event) => {
+                  const pan = event.target.checked;
+                  onPanModeChange(pan);
+                  paymentDraft.update((current) => ({ ...current, signature, pan }));
+                }}
+                className="h-4 w-4 accent-brand"
+              />
+              {lang === "ne" ? "प्यान बिल जारी गर्नुहोस्" : "Issue a PAN invoice"}
+            </label>
+
+            </details>
           </div>
 
           {/* Footer Complete CTA */}
@@ -1082,7 +1130,13 @@ export function PaymentPanel({
                 )}
               </div>
             )}
-            {pricingBlocked && <p role="status" className="text-xs font-semibold text-status-warning-text">{pricingIssue ?? "Checking current prices…"}</p>}
+            {pricingBlocked && <div className="space-y-2">
+              <p role="status" className="text-xs font-semibold text-status-warning-text">{pricingIssue ?? "Checking current prices…"}</p>
+              {pricingIssue && !pendingCheckout && <Button type="button" variant="outline" className="w-full" onClick={() => {
+                if (discountAmount > 0 && onDiscountChange) onDiscountChange({ type: "none", value: 0 });
+                else onClose();
+              }}>{discountAmount > 0 && onDiscountChange ? t("Remove discount", "छुट हटाउनुहोस्") : t("Review item prices", "सामानको मूल्य जाँच गर्नुहोस्")}</Button>}
+            </div>}
             {digitalTotal > 0 && !pricingBlocked && (
               <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-sm font-semibold">
                 <input
@@ -1125,14 +1179,7 @@ export function PaymentPanel({
               )}
             </Button>
 
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="min-h-10 w-full rounded-xl text-center text-xs font-semibold text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {lang === "ne" ? "रद्द गर्नुहोस् / फिर्ता" : "Cancel / Return to cart"}
-            </button>
+
           </div>
         </div>
       )}

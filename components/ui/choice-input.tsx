@@ -70,7 +70,7 @@ export function ChoiceInput({ id, value, onChange, options, label, placeholder, 
           <Combobox.Popup className="max-h-[min(15rem,var(--available-height))] overflow-auto rounded-card border border-border bg-surface p-1 text-sm shadow-lg">
             <Combobox.List>
               {(item: string) => (
-                <Combobox.Item key={item} value={item} className="cursor-default min-h-10 rounded-lg px-3 py-2 text-ink coarse:min-h-11 data-highlighted:bg-accent data-highlighted:text-accent-foreground">
+                <Combobox.Item key={item} value={item} className="cursor-default min-h-10 rounded-lg px-3 py-2 text-ink coarse:min-h-11 data-highlighted:bg-brand-soft data-highlighted:text-ink">
                   {create && item === value.trim() ? t(`Use “${item}”`, `“${item}” प्रयोग गर्नुहोस्`) : item}
                 </Combobox.Item>
               )}

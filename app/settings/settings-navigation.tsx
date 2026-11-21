@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { cn } from "@/lib/utils";
+import { pillControl, pillTrack } from "@/lib/pill-styles";
 import { NativeSelect } from "@/components/ui/native-select";
 
 function sectionHref(id: string) {
@@ -20,10 +22,10 @@ export function SettingsNavigation({ items, selected, label }: {
         className="min-h-11 w-full rounded-lg border border-control-border bg-surface px-3 text-sm font-medium sm:hidden">
         {items.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
       </NativeSelect>
-      <div className="hidden flex-wrap gap-x-4 gap-y-1 border-b border-border sm:flex">
+      <div className={cn("hidden max-w-full flex-wrap items-center sm:inline-flex", pillTrack)}>
         {items.map((item) => <Link key={item.id} href={sectionHref(item.id)} prefetch={false}
           aria-current={selected === item.id ? "page" : undefined}
-          className="inline-flex min-h-10 items-center border-b-2 border-transparent px-1 text-sm text-ink-muted hover:text-ink aria-[current=page]:border-brand aria-[current=page]:font-semibold aria-[current=page]:text-brand-ink">
+          className={cn("inline-flex items-center", pillControl, selected === item.id ? "bg-brand text-brand-foreground" : "text-ink-muted hover:bg-brand-soft hover:text-ink")}>
           {item.label}
         </Link>)}
       </div>

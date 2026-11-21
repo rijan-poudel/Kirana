@@ -233,7 +233,7 @@ export default function CustomerPicker({
                   onMouseEnter={() => setHighlight(index)}
                   className={cn(
                     "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm",
-                    index === highlight && "bg-accent text-accent-foreground",
+                    index === highlight && "bg-brand-soft text-ink",
                   )}
                 >
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold">
@@ -262,7 +262,7 @@ export default function CustomerPicker({
                 <button type="button" tabIndex={-1} onMouseDown={(event) => event.preventDefault()}
                   onMouseEnter={() => setHighlight(options.length)} onClick={() => handleOpenNewCustomer(query.trim())}
                   className={cn("flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold",
-                    highlight === options.length ? "bg-accent text-accent-foreground" : "text-brand-ink")}>
+                    highlight === options.length ? "bg-brand-soft text-ink" : "text-brand-ink")}>
                   <UserPlus size={15} /> {t(`Add “${query.trim()}”`, `“${query.trim()}” थप्नुहोस्`)}
                 </button>
               </li>

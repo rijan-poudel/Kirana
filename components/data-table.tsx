@@ -1,3 +1,6 @@
+"use client";
+
+import { useHorizontalWheel } from "@/hooks/use-horizontal-wheel";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -30,6 +33,7 @@ export function DataTable<T>({
   emptyAction?: React.ReactNode;
   className?: string;
 }) {
+  const scrollRef = useHorizontalWheel(data.length > 0);
   if (data.length === 0) {
     return (
       <div className="surface-card">
@@ -46,6 +50,7 @@ export function DataTable<T>({
 
   return (
     <div
+      ref={scrollRef}
       tabIndex={0}
       role="region"
       aria-label={caption ?? "Data table"}
@@ -73,7 +78,7 @@ export function DataTable<T>({
           {data.map((row, rowIdx) => (
             <tr
               key={keyExtractor(row, rowIdx)}
-              className="group transition-colors duration-150 hover:bg-surface-muted"
+              className="group transition-colors duration-150 hover:bg-brand-soft"
             >
               {columns.map((col, colIdx) => (
                 <td

@@ -20,7 +20,7 @@ const mobileLabels: Record<string, [string, string]> = {
 };
 
 const tabClass = "mobile-nav-item group flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring";
-const indicatorClass = "flex h-8 w-16 items-center justify-center rounded-full transition-colors group-hover:bg-surface-muted group-aria-[current=page]:bg-accent group-aria-[current=page]:text-accent-foreground";
+const indicatorClass = "flex h-8 w-16 items-center justify-center rounded-full transition-colors group-hover:bg-brand-soft group-aria-[current=page]:bg-accent group-aria-[current=page]:text-accent-foreground";
 
 export function MobileNavigation({ pathname }: { pathname: string }) {
   const { t, lang } = useLanguage();
@@ -64,7 +64,7 @@ export function MobileNavigation({ pathname }: { pathname: string }) {
               <DialogTitle>{t("More", "अरू")}</DialogTitle>
               <DialogDescription>{t("Purchases, deliveries and the day’s accounts.", "खरिद, डेलिभरी र दैनिक हिसाब।")}</DialogDescription>
             </DialogHeader>
-            <DialogClose aria-label={t("Close", "बन्द गर्नुहोस्")} className="grid shrink-0 place-items-center rounded-full text-ink-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring"><X aria-hidden="true" className="size-5" /></DialogClose>
+            <DialogClose aria-label={t("Close", "बन्द गर्नुहोस्")} className="grid shrink-0 place-items-center rounded-full text-ink-muted hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring"><X aria-hidden="true" className="size-5" /></DialogClose>
           </div>
           <div className="space-y-5 px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
           {groups.map((group) => <section key={group.label} aria-label={t(group.label, group.labelNe)}>
@@ -72,7 +72,7 @@ export function MobileNavigation({ pathname }: { pathname: string }) {
             <div className="grid grid-cols-2 gap-2">
               {group.links.map(({ href, label, labelNe, icon: Icon }) => {
                 const title = mobileLabels[href];
-                return <Link key={href} href={href} prefetch={false} aria-current={pathname === href ? "page" : undefined} onClick={() => setOpen(false)} className="flex min-h-14 min-w-0 items-center gap-2 rounded-xl bg-surface-muted px-3 py-2 text-sm font-medium text-ink hover:bg-border focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-brand-soft">
+                return <Link key={href} href={href} prefetch={false} aria-current={pathname === href ? "page" : undefined} onClick={() => setOpen(false)} className="flex min-h-14 min-w-0 items-center gap-2 rounded-xl bg-surface-muted px-3 py-2 text-sm font-medium text-ink hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-brand-soft">
                   <Icon aria-hidden="true" className="size-5 shrink-0 text-brand-ink" />
                   <span className="min-w-0 flex-1 leading-snug">{title ? t(...title) : t(label, labelNe)}</span>
                   {pathname === href ? <Check aria-hidden="true" className="size-4 shrink-0 text-brand-ink" /> : <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-ink-muted" />}

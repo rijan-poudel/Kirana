@@ -1,7 +1,5 @@
 "use client";
 
-import { createPortal } from "react-dom";
-
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -10,6 +8,7 @@ import {
   ArrowRight,
   Boxes,
   Layers,
+  Pause,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -55,8 +54,6 @@ export default function CounterClient({
 }) {
   const router = useRouter();
   const { lang, t } = useLanguage();
-  const [heldSlot, setHeldSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => { setHeldSlot(document.getElementById("held-bills-slot")); }, []);
 
   // One shop, one selling price. Historical mode fields remain readable.
   const mode: PriceMode = "wholesale";
@@ -353,9 +350,12 @@ export default function CounterClient({
           : "Bill put on hold",
         {
           id: "held-bill-status",
-          description: lang === "ne" ? `${held.label} · थाँती बिलबाट फेरि खोल्नुहोस्।` : `${held.label} · Open it again from Held bills.`,
+          duration: 2500,
         }
       );
+      if (window.matchMedia("(min-width: 768px) and (pointer: fine)").matches) {
+        requestAnimationFrame(() => document.getElementById("pos-search-input")?.focus({ preventScroll: true }));
+      }
     }
   }
 
@@ -377,6 +377,9 @@ export default function CounterClient({
           : `Restored bill (${restored.label})`,
         { id: "held-bill-status" }
       );
+      if (window.matchMedia("(min-width: 768px) and (pointer: fine)").matches) {
+        requestAnimationFrame(() => document.getElementById("pos-search-input")?.focus({ preventScroll: true }));
+      }
     }
   }
 
@@ -392,8 +395,8 @@ export default function CounterClient({
     return () => { active = false; };
   }, [hasCart]);
 
-  const counterDialogOpen = returnDialogOpen || recentBillsOpen ||
-    scanDialogOpen || quickAddBarcode !== null || quickAddName !== null;
+  const blockingDialogOpen = returnDialogOpen || recentBillsOpen || quickAddBarcode !== null || quickAddName !== null;
+  const counterDialogOpen = blockingDialogOpen || scanDialogOpen;
   const activeLine = cart.find((line) => `${line.productId}:${line.unitName}` === selectedLineKey)
     ?? cart.find((line) => `${line.productId}:${line.unitName}` === lastAddedKey)
     ?? cart[0];
@@ -414,9 +417,17 @@ export default function CounterClient({
   // the browser can accept another key after a price response.
   useLayoutEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (checkoutOpen || counterDialogOpen || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey) return;
+      if (checkoutOpen || blockingDialogOpen || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
-      if (target?.closest("[role='dialog'], [role='menu']")) return;
+      const overlay = target?.closest("[role='dialog'], [role='menu']");
+      if (overlay && !overlay.classList.contains("scanner-station")) return;
+      if (scanDialogOpen) {
+        if (!event.altKey && event.key === "F2" && !event.repeat) {
+          event.preventDefault();
+          openCheckout();
+        }
+        return;
+      }
       const editing = target?.closest("input, textarea, select, [contenteditable=true]");
       const emptySearch = target instanceof HTMLInputElement && target.id === "pos-search-input" && target.value === "";
 
@@ -459,7 +470,7 @@ export default function CounterClient({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [cart, mode, pinnedCustomerId, cartDiscount, checkoutOpen, counterDialogOpen, activeLineKey, updateQuantity, pricing.ready, pricing.error, availableStock, productsById, t]);
+  }, [cart, mode, pinnedCustomerId, cartDiscount, checkoutOpen, counterDialogOpen, blockingDialogOpen, scanDialogOpen, activeLineKey, updateQuantity, pricing.ready, pricing.error, availableStock, productsById, t]);
 
   return (
     <fieldset disabled={!cartHydrated} data-counter-workspace aria-busy={!cartHydrated} inert={!cartHydrated} className="m-0 min-w-0 border-0 p-0 flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-2">
@@ -487,7 +498,6 @@ export default function CounterClient({
       )}
 
       <h1 aria-label={t("Record a sale", "बिक्री दर्ता")} className="sr-only">{t("Sales", "बिक्री")}</h1>
-      {heldSlot && createPortal(<div inert={checkoutOpen || !cartHydrated}><HeldBillsBar heldBills={heldBills} onRestore={handleRestoreHeldBill} onRemove={removeHeldBill} /></div>, heldSlot)}
 
       {/* Phone View Mode Toggle (< 768px only) */}
       <div className="shrink-0 flex md:hidden items-center justify-between gap-2 rounded-2xl bg-surface p-1">
@@ -508,20 +518,22 @@ export default function CounterClient({
         <button
           type="button"
           onClick={() => setMobileTab("bill")}
+          disabled={checkoutOpen}
           aria-pressed={mobileTab === "bill"}
           className={cn(
-            "flex-1 min-h-11 rounded-control py-2 text-sm font-medium transition-colors cursor-pointer relative",
+            "flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-control px-2 py-2 text-xs font-medium transition-colors cursor-pointer sm:text-sm",
             mobileTab === "bill"
               ? "bg-brand text-brand-foreground shadow-2xs"
               : "text-ink-muted hover:text-ink"
           )}
         >
-          <span>{lang === "ne" ? "चालु बिल" : "Current Bill"}</span>
+          <span className="min-w-0 truncate">{lang === "ne" ? "चालु बिल" : "Current Bill"}</span>
           {cart.length > 0 && (
-            <span className="ml-1.5 rounded-full bg-accent px-1.5 py-0.2 text-xs font-bold text-accent-foreground">
+            <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold text-brand-ink">
               {cart.length}
             </span>
           )}
+          {heldBills.length > 0 && <span aria-label={`${heldBills.length} held bills`} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-ink"><Pause className="size-2.5" aria-hidden="true" />{heldBills.length > 99 ? "99+" : heldBills.length}</span>}
         </button>
       </div>
 
@@ -608,6 +620,7 @@ export default function CounterClient({
                 router.refresh();
               }}
               initialDiscount={cartDiscount}
+              onDiscountChange={setCartDiscount}
               paymentQrDataUrl={paymentQrDataUrl}
               receiptWidthMm={receiptWidthMm}
               receiptLogoUrl={receiptLogoUrl}
@@ -636,7 +649,7 @@ export default function CounterClient({
               onUpdateRate={updateRate}
               pricingReady={pricing.ready}
               pricingError={pricing.error}
-              onRefreshPricing={pricing.refresh}
+              onRefreshPricing={() => { router.refresh(); pricing.refresh(); }}
               onChangeUnit={changeUnit}
               onRemoveLine={removeBillLine}
               onClearCart={() => {
@@ -655,6 +668,7 @@ export default function CounterClient({
               discount={cartDiscount}
               onUpdateDiscount={setCartDiscount}
               onHoldBill={handleHoldBill}
+              heldBillsControl={<HeldBillsBar heldBills={heldBills} onRestore={handleRestoreHeldBill} onRemove={removeHeldBill} />}
               onStartShopping={() => { setMobileTab("shelf"); requestAnimationFrame(() => document.getElementById("pos-search-input")?.focus({ preventScroll: true })); }}
               onOpenCheckout={openCheckout}
               lastAddedKey={lastAddedKey}

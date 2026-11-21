@@ -27,13 +27,13 @@ export function EmptyState({
       <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand-ink">
         {icon}
       </span>
-      <div className="max-w-md">
+      <div className="min-w-0 max-w-md [overflow-wrap:anywhere]">
         <p className="text-lg font-semibold">{title}</p>
         {description && (
           <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{description}</p>
         )}
       </div>
-      {children && <div className="flex flex-wrap justify-center gap-2">{children}</div>}
+      {children && <div className="flex max-w-full flex-wrap justify-center gap-2 [&_button]:max-w-full [&_button]:whitespace-normal [&_a]:max-w-full [&_a]:whitespace-normal">{children}</div>}
     </div>
   );
 }

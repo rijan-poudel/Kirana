@@ -1,5 +1,7 @@
 "use client";
 
+import { HorizontalScroll } from "@/components/horizontal-scroll";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -25,6 +27,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Chip } from "@/components/ui/chip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { NativeSelect } from "@/components/ui/native-select";
 import { ListSearch } from "@/components/list-search";
 import { CollectionSummary } from "@/components/collection-summary";
 import { PageHeader } from "@/components/page-header";
@@ -38,7 +41,7 @@ import type { ProductCardData, SupplierOption } from "@/lib/types";
 import { catalogSellingRate, preferredSellingUnit, sellingUnits, sellingPricePerStockUnit, sellingPrice } from "@/lib/selling-units";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { formatCalendarDate } from "@/lib/calendar-date";
-import { getCategoryTheme } from "@/lib/category-colors";
+import { InfoTip } from "@/components/ui/info-tip";
 import { useLanguage } from "@/components/language";
 import { deleteProduct } from "@/actions/shop-actions";
 import { useBooksAction } from "@/components/use-books-action";
@@ -204,8 +207,8 @@ export default function InventoryClient({
     const isOut = p.stockQuantity <= 0;
     const isLow = p.stockQuantity <= p.lowStockAt && !isOut;
     return (
-      <div className="space-y-1">
-        <div className="flex items-center gap-1.5 font-mono text-sm font-bold group-hover:underline">
+      <div className="max-w-36 space-y-1 text-right md:max-w-none md:text-left">
+        <div className="flex flex-wrap items-center justify-end gap-1.5 font-mono text-sm font-bold md:justify-start">
           <span className={isOut ? "text-status-danger-text" : isLow ? "text-status-warning-text" : "text-ink"}>
             {formatQuantity(p.stockQuantity)} {p.baseUnit}
           </span>
@@ -226,10 +229,21 @@ export default function InventoryClient({
     );
   }
 
+  function productDetails(product: ProductCardData) {
+    return <InfoTip label={t(`Product details for ${product.name}`, `${product.name} को विवरण`)}>
+      <p className="mb-3 font-semibold text-ink">{product.name}</p>
+      <dl className="space-y-3">
+        <div><dt className="text-xs text-ink-muted">{t("Barcode", "बारकोड")}</dt><dd className="mt-1 break-all font-mono text-sm">{product.barcode || t("Not recorded", "दर्ता गरिएको छैन")}</dd></div>
+        <div><dt className="text-xs text-ink-muted">{t("Supplier", "सप्लायर")}</dt><dd className="mt-1 text-sm">{product.supplierName || t("Not linked", "जोडिएको छैन")}</dd></div>
+        {product.units.length > 0 && <div><dt className="text-xs text-ink-muted">{t("Packs", "प्याकहरू")}</dt><dd className="mt-1 space-y-1">{product.units.map(unit => <p key={unit.name} className="text-sm">{unit.name} × {formatQuantity(unit.factor)} {product.baseUnit}</p>)}</dd></div>}
+      </dl>
+    </InfoTip>;
+  }
+
   function stockActions(p: ProductCardData) {
     return (
-      <div className="flex flex-wrap items-center gap-2">
-
+      <div className="flex shrink-0 items-center gap-1">
+        {productDetails(p)}
         <RowActionsMenu
           label={lang === "ne" ? `${p.name} का थप काम` : `More actions for ${p.name}`}
           actions={[
@@ -286,8 +300,7 @@ export default function InventoryClient({
             <Button variant="secondary" className="min-h-11 px-3 text-xs sm:px-4 sm:text-sm" onClick={() => setProductFormTarget("new")}>
               <Plus size={16} /> {t("Add product", "सामान थप्नुहोस्")}
             </Button>
-            <Button variant="outline" className="min-h-11 px-3 text-xs sm:px-4 sm:text-sm" onClick={() => setBulkOpen(true)}><Layers size={16} />{t("Import products", "धेरै सामान दर्ता")}</Button>
-            {bulkOpen && <BulkEntryDialog kind="products" categories={existingCategories} units={products.map((product) => product.baseUnit)} packs={products.flatMap((product) => product.units.map((unit) => unit.name))} controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />}
+
           </div>
         }
       />
@@ -325,6 +338,9 @@ export default function InventoryClient({
       {/* ── SECONDARY PILL SUBNAV (replaces inventory-nav) ── */}
 
       <SummaryDisclosure label={lang === "ne" ? "स्टक सारांश र उपकरण" : "Stock summary & tools"}>
+        <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" className="min-h-11 px-3 text-xs sm:px-4 sm:text-sm" onClick={() => setBulkOpen(true)}><Layers size={16} />{t("Import products", "धेरै सामान दर्ता")}</Button>
+            {bulkOpen && <BulkEntryDialog kind="products" categories={existingCategories} units={products.map((product) => product.baseUnit)} packs={products.flatMap((product) => product.units.map((unit) => unit.name))} controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />}
         <Button
           variant="outline"
           onClick={() => {
@@ -335,6 +351,7 @@ export default function InventoryClient({
           <Tag className="h-4 w-4 text-brand-ink" />
           <span>{lang === "ne" ? "बारकोड स्टिकर" : "Print Labels"}</span>
         </Button>
+        </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             label={lang === "ne" ? "कुल सामान संख्या" : "Total Products"}
@@ -397,7 +414,7 @@ export default function InventoryClient({
 
           {/* Stock Level Chips */}
           <div className="flex min-w-0 w-full items-center gap-2 lg:w-auto">
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto scrollbar-thin">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <Chip pressed={stockFilter === "all"} onClick={() => setStockFilter("all")}>
               {lang === "ne" ? "सबै" : "All"} ({products.length})
             </Chip>
@@ -411,14 +428,14 @@ export default function InventoryClient({
               {lang === "ne" ? "स्टकमा छ" : "In Stock"}
             </Chip>
             <Chip
-              tone="danger"
+              tone={lowStockProducts > 0 ? "danger" : undefined}
               pressed={stockFilter === "low"}
               onClick={() => setStockFilter("low")}
             >
               {lang === "ne" ? "कम स्टक" : "Low Stock"} ({lowStockProducts})
             </Chip>
             <Chip
-              tone="danger"
+              tone={outOfStockProducts > 0 ? "danger" : undefined}
               pressed={stockFilter === "out"}
               onClick={() => setStockFilter("out")}
             >
@@ -435,37 +452,34 @@ export default function InventoryClient({
               </Chip>
             )}
             </div>
-        <button type="button" aria-expanded={extraFiltersOpen} aria-controls="stock-extra-filters" onClick={() => setExtraFiltersOpen((open) => !open)} aria-label={t("Category & supplier", "वर्ग र सप्लायर")} className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-ring md:hidden">
+        <button type="button" aria-expanded={extraFiltersOpen} aria-controls="stock-extra-filters" onClick={() => setExtraFiltersOpen((open) => !open)} aria-label={t("Category & supplier", "वर्ग र सप्लायर")} className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-ink-muted hover:bg-brand-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ring">
           <SlidersHorizontal aria-hidden="true" className="size-3.5" />
           <span>{t("Filters", "फिल्टर")}</span>
-          {(selectedCategory !== "all" || selectedSupplier) && <span aria-hidden="true" className="size-1.5 rounded-full bg-brand" />}
+          {(selectedCategory !== "all" || selectedSupplier) && <span className="rounded-full bg-brand-soft px-1.5 text-xs font-semibold text-brand-ink">{Number(selectedCategory !== "all") + Number(Boolean(selectedSupplier))}</span>}
         </button>
           </div>
         </div>
 
-        <div id="stock-extra-filters" className={cn("space-y-3", !extraFiltersOpen && "hidden md:block")}>
+        <div id="stock-extra-filters" className={cn("space-y-3", !extraFiltersOpen && "hidden")}>
         {/* Categories Strip */}
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin pt-1">
+        <HorizontalScroll>
           <Chip pressed={selectedCategory === "all"} onClick={() => setSelectedCategory("all")}>
             {lang === "ne" ? "सबै वर्ग" : "All Categories"}
           </Chip>
           {existingCategories.map((cat) => {
-            const theme = getCategoryTheme(cat);
-            const active = selectedCategory === cat;
             return (
-              <Chip key={cat} pressed={active} onClick={() => setSelectedCategory(cat)}>
-                <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", active ? "bg-accent" : theme.dot)} />
+              <Chip key={cat} pressed={selectedCategory === cat} onClick={() => setSelectedCategory(cat)}>
                 <span>{cat}</span>
               </Chip>
             );
           })}
-        </div>
+        </HorizontalScroll>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2">
         <label htmlFor="stock-supplier" className="text-sm font-medium">{t("Supplier", "सप्लायर")}</label>
-        <select id="stock-supplier" value={selectedSupplier} onChange={(event) => setSelectedSupplier(event.target.value)} className="min-h-11 min-w-32 max-w-full flex-1 rounded-xl border border-control-border bg-surface px-3 text-sm sm:max-w-xs">
+        <NativeSelect id="stock-supplier" value={selectedSupplier} onChange={(event) => setSelectedSupplier(event.target.value)} className="min-h-11 min-w-32 max-w-full flex-1 sm:max-w-xs">
           <option value="">{t("All suppliers", "सबै सप्लायर")}</option>
           {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
-        </select>
+        </NativeSelect>
         <Link href="/suppliers" className="text-sm font-medium text-brand-ink hover:underline">{t("Manage suppliers", "सप्लायर व्यवस्थापन")}</Link>
       </div>
         </div>
@@ -486,14 +500,12 @@ export default function InventoryClient({
         <ul aria-label={lang === "ne" ? "सामानको स्टक" : "Product stock"} className="surface-card divide-y divide-border-subtle px-3 md:hidden">
           {visibleProducts.map((product) => (
             <li key={product.id} className="min-w-0 space-y-2 py-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                 <div className="min-w-0">
                   <h2 className="font-semibold text-ink [overflow-wrap:anywhere]">{product.name}</h2>
-                  <p className="text-xs text-ink-muted">{product.category} · {product.supplierName ?? t("Supplier not linked", "सप्लायर जोडिएको छैन")}</p>
+                  <p className="text-xs text-ink-muted [overflow-wrap:anywhere]">{[product.category, product.supplierName].filter(Boolean).join(" · ")}</p>
                   {product.expiryDate && <p className="mt-1 text-xs text-ink-muted">{t("Expiry", "म्याद")} · {formatCalendarDate(product.expiryDate)}</p>}
-                  {product.units.length > 0 && <p className="mt-1 break-words text-xs text-ink-muted">
-                    {product.units.map((unit) => `${unit.name} × ${unit.factor}`).join(" · ")}
-                  </p>}
+
                 </div>
                 {stockBalance(product)}
               </div>
@@ -524,7 +536,6 @@ export default function InventoryClient({
             {
               header: lang === "ne" ? "सामानको विवरण" : "Product & Category",
               cell: (p) => {
-                const theme = getCategoryTheme(p.category);
                 return (
                   <div className="flex items-center gap-3">
                     {p.imageUrl ? (
@@ -537,30 +548,18 @@ export default function InventoryClient({
                       />
                     ) : (
                       <div
-                        className={cn(
-                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-xs font-bold",
-                          theme.bg,
-                          theme.border
-                        )}
+                        className="flex size-10 shrink-0 items-center justify-center rounded-control bg-surface-muted text-xs font-semibold text-brand-ink"
                       >
-                        <span className={cn("h-2.5 w-2.5 rounded-full", theme.dot)} />
+                        <span aria-hidden="true">{Array.from(p.name.trim())[0]?.toLocaleUpperCase()}</span>
                       </div>
                     )}
                     <div className="min-w-0">
-                      <p className="font-heading text-xs sm:text-sm font-bold text-ink truncate">
+                      <p className="font-heading text-xs sm:text-sm font-semibold text-ink [overflow-wrap:anywhere]">
                         {p.name}
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                        <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", theme.badgeBg)}>
-                          {p.category}
-                        </span>
-                        <span>{p.supplierName ?? t("Supplier not linked", "सप्लायर जोडिएको छैन")}</span>
-                        {p.barcode && <span className="font-mono">#{p.barcode}</span>}
-                        {p.units.length > 0 && (
-                          <span className="font-mono text-brand-ink font-medium">
-                            [{p.units.map((u) => `${u.name}×${u.factor}`).join(", ")}]
-                          </span>
-                        )}
+                        <span>{p.category}</span>
+                        {p.supplierName && <span>{p.supplierName}</span>}
                       </div>
                       {p.expiryDate && <p className="mt-1 text-xs text-ink-muted">{t("Expiry", "म्याद")} · {formatCalendarDate(p.expiryDate)}</p>}
                     </div>
@@ -598,7 +597,7 @@ export default function InventoryClient({
                     </div>
                     {margin !== null && (
                       <span className={cn("inline-block rounded-full px-2 py-0.5 text-xs font-semibold", margin < 0 ? "bg-status-danger-bg text-status-danger-text" : "bg-surface-muted text-ink")}>
-                        {margin}% margin
+                        <span aria-label={`${margin}% margin`} title={t("Margin", "नाफा")}>{margin}%</span>
                       </span>
                     )}
                   </div>

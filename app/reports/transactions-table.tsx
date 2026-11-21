@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useHorizontalWheel } from "@/hooks/use-horizontal-wheel";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
@@ -189,6 +190,7 @@ export default function TransactionsTable({
     }
   }
 
+  const tableScrollRef = useHorizontalWheel(visibleRows.length > 0);
   if (rows.length === 0) {
     return <p className="px-5 py-8 text-sm text-muted-foreground">{t("No transactions on this day yet.", "यस दिनमा कुनै कारोबार भएको छैन.")}</p>;
   }
@@ -200,7 +202,7 @@ export default function TransactionsTable({
         <div className="flex flex-wrap items-center gap-2">
           <ListSearch inputRef={searchRef} value={searchQuery} onValueChange={setSearchQuery} label={t("Search transactions", "कारोबार खोज्नुहोस्")} placeholder={t("Search bill, customer, item or amount", "बिल, ग्राहक, सामान वा रकम खोज्नुहोस्")} className="basis-full sm:basis-0 flex-1" />
 
-          <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x scrollbar-thin">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Chip
               type="button"
               pressed={typeFilter === "ALL"}
@@ -273,7 +275,7 @@ export default function TransactionsTable({
               <article
                 key={row.id}
                 onClick={() => setPrintTarget(row)}
-                className="p-3.5 space-y-2 hover:bg-muted/15 cursor-pointer transition-colors"
+                className="p-3.5 space-y-2 hover:bg-brand-soft cursor-pointer transition-colors"
                 title={t("View receipt", "रसिद हेर्नुहोस्")}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -352,7 +354,7 @@ export default function TransactionsTable({
           </div>
 
           {/* Desktop table (>= 768px) */}
-          <div className="hidden overflow-x-auto md:block">
+          <div ref={tableScrollRef} tabIndex={0} role="region" aria-label={t("Transaction table", "कारोबार तालिका")} className="hidden overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring md:block">
             <table className="w-full min-w-[740px] text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/50 text-xs tracking-wide text-muted-foreground uppercase">
@@ -375,7 +377,7 @@ export default function TransactionsTable({
                   <tr
                     key={row.id}
                     onClick={() => setPrintTarget(row)}
-                    className="border-b border-border/40 last:border-0 hover:bg-muted/30 cursor-pointer transition-colors"
+                    className="border-b border-border/40 last:border-0 hover:bg-brand-soft cursor-pointer transition-colors"
                     title={t("View receipt", "रसिद हेर्नुहोस्")}
                   >
                     <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">{formatTime(row.time)}</td>

@@ -13,14 +13,17 @@ const cleanEnv = { ...process.env, KIRANA_E2E_PRODUCTION: "1" };
 for (const key of ["KIRANA_E2E_LARGE_CATALOG", "KIRANA_E2E_CUSTOMERS", "KIRANA_E2E_OPERATIONS", "KIRANA_E2E_BROAD", "KIRANA_E2E_SETUP"]) delete cleanEnv[key];
 const groups = [
   { name: "First-time shop setup", files: ["shop-setup"], env: { KIRANA_E2E_SETUP: "1" } },
-  { name: "Daily billing, stock, settings and offline recovery", files: ["entry-draft-recovery", "held-bill-recovery", "cart-recovery", "wholesale-workflow", "wholesale-operations", "smoke", "workflow-accessibility", "counter-usability", "clean-counter", "sales-polish", "mobile-navigation", "scanner-consistency", "design-consistency", "product-entry", "bulk-entry-layout", "profile-popup", "backup-usability", "offline"] },
+  { name: "Daily billing, stock, settings and offline recovery", files: ["entry-draft-recovery", "held-bill-recovery", "held-bill-toolbar", "cart-recovery", "wholesale-workflow", "wholesale-operations", "smoke", "workflow-accessibility", "counter-usability", "daily-flow-refinement", "clean-counter", "bill-row-alignment", "sales-polish", "mobile-navigation", "scanner-consistency", "design-consistency", "product-entry", "bulk-entry-layout", "profile-popup", "backup-usability", "offline"] },
   // Layout checks need stocked products; stock-count and sales workflows above
   // deliberately change the shared catalog, including selling products out.
-  { name: "Screen and bill layout with fresh stock", files: ["ui-stability"] },
+  { name: "Screen and bill layout with fresh stock", files: ["color-navigation", "khata-filter-clarity", "screen-search-usability", "dialog-reachability", "mouse-friendly-filters", "report-interactions", "report-readability", "table-wheel-recovery", "ui-stability"] },
+  { name: "List search recovery", files: ["list-recovery"] },
+  { name: "Checkout simplicity", files: ["checkout-simplicity", "checkout-confirmation-balance"] },
+  { name: "Checkout discount recovery", files: ["checkout-discount-recovery"] },
   { name: "Large stock catalog", files: ["inventory-usability", "reorder-usability"], env: { KIRANA_E2E_LARGE_CATALOG: "1" } },
-  { name: "Customer selection and payments", files: ["customer-usability", "workspace-usability"], env: { KIRANA_E2E_CUSTOMERS: "1" } },
+  { name: "Customer selection and payments", files: ["customer-usability", "khata-list-preview", "workspace-usability"], env: { KIRANA_E2E_CUSTOMERS: "1" } },
   { name: "Purchase bills and deliveries", files: ["operations-usability", "workspace-usability"], env: { KIRANA_E2E_OPERATIONS: "1" } },
-  { name: "Suppliers, reports, closing and phone setup", files: ["broad-review", "workspace-usability"], env: { KIRANA_E2E_BROAD: "1" } },
+  { name: "Suppliers, reports, closing and phone setup", files: ["broad-review", "history-readability", "workspace-usability"], env: { KIRANA_E2E_BROAD: "1" } },
 ];
 for (const group of groups) {
   console.log(`\nChecking: ${group.name}\n`);

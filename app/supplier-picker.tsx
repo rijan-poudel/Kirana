@@ -91,7 +91,7 @@ export default function SupplierPicker({
             <Combobox.Empty className="px-3 py-2 text-sm text-ink-muted">{t("Type a supplier name", "सप्लायरको नाम लेख्नुहोस्")}</Combobox.Empty>
             <Combobox.List>
               {(supplier: SupplierOption) => (
-                <Combobox.Item key={supplier.id} value={supplier} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm text-ink data-highlighted:bg-accent data-highlighted:text-accent-foreground">
+                <Combobox.Item key={supplier.id} value={supplier} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm text-ink data-highlighted:bg-brand-soft data-highlighted:text-ink">
                   <span>{supplier.id === "__new__" ? t(`Add “${supplier.name}”`, `“${supplier.name}” थप्नुहोस्`) : supplier.name}</span>
                   {supplier.balance > 0 && <Amount value={supplier.balance} size="xs" color="warning" />}
                   {supplier.balance < 0 && <Amount value={-supplier.balance} size="xs" color="success" />}

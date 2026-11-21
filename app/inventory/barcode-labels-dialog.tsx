@@ -254,7 +254,7 @@ export function BarcodeLabelsDialog({
                             type="button"
                             aria-label={`Remove one label for ${p.name}`}
                             onClick={() => updateCount(p.id, -1)}
-                            className="h-6 w-6 flex items-center justify-center rounded-lg border border-border bg-surface hover:bg-surface-muted"
+                            className="h-6 w-6 flex items-center justify-center rounded-lg border border-border bg-surface hover:bg-brand-soft"
                           >
                             <Minus className="h-3 w-3" />
                           </button>
@@ -265,7 +265,7 @@ export function BarcodeLabelsDialog({
                             type="button"
                             aria-label={`Add one label for ${p.name}`}
                             onClick={() => updateCount(p.id, 1)}
-                            className="h-6 w-6 flex items-center justify-center rounded-lg border border-border bg-surface hover:bg-surface-muted"
+                            className="h-6 w-6 flex items-center justify-center rounded-lg border border-border bg-surface hover:bg-brand-soft"
                           >
                             <Plus className="h-3 w-3" />
                           </button>

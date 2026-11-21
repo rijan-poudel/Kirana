@@ -18,6 +18,7 @@ const ROWS: { keys: string; en: string; ne: string }[] = [
   { keys: "Enter", en: "Search: add match to cart / Complete sale", ne: "खोज: सामान थप्नुहोस् / बिक्री सम्पन्न" },
   { keys: "F2", en: "Open payment checkout", ne: "चालु बिलको भुक्तानी" },
   { keys: "C / Q / U / S", en: "In Payment: Cash / QR / Udharo / Split", ne: "भुक्तानीमा: नगद / क्यूआर / उधारो / स्प्लिट" },
+  { keys: "Ctrl+Shift+B", en: "Open, minimize or restore the barcode camera", ne: "बारकोड क्यामेरा खोल्नुहोस्, सानो बनाउनुहोस् वा फर्काउनुहोस्" },
   { keys: "Alt+R", en: "Recent bills recall & reprint", ne: "हालैका बिलहरू र रसिद" },
   { keys: "N", en: "New sale (after checkout)", ne: "नयाँ बिल (भुक्तानी पछि)" },
   { keys: "F6", en: "Choose a customer for this bill", ne: "बिलको ग्राहक छान्नुहोस्" },
@@ -58,9 +59,9 @@ export default function ShortcutHelp() {
         </DialogHeader>
         <ul className="mt-3 divide-y divide-border/60">
           {ROWS.map((row) => (
-            <li key={row.keys} className="flex items-center justify-between gap-3 py-2">
-              <span className="text-sm text-foreground">{t(row.en, row.ne)}</span>
-              <kbd className="shrink-0 rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-xs font-bold text-muted-foreground">
+            <li key={row.keys} className="grid grid-cols-1 gap-1.5 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3">
+              <span className="order-2 min-w-0 text-sm text-foreground sm:order-1">{t(row.en, row.ne)}</span>
+              <kbd className="order-1 w-fit shrink-0 rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-xs font-bold text-muted-foreground sm:order-2">
                 {row.keys}
               </kbd>
             </li>

@@ -15,12 +15,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
 import type { CustomerOption } from "@/lib/types";
 import { formatNPR } from "@/lib/format";
 import { buildReminderText, whatsappLink } from "@/lib/statement";
 import { ListSearch } from "@/components/list-search";
-import { CollectionSummary } from "@/components/collection-summary";
+
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { SummaryDisclosure } from "@/components/summary-disclosure";
@@ -61,6 +60,19 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
   const [paymentTarget, setPaymentTarget] = useState<CustomerOption | null>(null);
   const [payoutTarget, setPayoutTarget] = useState<CustomerOption | null>(null);
   const [historyTarget, setHistoryTarget] = useState<CustomerOption | null>(null);
+  const [widePreview, setWidePreview] = useState(false);
+  const accountOpener = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 768px)");
+    const update = () => setWidePreview(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  function closeHistory() {
+    setHistoryTarget(null);
+    accountOpener.current?.focus({ preventScroll: true });
+  }
 
   // Statistics
   const totalOutstanding = useMemo(
@@ -126,6 +138,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
       what: `Removing ${customer.name} from khata`,
       onDone: () => {
         toast.success(lang === "ne" ? `${customer.name} खाताबाट हटाइयो` : `Removed ${customer.name} from khata`);
+        setHistoryTarget((current) => current?.id === customer.id ? null : current);
         router.refresh();
       },
     });
@@ -149,27 +162,30 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={() => setCustomerFormTarget({ mode: "new" })}>
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-soft text-brand-ink font-bold">
                 <Plus className="h-3.5 w-3.5" />
               </span>
               <span>{lang === "ne" ? "नयाँ ग्राहक दर्ता" : "Add Customer"}</span>
             </Button>
-            <Button variant="outline" aria-label={t("Bulk add customers", "धेरै ग्राहक थप्नुहोस्")} onClick={() => setBulkOpen(true)}>{t("Bulk add", "धेरै थप्नुहोस्")}</Button>
-            {bulkOpen && <BulkEntryDialog kind="customers" controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />}
+
           </div>
         }
       />
 
-      <SummaryDisclosure label={lang === "ne" ? "खाता सारांश र निर्यात" : "Account summary & export"}>
+      <SummaryDisclosure floating label={lang === "ne" ? "खाता सारांश र उपकरण" : "Account summary & tools"}>
+        <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" aria-label={t("Bulk add customers", "धेरै ग्राहक थप्नुहोस्")} onClick={() => setBulkOpen(true)}>{t("Bulk add", "धेरै थप्नुहोस्")}</Button>
+
         <a
           href="/api/export?kind=khata"
           download="milan-kirana-khata-ledger.csv"
-          className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-4 text-xs font-semibold text-ink shadow-2xs hover:bg-surface-muted transition-colors cursor-pointer"
+          className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-4 text-xs font-semibold text-ink shadow-2xs hover:bg-brand-soft transition-colors cursor-pointer"
           title={lang === "ne" ? "सबै ग्राहकहरूको उधारो खाता CSV डाउनलोड" : "Download Khata Ledger CSV"}
         >
           <Download className="h-4 w-4 text-ink-muted" />
           <span>{lang === "ne" ? "खाता CSV" : "Export CSV"}</span>
         </a>
+        </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             label={lang === "ne" ? "कुल बाँकी उधारो" : "Total Outstanding"}
@@ -202,56 +218,43 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         </div>
       </SummaryDisclosure>
 
-      <CollectionSummary label={t("Customer balance overview", "ग्राहक हिसाब सारांश")} items={[
-        { label: t("Customers owe you", "ग्राहकबाट उठ्न बाँकी"), value: formatNPR(totalOutstanding), tone: customersWithDues > 0 ? "warning" : "default", active: filter === "dues", onClick: () => { setQuery(""); setFilter("dues"); } },
-        { label: t("Customer advances", "ग्राहकको अग्रिम"), value: formatNPR(totalAdvance), active: filter === "advance", onClick: () => { setQuery(""); setFilter("advance"); } },
-        { label: t("All customers", "सबै ग्राहक"), value: customers.length, active: filter === "all", onClick: clearFilters },
-      ]} />
+      <section aria-label={t("Customer balance overview", "ग्राहक हिसाब सारांश")} className="flex flex-wrap items-center gap-2">
+        <Button type="button" className={filter === "all" ? "border border-brand" : undefined} variant={filter === "all" ? "default" : "outline"} aria-pressed={filter === "all"} onClick={clearFilters}>{t("All customers", "सबै ग्राहक")}</Button>
+        <Button type="button" className={filter === "dues" ? "border border-brand" : undefined} variant={filter === "dues" ? "default" : "outline"} aria-pressed={filter === "dues"} onClick={() => { setQuery(""); setFilter("dues"); }}>{t("Customers owe you", "ग्राहकबाट उठ्न बाँकी")}</Button>
+        <Button type="button" className={filter === "advance" ? "border border-brand" : undefined} variant={filter === "advance" ? "default" : "outline"} aria-pressed={filter === "advance"} onClick={() => { setQuery(""); setFilter("advance"); }}>{t("Customer advances", "ग्राहकको अग्रिम")}</Button>
+      </section>
 
       {/* ── SEARCH & FILTER CONTROLS ── */}
-      <div className="surface-card flex flex-col gap-3 p-3 sm:p-4">
+      <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Search Input */}
           <ListSearch inputRef={searchRef} value={query} onValueChange={setQuery}
             label={t("Search customers", "ग्राहक खोज्नुहोस्")}
-            placeholder={t("Search name, phone or address", "नाम, फोन वा ठेगाना खोज्नुहोस्")}
+            placeholder={t("Search customers", "ग्राहक खोज्नुहोस्")}
             className="flex-1 min-w-0 sm:min-w-60"
           />
 
           {/* Filter Chips */}
           <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin">
-            <Chip pressed={filter === "all"} onClick={() => setFilter("all")}>
-              {lang === "ne" ? "सबै" : "All"} ({customers.length})
-            </Chip>
-            <Chip
-              tone="danger"
-              pressed={filter === "dues"}
-              onClick={() => setFilter("dues")}
+            <button
+              type="button"
+              aria-label={t(`Regulars (${regularsCount})`, `नियमित (${regularsCount})`)}
+              title={t("Show regular customers", "नियमित ग्राहक देखाउनुहोस्")}
+              aria-pressed={filter === "regulars"}
+              onClick={() => setFilter(filter === "regulars" ? "all" : "regulars")}
+              className={cn("grid size-11 shrink-0 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-ring", filter === "regulars" ? "border border-brand bg-brand text-brand-foreground" : "border border-border bg-surface text-ink-muted hover:bg-brand-soft")}
             >
-              {lang === "ne" ? "उधारो बाँकी" : "With Dues"} ({customersWithDues})
-            </Chip>
-            <Chip
-              pressed={filter === "advance"}
-              onClick={() => setFilter("advance")}
-            >
-              {lang === "ne" ? "एडभान्स रकम" : "Advance Credit"} ({customersWithAdvance})
-            </Chip>
-            <Chip
-              pressed={filter === "regulars"}
-              onClick={() => setFilter("regulars")}
-            >
-              ★ {lang === "ne" ? "नियमित" : "Regulars"} ({regularsCount})
-            </Chip>
+              <Star aria-hidden="true" className={cn("size-4", filter === "regulars" && "fill-brand-ink")} />
+            </button>
           </div>
         </div>
       </div>
 
-      {customers.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2">
-        <p role="status" className="text-sm text-ink-muted">{t(`Showing ${visibleCustomers.length} of ${filteredCustomers.length} customers`, `${filteredCustomers.length} मध्ये ${visibleCustomers.length} ग्राहक`)}</p>
-        {(query || filter !== "all") && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button>}
-      </div>}
+      {customers.length > 0 && <p role="status" className="sr-only">{t(`Showing ${visibleCustomers.length} of ${filteredCustomers.length} customers`, `${filteredCustomers.length} मध्ये ${visibleCustomers.length} ग्राहक`)}</p>}
 
 
+      <div className="relative">
+      <div className="min-w-0">
       {filteredCustomers.length === 0 ? (
         <EmptyState
           icon={<BookUser size={26} />}
@@ -260,44 +263,28 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
             ? t("Try a different search or clear the filters.", "अर्को शब्द खोज्नुहोस् वा फिल्टर हटाउनुहोस्।")
             : t("Add a customer to track what they owe or the advance they’ve paid.", "बाँकी उधारो वा अग्रिम रकमको हिसाब राख्न ग्राहक थप्नुहोस्।")}
         >
+          {customers.length > 0 && <Button variant="outline" onClick={clearFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button>}
           {customers.length === 0 && <Button onClick={() => setCustomerFormTarget({ mode: "new" })}><Plus aria-hidden="true" />{t("Add your first customer", "पहिलो ग्राहक थप्नुहोस्")}</Button>}
         </EmptyState>
       ) : (
-        <ul aria-label={t("Customer accounts", "ग्राहक खाताहरू")} className="surface-card divide-y divide-border-subtle px-4">
+        <ul aria-label={t("Customer accounts", "ग्राहक खाताहरू")} className="overflow-hidden rounded-card border border-border bg-surface divide-y divide-border-subtle">
           {visibleCustomers.map((c) => (
-            <li key={c.id} className="grid min-w-0 items-center gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:py-4">
-              <div className="min-w-0">
-                <h2 className="flex min-w-0 items-center gap-1.5 font-semibold text-ink [overflow-wrap:anywhere]">
-                  {c.name}
-                  {c.isFavorite && <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-500" aria-label={t("Regular customer", "नियमित ग्राहक")} />}
-                </h2>
-                {(c.phone || c.address) && (
-                  <p className="mt-0.5 text-xs text-ink-muted [overflow-wrap:anywhere]">{[c.phone, c.address].filter(Boolean).join(" · ")}</p>
-                )}
-              </div>
-              <div className="min-w-0 sm:text-right">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:justify-end">
-                  <span className="text-xs font-medium text-ink-muted">
-                    {c.currentBalance > 0 ? t("Owes", "तिर्न बाँकी") : c.currentBalance < 0 ? t("Advance", "अग्रिम") : t("Settled", "चुक्ता")}
-                  </span>
-                  <Amount value={Math.abs(c.currentBalance)} size="md" color={c.currentBalance > 0 ? "danger" : c.currentBalance < 0 ? "success" : "muted"} weight="bold" />
-                </div>
-                {c.creditLimit != null && c.creditLimit > 0 && (
-                  <p className={cn("mt-1 text-xs", c.currentBalance >= c.creditLimit ? "font-semibold text-status-danger-text" : "text-ink-muted")}>
-                    {c.currentBalance >= c.creditLimit ? t("Credit limit reached", "उधारो सीमा पुग्यो") : t("Credit limit", "उधारो सीमा")} · {formatNPR(c.creditLimit)}
-                  </p>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2 sm:justify-end sm:border-0 sm:pt-0">
+            <li key={c.id} onClick={(event) => { if (!(event.target as Element).closest("button,a,[role=menuitem]")) { accountOpener.current = event.currentTarget.querySelector<HTMLButtonElement>("[data-customer-open]"); setHistoryTarget(c); } }} className={cn("grid min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-3 hover:bg-brand-soft sm:p-4", historyTarget?.id === c.id && "bg-brand-soft")}>
+              <button type="button" data-customer-open={c.id} aria-label={t(`View account for ${c.name}`, `${c.name} को खाता हेर्नुहोस्`)} aria-expanded={historyTarget?.id === c.id} onClick={(event) => { accountOpener.current = event.currentTarget; setHistoryTarget(c); }} className="group grid min-w-0 gap-1 rounded-control text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <span className="flex min-w-0 items-center gap-1.5 font-semibold text-ink [overflow-wrap:anywhere]">{c.name}{c.isFavorite && <Star className="size-3.5 shrink-0 text-brand-ink" aria-label={t("Regular customer", "नियमित ग्राहक")} />}</span>
+                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-ink-muted">
+                  <span>{c.currentBalance > 0 ? t("Owes", "तिर्न बाँकी") : c.currentBalance < 0 ? t("Advance", "अग्रिम") : t("Settled", "चुक्ता")}</span>
+                  <Amount value={Math.abs(c.currentBalance)} size="sm" color="default" weight="bold" className="max-w-full whitespace-normal [overflow-wrap:anywhere]" />
+                </span>
+              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
                 <Button size="sm" variant="secondary" onClick={() => c.currentBalance < 0 ? setPayoutTarget(c) : setPaymentTarget(c)}>
                   {c.currentBalance > 0 ? t("Record payment", "भुक्तानी दाखिला") : c.currentBalance < 0 ? t("Refund advance", "अग्रिम फिर्ता") : t("Add advance", "अग्रिम दाखिला")}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setHistoryTarget(c)}>
-                  {t("Statement", "खाता विवरण")}
                 </Button>
                 <RowActionsMenu
                   label={t(`More actions for ${c.name}`, `${c.name} का थप काम`)}
                   actions={[
+                    { label: t("Statement", "खाता विवरण"), onClick: () => { accountOpener.current = document.querySelector<HTMLButtonElement>(`[data-customer-open="${CSS.escape(c.id)}"]`); setHistoryTarget(c); } },
                     {
                       label: c.isFavorite ? t("Remove from regulars", "नियमितबाट हटाउनुहोस्") : t("Mark as regular", "नियमितमा राख्नुहोस्"),
                       icon: Star,
@@ -363,6 +350,17 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         </Button>
       </div>}
 
+      </div>
+      {historyTarget && <KhataHistoryDialog
+        customer={customers.find((c) => c.id === historyTarget.id) ?? historyTarget}
+        embedded={widePreview}
+        onClose={closeHistory}
+        onOpenPayment={(c) => setPaymentTarget(c)}
+        onOpenPayout={(c) => setPayoutTarget(c)}
+      />}
+      </div>
+
+      {bulkOpen && <BulkEntryDialog kind="customers" controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />}
       {books.prompt}
 
       {/* ── DIALOGS ── */}
@@ -389,12 +387,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
         onSaved={() => router.refresh()}
       />}
 
-      {historyTarget && <KhataHistoryDialog
-        customer={historyTarget}
-        onClose={() => setHistoryTarget(null)}
-        onOpenPayment={(c) => setPaymentTarget(c)}
-        onOpenPayout={(c) => setPayoutTarget(c)}
-      />}
+
     </div>
   );
 }

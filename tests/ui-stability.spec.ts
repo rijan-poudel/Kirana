@@ -49,7 +49,8 @@ for (const width of [320, 1366]) {
     expect(toastBox.x + toastBox.width).toBeLessThanOrEqual(width);
     expect(await page.locator(".notification-dock").evaluate((node) => getComputedStyle(node).position)).toBe("fixed");
     const nav = page.locator(".mobile-bottom-nav");
-    if (width < 1024) expect(toastBox.y + toastBox.height).toBeLessThanOrEqual((await nav.boundingBox())!.y);
+    await expect(nav).toHaveCount(0);
+    expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(844);
     const searchBeforeDismiss = (await search.boundingBox())!;
     await toast.getByRole("button", { name: "Dismiss notification", exact: true }).click();
     await expect(toast).toBeHidden();

@@ -240,7 +240,7 @@ Follow-up verification: optimized build and explicit type checking passed. All 4
 
 The starting point is the packaged v1.1.1 release. Keep its layout and brand palette; avoid replacing the navigation or introducing a new visual theme during small usability fixes.
 
-- Desktop: Sales, Khata and Stock stay at the top right. Secondary destinations belong in Workflows. Preserve the released phone tabs.
+- Desktop: Sales, Khata and Stock stay at the top right. Secondary destinations belong in Workflows. Keep navigation at the top on phones and tablets too; do not restore bottom tabs.
 - Geometry: 8px inset controls, 12px fields, 16px item cards and popovers, 24px panels and dialogs. Pills and circles remain intentional for actions, chips, avatars and the minimized scanner. Both `card` and `surface-card` use the shared panel treatment.
 - Keep ordinary monetary totals neutral. Use the existing semantic status tokens for actual errors and stock warnings. Charts use the shared palette and distinguish profit with a dashed line.
 - Page explanations and price controls open from accessible info buttons. Keep pricing failures and other actionable errors visible.
@@ -248,3 +248,133 @@ The starting point is the packaged v1.1.1 release. Keep its layout and brand pal
 - Minimized scanning preserves the same preview element and stream. Camera startup has a deadline and explicit retry; video is never mirrored.
 
 Verification: production build, TypeScript checks, desktop compilation and 29 core suites passed. The final isolated browser run passed 188 checks across all seven workflow groups; 12 fixture-specific repeats were skipped in groups where they do not apply. The proprietary real-data fixture was unavailable, so live shop data was not used. Visual review covered the annotated 1090×823 counter and the narrow phone header.
+
+
+### Scanner and saved-bill recovery refinement
+
+- The expanded scanner stays over the product side on wider screens, keeping bill totals and payment visible. It animates into a circular bottom-right dock, preserves the live stream, and supports Ctrl+Shift+B. Respect reduced motion.
+- Front-facing previews use natural mirrored hand tracking by default, rear previews remain direct, and the flip control overrides either choice. Decoding always reads original frames.
+- Missing saved products remain visible with an explicit remove action. Do not silently discard bill lines or permit checkout with missing items.
+- Use `npm run preview:ui` after a production build for UI previews. It retains a separate demonstration catalog in ignored `data/ui-preview`; restarting disposable test servers as the user-facing preview changes product IDs and breaks saved browser drafts. Tests continue using disposable databases.
+
+Validation for this refinement: all 200 isolated workflow checks passed. After the final scanner-to-payment shortcut fix and stock-refresh recovery update, the production build and 32 focused scanner, navigation and billing checks passed. A preview restart retained the exact demo product IDs. The scanner stops when entering checkout, and the dock clears the measured payment footer.
+
+### Held bills in the bill toolbar
+
+Held bills belong in the current bill's top-right toolbar, using a circular stack icon with a count badge. Do not move this control into global navigation or a floating page-level bar. Keep the toolbar height stable as bills are held, restored or removed. Narrow screens use compact actions and a held-count indicator on the Current Bill tab. The held list groups each bill name with its amount, and desktop hold/restore returns focus to search. Hold confirmations are brief, without a redundant description.
+
+Validation: production build and 48 focused browser checks passed, covering held-bill switching and recovery, six screen widths, keyboard scanning, accessible controls and layout stability. An earlier pass also verified the product-row alignment and shared design accessibility checks.
+
+### Checkout, Stock and Khata daily flow
+
+- Checkout keeps the amount and completion action visible on narrow screens while the form scrolls. A local viewport observer follows the header and visual viewport. Keep one clear Back action; method guidance belongs in an accessible info popover, invoice options in an expandable section, and critical validation beside the affected action. Customer selection is explicitly Optional or Required for the current tender.
+- Stock keeps Record purchase and Add product prominent. Import and printing live in Stock summary & tools. Category/supplier filters are expandable at every width, with an applied-filter count. Product barcode and pack metadata live behind an info button; supplier identity, expiry, quantities and prices remain visible. Row actions stay on one line, positive margins use compact percentages, and zero-count stock filters are neutral.
+- Khata uses its balance overview for the main account filters, with a compact regular-customer toggle beside search. Bulk entry lives with account tools. Normal balances use neutral typography, with credit-limit details shown in the list near the limit and editable from customer settings.
+
+Validation: all 212 isolated workflow checks passed. After the final action-row and compact-search refinements, the production build and 55 focused billing, workspace, accessibility, bulk-entry and keyboard checks passed. Financial calculations, confirmation requirements and owner-PIN checks were preserved.
+
+### Report interaction follow-up
+
+- Selected tabs retain their colors on hover; report tab labels wrap on narrow screens.
+- Workflows uses the existing dark brand color when the current page belongs to it.
+- Range view opens date selection over the existing report; a loading announcement no longer inserts a row above date controls.
+- Reports show Gregorian dates only. The current BS date was cross-checked against Hamro Patro, but the entire handwritten conversion table has not been independently verified, so it is not presented as universally verified.
+- Category strips include stationary previous/next buttons. Shift+wheel scrolls category strips and table containers with a non-passive listener, preventing simultaneous page movement.
+- Category chart containers retain the loading placeholder height to avoid shifting later sections after loading.
+
+### Green color roles and navigation motion
+
+- Brand `#173B20`: selected navigation, tabs, filters, segmented controls and ordinary primary buttons; white foreground.
+- Accent `#CEFF40`: main Pay action. Do not use as a competing selected-navigation fill.
+- Soft brand `#E8EFE8`: subdued contextual surfaces and menu focus; dark foreground. This replaces the yellow-green tint.
+- Neutral surfaces: inactive controls and close buttons. Status colors retain their meaning for warnings and errors.
+- Top navigation shares one measured sliding highlight; resize and translated labels are remeasured. Reduced motion disables its transition. No page content is translated.
+- Scrollbar tracks are hidden globally; scrolling is retained, including category arrows and Shift+wheel handling for horizontal strips/tables.
+
+### Pill navigation and hover refinement
+
+- Top navigation buttons and their sliding highlight use full pill radii.
+- Neutral button, row, card and navigation hover states use the shared soft-brand tint across routes. Dark selected controls remain distinct; destructive actions retain warning semantics.
+- Text selection uses the same soft-brand tint instead of translucent neon.
+
+### Checkout and after-sale simplification
+
+- Keep amount due, tender methods, cash entry and completion visible. Show Exact plus two useful cash suggestions.
+- Number pad is opt-in. Optional customer details are collapsed; credit and short-cash workflows reveal the required picker automatically.
+- Do not show zero outstanding balances or healthy credit-limit banners. Near-limit warnings and owner approval remain intact.
+- Confirmation prioritizes New Sale before Print Receipt; avoid repeating Paid when it equals the total. Keep after-sale actions at the bottom of the panel.
+- Cost-floor recovery and interrupted-checkout safeguards remain in place.
+
+### Mouse access beyond Sales
+
+- Stock, counting and reorder category strips share the Sales arrow controls and Shift+wheel behavior.
+- Arrows remain stationary and disable at the beginning/end, including after resizing or revealing collapsed filters.
+- Short stock, supplier, count and report transaction filters wrap instead of hiding choices horizontally.
+- Khata's Regulars filter uses the same dark selected state as the other filters.
+
+### Popup reachability and title spacing
+
+- Ordinary scrolling popups keep their Close control visible instead of letting it scroll away.
+- Single-control dialog titles reserve only the needed width; preview/workspace dialogs keep room for both controls.
+- Keyboard help stacks keys and descriptions on narrow screens and includes the barcode-camera shortcut.
+
+### Empty-result recovery and action-menu safety
+
+- Khata, supplier and purchase-bill empty results offer Clear filters beside the message; supplier/purchase lists avoid duplicating the same reset button above and below.
+- Stock history can reset query/type while preserving the selected product scope.
+- Shared empty states wrap long unbroken search text and their action labels on narrow screens.
+- Row action menus separate destructive actions and forward their semantic variant to the menu primitive, preserving warning colors during keyboard focus.
+
+### History readability and table scrolling
+
+- Stock history keeps product, movement reason, date and signed quantity visible; cost, notes and purchase links expand on demand.
+- Phone records align product details and quantity in a stable two-column header. Direction is communicated with signs/arrows rather than unrelated green/red number colors.
+- Shared stock/history tables and report transaction tables support Shift+wheel, including after an empty search unmounts and remounts the table.
+
+### Screen search, Settings and quiet delivery summaries
+
+- Screen search includes a mouse-friendly Close control, a direct empty-result reset, and a fresh query on reopening; remove repeated shop identity/address from the search surface.
+- Settings sections use the shared pill track, dark selected state, and light-green hover treatment; phones retain the compact section selector.
+- Zero unsettled delivery value stays neutral. Warning colors appear when there is a positive amount to collect.
+- Run the full correctness, desktop compilation, production build and isolated workflow verification against the accumulated changes.
+
+### Confirmation accuracy follow-up
+
+- A completed sale must not present the customer snapshot loaded before checkout as the current account balance.
+- Show the saved bill's `dueAmount` as Added to khata when positive; keep customer identity and receipt totals visible.
+- Verify this follow-up with a newly created customer and a completed credit sale against an isolated database.
+
+### Verification — 21 November 2026
+
+- Full verification passed: 29 correctness suites, desktop compilation, production build, type check and 244 isolated workflow checks.
+- Corrected the populated category chart's hidden keyboard focus and aligned the scrollbar regression check with the requested hidden-track behavior.
+- The final confirmation follow-up was then rebuilt and passed 11 focused checkout checks, including a completed credit sale with the customer name and authoritative bill due amount preserved.
+
+### Customer-list flow and spacing refinement
+
+- Top navigation uses equal desktop padding and icon gaps; compact phone spacing keeps every item inside the viewport.
+- Collection summaries share consistent inset padding and baseline alignment without artificial label-height spacers.
+- Customer rows show name, balance and one money action. Opening the row reveals contact information, totals and statement tools; the separate Statement button is removed from the row.
+- On wider screens the statement is a nonmodal adjacent preview: the list/search remain usable, switching customers cancels stale requests, Escape/Close restores row focus, and saving payment refreshes the selected account.
+- Preview height follows available viewport space. Phones retain an accessible modal statement.
+- Search uses its own field rather than another nested card. Matching counts remain announced to assistive technology instead of adding a redundant visual row.
+
+- Account-flow validation: 15 customer/preview checks and 10 navigation, responsive-layout and billing checks passed. Five unrelated fixture-only cases were skipped in the customer group.
+- Actual local customer previews at 320px and 838px passed WCAG A/AA accessibility checks with no violations; visual inspection confirmed the panel fits the remaining viewport and keeps the list/search available.
+
+### Clearly separate controls from totals
+
+- Khata's default overview is a compact set of outlined filter buttons. Only the selected filter is filled; monetary totals are available inside Account summary & tools.
+- Shared collection overviews on Stock, supplier, delivery and purchase screens use separate cards with visible gaps. Actionable cards have control-strength borders; static metrics retain quieter borders.
+
+### Floating account overlays — no page reflow
+
+- Replace the adjacent split layout with a fixed, nonmodal floating statement on wider screens; opening it no longer narrows or moves customer rows.
+- Account summary & tools also opens in a floating popover instead of expanding the page. Bulk-entry dialogs mount outside that popover so they stay open independently.
+- Give selected and unselected customer filters the same border width so choosing a filter does not resize its button.
+- Preserve Escape priority for nested payment dialogs, popovers and menus, and restore focus to the selected customer when the statement closes.
+- Verified 37 customer, popup, filter and responsive checks, including unchanged list bounds/scroll and bulk-entry opening from the summary.
+
+### Pre-push verification
+
+The final staged interface passed npm run verify: 29 correctness suites, desktop compilation, production build, type checking and 253 isolated workflow checks. Runtime uploads and shop databases are excluded from Git.

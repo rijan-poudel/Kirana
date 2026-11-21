@@ -410,7 +410,7 @@ function ProductEditor({
                 <summary className="cursor-pointer px-3 py-3 font-medium">{t("Category & barcode", "वर्ग र बारकोड")}</summary>
                 <div className="grid gap-3 border-t border-border p-3 sm:grid-cols-2">
                   <div className="space-y-1.5"><label htmlFor="product-category" className="text-xs font-medium">{t("Category", "वर्ग")}</label><ChoiceInput id="product-category" value={category} onChange={(value) => set("category", value)} options={existingCategories} /></div>
-                  <div className="space-y-1.5"><label htmlFor="product-barcode" className="text-xs font-medium">{t("Barcode", "बारकोड")}</label><div className="relative"><Input id="product-barcode" value={barcode} onChange={(event) => set("barcode", event.target.value)} placeholder={t("Scan or type", "स्क्यान वा टाइप गर्नुहोस्")} className="pr-10" /><button type="button" onClick={() => setScanOpen(true)} aria-label={t("Scan barcode with camera", "क्यामेराबाट बारकोड स्क्यान")} className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:bg-surface-muted"><Camera className="size-4" /></button></div></div>
+                  <div className="space-y-1.5"><label htmlFor="product-barcode" className="text-xs font-medium">{t("Barcode", "बारकोड")}</label><div className="relative"><Input id="product-barcode" value={barcode} onChange={(event) => set("barcode", event.target.value)} placeholder={t("Scan or type", "स्क्यान वा टाइप गर्नुहोस्")} className="pr-10" /><button type="button" onClick={() => setScanOpen(true)} aria-label={t("Scan barcode with camera", "क्यामेराबाट बारकोड स्क्यान")} className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:bg-brand-soft"><Camera className="size-4" /></button></div></div>
                 </div>
               </details>
               <details className="rounded-xl border border-border">
@@ -496,7 +496,7 @@ function ProductEditor({
                     type="button"
                     disabled={uploadingImage}
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface-muted/40 hover:bg-surface-muted/70 p-2.5 transition-colors cursor-pointer text-ink-muted hover:text-ink text-center"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface-muted/40 hover:bg-brand-soft p-2.5 transition-colors cursor-pointer text-ink-muted hover:text-ink text-center"
                   >
                     {uploadingImage ? (
                       <Loader2 className="h-4 w-4 animate-spin text-brand-ink" />

@@ -46,7 +46,7 @@ test("customer overview distinguishes money owed from advances", async ({ page }
   await overview.getByRole("button", { name: /^Customer advances/ }).click();
   await expect(accounts).toContainText("Fixture customer 001");
   await expect(accounts).not.toContainText("Fixture customer 000");
-  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await overview.getByRole("button", { name: /^All customers/ }).click();
   await expect(page.getByRole("textbox", { name: "Search customers", exact: true })).toBeFocused();
 });
 

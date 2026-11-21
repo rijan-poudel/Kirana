@@ -83,7 +83,7 @@ export default function SuppliersClient({
         icon={<Truck size={22} />}
         actions={
           <Button onClick={() => setFormOpen(true)}>
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-soft text-brand-ink font-bold">
               <Plus className="h-3.5 w-3.5" />
             </span>
             <span>{t("Add supplier", "सप्लायर थप्नुहोस्")}</span>
@@ -125,7 +125,7 @@ export default function SuppliersClient({
         ]} />
         <div className="surface-card space-y-3 p-3 sm:p-4">
           <ListSearch inputRef={searchRef} value={query} onValueChange={setQuery} label={t("Search suppliers", "सप्लायर खोज्नुहोस्")} placeholder={t("Search name, phone or address", "नाम, फोन वा ठेगाना खोज्नुहोस्")} />
-          <div className="flex gap-1.5 overflow-x-auto">
+          <div className="flex flex-wrap gap-1.5">
             <Chip pressed={filter === "all"} onClick={() => setFilter("all")}>{t("All", "सबै")} ({suppliers.length})</Chip>
             <Chip pressed={filter === "owed"} onClick={() => setFilter("owed")}>{t("Owed", "बाँकी")} ({owedCount})</Chip>
             <Chip pressed={filter === "advance"} onClick={() => setFilter("advance")}>{t("Advance", "अग्रिम")} ({advanceCount})</Chip>
@@ -134,7 +134,7 @@ export default function SuppliersClient({
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p role="status" className="text-sm text-ink-muted">{t(`Showing ${visibleSuppliers.length} of ${filtered.length} suppliers`, `${filtered.length} मध्ये ${visibleSuppliers.length} सप्लायर`)}</p>
-          {(query || filter !== "all") && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button>}
+          {filtered.length > 0 && (query || filter !== "all") && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button>}
         </div>
       </>}
 
@@ -154,7 +154,7 @@ export default function SuppliersClient({
           title={query ? t("No supplier matches your search", "कुनै सप्लायर भेटिएन") : filter === "owed" ? t("No outstanding supplier balances", "सप्लायरलाई तिर्न बाँकी छैन") : filter === "advance" ? t("No supplier advances", "सप्लायरलाई अग्रिम छैन") : t("No settled supplier accounts", "चुक्ता सप्लायर खाता छैन")}
           description={t("Try another name, phone or address, or clear the filters.", "अर्को नाम, फोन वा ठेगाना खोज्नुहोस् वा फिल्टर हटाउनुहोस्।")}
           className="py-10"
-         />
+        ><Button variant="outline" onClick={clearFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button></EmptyState>
       ) : (
         <ul aria-label={t("Supplier accounts", "सप्लायर खाताहरू")} className="surface-card divide-y divide-border-subtle px-4">
           {visibleSuppliers.map((supplier) => (
@@ -186,7 +186,7 @@ export default function SuppliersClient({
                     <p className="text-xs text-muted-foreground">{t("Purchased", "खरिद")} {formatNPR(supplier.totalBought)}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Link href={`/inventory?supplier=${encodeURIComponent(supplier.id)}`} className="inline-flex min-h-11 items-center rounded-xl border border-border px-3 text-xs font-medium hover:bg-surface-muted">{t("Products", "सामान")}</Link>
+                    <Link href={`/inventory?supplier=${encodeURIComponent(supplier.id)}`} className="inline-flex min-h-11 items-center rounded-xl border border-border px-3 text-xs font-medium hover:bg-brand-soft">{t("Products", "सामान")}</Link>
                     <BalanceBadge balance={supplier.balance} />
                     <Button
                       size="sm"

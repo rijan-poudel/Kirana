@@ -24,6 +24,7 @@ test("Escape cancels new-customer entry without closing checkout", async ({ page
   await search.fill("9800000000017");
   await search.press("Enter");
   await page.getByRole("button", { name: "Proceed to Payment" }).click();
+  await page.locator("summary").filter({ hasText: "Customer" }).click();
   const customer = page.getByRole("combobox", { name: "Pick a customer", exact: true });
   await customer.fill("Escape customer check");
   await customer.press("Enter");
@@ -130,8 +131,9 @@ test("statement clipboard failures show feedback without uncaught errors", async
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto("/khata");
   await page.getByRole("textbox", { name: "Search customers", exact: true }).fill("Fixture customer 000");
-  await page.getByRole("button", { name: "Statement", exact: true }).click();
+  await page.getByRole("button", { name: "View account for Fixture customer 000", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Fixture customer 000", exact: true });
+  await dialog.getByText("Statement tools", { exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Copy statement summary", exact: true })).toBeEnabled();
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("Clipboard blocked")) } }));
   await dialog.getByRole("button", { name: "Copy Reminder", exact: true }).click();
@@ -155,8 +157,9 @@ test("statement copying and printing wait for a successful current history reque
     if (route.request().method() === "POST" && fail) await route.abort("connectionreset");
     else await route.continue();
   });
-  await page.getByRole("button", { name: "Statement", exact: true }).click();
+  await page.getByRole("button", { name: "View account for Fixture customer 000", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Fixture customer 000", exact: true });
+  await dialog.getByText("Statement tools", { exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Copy statement summary", exact: true })).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "Print Statement", exact: true })).toBeDisabled();

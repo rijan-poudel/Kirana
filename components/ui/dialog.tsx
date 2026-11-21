@@ -59,6 +59,7 @@ function DialogContent({
         data-slot="dialog-content"
         data-glance={glance === "workspace" ? "workspace" : undefined}
         data-expanded={expanded || undefined}
+        data-dialog-controls={glance ? "double" : showCloseButton ? "single" : "none"}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-panel border border-brand/20 bg-surface p-6 text-sm text-ink shadow-[0_24px_80px_rgba(14,40,23,0.28)] outline-none duration-150 sm:max-w-md motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0",
           className,
@@ -69,7 +70,7 @@ function DialogContent({
         )}
         {...props}
       >
-        <div className={glance === "workspace" ? "absolute right-4 top-4 z-30 flex items-center gap-1" : glance ? "pointer-events-none sticky top-2 z-20 -mb-4 flex h-0 items-start justify-end gap-1" : "absolute right-4 top-4 z-10"}>
+        {(glance || showCloseButton) && <div className={glance === "workspace" ? "absolute right-4 top-4 z-30 flex items-center gap-1" : glance ? "pointer-events-none sticky top-2 z-20 -mb-4 flex h-0 items-start justify-end gap-1" : "pointer-events-none sticky top-0 z-20 -mb-4 flex h-0 items-start justify-end"}>
           {glance && (
             <Button type="button" variant="ghost" size="icon" className="pointer-events-auto bg-surface shadow-xs"
               aria-label={expandLabel} aria-pressed={expanded} title={expandLabel} onClick={() => setExpanded((value) => !value)}>
@@ -82,7 +83,7 @@ function DialogContent({
               render={
                 <Button
                   variant="ghost"
-                  className={cn("rounded-control bg-brand-soft text-brand hover:bg-accent", glance && "pointer-events-auto bg-surface shadow-xs")}
+                  className={cn("pointer-events-auto rounded-full bg-surface-muted text-ink hover:bg-brand-soft", glance && "pointer-events-auto bg-surface shadow-xs")}
                   size="icon"
                 />
               }
@@ -91,7 +92,7 @@ function DialogContent({
               <span className="sr-only">{t("Close", "बन्द गर्नुहोस्")}</span>
             </DialogPrimitive.Close>
           )}
-        </div>
+        </div>}
         {children}
       </DialogPrimitive.Popup>
     </DialogPortal>

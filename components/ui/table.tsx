@@ -1,13 +1,18 @@
 "use client"
 
 import * as React from "react"
+import { useHorizontalWheel } from "@/hooks/use-horizontal-wheel"
 import { cn } from "cn"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  const scrollRef = useHorizontalWheel()
   return (
     <div
+      ref={scrollRef}
       data-slot="table-container"
       className="relative w-full overflow-x-auto"
+      tabIndex={0}
+
     >
       <table
         data-slot="table"
@@ -56,7 +61,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b border-border/70 transition-colors hover:bg-surface-muted/40 has-aria-expanded:bg-surface-muted/60 data-[state=selected]:bg-surface-muted/80",
+        "border-b border-border/70 transition-colors hover:bg-brand-soft has-aria-expanded:bg-surface-muted/60 data-[state=selected]:bg-surface-muted/80",
         className
       )}
       {...props}

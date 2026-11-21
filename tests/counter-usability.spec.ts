@@ -163,10 +163,9 @@ for (const theme of ["light", "dark"] as const) {
       await search.press("F8");
       const notification = page.locator('[data-sonner-toast][data-front="true"]');
       await expect(notification).toContainText("Bill put on hold");
-      await expect(notification).toContainText("Open it again from Held bills.");
       await expect(search).toBeFocused();
       const toastBox = (await notification.boundingBox())!;
-      const safeBottom = width < 1024 ? 844 - 72 : 844;
+      const safeBottom = 844;
       expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(safeBottom);
       expect(toastBox.y).toBeGreaterThan(844 / 2);
       expect(toastBox.x).toBeGreaterThanOrEqual(0);
@@ -183,6 +182,7 @@ for (const theme of ["light", "dark"] as const) {
       });
       expect(colors.background).toBe(colors.expected);
       await page.screenshot({ path: testInfo.outputPath(`hold-${theme}-${width}.png`) });
+      if (width < 768) await page.getByRole("button", { name: /^Current Bill/ }).click();
       await page.getByRole("button", { name: /Held bills \(/ }).click();
       await page.getByTitle("Click to restore this bill", { exact: true }).first().click();
       await expect(notification).toContainText("Restored bill");
@@ -198,7 +198,7 @@ for (const theme of ["light", "dark"] as const) {
   }
 }
 
-test("product shelf scrolls without suppressing system scrollbars", async ({ page }) => {
+test("product shelf remains scrollable with hidden scrollbar tracks", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 600 });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Add one Dozen of Eggs", exact: true })).toBeVisible();
@@ -208,8 +208,8 @@ test("product shelf scrolls without suppressing system scrollbars", async ({ pag
     return style.overflowY === "auto" && node.clientHeight > 0 && node.scrollHeight > node.clientHeight;
   }).map((node) => ({ hidden: getComputedStyle(node).scrollbarWidth === "none", before: node.scrollTop, after: (node.scrollTop = 100) })));
   expect(available.length).toBeGreaterThan(0);
-  expect(available.every((entry) => !entry.hidden && entry.after > entry.before)).toBe(true);
-  expect(await page.locator("html").evaluate((node) => getComputedStyle(node).scrollbarWidth)).not.toBe("none");
+  expect(available.every((entry) => entry.hidden && entry.after > entry.before)).toBe(true);
+  expect(await page.locator("html").evaluate((node) => getComputedStyle(node).scrollbarWidth)).toBe("none");
 });
 
 test("quick product entry fits a small phone and focuses invalid fields", async ({ page }) => {

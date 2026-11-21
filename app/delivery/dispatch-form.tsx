@@ -402,7 +402,7 @@ export function DispatchForm({
               <button
                 key={p.id} id={`dispatch-match-${p.id}`} role="option" aria-selected={activeProduct === index}
                 type="button" tabIndex={-1}
-                className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 border-b border-border/40 px-3 py-2 text-left text-sm transition-colors last:border-0 hover:bg-surface-muted aria-selected:bg-brand-soft aria-selected:text-brand-ink"
+                className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 border-b border-border/40 px-3 py-2 text-left text-sm transition-colors last:border-0 hover:bg-brand-soft aria-selected:bg-brand-soft aria-selected:text-brand-ink"
                 onClick={() => addItem(p)}
               >
                 <span className="min-w-0 break-words font-semibold text-ink">{p.name}</span>
@@ -430,7 +430,7 @@ export function DispatchForm({
             </thead>
             <tbody className="block divide-y divide-border/60 sm:table-row-group">
               {selectedItems.map((item, idx) => (
-                <tr key={item.productId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 bg-surface p-3 hover:bg-surface-muted/30 sm:table-row sm:p-0">
+                <tr key={item.productId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 bg-surface p-3 hover:bg-brand-soft sm:table-row sm:p-0">
                   <td className="col-span-2 min-w-0 break-words font-semibold text-ink sm:px-3 sm:py-2">{item.productName}</td>
                   <td className="min-w-0 sm:px-3 sm:py-2 sm:text-right">
                     <label htmlFor={`d-qty-${item.productId}`} className="mb-1 block text-xs text-ink-muted sm:sr-only">{t("Quantity", "मात्रा")} · {item.unit}</label>

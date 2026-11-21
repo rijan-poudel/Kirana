@@ -76,7 +76,7 @@ export default async function ClosingPage() {
           <p className="mt-1 text-sm text-ink-muted">
             {t("See sales and payment totals, or print the closing summary for your records.", "बिक्री र भुक्तानीको जम्मा हेर्नुहोस् वा रेकर्डका लागि बन्दी सारांश छाप्नुहोस्।")}
           </p>
-          <Link href="/reports?tab=closing" className="mt-4 inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-semibold text-brand-ink hover:bg-surface-muted">
+          <Link href="/reports?tab=closing" className="mt-4 inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-soft">
             <ReceiptText size={16} /> {t("Open closing summary", "बन्दी सारांश खोल्नुहोस्")}
           </Link>
         </section>

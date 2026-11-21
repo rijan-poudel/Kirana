@@ -264,7 +264,7 @@ export function CounterReturnDialog({
                       key={b.id}
                       type="button"
                       onClick={() => handleSelectBill(b)}
-                      className="flex w-full items-center justify-between rounded-xl text-left border border-border bg-surface p-3 hover:border-brand/40 hover:bg-surface-muted/50 cursor-pointer transition-colors"
+                      className="flex w-full items-center justify-between rounded-xl text-left border border-border bg-surface p-3 hover:border-brand/40 hover:bg-brand-soft cursor-pointer transition-colors"
                     >
                       <div>
                         <div className="flex items-center gap-2">
@@ -367,7 +367,7 @@ export function CounterReturnDialog({
                                   },
                                 }))
                               }
-                              className="flex size-9 items-center justify-center rounded-md border border-border bg-surface-muted text-ink font-bold hover:bg-border"
+                              className="flex size-9 items-center justify-center rounded-md border border-border bg-surface-muted text-ink font-bold hover:bg-brand-soft"
                             >
                               -
                             </button>
@@ -405,7 +405,7 @@ export function CounterReturnDialog({
                                   },
                                 }))
                               }
-                              className="flex size-9 items-center justify-center rounded-md border border-border bg-surface-muted text-ink font-bold hover:bg-border"
+                              className="flex size-9 items-center justify-center rounded-md border border-border bg-surface-muted text-ink font-bold hover:bg-brand-soft"
                             >
                               +
                             </button>

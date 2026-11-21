@@ -10,17 +10,17 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-accent text-accent-foreground hover:bg-accent-hover",
+          "bg-brand text-brand-foreground hover:bg-brand-hover",
         accent:
           "bg-accent text-accent-foreground hover:bg-accent-hover",
         /* Secondary: Soft gray pill */
         secondary:
-          "border-transparent bg-surface-muted text-ink hover:bg-border/70",
+          "border-transparent bg-surface-muted text-ink hover:bg-brand-soft",
         /* Outline: Crisp bordered pill */
         outline:
-          "border border-control-border bg-surface text-ink hover:border-brand hover:bg-surface-muted aria-expanded:bg-surface-muted",
+          "border border-control-border bg-surface text-ink hover:border-brand hover:bg-brand-soft aria-expanded:bg-surface-muted",
         ghost:
-          "border-transparent text-ink hover:bg-surface-muted aria-expanded:bg-surface-muted",
+          "border-transparent text-ink hover:bg-brand-soft aria-expanded:bg-surface-muted",
         destructive:
           "border-status-danger-border bg-status-danger-bg text-status-danger-text hover:bg-status-danger-bg/80 focus-visible:border-status-danger-text/40 focus-visible:ring-status-danger-text/20",
         "destructive-solid":

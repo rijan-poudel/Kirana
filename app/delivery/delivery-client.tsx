@@ -320,7 +320,7 @@ export default function DeliveryClient({
             onClick={() => setIsNewDialogOpen(true)}
             className="shadow-sm"
           >
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-foreground mr-1.5">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-soft text-brand-ink mr-1.5">
               <Plus size={14} className="stroke-[3]" />
             </span>
             {t("Create delivery", "नयाँ ढुवानी")}
@@ -353,9 +353,9 @@ export default function DeliveryClient({
           />
           <StatCard
             label={t("Unsettled Value", "बाँकी हिसाब")}
-            value={<Amount value={unsettledValue} size="xl" color="warning" weight="bold" />}
+            value={<Amount value={unsettledValue} size="xl" color={unsettledValue > 0 ? "warning" : "default"} weight="bold" />}
             subtitle={t("Pending cash collection", "उठाउन बाँकी नगद")}
-            variant="warning"
+            variant={unsettledValue > 0 ? "warning" : "default"}
             icon={Banknote}
           />
         </div>
@@ -596,7 +596,7 @@ export default function DeliveryClient({
                               </thead>
                               <tbody className="divide-y divide-border/60">
                                 {log.items.map((item: DeliveryItemData) => (
-                                  <tr key={item.id} className="bg-surface hover:bg-surface-muted/30">
+                                  <tr key={item.id} className="bg-surface hover:bg-brand-soft">
                                     <td className="px-3 py-2 font-medium text-ink">{item.productName}</td>
                                     <td className="px-3 py-2 text-right text-ink-muted">
                                       {item.quantity} {item.productBaseUnit}

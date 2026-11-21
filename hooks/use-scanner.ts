@@ -40,6 +40,27 @@ export function useScanner({
   const [scanDialogOpen, setScanDialogOpen] = useState(false);
   const [scanCameraActive, setScanCameraActive] = useState(false);
 
+  useEffect(() => {
+    function openWithShortcut(event: KeyboardEvent) {
+      if (enabled && !scanDialogOpen && event.ctrlKey && event.shiftKey && event.code === "KeyB" && !event.repeat) {
+        event.preventDefault();
+        try { localStorage.setItem("milan-grocery:scan-card-minimized", "false"); } catch {}
+        setScanDialogOpen(true);
+        setScanCameraActive(true);
+      }
+    }
+    window.addEventListener("keydown", openWithShortcut);
+    return () => window.removeEventListener("keydown", openWithShortcut);
+  }, [enabled, scanDialogOpen]);
+
+  // Payment should have one clear focus and a stable bill.
+  useEffect(() => {
+    if (!enabled) {
+      setScanDialogOpen(false);
+      setScanCameraActive(false);
+    }
+  }, [enabled]);
+
   // Sound preference is owned by lib/scan-sound (localStorage + event), so the
   // profile popup's toggle and this hook stay in sync in the same tab.
   useEffect(() => {

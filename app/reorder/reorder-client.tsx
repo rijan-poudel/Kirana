@@ -1,5 +1,7 @@
 "use client";
 
+import { HorizontalScroll } from "@/components/horizontal-scroll";
+
 import { purchasingUnits, preferredPurchasingUnit, requiresWholeQuantity } from "@/lib/selling-units";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -297,7 +299,7 @@ export default function ReorderClient({
     return (
       <div className="flex flex-wrap items-center gap-2">
         {onOrder[product.id] > 0 ? (
-          <Link href="/reorder/orders" className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border px-3 text-xs font-semibold hover:bg-surface-muted">
+          <Link href="/reorder/orders" className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border px-3 text-xs font-semibold hover:bg-brand-soft">
             <Truck size={14} /> {t("View supplier orders", "सप्लायर अर्डर हेर्नुहोस्")}
           </Link>
         ) : (
@@ -309,7 +311,7 @@ export default function ReorderClient({
           href={`/inventory?search=${encodeURIComponent(product.name)}&returnTo=/reorder`}
           prefetch={false}
           aria-label={t(`View ${product.name} in stock`, `${product.name} को स्टक हेर्नुहोस्`)}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-brand-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ExternalLink size={14} />
         </Link>
@@ -420,7 +422,7 @@ export default function ReorderClient({
         </div>
 
         {categories.length > 1 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pt-1">
+          <HorizontalScroll>
             <Chip pressed={category === "all"} className="shrink-0"
               onClick={() => { setCategory("all"); setVisibleLimit(60); }}>
               {t("All categories", "सबै वर्ग")}
@@ -431,7 +433,7 @@ export default function ReorderClient({
                 {cat}
               </Chip>
             ))}
-          </div>
+          </HorizontalScroll>
         )}
       </div>
 
@@ -551,7 +553,7 @@ export default function ReorderClient({
                         const theme = getCategoryTheme(p.category);
 
                         return (
-                          <tr key={p.id} className="hover:bg-surface-muted/30 transition-colors">
+                          <tr key={p.id} className="hover:bg-brand-soft transition-colors">
                             <td className="px-4 py-3 sm:px-6">
                               <div className="flex items-center gap-2.5">
                                 {p.imageUrl ? (
@@ -834,7 +836,7 @@ export default function ReorderClient({
             <Button variant="outline" disabled={saving || !orderReady} onClick={copyOrder}><Copy size={15} /> {t("Copy order", "अर्डर कपी गर्नुहोस्")}</Button>
             <Button variant="outline" disabled={saving || !orderReady} onClick={printReviewedOrder}><Printer size={15} /> {t("Print order", "अर्डर छाप्नुहोस्")}</Button>
             {orderReady && !saving && (
-              <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <MessageCircle size={15} /> {t("Open in WhatsApp", "WhatsApp मा खोल्नुहोस्")}
               </a>
             )}

@@ -186,7 +186,7 @@ export default function PaymentQrCard({
               </button>
             </div>
           ) : (
-            <label className="flex items-center gap-2 rounded-full border border-border bg-surface hover:bg-surface-muted text-ink px-4 py-2 text-xs font-bold shadow-2xs transition-colors cursor-pointer">
+            <label className="flex items-center gap-2 rounded-full border border-border bg-surface hover:bg-brand-soft text-ink px-4 py-2 text-xs font-bold shadow-2xs transition-colors cursor-pointer">
               <Upload size={14} />
               <span>{savingLogo ? t("Saving...", "सुरक्षित गर्दै...") : t("Upload Logo Image", "लोगो फोटो अपलोड गर्नुहोस्")}</span>
               <input

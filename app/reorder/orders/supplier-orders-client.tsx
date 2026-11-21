@@ -177,7 +177,7 @@ export default function SupplierOrdersClient({ open, history }: { open: Order[];
       <PageHeader title={t("Supplier orders", "सप्लायर अर्डर")}
         subtitle={t("See what’s due and receive stock as it arrives.", "आउन बाँकी हेर्नुहोस् र सामान आएपछि स्टक थप्नुहोस्।")}
         icon={<Truck size={20} />}
-        actions={<Link href="/reorder" className="inline-flex min-h-12 items-center rounded-full border border-border bg-surface px-4 text-sm font-semibold hover:bg-surface-muted">{t("Plan a reorder", "पुनः अर्डर योजना")}</Link>} />
+        actions={<Link href="/reorder" className="inline-flex min-h-12 items-center rounded-full border border-border bg-surface px-4 text-sm font-semibold hover:bg-brand-soft">{t("Plan a reorder", "पुनः अर्डर योजना")}</Link>} />
       {(open.length + history.orders.length > 0 || history.hasMore) && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 flex-1 sm:max-w-sm">

@@ -26,7 +26,6 @@ import { getPaymentQrDataUrl, getReceiptLogoUrl, getReceiptWidthMm } from "@/act
 import { saleCashAmount } from "@/lib/sale-cash";
 import { parseCalendarDate } from "@/lib/calendar-date";
 import { formatNPR, formatPercentage, formatQuantity, round2 } from "@/lib/format";
-import { CountUpNpr } from "@/components/number-flow";
 import { Amount } from "@/components/ui/amount";
 import { cn, describeRange, startOfDay, startOfToday, toDateKey } from "@/lib/utils";
 import DateNav, { type ReportsView } from "./date-nav";
@@ -543,7 +542,7 @@ export default async function ReportsPage({
       value: totalCash,
       sub: isRange ? t("cash received less cash paid out", "प्राप्त नगदबाट भुक्तानी घटाएर") : t("before opening drawer cash", "सुरुको दराज नगद बाहेक"),
       icon: <CircleDollarSign size={20} />,
-      iconClass: "bg-accent text-accent-foreground",
+      iconClass: "bg-surface-muted text-brand-ink",
       valueClass: "text-brand-ink",
     },
   ];
@@ -610,7 +609,7 @@ export default async function ReportsPage({
               </span>
             </div>
             <p className={`mt-2 text-2xl font-bold text-ink`}>
-              {m.value === null ? "—" : <CountUpNpr value={m.value} />}
+              {m.value === null ? "—" : formatNPR(m.value)}
             </p>
             <p className="mt-1 text-xs text-ink-muted">{m.sub}</p>
           </div>
@@ -638,9 +637,11 @@ export default async function ReportsPage({
         </div>
         <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-5">
           <div className="lg:col-span-3">
+            <h3 className="mb-3 text-sm font-semibold text-ink">{t("Sales trend", "बिक्रीको प्रवृत्ति")}</h3>
             <SalesTrendChart data={trend} />
           </div>
           <div className="border-t border-border pt-5 lg:col-span-2 lg:border-t-0 lg:border-l lg:pl-6 lg:pt-0">
+            <h3 className="mb-3 text-sm font-semibold text-ink">{t("Sales by category", "वर्ग अनुसार बिक्री")}</h3>
             <CategoryPieChart data={weekCategorySales} />
           </div>
         </div>
@@ -727,7 +728,7 @@ export default async function ReportsPage({
               </thead>
               <tbody>
                 {productSales.slice(0, 25).map((p) => (
-                  <tr key={p.productId} className="border-b border-border/40 last:border-0 hover:bg-surface-muted/50">
+                  <tr key={p.productId} className="border-b border-border/40 last:border-0 hover:bg-brand-soft">
                     <td className="px-3 py-2.5 font-semibold text-foreground">{p.name}</td>
                     <td className="px-3 py-2.5 text-muted-foreground">{p.category}</td>
                     <td className="px-3 py-2.5 text-right whitespace-nowrap">{formatQuantity(p.quantitySold)}</td>
@@ -757,13 +758,13 @@ export default async function ReportsPage({
           <div className="rounded-lg border border-border px-3 py-2.5">
             <p className="text-xs text-muted-foreground">{t("Outstanding khata", "बाँकी उधारो")}</p>
             <p className="mt-0.5 text-lg font-bold text-status-danger-text">
-              <CountUpNpr value={outstandingTotal} />
+              {formatNPR(outstandingTotal)}
             </p>
           </div>
           <div className="rounded-lg border border-border px-3 py-2.5">
             <p className="text-xs text-muted-foreground">{t("Stock value", "स्टक मूल्य")}</p>
             <p className="mt-0.5 text-lg font-bold">
-              <CountUpNpr value={stockValue} />
+              {formatNPR(stockValue)}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">{t("selling value", "बिक्री मूल्य")} • {t("cost", "लागत")} {formatNPR(stockValueCost)}</p>
           </div>
@@ -859,7 +860,7 @@ export default async function ReportsPage({
               </thead>
               <tbody>
                 {shownDays.map((day) => (
-                  <tr key={day.dateKey} className="border-b border-border/40 last:border-0 hover:bg-surface-muted/50">
+                  <tr key={day.dateKey} className="border-b border-border/40 last:border-0 hover:bg-brand-soft">
                     <td className="px-4 py-2.5 whitespace-nowrap">
                       <Link
                         href={`/reports?date=${day.dateKey}`}

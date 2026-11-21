@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import type { KiranaDesktopAPI } from "@/electron/preload";
 import { useDesktopUpdate, desktopUpdateMessage } from "@/hooks/use-desktop-update";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
-import { MobileNavigation } from "@/components/mobile-navigation";
+import { useMobileKeyboard } from "@/hooks/use-mobile-keyboard";
 import { MAIN_NAV_ITEMS, WORKFLOW_GROUPS, isNavActive } from "@/components/navigation-items";
 import { InventorySubNav } from "@/components/sub-nav";
 import { usePathname, useRouter } from "next/navigation";
@@ -54,7 +54,7 @@ const ShiftDialog = dynamic(() => import("@/components/shifts/shift-dialog").the
 
 const PRIMARY_NAV_ITEMS = MAIN_NAV_ITEMS.slice(0, 3);
 
-const profileActionClass = "flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm text-ink transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring";
+const profileActionClass = "flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm text-ink transition-colors hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring";
 
 function WorkflowMenu({ pathname }: { pathname: string }) {
   const { t } = useLanguage();
@@ -63,12 +63,12 @@ function WorkflowMenu({ pathname }: { pathname: string }) {
 
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger className={cn(
-        "flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-ring",
-        "h-10 rounded-xl px-3 text-xs font-medium transition-colors hover:bg-surface-muted",
-        active ? "bg-brand-soft text-brand-ink" : "text-ink-muted hover:text-ink"
+      <DropdownMenuTrigger data-shop-nav-active={active || undefined} className={cn(
+        "relative z-10 flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-ring",
+        "h-11 rounded-full px-1.5 text-xs sm:gap-2 sm:px-4 font-medium",
+        active ? "bg-brand text-brand-foreground" : "text-ink-muted hover:bg-brand-soft hover:text-ink"
       )}>
-        <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <Compass className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
         {t("Workflows", "कामहरू")}
         <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
       </DropdownMenuTrigger>
@@ -95,8 +95,27 @@ function WorkflowMenu({ pathname }: { pathname: string }) {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const navigationRef = useRef<HTMLElement>(null);
+  const [highlight, setHighlight] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+
+  useMobileKeyboard();
   const shop = useShopProfile();
   const pathname = usePathname();
+  useLayoutEffect(() => {
+    const nav = navigationRef.current;
+    if (!nav) return;
+    const measure = () => {
+      const active = nav.querySelector<HTMLElement>('[aria-current="page"], [data-shop-nav-active="true"]');
+      if (!active) { setHighlight(null); return; }
+      setHighlight({ x: active.offsetLeft, y: active.offsetTop, width: active.offsetWidth, height: active.offsetHeight });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    for (const item of nav.children) observer.observe(item);
+    return () => observer.disconnect();
+  }, [pathname]);
+
   const router = useRouter();
   const { lang, setLang, t } = useLanguage();
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
@@ -239,7 +258,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {t("Skip to main content", "मुख्य सामग्रीमा जानुहोस्")}
       </a>
       <header className="sticky top-0 z-30 w-full shrink-0 border-0 bg-canvas/95 pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex w-full max-w-[1520px] min-w-0 items-center justify-between gap-3 px-3 py-2 sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-[1520px] min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 sm:px-6 lg:px-8">
           {/* Shop identity */}
           <div className="flex min-w-0 items-center gap-2.5">
             <Link
@@ -258,16 +277,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          {/* Navigation and quick settings */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <div id="held-bills-slot" className="flex shrink-0 items-center" />
-            <Link href="/scan" prefetch={false} aria-label={t("Phone scanner", "फोन स्क्यानर")} title={t("Phone scanner", "फोन स्क्यानर")}
-              aria-current={pathname === "/scan" ? "page" : undefined}
-              className="grid size-11 place-items-center rounded-full text-ink-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-ink  lg:hidden">
-              <Barcode className="size-6" aria-hidden="true" />
-            </Link>
-            {/* Desktop navigation */}
-            <nav aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="hidden lg:flex items-center gap-0.5 min-w-0">
+            {/* Top navigation at every screen size */}
+            <nav ref={navigationRef} data-nav-highlight-ready={highlight ? "true" : undefined} aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="relative order-3 flex w-full shrink-0 items-center justify-between gap-0.5 sm:order-2 sm:ml-auto sm:w-auto">
+              {highlight && <span aria-hidden="true" data-nav-highlight className="shop-nav-highlight left-0 top-0" style={{ transform: `translate(${highlight.x}px, ${highlight.y}px)`, width: highlight.width, height: highlight.height }} />}
               {PRIMARY_NAV_ITEMS.map((item) => {
                 const active = isNavActive(item, pathname);
                 const Icon = item.icon;
@@ -278,11 +290,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     prefetch={item.href === "/" || item.href === "/khata" ? true : undefined}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "group relative flex items-center gap-2 transition-colors duration-100 ease-out shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring select-none cursor-pointer",
-                      "h-10 rounded-xl px-2.5 xl:px-3 text-xs font-medium",
+                      "group relative z-10 flex items-center gap-1 transition-colors duration-100 ease-out shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring select-none cursor-pointer",
+                      "min-h-11 rounded-full px-1.5 sm:gap-2 sm:px-4 text-xs font-medium",
                       active
-                        ? "bg-brand-soft text-brand-ink"
-                        : "text-ink-muted hover:bg-surface-muted hover:text-ink"
+                        ? "bg-brand text-brand-foreground"
+                        : "text-ink-muted hover:bg-brand-soft hover:text-ink"
                     )}
                   >
                     <Icon aria-hidden="true" className="size-4 shrink-0" />
@@ -303,6 +315,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <WorkflowMenu pathname={pathname} />
             </nav>
 
+          {/* Navigation and quick settings */}
+          <div className="order-2 ml-auto flex shrink-0 items-center gap-1.5 sm:order-3 sm:ml-0 sm:gap-2">
             <Popover open={profileOpen} onOpenChange={setProfileOpen}>
               <PopoverTrigger
                 className="relative ml-1 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-popup-open:bg-brand-soft"
@@ -431,7 +445,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <Link
                           href="/reorder"
                           onClick={() => setProfileOpen(false)}
-                          className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-surface-muted p-2 transition-colors"
+                          className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-brand-soft p-2 transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <Package className="h-3.5 w-3.5 shrink-0 text-amber-500" />
@@ -450,7 +464,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <Link
                           href="/inventory?filter=expiring"
                           onClick={() => setProfileOpen(false)}
-                          className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-surface-muted p-2 transition-colors"
+                          className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-brand-soft p-2 transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <Clock className="h-3.5 w-3.5 shrink-0 text-rose-500" />
@@ -469,7 +483,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <Link
                           href="/khata"
                           onClick={() => setProfileOpen(false)}
-                          className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-surface-muted p-2 transition-colors"
+                          className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-brand-soft p-2 transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <BookUser className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
@@ -488,7 +502,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <Link
                           href="/bills"
                           onClick={() => setProfileOpen(false)}
-                          className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-surface-muted p-2 transition-colors"
+                          className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-brand-soft p-2 transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <Truck className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
@@ -504,7 +518,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </div>
                   ) : (
                     <div className="flex items-center gap-2.5 rounded-xl bg-status-success-bg/60 p-2 text-xs text-status-success-text">
-                      <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <ShieldCheck className="h-4 w-4 text-brand-ink shrink-0" />
                       <span className="text-xs font-medium">
                         {lang === "ne" ? "कुनै सक्रिय चेतावनी छैन, सबै सामान्य छ" : "All systems healthy, no active warnings"}
                       </span>
@@ -561,7 +575,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </main>
 
-      <MobileNavigation pathname={pathname} />
+
 
       {/* Cashier Shift Modal */}
       {shiftDialogOpen && <ShiftDialog

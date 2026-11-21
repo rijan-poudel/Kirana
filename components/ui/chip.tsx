@@ -16,9 +16,9 @@ const chipVariants = cva(
   {
     variants: {
       pressed: {
-        true: "bg-brand-soft text-brand-ink",
+        true: "bg-brand text-brand-foreground",
         false:
-          "bg-surface-muted text-ink-muted hover:bg-border hover:text-ink",
+          "bg-surface-muted text-ink-muted hover:bg-brand-soft hover:text-ink",
       },
       tone: {
         brand: "",
@@ -30,7 +30,7 @@ const chipVariants = cva(
       {
         tone: "accent",
         pressed: true,
-        class: "border-transparent bg-accent text-accent-foreground shadow-xs",
+        class: "border-transparent bg-brand text-brand-foreground",
       },
       {
         tone: "danger",
@@ -126,7 +126,7 @@ function SegmentedItem({
         pressFeedback,
         checked
           ? "bg-brand text-brand-foreground shadow-xs"
-          : "text-ink-muted hover:bg-surface hover:text-ink",
+          : "text-ink-muted hover:bg-brand-soft hover:text-ink",
         className,
       )}
       {...props}

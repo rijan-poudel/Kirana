@@ -16,7 +16,7 @@ const badgeVariants = cva(
         secondary: "bg-surface-muted text-ink border-border",
         destructive: "bg-status-danger-bg text-status-danger-text border-status-danger-border",
         outline: "border-border bg-surface text-ink",
-        ghost: "hover:bg-surface-muted hover:text-ink",
+        ghost: "hover:bg-brand-soft hover:text-ink",
         success: "bg-status-success-bg text-status-success-text border-status-success-border",
         warning: "bg-status-warning-bg text-status-warning-text border-status-warning-border",
         info: "bg-status-info-bg text-status-info-text border-status-info-border",

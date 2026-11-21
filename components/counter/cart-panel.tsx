@@ -68,6 +68,7 @@ export function CartPanel({
   onRemoveLine,
   onClearCart,
   onHoldBill,
+  heldBillsControl,
   onStartShopping,
   onOpenCheckout,
   onRestoreCart,
@@ -96,6 +97,7 @@ export function CartPanel({
   onRemoveLine: (productId: string, unitName: string) => void;
   onClearCart: () => void;
   onHoldBill: () => void;
+  heldBillsControl?: React.ReactNode;
   onStartShopping?: () => void;
   onOpenCheckout: () => void;
   onRestoreCart?: (restored: CartLine[]) => void;
@@ -108,7 +110,7 @@ export function CartPanel({
   previewBillNo?: string | null;
   className?: string;
 }) {
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
 
   // Local discount drawer state (if parent doesn't fully manage or for quick adjustments)
   const [discountOpen, setDiscountOpen] = useState(false);
@@ -136,8 +138,9 @@ export function CartPanel({
     if (!footer) return;
     const root = document.documentElement;
     const update = () => {
-      if (window.innerWidth >= 768) {
-        const clearance = Math.max(24, window.innerHeight - footer.getBoundingClientRect().top + 16);
+      const bounds = footer.getBoundingClientRect();
+      if (bounds.width > 0 && bounds.height > 0) {
+        const clearance = Math.max(24, window.innerHeight - bounds.top + 16);
         root.style.setProperty("--counter-toast-clearance", `${clearance}px`);
       } else root.style.removeProperty("--counter-toast-clearance");
     };
@@ -313,8 +316,8 @@ export function CartPanel({
       )}
     >
       {/* ── 1. CART HEADER (Pinned, High-Precision Register Bar) ── */}
-      <div className="shrink-0 border-b border-border-subtle bg-surface px-4 py-3">
-        <div className="flex min-h-11 flex-wrap items-center justify-between gap-2">
+      <div data-bill-toolbar className="@container/bill-toolbar shrink-0 border-b border-border-subtle bg-surface px-4 py-3">
+        <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
           {/* Bill ID & Item Count */}
           <div className="flex min-w-0 items-center gap-2">
             <div>
@@ -334,30 +337,35 @@ export function CartPanel({
           </div>
 
           {/* Action Tools: Hold Bill & Safe Clear */}
+          <div className="flex shrink-0 items-center gap-1">
           {cart.length > 0 && (
-            <div className="flex items-center gap-1.5">
+            <>
               <button
                 type="button"
                 onClick={onHoldBill}
-                className={cn(pillControl, "flex items-center gap-1.5 border-transparent bg-surface-muted text-ink hover:bg-border transition-colors cursor-pointer")}
+                className="inline-flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-surface-muted text-ink transition-colors hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring @min-[26rem]/bill-toolbar:w-auto @min-[26rem]/bill-toolbar:px-3"
+                aria-label="Hold current bill"
                 title="Hold current bill (F8)"
               >
-                <Pause className="h-3 w-3" />
-                <span>{lang === "ne" ? "थाँती" : "Hold"}</span>
+                <Pause className="size-4" aria-hidden="true" />
+                <span className="hidden @min-[26rem]/bill-toolbar:inline">{lang === "ne" ? "थाँती" : "Hold"}</span>
 
               </button>
 
               <button
                 type="button"
                 onClick={handleSafeClearCart}
-                className={cn(pillControl, "flex items-center gap-1.5 border-border bg-surface text-ink-muted hover:text-status-danger-text hover:border-status-danger-border transition-colors cursor-pointer")}
+                className="inline-flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-ink-muted transition-colors hover:bg-brand-soft hover:text-status-danger-text focus-visible:outline-2 focus-visible:outline-ring @min-[26rem]/bill-toolbar:w-auto @min-[26rem]/bill-toolbar:px-3"
+                aria-label="Clear current bill"
                 title="Empty current bill with undo"
               >
-                <Trash2 className="h-3 w-3" />
-                <span>{lang === "ne" ? "खाली" : "Clear"}</span>
+                <Trash2 className="size-4" aria-hidden="true" />
+                <span className="hidden @min-[26rem]/bill-toolbar:inline">{lang === "ne" ? "खाली" : "Clear"}</span>
               </button>
-            </div>
+            </>
           )}
+          {heldBillsControl}
+          </div>
         </div>
 
       </div>
@@ -371,15 +379,26 @@ export function CartPanel({
       {/* ── 2. CART ITEMS REGISTER (Independently Scrollable with Auto-Scroll) ── */}
       <div ref={registerRef} role="region" aria-label={lang === "ne" ? "हालको बिलका सामान" : "Current bill items"} aria-busy={!pricingReady && cart.length > 0 && !pricingError}
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-3 space-y-2 scrollbar-thin [scrollbar-gutter:stable]">
-        {pricingError && cart.length > 0 && (
+        {pricingError && cart.length > 0 && cart.every(line => products.some(product => product.id === line.productId)) && (
           <div className="flex items-center gap-2 text-xs text-ink-muted" role="status">
-            {pricingError}
-            {pricingError && <Button type="button" variant="outline" size="sm" onClick={onRefreshPricing}>Retry</Button>}
+            <span>{pricingError.includes("removed from the catalog") ? t("Stock changed. Refresh to review the saved items in this bill.", "स्टक फेरिएको छ। सुरक्षित बिल जाँच्न पुनः लोड गर्नुहोस्।") : pricingError}</span>
+            <Button type="button" variant="outline" size="sm" onClick={onRefreshPricing}>{pricingError.includes("removed from the catalog") ? t("Refresh stock", "स्टक पुनः लोड") : t("Retry", "फेरि प्रयास")}</Button>
           </div>
         )}
         {cart.map((line, idx) => {
           const product = products.find((p) => p.id === line.productId);
-          if (!product) return null;
+          if (!product) return (
+            <div key={`${line.productId}:${line.unitName}`} data-missing-cart-line className="space-y-3 rounded-card border border-status-warning-border bg-status-warning-bg/40 p-4">
+              <div>
+                <p className="text-sm font-semibold text-ink">{t("Saved item unavailable", "सुरक्षित सामान उपलब्ध छैन")}</p>
+                <p className="mt-1 text-sm leading-relaxed text-ink-muted">{t("This item is no longer in Stock. Remove it, then add the correct product to continue.", "यो सामान अब स्टकमा छैन। यसलाई हटाएर सही सामान थप्नुहोस्।")}</p>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span>{formatQuantity(line.quantity)} {line.unitName}</span>
+                <Button type="button" variant="outline" size="sm" onClick={() => onRemoveLine(line.productId, line.unitName)}>{t("Remove unavailable item", "अनुपलब्ध सामान हटाउनुहोस्")}</Button>
+              </div>
+            </div>
+          );
 
           const lineKey = `${line.productId}:${line.unitName}`;
           const isHighlighted = lineKey === (selectedLineKey ?? lastAddedKey);
@@ -414,98 +433,30 @@ export function CartPanel({
                   : "border-border-subtle bg-surface"
               )}
             >
-              {/* Line Header: S.No, Name & Remove button */}
-              <div className="flex items-start justify-between gap-2 pr-12">
-                <div className="flex items-start gap-2 min-w-0">
-
-                  <div className="min-w-0">
-                    <button
-                      type="button"
-                      aria-pressed={isHighlighted}
-                      onClick={() => onSelectLine?.(lineKey)}
-                      className="block max-w-full rounded-control text-left font-heading text-sm font-bold leading-snug text-ink [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    >
-                      {product.name}
-                    </button>
-
-                  </div>
-                </div>
-
+              <div data-line-header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => onRemoveLine(line.productId, line.unitName)}
-                  className="flex size-8 coarse:size-11 items-center justify-center rounded-control text-ink-muted hover:bg-status-danger-bg hover:text-status-danger-text transition-colors cursor-pointer shrink-0"
-                  title="Remove item"
-                  aria-label={`Remove ${product.name}`}
+                  aria-pressed={isHighlighted}
+                  onClick={() => onSelectLine?.(lineKey)}
+                  className="min-w-0 rounded-control py-1 text-left font-heading text-sm font-semibold leading-snug text-ink [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  {product.name}
                 </button>
-              </div>
-
-              {/* Line Controls: Unit, High-Precision Stepper, Rate, Total */}
-              <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
-                {/* Unit Selector */}
-                {options.length > 1 ? (
-                  <NativeSelect
-                    aria-label={lang === "ne" ? `${product.name} को बिक्री एकाइ` : `Selling unit for ${product.name}`}
-                    value={line.unitName}
-                    onChange={(e) => onChangeUnit(line.productId, line.unitName, e.target.value)}
-                    className="h-9 max-w-full rounded-control border-border-subtle bg-surface pl-2 py-1 text-sm font-medium cursor-pointer"
-                  >
-                    {options.map((u) => (
-                      <option key={u.name} value={u.name}>
-                        {u.name} {u.factor !== 1 ? `(×${u.factor})` : ""}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                ) : (
-                  <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs font-semibold text-ink-muted">
-                    {line.unitName}
-                  </span>
-                )}
-
-                {/* Tactile Quantity Stepper */}
-                <div className="flex items-center gap-1 rounded-control border border-border bg-surface-muted/40 p-1 min-h-11 coarse:min-h-14">
+                <div data-line-actions className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => line.quantity <= 1 ? onRemoveLine(line.productId, line.unitName) : onUpdateQuantity(line.productId, line.unitName, -1, false)}
-                    className="flex size-8 items-center justify-center rounded-inset bg-surface text-ink hover:bg-border coarse:size-11 transition-colors cursor-pointer"
-                    aria-label="Decrease quantity"
+                    onClick={() => onRemoveLine(line.productId, line.unitName)}
+                    className="grid size-8 shrink-0 place-items-center rounded-control text-ink-muted transition-colors hover:bg-status-danger-bg hover:text-status-danger-text focus-visible:outline-2 focus-visible:outline-ring coarse:size-11"
+                    title="Remove item"
+                    aria-label={`Remove ${product.name}`}
                   >
-                    <Minus className="h-3.5 w-3.5" />
+                    <Trash2 className="size-4" aria-hidden="true" />
                   </button>
-                  <input
-                    type="number"
-                    min={wholePack ? 1 : 0.01}
-                    step={wholePack ? 1 : "any"}
-                    value={line.quantity}
-                    aria-label={lang === "ne" ? `${product.name} को मात्रा` : `Quantity for ${product.name}`}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      const val = parseFloat(e.target.value);
-                      if (!isNaN(val) && val > 0) {
-                        onUpdateQuantity(line.productId, line.unitName, val, true);
-                      }
-                    }}
-                    className="h-8 coarse:h-11 w-12 rounded-inset text-center font-mono text-xs sm:text-sm font-bold text-ink bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => onUpdateQuantity(line.productId, line.unitName, 1, false)}
-                    className="flex size-8 items-center justify-center rounded-inset bg-surface text-ink hover:bg-border coarse:size-11 transition-colors cursor-pointer"
-                    aria-label="Increase quantity"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                {/* Line Total */}
-                <Amount value={lineTotal} size="md" color="default" weight="semibold" />
-              </div>
+                  <div className="size-8 shrink-0 coarse:size-11">
               {quote && (
-                <div data-price-details className="absolute right-2 top-2 text-xs">
+                <div data-price-details className="shrink-0 text-xs">
                   <Popover>
-                    <PopoverTrigger aria-label={`Price details for ${product.name}`} title={lang === "ne" ? "मूल्य विवरण" : "Price details"} className="grid size-8 coarse:size-11 place-items-center rounded-control text-ink-muted hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring"><Info className="size-4" aria-hidden="true" /></PopoverTrigger>
+                    <PopoverTrigger aria-label={`Price details for ${product.name}`} title={lang === "ne" ? "मूल्य विवरण" : "Price details"} className="grid size-8 coarse:size-11 place-items-center rounded-control text-ink-muted hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring"><Info className="size-4" aria-hidden="true" /></PopoverTrigger>
                     <PopoverContent align="end" className="w-80 rounded-card p-4 text-sm">
                     <p className="font-semibold">{product.name}</p>
                 {/* Rate per unit */}
@@ -565,11 +516,79 @@ export function CartPanel({
                       onChange={(event) => onUpdateRate(line.productId, line.unitName, line.rate, { kind: "manual", reason: event.target.value })}
                     />
                   )}
-                    <button type="button" className="min-h-11 rounded-control px-2 text-left text-sm text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring" onClick={() => { setWeightCalcLine(line); setPortionMode("quantity"); setPortionValue(""); }}>{lang === "ne" ? "तौल वा रकम लेख्नुहोस्" : "Enter weight or amount"}</button>
+                    <button type="button" className="min-h-11 rounded-control px-2 text-left text-sm text-ink hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring" onClick={() => { setWeightCalcLine(line); setPortionMode("quantity"); setPortionValue(""); }}>{lang === "ne" ? "तौल वा रकम लेख्नुहोस्" : "Enter weight or amount"}</button>
                     </PopoverContent>
                   </Popover>
                 </div>
               )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Unit stays above a stable quantity / amount row at every width. */}
+              <div data-line-controls className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-xs">
+                <div data-line-unit className="col-span-2 flex min-h-9 min-w-0 items-center">
+                {/* Unit Selector */}
+                {options.length > 1 ? (
+                  <NativeSelect
+                    aria-label={lang === "ne" ? `${product.name} को बिक्री एकाइ` : `Selling unit for ${product.name}`}
+                    value={line.unitName}
+                    onChange={(e) => onChangeUnit(line.productId, line.unitName, e.target.value)}
+                    className="h-9 w-fit max-w-full rounded-control border-control-border bg-surface pl-2 py-1 text-sm font-medium cursor-pointer"
+                  >
+                    {options.map((u) => (
+                      <option key={u.name} value={u.name}>
+                        {u.name} {u.factor !== 1 ? `(×${u.factor})` : ""}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                ) : (
+                  <span className="min-w-0 py-1 text-sm text-ink-muted [overflow-wrap:anywhere]">
+                    {line.unitName}
+                  </span>
+                )}
+
+                </div>
+                {/* Quantity stays left and the amount stays right, without flex wrapping. */}
+                <div data-line-quantity className="grid w-32 max-w-full grid-cols-[2rem_minmax(0,1fr)_2rem] items-center rounded-control border border-border bg-surface-muted/40 p-1 coarse:w-36 coarse:grid-cols-[2.75rem_minmax(0,1fr)_2.75rem]">
+                  <button
+                    type="button"
+                    onClick={() => line.quantity <= 1 ? onRemoveLine(line.productId, line.unitName) : onUpdateQuantity(line.productId, line.unitName, -1, false)}
+                    className="flex size-8 items-center justify-center rounded-inset bg-surface text-ink hover:bg-brand-soft coarse:size-11 transition-colors cursor-pointer"
+                    aria-label="Decrease quantity"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <input
+                    type="number"
+                    min={wholePack ? 1 : 0.01}
+                    step={wholePack ? 1 : "any"}
+                    value={line.quantity}
+                    aria-label={lang === "ne" ? `${product.name} को मात्रा` : `Quantity for ${product.name}`}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (!isNaN(val) && val > 0) {
+                        onUpdateQuantity(line.productId, line.unitName, val, true);
+                      }
+                    }}
+                    className="h-8 coarse:h-11 w-full min-w-0 rounded-inset text-center font-mono text-xs sm:text-sm font-bold text-ink bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onUpdateQuantity(line.productId, line.unitName, 1, false)}
+                    className="flex size-8 items-center justify-center rounded-inset bg-surface text-ink hover:bg-brand-soft coarse:size-11 transition-colors cursor-pointer"
+                    aria-label="Increase quantity"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* Line Total */}
+                <div data-line-total className="min-w-0 self-center text-right">
+                  <Amount value={lineTotal} size="md" color="default" weight="semibold" className="block whitespace-normal [overflow-wrap:anywhere]" />
+                </div>
+              </div>
               {quote?.issue && <p role="status" className="text-sm text-danger">{quote.issue}</p>}
             </div>
           );
@@ -602,7 +621,7 @@ export function CartPanel({
                   pillControl,
                   "flex items-center gap-1.5 transition-colors cursor-pointer",
                   discountAmount > 0
-                    ? "border-accent bg-accent/15 text-brand-ink font-bold"
+                    ? "border-brand bg-brand-soft text-brand-ink font-bold"
                     : "border-border bg-surface text-ink-muted hover:border-brand/40 hover:text-ink"
                 )}
               >
@@ -666,7 +685,7 @@ export function CartPanel({
                       key={amt}
                       type="button"
                       onClick={() => handleApplyQuickDiscount(amt, "flat")}
-                      className="rounded-control border border-border bg-surface-muted/50 px-2.5 py-0.5 text-xs font-semibold text-ink hover:bg-surface-muted hover:border-brand/40 transition-colors cursor-pointer"
+                      className="rounded-control border border-border bg-surface-muted/50 px-2.5 py-0.5 text-xs font-semibold text-ink hover:bg-brand-soft hover:border-brand/40 transition-colors cursor-pointer"
                     >
                       -रु. {amt}
                     </button>
@@ -676,7 +695,7 @@ export function CartPanel({
                       key={pct}
                       type="button"
                       onClick={() => handleApplyQuickDiscount(pct, "percent")}
-                      className="rounded-control border border-border bg-surface-muted/50 px-2.5 py-0.5 text-xs font-semibold text-ink hover:bg-surface-muted hover:border-brand/40 transition-colors cursor-pointer"
+                      className="rounded-control border border-border bg-surface-muted/50 px-2.5 py-0.5 text-xs font-semibold text-ink hover:bg-brand-soft hover:border-brand/40 transition-colors cursor-pointer"
                     >
                       -{pct}%
                     </button>

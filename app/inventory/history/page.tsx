@@ -68,7 +68,7 @@ export default async function StockHistoryPage({ searchParams }: {
         subtitle={product?.name ?? t("See what came in, what went out, and when.", "कुन सामान कहिले आयो वा गयो हेर्नुहोस्।")}
         icon={<History size={22} />}
         actions={productId && (
-          <Link href="/inventory/history" className="rounded-full border border-border px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted">
+          <Link href="/inventory/history" className="rounded-full border border-border px-4 py-2 text-sm font-semibold text-ink hover:bg-brand-soft">
             {t("Show all products", "सबै सामान देखाउनुहोस्")}
           </Link>
         )}
@@ -81,6 +81,7 @@ export default async function StockHistoryPage({ searchParams }: {
           {reasons.map(([value, en, ne]) => <option key={value} value={value}>{t(en, ne)}</option>)}
         </NativeSelect>
         <Button type="submit" variant="outline">{t("Apply filters", "फिल्टर लगाउनुहोस्")}</Button>
+        {(query || reason) && <Link href={productId ? `/inventory/history?${new URLSearchParams({ product: productId })}` : "/inventory/history"} className="inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold text-ink hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring">{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Link>}
       </form>
       <StockMovesTable moves={rows.slice(0, PAGE_SIZE).map((move) => ({
         id: move.id,
