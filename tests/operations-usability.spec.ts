@@ -87,10 +87,17 @@ test("on-demand dispatch and purchase forms preserve drafts after closing", asyn
   await page.getByRole("button", { name: "Create delivery", exact: true }).click();
   const dispatch = page.getByRole("dialog", { name: "Log New Dispatch", exact: true });
   await dispatch.getByLabel("Driver name *", { exact: true }).fill("Draft driver check");
+  await expect(dispatch.getByLabel("Driver phone", { exact: true })).toBeHidden();
+  await dispatch.getByText("Driver contact & vehicle · Optional", { exact: true }).click();
+  await dispatch.getByLabel("Driver phone", { exact: true }).fill("9800000074");
+  await dispatch.getByLabel("Vehicle #", { exact: true }).fill("Ba 12 Pa 3456");
   await dispatch.getByRole("button", { name: "Close", exact: true }).first().click();
   await page.getByRole("button", { name: "Create delivery", exact: true }).click();
   await dispatch.getByRole("button", { name: "Continue draft", exact: true }).click();
   await expect(dispatch.getByLabel("Driver name *", { exact: true })).toHaveValue("Draft driver check");
+  await expect(dispatch.getByLabel("Driver phone", { exact: true })).toBeVisible();
+  await expect(dispatch.getByLabel("Driver phone", { exact: true })).toHaveValue("9800000074");
+  await expect(dispatch.getByLabel("Vehicle #", { exact: true })).toHaveValue("Ba 12 Pa 3456");
   await dispatch.getByRole("button", { name: "Close", exact: true }).first().click();
   await page.goto("/bills");
   await page.getByText("Purchase totals & photo storage", { exact: true }).click();

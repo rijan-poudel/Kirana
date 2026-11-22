@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { formatNPR, round2 } from "@/lib/format";
 import { errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
+import { OptionalFields } from "@/components/optional-fields";
 import { FormField, parseInputNumber, parseOptionalNumber } from "@/components/form-field";
 import { createDeliveryLog } from "@/actions/shop-actions";
 import type { CustomerOption, ProductCardData } from "@/lib/types";
@@ -256,6 +257,7 @@ export function DispatchForm({
         />
       </FormField>
 
+      <OptionalFields title={t("Driver contact & vehicle · Optional", "चालकको सम्पर्क र गाडी · वैकल्पिक")} hasValues={Boolean(driverPhone || vehicleNumber)}>
       {/* Driver phone & vehicle */}
       <div className="grid grid-cols-2 gap-2">
         <FormField label={t("Driver phone", "चालकको फोन")} htmlFor="d-phone">
@@ -278,6 +280,7 @@ export function DispatchForm({
         </FormField>
       </div>
 
+      </OptionalFields>
       {/* Destination */}
       <FormField label={t("Destination *", "गन्तव्य *")} htmlFor="d-destination" error={errors.destination}>
         {customerOptions.length > 0 && (

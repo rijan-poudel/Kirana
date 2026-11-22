@@ -1,5 +1,6 @@
 "use client";
 
+import { OptionalFields } from "@/components/optional-fields";
 import type { BooksAction } from "@/components/use-books-action";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -65,7 +66,13 @@ function EntryForm({
     setErrors(nextErrors);
     const invalid = (["name", "phone", "limit"] as const).find((field) => nextErrors[field]);
     if (invalid) {
-      requestAnimationFrame(() => document.getElementById(`${fieldId}-${invalid}`)?.focus());
+      requestAnimationFrame(() => {
+        if (invalid === "limit") {
+          const section = document.getElementById(`${fieldId}-limit`)?.closest("details");
+          if (section) section.open = true;
+        }
+        document.getElementById(`${fieldId}-${invalid}`)?.focus();
+      });
       return;
     }
     if ("error" in limit) return;
@@ -133,7 +140,9 @@ function EntryForm({
               <Input id={`${fieldId}-phone`} type="tel" autoComplete="tel" required value={phone}
                 onChange={(event) => { draft.set("phone", event.target.value); setErrors((current) => ({ ...current, phone: undefined })); }} placeholder="98XXXXXXXX" />
             </FormField>
-            <FormField className="sm:col-span-2" htmlFor={`${fieldId}-address`} label={t("Address (optional)", "ठेगाना (वैकल्पिक)")}>
+          </div>
+          <OptionalFields title={t("Address & credit limit · Optional", "ठेगाना र उधारो सीमा · वैकल्पिक")} hasValues={Boolean(address || creditLimitStr)} invalid={Boolean(errors.limit)}>
+            <FormField htmlFor={`${fieldId}-address`} label={t("Address (optional)", "ठेगाना (वैकल्पिक)")}>
               <Input id={`${fieldId}-address`} autoComplete="street-address" value={address}
                 onChange={(event) => draft.set("address", event.target.value)} placeholder={t("e.g. Gaindakot Ward No. 1, Milan Chowk", "जस्तै गैँडाकोट वडा नं. १, मिलन चोक")} />
             </FormField>
@@ -142,14 +151,14 @@ function EntryForm({
               <Input id={`${fieldId}-limit`} type="number" inputMode="decimal" min="0" step="any" value={creditLimitStr}
                 onChange={(event) => { draft.set("creditLimitStr", event.target.value); setErrors((current) => ({ ...current, limit: undefined })); }} placeholder="5000" />
             </FormField>
-          </div>
+          </OptionalFields>
           </fieldset>
           <aside className="product-entry-summary" aria-label={t("Customer preview", "ग्राहकको पूर्वावलोकन")}>
             <div className="space-y-4 rounded-2xl border border-border bg-surface-muted/40 p-4 text-sm">
               <div className="border-b border-border pb-3"><p className="text-xs font-semibold text-brand-ink">{t("CUSTOMER DETAILS", "ग्राहकको विवरण")}</p><h3 className="mt-2 break-words text-lg font-bold">{name.trim() || t("New customer", "नयाँ ग्राहक")}</h3></div>
               <div><p className="text-xs text-ink-muted">{t("Phone number", "फोन नम्बर")}</p><p className="mt-1 break-words font-semibold">{phone.trim() || "—"}</p></div>
-              <div><p className="text-xs text-ink-muted">{t("Address", "ठेगाना")}</p><p className="mt-1 break-words font-semibold">{address.trim() || "—"}</p></div>
-              <div><p className="text-xs text-ink-muted">{t("Credit limit", "उधारो सीमा")}</p><p className="mt-1 font-semibold">{!creditLimitStr.trim() || Number(creditLimitStr) === 0 ? t("No limit", "सीमा छैन") : Number(creditLimitStr) >= 0 && Number.isFinite(Number(creditLimitStr)) ? formatNPR(Number(creditLimitStr)) : "—"}</p></div>
+              {address.trim() && <div><p className="text-xs text-ink-muted">{t("Address", "ठेगाना")}</p><p className="mt-1 break-words font-semibold">{address.trim()}</p></div>}
+              {creditLimitStr.trim() && <div><p className="text-xs text-ink-muted">{t("Credit limit", "उधारो सीमा")}</p><p className="mt-1 font-semibold">{!creditLimitStr.trim() || Number(creditLimitStr) === 0 ? t("No limit", "सीमा छैन") : Number(creditLimitStr) >= 0 && Number.isFinite(Number(creditLimitStr)) ? formatNPR(Number(creditLimitStr)) : "—"}</p></div>}
             </div>
           </aside>
           </div>

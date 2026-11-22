@@ -11,6 +11,7 @@ for (const width of [320, 838, 1366]) {
     await expect(page.getByRole('button', { name: 'Clear cash amount', exact: true })).toBeHidden();
     await expect(page.getByRole('combobox', { name: 'Pick a customer', exact: true })).toBeHidden();
     const cash = page.getByRole('textbox', { name: 'Cash received', exact: true });
+    await expect(cash).toHaveCSS('font-size', '24px');
     const feedback = page.getByTestId('cash-payment-feedback');
     const initialInput = await cash.boundingBox();
     const initialFeedback = await feedback.boundingBox();
@@ -36,15 +37,19 @@ for (const width of [320, 838, 1366]) {
   });
 }
 
-test('sale confirmation prioritizes the next sale and keeps printing available', async ({ page }) => {
+test('sale confirmation prioritizes the next sale and keeps printing available', async ({ page }, info) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Add one Dozen of Eggs', exact: true }).click();
   await page.getByRole('button', { name: 'Proceed to Payment', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Cash received', exact: true }).fill('500');
   await page.getByRole('button', { name: /Complete Sale/ }).click();
+  await expect(page.getByTestId('sale-payment-result')).toContainText('Change to return:');
+  await expect(page.getByTestId('sale-payment-result')).toContainText('308.00');
   await expect(page.getByRole('heading', { name: 'Sale Completed!', exact: true })).toBeVisible();
   const next = page.getByRole('button', { name: 'New Sale', exact: true });
   const print = page.getByRole('button', { name: 'Print Receipt', exact: true });
   expect((await next.boundingBox())!.y).toBeLessThan((await print.boundingBox())!.y);
+  await page.screenshot({ path: info.outputPath('cash-completed.png'), animations: 'disabled' });
   await next.click();
   await expect(page.getByRole('textbox', { name: 'Search products by name or barcode', exact: true })).toBeVisible();
 });

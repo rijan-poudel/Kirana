@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { OptionalFields } from "@/components/optional-fields";
 import { FormField, parseOptionalNumber } from "@/components/form-field";
 import { useLanguage } from "@/components/language";
 import { useShopProfile } from "@/components/shop-profile";
@@ -105,6 +106,7 @@ export function SupplierFormDialog({
               aria-invalid={!!nameError}
             />
           </FormField>
+          <OptionalFields title={t("Contact details · Optional", "सम्पर्क विवरण · वैकल्पिक")} hasValues={Boolean(phone || address)}>
           <FormField label={t("Phone", "फोन")} htmlFor={`${fieldId}-phone`} hint={t("Optional. Useful when checking a delivery.", "वैकल्पिक। सामानको जानकारी लिन उपयोगी।")}>
             <Input id={`${fieldId}-phone`} autoComplete="tel" value={phone} onChange={(e) => draft.set("phone", e.target.value)} type="tel" inputMode="tel" placeholder="98XXXXXXXX" />
           </FormField>
@@ -116,6 +118,7 @@ export function SupplierFormDialog({
               placeholder="e.g. Golchour, Gaindakot"
             />
           </FormField>
+          </OptionalFields>
         </div>
 
         {error && <p ref={errorRef} role="alert" tabIndex={-1} className="rounded-xl border border-status-danger-border bg-status-danger-bg p-3 text-sm text-status-danger-text outline-none focus-visible:ring-2 focus-visible:ring-ring">{error}</p>}
@@ -123,8 +126,8 @@ export function SupplierFormDialog({
         <aside className="product-entry-summary" aria-label={t("Supplier preview", "सप्लायरको पूर्वावलोकन")}>
           <div className="space-y-4 rounded-2xl border border-border bg-surface-muted/40 p-4 text-sm">
             <div className="border-b border-border pb-3"><p className="text-xs font-semibold text-brand-ink">{t("SUPPLIER DETAILS", "सप्लायरको विवरण")}</p><h3 className="mt-2 break-words text-lg font-bold">{name.trim() || t("New supplier", "नयाँ सप्लायर")}</h3></div>
-            <div><p className="text-xs text-ink-muted">{t("Phone", "फोन")}</p><p className="mt-1 break-words font-semibold">{phone.trim() || "—"}</p></div>
-            <div><p className="text-xs text-ink-muted">{t("Address", "ठेगाना")}</p><p className="mt-1 break-words font-semibold">{address.trim() || "—"}</p></div>
+            {phone.trim() && <div><p className="text-xs text-ink-muted">{t("Phone", "फोन")}</p><p className="mt-1 break-words font-semibold">{phone.trim()}</p></div>}
+            {address.trim() && <div><p className="text-xs text-ink-muted">{t("Address", "ठेगाना")}</p><p className="mt-1 break-words font-semibold">{address.trim()}</p></div>}
           </div>
         </aside>
         </div>

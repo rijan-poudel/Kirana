@@ -277,7 +277,9 @@ test("customer entry focuses inline errors and resets for the next customer", as
   await dialog.getByRole("button", { name: "Save & Add Another", exact: true }).click();
   await expect(phone).toBeFocused();
   await phone.fill("9800000062");
+  await dialog.getByText("Address & credit limit · Optional", { exact: true }).click();
   await limit.fill("-1");
+  await dialog.getByText("Address & credit limit · Optional", { exact: true }).click();
   await dialog.getByRole("button", { name: "Save Customer", exact: true }).click();
   await expect(limit).toBeFocused();
   await expect(limit).toHaveAttribute("aria-invalid", "true");

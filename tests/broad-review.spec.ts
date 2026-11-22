@@ -196,6 +196,7 @@ test("supplier entry keeps its preview and fixed actions on a small phone", asyn
   await expect(name).toBeFocused();
   await expect(name).toHaveAttribute("aria-invalid", "true");
   await name.fill("Workspace supplier preview");
+  await dialog.getByText("Contact details · Optional", { exact: true }).click();
   await dialog.getByLabel("Phone", { exact: true }).fill("9800000063");
   const preview = dialog.getByRole("complementary", { name: "Supplier preview", exact: true });
   await expect(preview).toContainText("Workspace supplier preview");

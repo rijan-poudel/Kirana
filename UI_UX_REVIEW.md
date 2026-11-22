@@ -384,3 +384,12 @@ The final staged interface passed npm run verify: 29 correctness suites, desktop
 - Cash change and remaining balance now share a reserved footer status above Complete Sale, keeping feedback visible without expanding the cash input label row.
 - Exact cash has an explicit confirmation; cash input has an associated visible label.
 - Verified five isolated checkout browser cases, including change arithmetic and stable input position at 320, 838, and 1366 pixels, discount recovery, and completed-sale actions. Typecheck passed. Visually inspected the 320 and 838 pixel screenshots.
+
+### Required-first forms and clearer payment results
+
+- Customer entry starts with name and phone. Address and credit limit live in a named optional section; blank optional values no longer fill its preview. Invalid credit limits reveal their section before receiving focus and keep their field-level error.
+- Supplier entry starts with its required name; contact details are optional. Dispatch keeps driver contact and vehicle details together in an optional section.
+- Existing draft storage remains intact. Restoring populated optional details reveals them; required-only supplier entry and customer/dispatch optional-field draft recovery have browser coverage.
+- Cash received is a full-width, 24px amount above cash shortcuts. Amount due remains above the scrollable form, and change/remaining balance stays above Complete Sale.
+- Completed sales emphasize change to return or the saved bill's credit amount before receipt details. New Sale remains the primary action with printing available below it. Completion content is grouped rather than distributed into large gaps.
+- Final validation: production build and typecheck passed; 63 release-mode browser checks passed (41 checkout/forms/stock/smoke, 7 delivery/purchase operations, 15 supplier/report workflows). Customer-dialog WCAG accessibility scan reported zero violations across 24 passing rules. Reviewed final phone checkout, completed-sale, and customer-form screenshots.

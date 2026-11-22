@@ -158,6 +158,7 @@ test("a phone user can add a customer, record an advance, and open the statement
   const name = `Counter customer ${Date.now()}`;
   await customerDialog.getByLabel("Customer name").fill(name);
   await customerDialog.getByLabel("Phone number").fill("9800000042");
+  await customerDialog.getByText("Address & credit limit · Optional", { exact: true }).click();
   await customerDialog.getByLabel("Credit limit (Rs.)").fill("725");
   await customerDialog.getByRole("button", { name: "Save Customer", exact: true }).click();
 

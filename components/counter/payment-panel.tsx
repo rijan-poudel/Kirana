@@ -629,7 +629,8 @@ export function PaymentPanel({
     >
       {completedResult && receiptData ? (
         /* ── IN-PANEL SUCCESS & THERMAL RECEIPT PREVIEW ── */
-        <div className="flex h-full flex-col items-center justify-between overflow-y-auto py-2 text-center space-y-4">
+        <div className="flex h-full flex-col items-center justify-between gap-6 overflow-y-auto py-2 text-center">
+          <div className="w-full max-w-sm space-y-4">
           <div className="flex flex-col items-center">
             <span className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15 text-success">
               <CheckCircle2 className="h-7 w-7" />
@@ -644,6 +645,18 @@ export function PaymentPanel({
             </p>
           </div>
 
+          {(completedChange > 0 || completedResult.dueAmount > 0) && (
+            <div role="status" className="w-full max-w-sm rounded-card border border-border bg-brand-soft p-4 text-left" data-testid="sale-payment-result">
+              <p className="text-sm font-semibold text-brand-ink">
+                {completedChange > 0 ? t("Change to return:", "फिर्ता दिनुपर्ने रकम:") : t("Added to khata:", "खातामा थपिएको:")}
+              </p>
+              <p className="mt-2 break-words text-3xl font-bold tabular-nums text-ink">
+                {formatNPR(completedChange > 0 ? completedChange : completedResult.dueAmount)}
+              </p>
+              {completedChange > 0 && completedResult.dueAmount > 0 && <p className="mt-2 text-sm text-ink-muted">{t("Added to khata:", "खातामा थपिएको:")} {formatNPR(completedResult.dueAmount)}</p>}
+            </div>
+          )}
+
           <div className="w-full max-w-sm rounded-2xl bg-surface-muted p-4 space-y-2 text-sm">
             <div className="flex justify-between items-center font-semibold">
               <span className="text-ink-muted">{lang === "ne" ? "कुल रकम:" : "Total Charged:"}</span>
@@ -653,22 +666,15 @@ export function PaymentPanel({
               <span className="text-ink-muted">{lang === "ne" ? "प्राप्त रकम:" : "Paid:"}</span>
               <Amount value={completedResult.paidAmount} size="md" color="default" weight="bold" />
             </div>}
-            {completedChange > 0 && (
-              <div className="flex justify-between items-center border-t border-border pt-2 text-sm font-bold">
-                <span className="text-ink">{lang === "ne" ? "फिर्ता दिनुपर्ने रकम:" : "Change to return:"}</span>
-                <Amount value={completedChange} size="lg" color="default" weight="bold" />
-              </div>
-            )}
             {activeCustomer && (
               <div className="border-t border-border pt-2 text-left">
                 <span className="text-ink-muted">{lang === "ne" ? "ग्राहक:" : "Customer:"} </span>
                 <span className="font-bold text-ink">{activeCustomer.name}</span>
-                {completedResult.dueAmount > 0 && <span className="mt-1 flex flex-wrap items-center gap-1 text-sm text-ink">
-                  <span>{t("Added to khata:", "खातामा थपिएको:")}</span>
-                  <Amount value={completedResult.dueAmount} size="sm" color="default" weight="bold" />
-                </span>}
+
               </div>
             )}
+          </div>
+
           </div>
 
           {/* Action buttons: Print & New Sale */}
@@ -807,6 +813,27 @@ export function PaymentPanel({
                   {lang === "ne" ? "प्राप्त नगद रकम" : "Cash Received"}
                 </label>
 
+                  <div className="relative text-sm font-semibold text-ink">
+                    <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 z-10 flex items-center text-ink-muted">Rs.</span>
+                    <Input
+                      id="checkout-cash-received"
+                      aria-label={lang === "ne" ? "प्राप्त नगद रकम" : "Cash received"}
+                      inputMode="decimal"
+                      value={tenderedStr}
+                      onFocus={(event) => event.target.select()}
+                      onChange={(event) => {
+                        if (/^\d*(?:\.\d{0,2})?$/.test(event.target.value)) setTenderedStr(event.target.value);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && !event.repeat && !event.nativeEvent.isComposing) {
+                          event.preventDefault();
+                          void handleCompleteSale();
+                        }
+                      }}
+                      className="h-14 w-full pl-12 text-right text-2xl! font-semibold tabular-nums coarse:h-14"
+                    />
+                  </div>
+
                 {/* Quick Cash Chips */}
                 <div className="grid grid-cols-3 gap-2">
                   <Button type="button" size="sm" variant="outline" onClick={() => setTenderedStr(String(netTotal))} className="min-h-12">
@@ -824,29 +851,7 @@ export function PaymentPanel({
                   ))}
                 </div>
 
-                {/* Keypad */}
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 py-1 text-sm font-semibold text-ink">
-                    <span>Rs.</span>
-                    <Input
-                      id="checkout-cash-received"
-                      aria-label={lang === "ne" ? "प्राप्त नगद रकम" : "Cash received"}
-                      inputMode="decimal"
-                      value={tenderedStr}
-                      onFocus={(event) => event.target.select()}
-                      onChange={(event) => {
-                        if (/^\d*(?:\.\d{0,2})?$/.test(event.target.value)) setTenderedStr(event.target.value);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" && !event.repeat && !event.nativeEvent.isComposing) {
-                          event.preventDefault();
-                          void handleCompleteSale();
-                        }
-                      }}
-                      className="max-w-44 text-right"
-                    />
-                  </div>
-
                   <details className="rounded-control border border-border p-2.5">
                     <summary className="cursor-pointer text-sm font-medium text-ink-muted">{t("Number pad", "अङ्क पाटी")}</summary>
                   <div className="mt-2 grid grid-cols-4 gap-1 text-xs font-bold">

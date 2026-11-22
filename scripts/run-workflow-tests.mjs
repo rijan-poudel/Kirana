@@ -18,7 +18,7 @@ const groups = [
   // deliberately change the shared catalog, including selling products out.
   { name: "Screen and bill layout with fresh stock", files: ["color-navigation", "khata-filter-clarity", "screen-search-usability", "dialog-reachability", "mouse-friendly-filters", "report-interactions", "report-readability", "table-wheel-recovery", "ui-stability"] },
   { name: "List search recovery", files: ["list-recovery"] },
-  { name: "Checkout simplicity", files: ["checkout-simplicity", "checkout-confirmation-balance"] },
+  { name: "Checkout simplicity", files: ["checkout-simplicity", "checkout-confirmation-balance", "optional-form-details"] },
   { name: "Checkout discount recovery", files: ["checkout-discount-recovery"] },
   { name: "Large stock catalog", files: ["inventory-usability", "reorder-usability"], env: { KIRANA_E2E_LARGE_CATALOG: "1" } },
   { name: "Customer selection and payments", files: ["customer-usability", "khata-list-preview", "workspace-usability"], env: { KIRANA_E2E_CUSTOMERS: "1" } },
