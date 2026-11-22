@@ -1,6 +1,6 @@
 # Release notes
 
-## v1.1.2 — Workflow and interface refinement
+## v1.1.3 — Workflow and interface refinement
 
 - Consistent top navigation, dark-green selection, soft-green hover states, spacing, and corner radii.
 - Quieter sales cards and bill rows, a held-bills control in the bill toolbar, and steady counter controls.
@@ -10,8 +10,11 @@
 - Mouse-friendly category navigation and retained keyboard/wheel scrolling with hidden scrollbar tracks.
 - Scanner startup recovery, compact minimization, and keyboard toggling.
 - Cross-platform scrolling checks use an overflowing viewport rather than assuming every report needs scrolling.
+- Packaged upgrade verification completes first-run onboarding in its disposable old-version installation before opening Updates. It leaves configured shops unchanged.
 
-Validation covered 29 core correctness suites, desktop compilation, production build/type checking, 271 workflow cases, and a 20-view accessibility/overflow audit. Both packaged upgrade checks remain required by the release workflow before publication.
+v1.1.2 was an unpublished candidate; its upgrade-test fixture stopped at first-run setup. v1.1.3 retains the application improvements and corrects that fixture.
+
+Validation covered 29 core correctness suites, desktop compilation, production build/type checking, 272 workflow cases, and a 20-view accessibility/overflow audit. Both packaged upgrade checks remain required by the release workflow before publication.
 
 ## v1.1.1 — Stable v1
 

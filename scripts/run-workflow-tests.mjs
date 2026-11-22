@@ -12,6 +12,7 @@ if (process.env.KIRANA_E2E_BUILD_READY !== "1") {
 const cleanEnv = { ...process.env, KIRANA_E2E_PRODUCTION: "1" };
 for (const key of ["KIRANA_E2E_LARGE_CATALOG", "KIRANA_E2E_CUSTOMERS", "KIRANA_E2E_OPERATIONS", "KIRANA_E2E_BROAD", "KIRANA_E2E_SETUP"]) delete cleanEnv[key];
 const groups = [
+  { name: "Packaged upgrade onboarding", files: ["packaged-upgrade-setup"], env: { KIRANA_E2E_SETUP: "1" } },
   { name: "First-time shop setup", files: ["shop-setup"], env: { KIRANA_E2E_SETUP: "1" } },
   { name: "Daily billing, stock, settings and offline recovery", files: ["entry-draft-recovery", "held-bill-recovery", "held-bill-toolbar", "cart-recovery", "wholesale-workflow", "wholesale-operations", "smoke", "workflow-accessibility", "counter-usability", "daily-flow-refinement", "stock-floating-controls", "clean-counter", "bill-row-alignment", "sales-polish", "mobile-navigation", "scanner-consistency", "design-consistency", "product-entry", "product-inline-errors", "bulk-entry-layout", "profile-popup", "backup-usability", "offline"] },
   // Layout checks need stocked products; stock-count and sales workflows above

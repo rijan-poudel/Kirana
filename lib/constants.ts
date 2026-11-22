@@ -11,7 +11,7 @@ export const APP_LOCATION = "Gaindakot, Nawalparasi, Nepal";
  * an update is discussed. Bump this with every release (the update runbook in
  * README.md steps through it); keep in step with package.json's version.
  */
-export const APP_VERSION = "1.1.2";
+export const APP_VERSION = "1.1.3";
 
 /** Base units a product's stock can be tracked in. */
 export const BASE_UNITS = ["packet", "box", "carton", "bag", "sack", "bundle", "tray", "drum"] as const;

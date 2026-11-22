@@ -419,3 +419,9 @@ The final staged interface passed npm run verify: 29 correctness suites, desktop
 - Reviewed 20 main-screen renders across phone and desktop sizes. Automated WCAG scans reported no violations or horizontal overflow in those views.
 - Local validation covered 29 correctness suites, desktop compilation, production build/typecheck, and 271 successful workflow cases across the complete groups and corrected purchase rerun. The new summary and cross-platform scroll checks also passed separately.
 - Application, installer, lockfile, and release tag versions align at 1.1.2. Desktop publication remains gated on CI, both platform builds, packaged upgrade checks, and installer checksums.
+
+### Packaged-upgrade fixture correction
+
+- v1.1.2 passed the complete exact-version local verification. The Mac bundle built and verified, but its upgrade test opened a fresh v1.1.1 installation without completing shop onboarding; the Updates button was therefore unavailable. The candidate remained unpublished and its release run was canceled.
+- A shared upgrade-test helper now completes onboarding only when the disposable previous-version app requires it. A fresh-database browser check confirms setup completion and that an already-configured shop is not modified.
+- v1.1.3 is a fresh release candidate with the same application improvements and the corrected upgrade fixture. Existing release tags remain unchanged; publication still requires both packaged upgrade checks.

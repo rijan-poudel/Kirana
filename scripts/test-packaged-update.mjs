@@ -8,6 +8,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { _electron as electron } from "playwright";
+import { prepareUpgradeShop } from "./packaged-update-setup.mjs";
 
 // Use a disposable release runner because this test exercises the actual installed app.
 assert.equal(process.env.GITHUB_ACTIONS, "true");
@@ -70,6 +71,10 @@ try {
   }
 
   await window.goto(`${origin}/settings?section=updates`);
+  if (await prepareUpgradeShop(window)) {
+    console.log("Completed first-run setup in the disposable previous-release installation.");
+    await window.goto(`${origin}/settings?section=updates`);
+  }
   const restart = window.getByRole("button", { name: "Restart to update", exact: true });
   // The baseline makes an anonymous startup check of the private feed.
   // Wait for it to finish so the initial background check releases its lock.
