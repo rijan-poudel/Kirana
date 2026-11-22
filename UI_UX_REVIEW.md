@@ -393,3 +393,11 @@ The final staged interface passed npm run verify: 29 correctness suites, desktop
 - Cash received is a full-width, 24px amount above cash shortcuts. Amount due remains above the scrollable form, and change/remaining balance stays above Complete Sale.
 - Completed sales emphasize change to return or the saved bill's credit amount before receipt details. New Sale remains the primary action with printing available below it. Completion content is grouped rather than distributed into large gaps.
 - Final validation: production build and typecheck passed; 63 release-mode browser checks passed (41 checkout/forms/stock/smoke, 7 delivery/purchase operations, 15 supplier/report workflows). Customer-dialog WCAG accessibility scan reported zero violations across 24 passing rules. Reviewed final phone checkout, completed-sale, and customer-form screenshots.
+
+### Floating stock controls
+
+- Category/supplier filters and Stock summary & tools float above the inventory instead of expanding the page and moving product rows.
+- Filters retain mouse-friendly category arrows, supplier selection, a scoped reset, Done, and an explicit Close. Escape restores focus to the trigger. Supplier-filter links retain their selected filter without automatically opening an overlay.
+- Import and label dialogs open after dismissing stock tools. The import workspace mounts outside the tools popup so it survives popup dismissal and handles Escape independently.
+- Added browser checks for stable product position, category/reset behavior, focus recovery, and import dialog handoff at 320, 838, and 1366 pixels.
+- Validation: production build/typecheck passed; 27 affected browser checks passed, with five unrelated fixture-specific cases skipped. Stock-filter WCAG scan reported zero violations and 28 passing rules. Reviewed the phone stock-summary and tablet stock-filter screenshots.

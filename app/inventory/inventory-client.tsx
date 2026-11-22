@@ -21,12 +21,14 @@ import {
   Trash2,
   TriangleAlert,
   Wallet,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Chip } from "@/components/ui/chip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ListSearch } from "@/components/list-search";
 import { CollectionSummary } from "@/components/collection-summary";
@@ -81,7 +83,8 @@ export default function InventoryClient({
   const [scannedBarcode, setScannedBarcode] = useState("");
   const [selectedSupplier, setSelectedSupplier] = useState(initialSupplier);
   const [selectedCategory, setSelectedCategory] = useState("all");
-  const [extraFiltersOpen, setExtraFiltersOpen] = useState(Boolean(initialSupplier));
+  const [stockToolsOpen, setStockToolsOpen] = useState(false);
+  const [extraFiltersOpen, setExtraFiltersOpen] = useState(false);
   const [stockFilter, setStockFilter] = useState<StockFilter>(
     STOCK_FILTERS.find((filter) => filter === initialFilter) ?? "all"
   );
@@ -337,13 +340,14 @@ export default function InventoryClient({
 
       {/* ── SECONDARY PILL SUBNAV (replaces inventory-nav) ── */}
 
-      <SummaryDisclosure label={lang === "ne" ? "स्टक सारांश र उपकरण" : "Stock summary & tools"}>
+      <SummaryDisclosure floating open={stockToolsOpen} onOpenChange={setStockToolsOpen} closeLabel={t("Close stock summary", "स्टक सारांश बन्द गर्नुहोस्")} label={lang === "ne" ? "स्टक सारांश र उपकरण" : "Stock summary & tools"}>
         <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" className="min-h-11 px-3 text-xs sm:px-4 sm:text-sm" onClick={() => setBulkOpen(true)}><Layers size={16} />{t("Import products", "धेरै सामान दर्ता")}</Button>
-            {bulkOpen && <BulkEntryDialog kind="products" categories={existingCategories} units={products.map((product) => product.baseUnit)} packs={products.flatMap((product) => product.units.map((unit) => unit.name))} controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />}
+            <Button variant="outline" className="min-h-11 px-3 text-xs sm:px-4 sm:text-sm" onClick={() => { setStockToolsOpen(false); setBulkOpen(true); }}><Layers size={16} />{t("Import products", "धेरै सामान दर्ता")}</Button>
+
         <Button
           variant="outline"
           onClick={() => {
+            setStockToolsOpen(false);
             setSelectedLabelProductId(null);
             setLabelsDialogOpen(true);
           }}
@@ -388,6 +392,7 @@ export default function InventoryClient({
           />
         </div>
       </SummaryDisclosure>
+            {bulkOpen && <BulkEntryDialog kind="products" categories={existingCategories} units={products.map((product) => product.baseUnit)} packs={products.flatMap((product) => product.units.map((unit) => unit.name))} controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />}
 
       <CollectionSummary label={t("Stock overview", "स्टकको अवस्था")} items={[
         { label: t("Needs restock", "थप्नुपर्ने स्टक"), value: lowStockProducts + outOfStockProducts, tone: lowStockProducts + outOfStockProducts > 0 ? "warning" : "default", active: stockFilter === "restock", onClick: () => { clearStockFilters(); setStockFilter("restock"); } },
@@ -452,15 +457,18 @@ export default function InventoryClient({
               </Chip>
             )}
             </div>
-        <button type="button" aria-expanded={extraFiltersOpen} aria-controls="stock-extra-filters" onClick={() => setExtraFiltersOpen((open) => !open)} aria-label={t("Category & supplier", "वर्ग र सप्लायर")} className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-ink-muted hover:bg-brand-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ring">
+        <Popover open={extraFiltersOpen} onOpenChange={setExtraFiltersOpen}>
+        <PopoverTrigger aria-label={t("Category & supplier", "वर्ग र सप्लायर")} className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-ink-muted hover:bg-brand-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ring">
           <SlidersHorizontal aria-hidden="true" className="size-3.5" />
           <span>{t("Filters", "फिल्टर")}</span>
           {(selectedCategory !== "all" || selectedSupplier) && <span className="rounded-full bg-brand-soft px-1.5 text-xs font-semibold text-brand-ink">{Number(selectedCategory !== "all") + Number(Boolean(selectedSupplier))}</span>}
-        </button>
-          </div>
-        </div>
-
-        <div id="stock-extra-filters" className={cn("space-y-3", !extraFiltersOpen && "hidden")}>
+        </PopoverTrigger>
+          <PopoverContent align="end" aria-label={t("Stock filters", "स्टक फिल्टर")} className="w-[34rem]">
+            <div className="flex items-center justify-between gap-3 border-b border-border pb-2">
+              <h2 className="font-semibold">{t("Category & supplier", "वर्ग र सप्लायर")}</h2>
+              <Button type="button" variant="ghost" size="icon" aria-label={t("Close stock filters", "स्टक फिल्टर बन्द गर्नुहोस्")} onClick={() => setExtraFiltersOpen(false)}><X /></Button>
+            </div>
+        <div id="stock-extra-filters" className="space-y-3">
         {/* Categories Strip */}
         <HorizontalScroll>
           <Chip pressed={selectedCategory === "all"} onClick={() => setSelectedCategory("all")}>
@@ -483,6 +491,16 @@ export default function InventoryClient({
         <Link href="/suppliers" className="text-sm font-medium text-brand-ink hover:underline">{t("Manage suppliers", "सप्लायर व्यवस्थापन")}</Link>
       </div>
         </div>
+            <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
+              <Button type="button" variant="ghost" size="sm" onClick={() => { setSelectedCategory("all"); setSelectedSupplier(""); }}>{t("Reset category & supplier", "वर्ग र सप्लायर हटाउनुहोस्")}</Button>
+              <Button type="button" size="sm" onClick={() => setExtraFiltersOpen(false)}>{t("Done", "भयो")}</Button>
+            </div>
+          </PopoverContent>
+        </Popover>
+          </div>
+        </div>
+
+
       </div>
 
       {products.length > 0 && (
