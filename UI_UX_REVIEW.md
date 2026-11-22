@@ -401,3 +401,12 @@ The final staged interface passed npm run verify: 29 correctness suites, desktop
 - Import and label dialogs open after dismissing stock tools. The import workspace mounts outside the tools popup so it survives popup dismissal and handles Escape independently.
 - Added browser checks for stable product position, category/reset behavior, focus recovery, and import dialog handoff at 320, 838, and 1366 pixels.
 - Validation: production build/typecheck passed; 27 affected browser checks passed, with five unrelated fixture-specific cases skipped. Stock-filter WCAG scan reported zero violations and 28 passing rules. Reviewed the phone stock-summary and tablet stock-filter screenshots.
+
+### Product entry validation follow-up
+
+- Name, selling price, purchase cost, and low-stock alert errors appear beside their inputs and are associated with those controls for assistive technology.
+- Validation focuses the first invalid field and reveals a collapsed parent section before focus. Low-stock alerts reject negative quantities in the form.
+- Editing clears that field's previous message. Other values and existing product draft recovery remain intact; pack validation and server failures retain their existing form-level feedback.
+- Added phone/desktop checks for required-field focus, accessible error descriptions, hidden-field recovery, correction, and successful product save.
+- Restoring a draft or completing Save & Add Another clears obsolete field errors. The first invalid control scrolls with its whole field group, so the explanation remains above the fixed action bar on phones.
+- Final validation: production build/typecheck and 34 release-mode browser checks passed. Reviewed the final phone error state with its full explanation visible. Product-form WCAG scan reported zero violations and 26 passing rules.

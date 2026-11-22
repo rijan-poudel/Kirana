@@ -19,7 +19,7 @@ import { ChoiceInput } from "@/components/ui/choice-input";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { Input } from "@/components/ui/input";
 import { DEFAULT_LOW_STOCK_AT, PACK_NAMES } from "@/lib/constants";
-import { parseInputNumber } from "@/components/form-field";
+import { FormField, parseInputNumber } from "@/components/form-field";
 import type { ProductCardData, ProductInput, SellAs, SupplierOption } from "@/lib/types";
 import { useLanguage } from "@/components/language";
 import { createProduct, updateProduct } from "@/actions/shop-actions";
@@ -74,11 +74,22 @@ function ProductEditor({
   const { name, category, barcode, baseUnit, retailPrice, wholesalePrice, costPrice, stockQuantity, lowStockAt, sellAs, units, expiryDate, imageUrl } = draft.value;
   function set<K extends keyof typeof initial>(key: K, value: (typeof initial)[K]) {
     draft.update((current) => ({ ...current, [key]: value }));
+    const fieldId = ({ name: "product-name-input", wholesalePrice: "product-sellingPrice", lowStockAt: "product-lowStockAt", costPrice: "product-costPrice" } as Partial<Record<keyof typeof initial, string>>)[key];
+    if (fieldId) clearFieldError(fieldId);
   }
   const [uploadingImage, setUploadingImage] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  function clearFieldError(id: string) {
+    setFieldErrors((current) => {
+      if (!current[id]) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (formError) errorRef.current?.focus(); }, [formError]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -225,7 +236,8 @@ function ProductEditor({
     setFormError("");
 
     if (!name.trim()) {
-      setFormError(lang === "ne" ? "सामानको नाम आवश्यक छ।" : "Product name is required.");
+      setFieldErrors((current) => ({ ...current, "product-name-input": t("Enter a product name.", "सामानको नाम लेख्नुहोस्।") }));
+      nameInputRef.current?.focus();
       return;
     }
 
@@ -302,6 +314,7 @@ function ProductEditor({
         toast.success(lang === "ne" ? `${name} अद्यावधिक भयो।` : `Updated ${name}`);
       }
 
+      setFieldErrors({});
       draft.clear(addAnother ? { ...initial, category, baseUnit, sellAs } : initial);
       onSaved();
       if (addAnother) nameInputRef.current?.focus();
@@ -318,6 +331,21 @@ function ProductEditor({
       <Dialog open={Boolean(target)} onOpenChange={(open) => { if (!open && !saving && !uploadingImage) onClose(); }}>
         <DialogContent glance="workspace" className="product-entry-dialog">
           <form onSubmit={handleSubmit} className="product-entry-workspace" onInvalidCapture={(event) => {
+            const field = event.target as HTMLInputElement;
+            const messages: Record<string, string> = {
+              "product-name-input": t("Enter a product name.", "सामानको नाम लेख्नुहोस्।"),
+              "product-sellingPrice": field.validity.valueMissing ? t("Enter a selling price.", "बिक्री मूल्य लेख्नुहोस्।") : t("Enter a selling price of zero or more.", "शून्य वा बढी बिक्री मूल्य लेख्नुहोस्।"),
+              "product-costPrice": t("Enter a purchase cost of zero or more.", "शून्य वा बढी खरिद लागत लेख्नुहोस्।"),
+              "product-lowStockAt": t("Enter an alert quantity of zero or more.", "शून्य वा बढी सचेत सीमा लेख्नुहोस्।"),
+            };
+            if (messages[field.id]) {
+              event.preventDefault();
+              setFieldErrors((current) => ({ ...current, [field.id]: field.validity.badInput ? t("Enter a valid number.", "मान्य सङ्ख्या लेख्नुहोस्।") : messages[field.id] }));
+              if (event.currentTarget.querySelector("input:invalid, select:invalid, textarea:invalid") === field) requestAnimationFrame(() => {
+                field.focus();
+                field.closest('[data-slot="field"]')?.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+              });
+            }
             let parent = (event.target as HTMLElement).parentElement;
             while (parent && parent !== event.currentTarget) {
               if (parent instanceof HTMLDetailsElement) parent.open = true;
@@ -339,14 +367,13 @@ function ProductEditor({
 
             <div className="product-entry-body">
             <div className="product-entry-fields">
-            {draft.saved && <Button type="button" variant="outline" className="mb-4" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
+            {draft.saved && <Button type="button" variant="outline" className="mb-4" onClick={() => { setFieldErrors({}); setFormError(""); draft.resume(); }}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
             <fieldset disabled={saving} className="min-w-0 space-y-6 text-sm">
               <section className="space-y-4" aria-labelledby="product-identity-heading">
                 <h3 id="product-identity-heading" className="font-semibold">{t("Product details", "सामानको विवरण")}</h3>
-                <div className="space-y-1.5">
-                  <label htmlFor="product-name-input" className="font-medium">{t("Product Name *", "सामानको नाम *")}</label>
+                <FormField htmlFor="product-name-input" label={t("Product Name *", "सामानको नाम *")} error={fieldErrors["product-name-input"]}>
                   <Input ref={nameInputRef} id="product-name-input" required autoFocus value={name} onChange={(event) => set("name", event.target.value)} placeholder={stockKind === "weight" ? t("e.g. Loose Mansuli rice", "जस्तै खुला मन्सुली चामल") : stockKind === "volume" ? t("e.g. Mustard oil (loose)", "जस्तै खुला तोरीको तेल") : t("e.g. KitKat 12-piece packet", "जस्तै वाई वाई ७५ ग्राम प्याकेट")} />
-                </div>
+                </FormField>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="grid gap-1.5 text-xs font-medium"><label htmlFor="product-base-unit">{t("Smallest recorded pack", "सबैभन्दा सानो रेकर्ड गर्ने प्याक")}</label>
                     <ChoiceInput id="product-base-unit" disabled={Boolean(product)} value={baseUnit} onChange={changeBaseUnit} options={["packet", "box", "carton", "bag", "sack", "bundle", "tray", "drum"]} />
@@ -391,19 +418,19 @@ function ProductEditor({
                       <option value={baseUnit}>1 {baseUnit}</option>{buyingPacks.map((unit, index) => <option key={index} value={unit.name}>1 {unit.name} ({unit.factor} {baseUnit})</option>)}
                     </NativeSelect>
                   </label>}
-                  <label className="grid content-start gap-1.5 text-xs font-medium">{t(`Cost of 1 ${costUnit.name} (Rs.)`, `१ ${costUnit.name} को लागत (रु.)`)}
-                    <Input id="product-costPrice" aria-label={t(`Cost of 1 ${costUnit.name} (Rs.)`, `१ ${costUnit.name} को लागत (रु.)`)} type="number" inputMode="decimal" min="0" step="any" value={purchaseCost} placeholder={t("Optional", "वैकल्पिक")} onChange={(event) => draft.update((current) => ({ ...current, costEntry: { unit: costUnit.name, amount: event.target.value } }))} />
+                  <FormField htmlFor="product-costPrice" label={t(`Cost of 1 ${costUnit.name} (Rs.)`, `१ ${costUnit.name} को लागत (रु.)`)} error={fieldErrors["product-costPrice"]}>
+                    <Input id="product-costPrice" aria-invalid={Boolean(fieldErrors["product-costPrice"])} aria-describedby={fieldErrors["product-costPrice"] ? "product-costPrice-message" : undefined} aria-label={t(`Cost of 1 ${costUnit.name} (Rs.)`, `१ ${costUnit.name} को लागत (रु.)`)} type="number" inputMode="decimal" min="0" step="any" value={purchaseCost} placeholder={t("Optional", "वैकल्पिक")} onChange={(event) => { draft.update((current) => ({ ...current, costEntry: { unit: costUnit.name, amount: event.target.value } })); clearFieldError("product-costPrice"); }} />
                     {costUnit.name !== baseUnit && baseCost > 0 && <span className="font-normal text-ink-muted">{t("Calculated cost", "हिसाब गरिएको लागत")}: {formatNPR(baseCost)} / {baseUnit}</span>}
-                  </label>
+                  </FormField>
                 </div>
               </section>
 
               <section className="space-y-4 border-t border-border pt-5" aria-labelledby="product-prices-heading">
                 <h3 id="product-prices-heading" className="font-semibold">{t("Selling prices", "बिक्री मूल्य")}</h3>
-                <label className="grid max-w-sm gap-1.5 font-medium">{t(`Selling price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को बिक्री मूल्य (रु.)`)}
-                  <Input id="product-sellingPrice" aria-label={t(`Selling price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को बिक्री मूल्य (रु.)`)} type="number" inputMode="decimal" min="0" step="any" required={!hasSellingPackPrice} value={wholesalePrice} onChange={(event) => set("wholesalePrice", event.target.value)} placeholder="0.00" className="h-12 text-lg font-semibold" />
+                <FormField className="max-w-sm" htmlFor="product-sellingPrice" label={t(`Selling price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को बिक्री मूल्य (रु.)`)} error={fieldErrors["product-sellingPrice"]}>
+                  <Input id="product-sellingPrice" aria-invalid={Boolean(fieldErrors["product-sellingPrice"])} aria-describedby={fieldErrors["product-sellingPrice"] ? "product-sellingPrice-message" : undefined} aria-label={t(`Selling price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को बिक्री मूल्य (रु.)`)} type="number" inputMode="decimal" min="0" step="any" required={!hasSellingPackPrice} value={wholesalePrice} onChange={(event) => set("wholesalePrice", event.target.value)} placeholder="0.00" className="h-12 text-lg font-semibold" />
                   {hasSellingPackPrice && <span className="text-xs font-normal text-ink-muted">{t("Leave this empty if you only sell the full packs priced above.", "माथि मूल्य राखिएका पूरा प्याक मात्र बेच्ने भए यो खाली छोड्नुहोस्।")}</span>}
-                </label>
+                </FormField>
               </section>
 
               <details className="rounded-xl border border-border">
@@ -418,19 +445,17 @@ function ProductEditor({
                   {lang === "ne" ? "थप विवरण" : "Photo, expiry & low stock alert"}
                 </summary>
                 <div className="grid gap-3 border-t border-border p-3 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <label htmlFor="product-lowStockAt" className="block font-medium text-ink">
-                    {lang === "ne" ? "कम स्टक सचेत सीमा" : "Low Stock Alert At"}
-                  </label>
+                <FormField htmlFor="product-lowStockAt" label={t("Low Stock Alert At", "कम स्टक सचेत सीमा")} error={fieldErrors["product-lowStockAt"]}>
                   <Input
                     type="number"
+                    min="0"
                     step="any"
                     id="product-lowStockAt"
                     value={lowStockAt}
                     onChange={(e) => set("lowStockAt", e.target.value)}
                     placeholder="10"
                   />
-                </div>
+                </FormField>
               <div className="space-y-2">
                 <label htmlFor="product-expiryDate" className="block font-medium text-ink">
                   {lang === "ne" ? "म्याद सकिने मिति (Expiry Date)" : "Batch Expiry Date"}
