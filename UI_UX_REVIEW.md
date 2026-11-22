@@ -410,3 +410,12 @@ The final staged interface passed npm run verify: 29 correctness suites, desktop
 - Added phone/desktop checks for required-field focus, accessible error descriptions, hidden-field recovery, correction, and successful product save.
 - Restoring a draft or completing Save & Add Another clears obsolete field errors. The first invalid control scrolls with its whole field group, so the explanation remains above the fixed action bar on phones.
 - Final validation: production build/typecheck and 34 release-mode browser checks passed. Reviewed the final phone error state with its full explanation visible. Product-form WCAG scan reported zero violations and 26 passing rules.
+
+### v1.1.2 production-readiness pass
+
+- Supplier, delivery, and purchase summaries now float without moving the workspace. Purchase tools dismiss before opening the filing/scanning editor, with draft recovery kept independent.
+- Added phone/tablet/desktop checks for stable workspace position, closing/focus recovery, and purchase-editor handoff.
+- Corrected the Linux scrolling regression test to use an overflowing viewport; a short report fitting the viewport is valid behavior. Updated purchase tests for the floating tools interaction.
+- Reviewed 20 main-screen renders across phone and desktop sizes. Automated WCAG scans reported no violations or horizontal overflow in those views.
+- Local validation covered 29 correctness suites, desktop compilation, production build/typecheck, and 271 successful workflow cases across the complete groups and corrected purchase rerun. The new summary and cross-platform scroll checks also passed separately.
+- Application, installer, lockfile, and release tag versions align at 1.1.2. Desktop publication remains gated on CI, both platform builds, packaged upgrade checks, and installer checksums.

@@ -103,6 +103,7 @@ export default function BillsClient({
   const [fyFilter, setFyFilter] = useState("all");
   const [vatOnly, setVatOnly] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [review, setReview] = useState<ReviewState>(null);
   const [detailId, setDetailId] = useState(initialBill);
   const [retentionDays, setRetentionDays] = useState<number>(DEFAULT_RETENTION_DAYS);
@@ -252,13 +253,13 @@ export default function BillsClient({
       />
       {unavailableOrder && <p role="status" className="text-sm text-ink-muted">This order is no longer open. Check Supplier orders to see what was received.</p>}
 
-      <SummaryDisclosure label={t("Purchase totals & photo storage", "खरिद जम्मा र फोटो भण्डारण")}>
+      <SummaryDisclosure floating open={summaryOpen} onOpenChange={setSummaryOpen} closeLabel={t("Close purchase summary", "खरिद सारांश बन्द गर्नुहोस्")} label={t("Purchase totals & photo storage", "खरिद जम्मा र फोटो भण्डारण")}>
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <span className="text-sm text-ink-muted">{t("Already received these goods? File the bill without changing stock.", "सामान स्टकमा चढाइसक्नुभएको छ? स्टक नबदली बिल मात्र राख्नुहोस्।")}</span>
-          <Button size="sm" variant="secondary" onClick={() => setReview({ mode: "create", fields: null, raw: null, photoFile: null })}>
+          <Button size="sm" variant="secondary" onClick={() => { setSummaryOpen(false); setReview({ mode: "create", fields: null, raw: null, photoFile: null }); }}>
             <FileText />{t("File bill only", "बिल मात्र राख्नुहोस्")}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setScanOpen(true)}>{t("Scan for filing", "राख्न स्क्यान गर्नुहोस्")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => { setSummaryOpen(false); setScanOpen(true); }}>{t("Scan for filing", "राख्न स्क्यान गर्नुहोस्")}</Button>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard

@@ -328,7 +328,7 @@ export default function DeliveryClient({
         }
       />
 
-      <SummaryDisclosure label={t("Delivery summary", "ढुवानी सारांश")}>
+      <SummaryDisclosure floating closeLabel={t("Close delivery summary", "ढुवानी सारांश बन्द गर्नुहोस्")} label={t("Delivery summary", "ढुवानी सारांश")}>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <StatCard
             label={t("Active Dispatches", "सक्रिय ढुवानी")}

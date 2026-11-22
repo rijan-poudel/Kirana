@@ -29,8 +29,15 @@ for (const width of [320, 838, 1366]) {
     expect(await highlight.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(23, 59, 32)');
     expect(await page.locator('html').evaluate(el => getComputedStyle(el).scrollbarWidth)).toBe('none');
     expect(await page.locator('body').evaluate(el => getComputedStyle(el, '::selection').backgroundColor)).toBe('rgb(232, 239, 232)');
+    // A short report can fit entirely on desktop Linux. Exercise native wheel
+    // scrolling in an overflowing viewport, rather than assuming it overflows.
+    await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeVisible();
+    await page.setViewportSize({ width, height: 400 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(0);
+    await page.mouse.move(Math.min(width - 24, 200), 350);
     await page.mouse.wheel(0, 450);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    await page.setViewportSize({ width, height: 828 });
     await page.screenshot({ path: info.outputPath(`colors-${width}.png`), animations: 'disabled' });
   });
 }

@@ -9,7 +9,8 @@ test("bills browse in batches while totals and CSV include every matching record
   const table = page.getByRole("table");
   await expect(table.getByRole("row")).toHaveCount(61);
   await page.getByText("Purchase totals & photo storage", { exact: true }).click();
-  await expect(page.locator("details")).toContainText("Rs. 13,560.00");
+  await expect(page.getByRole("dialog", { name: "Purchase totals & photo storage", exact: true })).toContainText("Rs. 13,560.00");
+  await page.getByRole("button", { name: "Close purchase summary", exact: true }).click();
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV", exact: true }).click();
   const download = await downloading;
@@ -105,6 +106,7 @@ test("on-demand dispatch and purchase forms preserve drafts after closing", asyn
   const bill = page.getByRole("dialog", { name: "New bill", exact: true });
   await bill.getByLabel("Vendor (bill from)", { exact: true }).fill("Draft supplier check");
   await bill.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Purchase totals & photo storage", exact: true }).click();
   await page.getByRole("button", { name: "File bill only", exact: true }).click();
   await bill.getByRole("button", { name: "Continue draft", exact: true }).click();
   await expect(bill.getByLabel("Vendor (bill from)", { exact: true })).toHaveValue("Draft supplier check");

@@ -1,12 +1,17 @@
 # Release notes
 
-## Unreleased — v1.1.1 design refinement
+## v1.1.2 — Workflow and interface refinement
 
-- Keep the packaged v1.1.1 layout and palette, with Sales, Khata and Stock at the top right and secondary screens in Workflows.
-- Simplify product tiles, bill rows and shop identity; move page explanations and price details into accessible info popovers.
-- Keep held bills and discount controls from shifting the counter. Align native dropdown arrows and standardize field, card and panel corners.
-- Fix camera startup timing and retry, preserve the live preview when minimized, and remove mirroring.
-- Separate report metrics, clarify chart divisions and grid lines, include remaining categories in Other, and use consistent monetary colors.
+- Consistent top navigation, dark-green selection, soft-green hover states, spacing, and corner radii.
+- Quieter sales cards and bill rows, a held-bills control in the bill toolbar, and steady counter controls.
+- Clearer checkout with prominent cash entry, visible change or credit recorded, and New Sale as the primary completed-sale action.
+- Required-first customer, supplier, and delivery forms; preserved drafts; inline product errors with reliable focus and visible explanations on phones.
+- Floating customer statements, stock filters, and workflow summaries that keep lists in place. Independent import, label, and purchase editors.
+- Mouse-friendly category navigation and retained keyboard/wheel scrolling with hidden scrollbar tracks.
+- Scanner startup recovery, compact minimization, and keyboard toggling.
+- Cross-platform scrolling checks use an overflowing viewport rather than assuming every report needs scrolling.
+
+Validation covered 29 core correctness suites, desktop compilation, production build/type checking, 271 workflow cases, and a 20-view accessibility/overflow audit. Both packaged upgrade checks remain required by the release workflow before publication.
 
 ## v1.1.1 — Stable v1
 

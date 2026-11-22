@@ -91,7 +91,7 @@ export default function SuppliersClient({
         }
       />
 
-      <SummaryDisclosure label={t("Supplier balance summary", "सप्लायर हिसाब सारांश")}>
+      <SummaryDisclosure floating closeLabel={t("Close supplier summary", "सप्लायर सारांश बन्द गर्नुहोस्")} label={t("Supplier balance summary", "सप्लायर हिसाब सारांश")}>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <StatCard
             label={t("Total Payables", "कुल तिर्न बाँकी")}

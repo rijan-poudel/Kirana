@@ -47,9 +47,11 @@ jobs:
           cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
           ## Kirana POS ${{ github.ref_name }} — Stable v1
 
-          - Clearer wholesale billing, pack prices, held bills and interrupted-sale recovery.
-          - Improved stock, purchases, supplier accounts, customer payments and reports.
-          - Readable English and Nepali layouts across phones, tablets and desktop screens.
+          - Clearer checkout, prominent change or credit recorded, and a primary New Sale action.
+          - Required-first forms with saved drafts and inline product errors.
+          - Floating account previews, stock filters, and workflow summaries that keep lists steady.
+          - Consistent navigation, colors, spacing, and mouse-friendly category controls.
+          - Improved stock, purchases, supplier accounts, customer payments, and reports.
           - Steady bill rows, floating notifications, keyboard controls and accessibility improvements.
           - First-time shop setup, consistent backups and checks for upgrading existing installations.
 

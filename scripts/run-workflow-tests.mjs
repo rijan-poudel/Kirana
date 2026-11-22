@@ -23,7 +23,7 @@ const groups = [
   { name: "Large stock catalog", files: ["inventory-usability", "reorder-usability"], env: { KIRANA_E2E_LARGE_CATALOG: "1" } },
   { name: "Customer selection and payments", files: ["customer-usability", "khata-list-preview", "workspace-usability"], env: { KIRANA_E2E_CUSTOMERS: "1" } },
   { name: "Purchase bills and deliveries", files: ["operations-usability", "workspace-usability"], env: { KIRANA_E2E_OPERATIONS: "1" } },
-  { name: "Suppliers, reports, closing and phone setup", files: ["broad-review", "history-readability", "workspace-usability"], env: { KIRANA_E2E_BROAD: "1" } },
+  { name: "Suppliers, reports, closing and phone setup", files: ["broad-review", "history-readability", "workspace-usability", "floating-workflow-summaries"], env: { KIRANA_E2E_BROAD: "1" } },
 ];
 for (const group of groups) {
   console.log(`\nChecking: ${group.name}\n`);
