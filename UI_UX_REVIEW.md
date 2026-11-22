@@ -378,3 +378,9 @@ Validation: all 212 isolated workflow checks passed. After the final action-row 
 ### Pre-push verification
 
 The final staged interface passed npm run verify: 29 correctness suites, desktop compilation, production build, type checking and 253 isolated workflow checks. Runtime uploads and shop databases are excluded from Git.
+
+### Checkout cash feedback follow-up
+
+- Cash change and remaining balance now share a reserved footer status above Complete Sale, keeping feedback visible without expanding the cash input label row.
+- Exact cash has an explicit confirmation; cash input has an associated visible label.
+- Verified five isolated checkout browser cases, including change arithmetic and stable input position at 320, 838, and 1366 pixels, discount recovery, and completed-sale actions. Typecheck passed. Visually inspected the 320 and 838 pixel screenshots.

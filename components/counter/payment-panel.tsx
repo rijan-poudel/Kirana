@@ -803,20 +803,9 @@ export function PaymentPanel({
             {/* CASH: Tender Input & Keypad */}
             {paymentMethod === "CASH" && (
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-ink-muted uppercase">
-                    {lang === "ne" ? "प्राप्त नगद रकम" : "Cash Received"}
-                  </label>
-                  <span role="status" className="inline-flex flex-wrap items-center justify-end gap-1.5 text-sm font-bold">
-                    {changeDue > 0 ? <>
-                      <span className="text-ink">{t("Change", "फिर्ता")}</span>
-                      <Amount value={changeDue} size="2xl" color="default" weight="bold" />
-                    </> : udharoAdded > 0 && <>
-                      <span className="text-status-warning-text">{t("Still due", "तिर्न बाँकी")}</span>
-                      <Amount value={udharoAdded} size="lg" color="warning" weight="bold" />
-                    </>}
-                  </span>
-                </div>
+                <label htmlFor="checkout-cash-received" className="block text-xs font-bold text-ink-muted uppercase">
+                  {lang === "ne" ? "प्राप्त नगद रकम" : "Cash Received"}
+                </label>
 
                 {/* Quick Cash Chips */}
                 <div className="grid grid-cols-3 gap-2">
@@ -840,6 +829,7 @@ export function PaymentPanel({
                   <div className="flex items-center justify-between gap-2 py-1 text-sm font-semibold text-ink">
                     <span>Rs.</span>
                     <Input
+                      id="checkout-cash-received"
                       aria-label={lang === "ne" ? "प्राप्त नगद रकम" : "Cash received"}
                       inputMode="decimal"
                       value={tenderedStr}
@@ -1110,6 +1100,18 @@ export function PaymentPanel({
 
           {/* Footer Complete CTA */}
           <div className="shrink-0 border-t border-border/70 pt-3 space-y-2">
+            {paymentMethod === "CASH" && (
+              <div role="status" aria-live="polite" aria-atomic="true" data-testid="cash-payment-feedback" className="flex min-h-16 items-center justify-between gap-3 rounded-control bg-surface-muted px-3 py-2">
+                <span className="min-w-0 text-sm font-medium text-ink-muted">
+                  {changeDue > 0 ? t("Change to return", "फिर्ता दिनुपर्ने")
+                    : udharoAdded > 0 ? t("Still due", "तिर्न बाँकी")
+                    : t("Cash matches bill", "नगद बिलसँग मिल्यो")}
+                </span>
+                <strong className="min-w-0 max-w-[65%] text-right text-lg tabular-nums [overflow-wrap:anywhere]">
+                  {changeDue > 0 ? formatNPR(changeDue) : udharoAdded > 0 ? formatNPR(udharoAdded) : "✓"}
+                </strong>
+              </div>
+            )}
             {paymentMethod === "SPLIT" && (
               <div role="status" className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-surface-muted px-2.5 py-1.5 text-sm">
                 <span className="font-semibold">

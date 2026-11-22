@@ -10,6 +10,17 @@ for (const width of [320, 838, 1366]) {
     await expect(page.getByRole('textbox', { name: 'Cash received', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Clear cash amount', exact: true })).toBeHidden();
     await expect(page.getByRole('combobox', { name: 'Pick a customer', exact: true })).toBeHidden();
+    const cash = page.getByRole('textbox', { name: 'Cash received', exact: true });
+    const feedback = page.getByTestId('cash-payment-feedback');
+    const initialInput = await cash.boundingBox();
+    const initialFeedback = await feedback.boundingBox();
+    await cash.fill('500');
+    await expect(feedback).toContainText('Change to return');
+    await expect(feedback).toContainText('308.00');
+    expect((await cash.boundingBox())!.y).toBe(initialInput!.y);
+    expect((await feedback.boundingBox())!.height).toBe(initialFeedback!.height);
+    await page.getByRole('button', { name: 'Exact', exact: true }).click();
+    await expect(feedback).toContainText('Cash matches bill');
     await page.getByText('Number pad', { exact: true }).click();
     await expect(page.getByRole('button', { name: 'Clear cash amount', exact: true })).toBeVisible();
     await page.getByText('Number pad', { exact: true }).click();
