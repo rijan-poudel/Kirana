@@ -47,7 +47,7 @@ export function DesktopUpdates() {
   }
 
   return (
-    <section className="card space-y-4 p-5">
+    <section className="surface-card space-y-4 p-5">
       <div>
         <h2 className="text-lg font-bold">Kirana updates</h2>
         {status?.installed && <p className="text-sm text-ink-muted">Installed version {status.installed}</p>}

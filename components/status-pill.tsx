@@ -1,14 +1,11 @@
-import type { ReactNode } from "react";
-import { pillBadge } from "@/lib/pill-styles";
-import { cn } from "@/lib/utils";
+"use client";
 
-export type StatusPillVariant =
-  | "success"
-  | "warning"
-  | "danger"
-  | "info"
-  | "wholesale"
-  | "neutral";
+import type { ReactNode } from "react";
+import { pillBadge, statusPillColors } from "@/lib/pill-styles";
+import { cn } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
+
+export type StatusPillVariant = keyof typeof statusPillColors;
 
 const STATUS_MAP: Record<
   string,
@@ -43,21 +40,6 @@ const STATUS_MAP: Record<
   OUT_OF_STOCK: { variant: "danger", labelEn: "Out of Stock", labelNe: "सकियो" },
 };
 
-const VARIANT_CLASSES: Record<StatusPillVariant, string> = {
-  success:
-    "bg-status-success-bg text-status-success-text border-status-success-border ",
-  warning:
-    "bg-status-warning-bg text-status-warning-text border-status-warning-border ",
-  danger:
-    "bg-status-danger-bg text-status-danger-text border-status-danger-border ",
-  info:
-    "bg-status-info-bg text-status-info-text border-status-info-border ",
-  wholesale:
-    "bg-status-wholesale-bg text-status-wholesale-text border-status-wholesale-border ",
-  neutral:
-    "bg-surface-muted text-ink-muted border-border",
-};
-
 const DOT_CLASSES: Record<StatusPillVariant, string> = {
   success: "bg-status-success-text",
   warning: "bg-status-warning-text",
@@ -80,14 +62,16 @@ export function StatusPill({
   withDot?: boolean;
   className?: string;
 }) {
+  const { t } = useLanguage();
   const resolved = status ? STATUS_MAP[status.toUpperCase()] : undefined;
-  const activeVariant = variant || resolved?.variant || "neutral";
+  const activeVariant = variant ?? resolved?.variant ?? "neutral";
+  const label = children ?? (resolved ? t(resolved.labelEn, resolved.labelNe) : status);
 
   return (
     <span
       className={cn(
         pillBadge,
-        VARIANT_CLASSES[activeVariant],
+        statusPillColors[activeVariant],
         className
       )}
     >
@@ -97,7 +81,7 @@ export function StatusPill({
           aria-hidden="true"
         />
       )}
-      <span>{children ?? resolved?.labelEn ?? status}</span>
+      <span>{label}</span>
     </span>
   );
 }

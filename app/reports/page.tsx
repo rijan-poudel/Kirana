@@ -618,7 +618,7 @@ export default async function ReportsPage({
 
       {/* Last 7 Days analytics — the week's shape at a glance (sales vs profit
           trend, what categories carried it, and the top sellers). */}
-      <section className="card p-5">
+      <section className="surface-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-bold text-foreground">{t("Last 7 Days", "पछिल्ला ७ दिन")}</h2>
@@ -669,7 +669,7 @@ export default async function ReportsPage({
       </section>
 
       {isRange && (
-        <section className="card flex flex-wrap items-center justify-between gap-3 p-4">
+        <section className="surface-card flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-status-info-bg text-status-info-text">
               <ReceiptText size={18} />
@@ -699,7 +699,7 @@ export default async function ReportsPage({
       )}
 
       {isRange && productSales.length > 0 && (
-        <section className="card p-5">
+        <section className="surface-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-bold text-foreground">{t("What sold", "के बिक्री भयो")}</h2>
@@ -752,7 +752,7 @@ export default async function ReportsPage({
         </section>
       )}
 
-      <section className="card p-5">
+      <section className="surface-card p-5">
         <h2 className="text-lg font-bold text-foreground">{t("Stock health", "स्टक स्वास्थ्य")}</h2>
         <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
           <div className="rounded-lg border border-border px-3 py-2.5">
@@ -800,7 +800,7 @@ export default async function ReportsPage({
   );
 
   const transactions = (
-    <section className="card overflow-hidden">
+    <section className="surface-card overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
         <div>
           <h2 className="text-lg font-bold text-foreground">{isRange ? t("Transactions in the range", "अवधिका कारोबार") : t("Transactions of the day", "आजका कारोबार")}</h2>
@@ -835,7 +835,7 @@ export default async function ReportsPage({
   const closing = isRange ? (
     <>
       {shownDays.length > 0 && (
-        <section className="card overflow-hidden">
+        <section className="surface-card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
             <div>
               <h2 className="text-lg font-bold text-foreground">{t("Day-by-day", "दिन-दर-दिन")}</h2>
@@ -864,7 +864,7 @@ export default async function ReportsPage({
                     <td className="px-4 py-2.5 whitespace-nowrap">
                       <Link
                         href={`/reports?date=${day.dateKey}`}
-                        prefetch={true}
+                        prefetch={false}
                         className="font-semibold text-foreground underline-offset-4 hover:underline"
                       >
                         {formatQuantity(Number(day.dateKey.slice(8, 10)))} {WEEKDAYS[new Date(day.dateKey + "T00:00:00").getDay()].slice(0, 3)}
@@ -908,7 +908,7 @@ export default async function ReportsPage({
         </section>
       )}
       {shownDays.length === 0 && (
-        <section className="card p-5">
+        <section className="surface-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-bold text-foreground">{t("Day-by-day", "दिन-दर-दिन")}</h2>
@@ -920,7 +920,7 @@ export default async function ReportsPage({
       )}
     </>
   ) : (
-    <section className="card p-5">
+    <section className="surface-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-bold text-foreground">{t("Close the day", "दिनको बन्दी")}</h2>

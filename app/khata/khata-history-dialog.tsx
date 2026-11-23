@@ -277,7 +277,7 @@ export function KhataHistoryDialog({
         </aside>
         </div>
       </>;
-  if (embedded) return <section ref={panelRef} tabIndex={-1} role="dialog" aria-modal="false" aria-label={customer.name} className="khata-statement khata-preview fixed right-4 top-[calc(var(--app-header-height)+1rem)] z-40 flex h-[min(44rem,calc(100dvh-var(--app-header-height)-2rem))] w-[26rem] max-w-[calc(50vw-2rem)] min-w-0 flex-col overflow-hidden rounded-panel border border-border bg-surface shadow-[0_16px_48px_rgba(14,40,23,0.18)] outline-none motion-safe:animate-in motion-safe:fade-in-0 duration-150">
+  if (embedded) return <section ref={panelRef} tabIndex={-1} role="dialog" aria-modal="false" aria-label={customer.name} className="khata-statement khata-preview fixed right-4 top-[calc(var(--app-header-bottom)+1rem)] z-40 flex h-[min(44rem,calc(100dvh-var(--app-header-bottom)-2rem))] w-[26rem] max-w-[calc(50vw-2rem)] min-w-0 flex-col overflow-hidden rounded-panel border border-border bg-surface shadow-float outline-none motion-safe:animate-in motion-safe:fade-in-0 duration-150">
     <Button type="button" variant="ghost" size="icon" aria-label={t("Close statement", "खाता विवरण बन्द गर्नुहोस्")} onClick={onClose} className="absolute right-3 top-3"><X /></Button>
     {content}
   </section>;

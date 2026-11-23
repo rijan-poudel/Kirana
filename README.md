@@ -50,6 +50,8 @@ Keep the same `DATABASE_URL` in `.env` for development and production. Relative 
 
 Full developer check: `npm run verify` runs the correctness suites, desktop compilation, production build, type check, and all supported workflow groups. `npm run test:workflows` runs just the browser workflows. The fresh-install browser check is `KIRANA_E2E_SETUP=1 npx playwright test tests/shop-setup.spec.ts`. Individual checks remain available as `npm run typecheck`, `npm test`, and `npm run test:e2e`. Browser checks require `npx playwright install chromium` once. Browser checks automatically start an isolated server on port 3317 with a disposable demo database; your shop records are never used.
 
+Use the semantic tokens in `app/globals.css` and the shared controls in `components/ui` when adding screens. Use `surface-card` for panels and `selected-pill` for a selected option. Print and camera surfaces have their own `paper` and `camera` tokens. `node scripts/check-design-system.mjs` checks color usage, contrast and the palette used by the startup, app icon and offline surfaces. It also runs as part of `npm test` and CI.
+
 The workflow checks include automated accessibility checks in light and dark mode at phone and desktop widths, populated billing states, product entry, missing-page recovery, keyboard receipt access and reduced-motion behavior. Shared controls use theme tokens; `brand-ink` is the readable brand text color, while `brand` remains the filled-button color. Plain dropdowns use `NativeSelect` to retain the device's own picker with consistent focus and touch styling. Accessibility checks use a development-only dependency and add no application download cost.
 
 ## Main screens

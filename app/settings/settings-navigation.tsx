@@ -25,7 +25,7 @@ export function SettingsNavigation({ items, selected, label }: {
       <div className={cn("hidden max-w-full flex-wrap items-center sm:inline-flex", pillTrack)}>
         {items.map((item) => <Link key={item.id} href={sectionHref(item.id)} prefetch={false}
           aria-current={selected === item.id ? "page" : undefined}
-          className={cn("inline-flex items-center", pillControl, selected === item.id ? "bg-brand text-brand-foreground" : "text-ink-muted hover:bg-brand-soft hover:text-ink")}>
+          className={cn("inline-flex items-center", pillControl, selected === item.id ? "selected-pill" : "text-ink-muted hover:bg-brand-soft hover:text-ink")}>
           {item.label}
         </Link>)}
       </div>

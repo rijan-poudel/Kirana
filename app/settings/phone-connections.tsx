@@ -39,7 +39,7 @@ export function PhoneConnections({ choices, hasLanAddress }: { choices: Connecti
           { title: t("Camera scanner", "क्यामेरा स्क्यानर"), url: connection.scannerUrl, qr: connection.scannerQr, label: t("Scanner address", "स्क्यानर ठेगाना"), button: t("Copy scanner link", "स्क्यानर लिङ्क कपी"), hint: t("Requires the secure phone connection on the computer.", "कम्प्युटरमा सुरक्षित फोन जडान चलिरहेको हुनुपर्छ।") },
         ].map((item) => <div key={item.label} className="flex min-w-0 flex-col items-center gap-3 rounded-xl border border-border p-3 text-center">
           <h3 className="font-semibold">{item.title}</h3>
-          <img src={item.qr} alt={`${item.title} QR code`} width={132} height={132} className="rounded-lg border border-border bg-white p-1" />
+          <img src={item.qr} alt={`${item.title} QR code`} width={132} height={132} className="rounded-lg border border-border bg-paper p-1" />
           <Input aria-label={item.label} value={item.url} readOnly className="text-center font-mono text-xs" onFocus={(event) => event.currentTarget.select()} />
           <Button variant="outline" size="sm" onClick={() => void copy(item.url)}><Copy />{item.button}</Button>
           <p className="text-xs text-ink-muted">{item.hint}</p>

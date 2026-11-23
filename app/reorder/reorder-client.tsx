@@ -642,23 +642,23 @@ export default function ReorderClient({
       {printing &&
         typeof document !== "undefined" &&
         createPortal(
-          <div id="print-sheet" className="hidden font-sans text-black print:block">
+          <div id="print-sheet" className="hidden font-sans text-paper-ink print:block">
             <div className="flex items-start justify-between border-b pb-4">
               <div>
                 <h1 className="text-xl font-bold tracking-tight">{shop.name}</h1>
-                <p className="text-xs text-gray-600">{shop.address}</p>
+                <p className="text-xs text-paper-ink/70">{shop.address}</p>
                 <h2 className="mt-2 text-base font-bold">Stock Reorder Sheet (सामान अर्डर फारम)</h2>
               </div>
-              <div className="text-right text-xs text-gray-600">
+              <div className="text-right text-xs text-paper-ink/70">
                 <p>Printed: {formatDateTime(new Date().toISOString())}</p>
                 <p>Lead time: {LEAD_TIME_DAYS} days</p>
-                <p className="mt-1 font-semibold text-gray-900">{printing.length} items to order</p>
+                <p className="mt-1 font-semibold text-paper-ink">{printing.length} items to order</p>
               </div>
             </div>
 
             <table className="mt-4 w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-black text-gray-700 font-bold uppercase text-xs">
+                <tr className="border-b border-paper-ink text-paper-ink/80 font-bold uppercase text-xs">
                   <th className="py-2 pr-2">S.N.</th>
                   <th className="py-2 pr-3">Product Name</th>
                   <th className="py-2 pr-3">Category</th>
@@ -671,23 +671,23 @@ export default function ReorderClient({
               </thead>
               <tbody>
                 {printing.map((item, idx) => (
-                  <tr key={item.p.id} className="border-b border-gray-200">
+                  <tr key={item.p.id} className="border-b border-paper-ink/15">
                     <td className="py-2 pr-2 font-mono text-xs">{idx + 1}</td>
                     <td className="py-2 pr-3 font-semibold">{item.p.name}</td>
-                    <td className="py-2 pr-3 text-gray-600">{item.p.category}</td>
+                    <td className="py-2 pr-3 text-paper-ink/70">{item.p.category}</td>
                     <td className="py-2 pr-3 text-right font-mono">
                       {formatQuantity(item.p.stockQuantity)} {item.p.baseUnit}
                     </td>
-                    <td className="py-2 pr-3 text-right text-gray-500 font-mono">
+                    <td className="py-2 pr-3 text-right text-paper-ink/65 font-mono">
                       {formatQuantity(item.p.lowStockAt)} {item.p.baseUnit}
                     </td>
-                    <td className="py-2 pr-3 text-right font-mono text-gray-600">
+                    <td className="py-2 pr-3 text-right font-mono text-paper-ink/70">
                       {item.daily > 0 ? `${formatQuantity(round2(item.daily))} /day` : "—"}
                     </td>
                     <td className="py-2 pr-3 text-right font-bold font-mono">
                       {orderQuantityLabel(item)}
                     </td>
-                    <td className="py-2 pl-3 border-l border-gray-200 text-gray-400">
+                    <td className="py-2 pl-3 border-l border-paper-ink/15 text-paper-ink/55">
                       __________________________
                     </td>
                   </tr>
@@ -695,14 +695,14 @@ export default function ReorderClient({
               </tbody>
             </table>
 
-            <div className="mt-12 flex justify-between pt-6 border-t border-gray-300 text-xs">
+            <div className="mt-12 flex justify-between pt-6 border-t border-paper-ink/25 text-xs">
               <div>
                 <p className="font-semibold">Prepared By:</p>
-                <div className="mt-8 border-t border-gray-400 w-44" />
+                <div className="mt-8 border-t border-paper-ink/40 w-44" />
               </div>
               <div>
                 <p className="font-semibold">Verified / Ordered By:</p>
-                <div className="mt-8 border-t border-gray-400 w-44" />
+                <div className="mt-8 border-t border-paper-ink/40 w-44" />
               </div>
             </div>
           </div>,
@@ -712,27 +712,27 @@ export default function ReorderClient({
       {printingGroup &&
         typeof document !== "undefined" &&
         createPortal(
-          <div id="print-sheet" className="mx-auto hidden max-w-4xl bg-white p-8 font-sans text-black print:block">
-            <div className="flex items-start justify-between border-b-2 border-black pb-4">
+          <div id="print-sheet" className="mx-auto hidden max-w-4xl bg-paper p-8 font-sans text-paper-ink print:block">
+            <div className="flex items-start justify-between border-b-2 border-paper-ink pb-4">
               <div>
                 <h1 className="text-xl font-bold tracking-tight">{shop.name}</h1>
-                <p className="text-xs text-gray-600">{shop.address}</p>
+                <p className="text-xs text-paper-ink/70">{shop.address}</p>
                 <h2 className="mt-2 text-base font-bold">
                   Purchase Order — {printingGroup.supplierName}
                 </h2>
                 {printingGroup.supplierPhone && (
-                  <p className="text-xs text-gray-600">Contact: {printingGroup.supplierPhone}</p>
+                  <p className="text-xs text-paper-ink/70">Contact: {printingGroup.supplierPhone}</p>
                 )}
               </div>
-              <div className="text-right text-xs text-gray-600">
+              <div className="text-right text-xs text-paper-ink/70">
                 <p>Date: {formatDateTime(new Date().toISOString())}</p>
-                <p className="mt-1 font-semibold text-gray-900">{printingGroup.items.length} items to supply</p>
+                <p className="mt-1 font-semibold text-paper-ink">{printingGroup.items.length} items to supply</p>
               </div>
             </div>
 
             <table className="mt-4 w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-black text-gray-700 font-bold uppercase text-xs">
+                <tr className="border-b border-paper-ink text-paper-ink/80 font-bold uppercase text-xs">
                   <th className="py-2 pr-2">S.N.</th>
                   <th className="py-2 pr-3">Product Name</th>
                   <th className="py-2 pr-3">Category</th>
@@ -743,17 +743,17 @@ export default function ReorderClient({
               </thead>
               <tbody>
                 {printingGroup.items.map((item, idx) => (
-                  <tr key={item.p.id} className="border-b border-gray-200">
+                  <tr key={item.p.id} className="border-b border-paper-ink/15">
                     <td className="py-2 pr-2 font-mono text-xs">{idx + 1}</td>
                     <td className="py-2 pr-3 font-semibold">{item.p.name}</td>
-                    <td className="py-2 pr-3 text-gray-600">{item.p.category}</td>
+                    <td className="py-2 pr-3 text-paper-ink/70">{item.p.category}</td>
                     <td className="py-2 pr-3 text-right font-mono">
                       {formatQuantity(item.p.stockQuantity)} {item.p.baseUnit}
                     </td>
                     <td className="py-2 pr-3 text-right font-bold font-mono">
                       {orderQuantityLabel(item)}
                     </td>
-                    <td className="py-2 pl-3 border-l border-gray-200 text-gray-400">
+                    <td className="py-2 pl-3 border-l border-paper-ink/15 text-paper-ink/55">
                       __________________________
                     </td>
                   </tr>
@@ -761,14 +761,14 @@ export default function ReorderClient({
               </tbody>
             </table>
 
-            <div className="mt-12 flex justify-between pt-6 border-t border-gray-300 text-xs">
+            <div className="mt-12 flex justify-between pt-6 border-t border-paper-ink/25 text-xs">
               <div>
                 <p className="font-semibold">Prepared By (Shopkeeper):</p>
-                <div className="mt-8 border-t border-gray-400 w-44" />
+                <div className="mt-8 border-t border-paper-ink/40 w-44" />
               </div>
               <div>
                 <p className="font-semibold">Received / Acknowledged By:</p>
-                <div className="mt-8 border-t border-gray-400 w-44" />
+                <div className="mt-8 border-t border-paper-ink/40 w-44" />
               </div>
             </div>
           </div>,

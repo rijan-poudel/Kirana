@@ -547,7 +547,7 @@ export default function ScanPageClient({
                   playsInline
                   muted
                   autoPlay
-                  className="h-full w-full bg-black object-cover"
+                  className="h-full w-full bg-camera object-cover"
                 />
               ) : (
                 <div
@@ -605,9 +605,9 @@ export default function ScanPageClient({
                 <>
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-6 top-1/2 h-24 -translate-y-1/2 rounded-xl border-2 border-white/80"
+                    className="pointer-events-none absolute inset-x-6 top-1/2 h-24 -translate-y-1/2 rounded-xl border-2 border-camera-ink/80"
                   />
-                  <p className="absolute inset-x-3 bottom-3 rounded-xl bg-black/70 px-3 py-2 text-center text-xs text-white">
+                  <p className="absolute inset-x-3 bottom-3 rounded-xl bg-camera/70 px-3 py-2 text-center text-xs text-camera-ink">
                     {t(
                       "Point the camera at a barcode",
                       "बारकोडतर्फ क्यामेरा देखाउनुहोस्",

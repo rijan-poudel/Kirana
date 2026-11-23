@@ -100,7 +100,7 @@ function DaySummarySheet({ summary, rows }: { summary: DaySummaryData; rows: Rep
   ];
 
   return (
-    <div className="font-sans text-black">
+    <div className="font-sans text-paper-ink">
       <div className="flex items-baseline justify-between">
         <h1 className="text-xl font-bold">{shop.name}</h1>
         <p className="text-sm">{shop.address}</p>
@@ -119,7 +119,7 @@ function DaySummarySheet({ summary, rows }: { summary: DaySummaryData; rows: Rep
 
       <table className="mt-3 w-full border-collapse text-xs">
         <thead>
-          <tr className="border-b-2 border-black">
+          <tr className="border-b-2 border-paper-ink">
             <th className="py-1 text-left">Time</th>
             <th className="py-1 text-left">Type</th>
             <th className="py-1 text-left">Customer</th>
@@ -131,7 +131,7 @@ function DaySummarySheet({ summary, rows }: { summary: DaySummaryData; rows: Rep
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.id} className="border-b border-black/20 align-top">
+            <tr key={row.id} className="border-b border-paper-ink/20 align-top">
               <td className="py-1 whitespace-nowrap">{formatTime(row.time)}</td>
               <td className="py-1">{["RETAIL", "WHOLESALE"].includes(row.typeLabel) ? "Sale" : row.typeLabel}</td>
               <td className="py-1">{row.customerName ?? "Cash walk-in"}</td>
@@ -147,7 +147,7 @@ function DaySummarySheet({ summary, rows }: { summary: DaySummaryData; rows: Rep
           ))}
           {rows.length === 0 && (
             <tr>
-              <td colSpan={7} className="py-2 text-center text-black/60">
+              <td colSpan={7} className="py-2 text-center text-paper-ink/60">
                 No transactions recorded this day.
               </td>
             </tr>
@@ -158,12 +158,12 @@ function DaySummarySheet({ summary, rows }: { summary: DaySummaryData; rows: Rep
       <table className="mt-4 w-1/2 border-collapse text-sm">
         <tbody>
           {totals.map(([label, value]) => (
-            <tr key={label} className="border-b border-black/20">
+            <tr key={label} className="border-b border-paper-ink/20">
               <td className="py-1 font-semibold">{label}</td>
               <td className="py-1 text-right whitespace-nowrap">{value}</td>
             </tr>
           ))}
-          <tr className="border-t-2 border-black">
+          <tr className="border-t-2 border-paper-ink">
             <td className="py-1 font-bold">Total khata outstanding (all days)</td>
             <td className="py-1 text-right font-bold whitespace-nowrap">{formatNPR(summary.outstandingTotal)}</td>
           </tr>
@@ -172,9 +172,9 @@ function DaySummarySheet({ summary, rows }: { summary: DaySummaryData; rows: Rep
 
       {/* The reconciliation ritual: count the drawer, sign, file it. */}
       <div className="mt-8 flex gap-8 text-xs">
-        <p className="flex-1 border-t border-black pt-1">Cash counted in drawer</p>
-        <p className="flex-1 border-t border-black pt-1">Difference (if any)</p>
-        <p className="flex-1 border-t border-black pt-1">Signature</p>
+        <p className="flex-1 border-t border-paper-ink pt-1">Cash counted in drawer</p>
+        <p className="flex-1 border-t border-paper-ink pt-1">Difference (if any)</p>
+        <p className="flex-1 border-t border-paper-ink pt-1">Signature</p>
       </div>
     </div>
   );

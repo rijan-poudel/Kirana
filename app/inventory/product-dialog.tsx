@@ -419,7 +419,7 @@ function ProductEditor({
                     </NativeSelect>
                   </label>}
                   <FormField htmlFor="product-costPrice" label={t(`Cost of 1 ${costUnit.name} (Rs.)`, `१ ${costUnit.name} को लागत (रु.)`)} error={fieldErrors["product-costPrice"]}>
-                    <Input id="product-costPrice" aria-invalid={Boolean(fieldErrors["product-costPrice"])} aria-describedby={fieldErrors["product-costPrice"] ? "product-costPrice-message" : undefined} aria-label={t(`Cost of 1 ${costUnit.name} (Rs.)`, `१ ${costUnit.name} को लागत (रु.)`)} type="number" inputMode="decimal" min="0" step="any" value={purchaseCost} placeholder={t("Optional", "वैकल्पिक")} onChange={(event) => { draft.update((current) => ({ ...current, costEntry: { unit: costUnit.name, amount: event.target.value } })); clearFieldError("product-costPrice"); }} />
+                    <Input id="product-costPrice" aria-label={t(`Cost of 1 ${costUnit.name} (Rs.)`, `१ ${costUnit.name} को लागत (रु.)`)} type="number" inputMode="decimal" min="0" step="any" value={purchaseCost} placeholder={t("Optional", "वैकल्पिक")} onChange={(event) => { draft.update((current) => ({ ...current, costEntry: { unit: costUnit.name, amount: event.target.value } })); clearFieldError("product-costPrice"); }} />
                     {costUnit.name !== baseUnit && baseCost > 0 && <span className="font-normal text-ink-muted">{t("Calculated cost", "हिसाब गरिएको लागत")}: {formatNPR(baseCost)} / {baseUnit}</span>}
                   </FormField>
                 </div>
@@ -428,7 +428,7 @@ function ProductEditor({
               <section className="space-y-4 border-t border-border pt-5" aria-labelledby="product-prices-heading">
                 <h3 id="product-prices-heading" className="font-semibold">{t("Selling prices", "बिक्री मूल्य")}</h3>
                 <FormField className="max-w-sm" htmlFor="product-sellingPrice" label={t(`Selling price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को बिक्री मूल्य (रु.)`)} error={fieldErrors["product-sellingPrice"]}>
-                  <Input id="product-sellingPrice" aria-invalid={Boolean(fieldErrors["product-sellingPrice"])} aria-describedby={fieldErrors["product-sellingPrice"] ? "product-sellingPrice-message" : undefined} aria-label={t(`Selling price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को बिक्री मूल्य (रु.)`)} type="number" inputMode="decimal" min="0" step="any" required={!hasSellingPackPrice} value={wholesalePrice} onChange={(event) => set("wholesalePrice", event.target.value)} placeholder="0.00" className="h-12 text-lg font-semibold" />
+                  <Input id="product-sellingPrice" aria-label={t(`Selling price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को बिक्री मूल्य (रु.)`)} type="number" inputMode="decimal" min="0" step="any" required={!hasSellingPackPrice} value={wholesalePrice} onChange={(event) => set("wholesalePrice", event.target.value)} placeholder="0.00" className="h-12 text-lg font-semibold" />
                   {hasSellingPackPrice && <span className="text-xs font-normal text-ink-muted">{t("Leave this empty if you only sell the full packs priced above.", "माथि मूल्य राखिएका पूरा प्याक मात्र बेच्ने भए यो खाली छोड्नुहोस्।")}</span>}
                 </FormField>
               </section>
@@ -498,7 +498,7 @@ function ProductEditor({
                     <img
                       src={imageUrl}
                       alt={name || "Product"}
-                      className="h-12 w-12 rounded-xl object-cover border border-border bg-white shrink-0 shadow-2xs"
+                      className="h-12 w-12 rounded-xl object-cover border border-border bg-surface-elevated shrink-0 shadow-2xs"
                     />
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-ink truncate text-xs">

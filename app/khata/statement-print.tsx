@@ -105,7 +105,7 @@ function StatementSheet({
   const advance = round2(Math.max(-customer.currentBalance, 0));
   const shop = useShopProfile();
   return (
-    <div className="font-sans text-black">
+    <div className="font-sans text-paper-ink">
       <div className="flex items-baseline justify-between">
         <h1 className="text-xl font-bold">{shop.name}</h1>
         <p className="text-sm">{shop.address}</p>
@@ -118,7 +118,7 @@ function StatementSheet({
 
       <table className="mt-3 w-full border-collapse text-xs">
         <thead>
-          <tr className="border-b-2 border-black">
+          <tr className="border-b-2 border-paper-ink">
             <th className="py-1 text-left">Date</th>
             <th className="py-1 text-left">Details</th>
             <th className="py-1 text-right">Bill</th>
@@ -132,7 +132,7 @@ function StatementSheet({
             if (isMoneyMovement(entry.type)) {
               const outgoing = isMoneyOut(entry.type);
               return (
-                <tr key={entry.id} className="border-b border-black/20">
+                <tr key={entry.id} className="border-b border-paper-ink/20">
                   <td className="py-1 whitespace-nowrap">{when}</td>
                   <td className="py-1 font-semibold">
                     {outgoing ? "Advance refunded to customer" : "Payment received — thank you"}
@@ -152,7 +152,7 @@ function StatementSheet({
               .join(", ");
             const due = round2(entry.totalAmount - entry.paidAmount);
             return (
-              <tr key={entry.id} className="border-b border-black/20 align-top">
+              <tr key={entry.id} className="border-b border-paper-ink/20 align-top">
                 <td className="py-1 whitespace-nowrap">{when}</td>
                 <td className="py-1">{items}</td>
                 <td className="py-1 text-right whitespace-nowrap">{formatNPR(entry.totalAmount)}</td>
@@ -167,14 +167,14 @@ function StatementSheet({
           })}
           {entries.length === 0 && (
             <tr>
-              <td colSpan={5} className="py-2 text-center text-black/60">
+              <td colSpan={5} className="py-2 text-center text-paper-ink/60">
                 No transactions on this khata yet.
               </td>
             </tr>
           )}
           {entries.length >= 100 && (
             <tr>
-              <td colSpan={5} className="py-1 text-xs text-black/60">
+              <td colSpan={5} className="py-1 text-xs text-paper-ink/60">
                 The newest 100 entries are listed — the totals below cover the khata&apos;s full history.
               </td>
             </tr>
@@ -184,21 +184,21 @@ function StatementSheet({
 
       <table className="mt-4 w-1/2 border-collapse text-sm">
         <tbody>
-          <tr className="border-b border-black/20">
+          <tr className="border-b border-paper-ink/20">
             <td className="py-1 font-semibold">Total billed</td>
             <td className="py-1 text-right whitespace-nowrap">{formatNPR(billed)}</td>
           </tr>
-          <tr className="border-b border-black/20">
+          <tr className="border-b border-paper-ink/20">
             <td className="py-1 font-semibold">Total paid</td>
             <td className="py-1 text-right whitespace-nowrap">{formatNPR(paid)}</td>
           </tr>
           {refunded > 0 && (
-            <tr className="border-b border-black/20">
+            <tr className="border-b border-paper-ink/20">
               <td className="py-1 font-semibold">Total refunded</td>
               <td className="py-1 text-right whitespace-nowrap">{formatNPR(refunded)}</td>
             </tr>
           )}
-          <tr className="border-t-2 border-black">
+          <tr className="border-t-2 border-paper-ink">
             <td className="py-1 font-bold">{advance > 0 ? "Advance held with you" : "Outstanding balance"}</td>
             <td className="py-1 text-right font-bold whitespace-nowrap">
               {formatNPR(advance > 0 ? advance : outstanding)}
@@ -208,8 +208,8 @@ function StatementSheet({
       </table>
 
       <div className="mt-8 flex gap-8 text-xs">
-        <p className="flex-1 border-t border-black pt-1">Customer signature</p>
-        <p className="flex-1 border-t border-black pt-1">For {shop.name}</p>
+        <p className="flex-1 border-t border-paper-ink pt-1">Customer signature</p>
+        <p className="flex-1 border-t border-paper-ink pt-1">For {shop.name}</p>
       </div>
     </div>
   );

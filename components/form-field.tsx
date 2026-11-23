@@ -1,5 +1,5 @@
-import { cloneElement, isValidElement, type ReactNode } from "react";
-import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Children, cloneElement, isValidElement, type AriaAttributes, type ReactNode } from "react";
+import { Field, FieldContent, FieldDescription, FieldError, FieldLabel, FieldTitle } from "@/components/ui/field";
 
 /**
  * Shared form-field wrapper on the shadcn Field primitives: label on top, the
@@ -22,18 +22,20 @@ export function FormField({
   className?: string;
 }) {
   const messageId = htmlFor && (error || hint) ? `${htmlFor}-message` : undefined;
-  const control = messageId && isValidElement<{ id?: string; "aria-describedby"?: string; "aria-invalid"?: boolean }>(children) &&
-    children.props.id === htmlFor
-    ? cloneElement(children, {
-        "aria-describedby": [children.props["aria-describedby"], messageId].filter(Boolean).join(" "),
-        "aria-invalid": error ? true : children.props["aria-invalid"],
-      })
-    : children;
+  const controls = Children.map(children, (child) => {
+    if (!messageId || !isValidElement<{ id?: string; "aria-describedby"?: string; "aria-invalid"?: AriaAttributes["aria-invalid"] }>(child) || child.props.id !== htmlFor) return child;
+    const descriptions = new Set(child.props["aria-describedby"]?.match(/\S+/g));
+    descriptions.add(messageId);
+    return cloneElement(child, {
+      "aria-describedby": [...descriptions].join(" "),
+      "aria-invalid": error ? true : child.props["aria-invalid"],
+    });
+  });
   return (
     <Field className={className}>
-      {label ? <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel> : null}
+      {label && (htmlFor ? <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel> : <FieldTitle>{label}</FieldTitle>)}
       <FieldContent>
-        {control}
+        {controls}
         {error ? <FieldError id={messageId}>{error}</FieldError> : hint ? <FieldDescription id={messageId}>{hint}</FieldDescription> : null}
       </FieldContent>
     </Field>

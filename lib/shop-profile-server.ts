@@ -1,7 +1,8 @@
 import prisma from "@/lib/prisma";
+import { cache } from "react";
 import { EMPTY_SHOP_PROFILE, LEGACY_SHOP_PROFILE, type ShopProfile } from "@/lib/shop-profile";
 
-export async function getShopSetup(): Promise<{ profile: ShopProfile; required: boolean }> {
+export const getShopSetup = cache(async (): Promise<{ profile: ShopProfile; required: boolean }> => {
   const settings = await prisma.appSetting.findMany();
   const values = Object.fromEntries(settings.map(({ key, value }) => [key, value]));
   let required = values.setupRequired === "true" && values.setupCompleted !== "true";
@@ -21,4 +22,4 @@ export async function getShopSetup(): Promise<{ profile: ShopProfile; required: 
     logo: values.receiptLogoUrl ?? "",
     receiptWidth: [58, 76, 80].includes(Number(values.receiptWidthMm)) ? Number(values.receiptWidthMm) : 76,
   } };
-}
+});

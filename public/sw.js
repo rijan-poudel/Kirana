@@ -7,7 +7,7 @@
  *  - /api/* and everything else: untouched, so books data is never cached.
  */
 const CACHE_PREFIX = "milan-grocery-";
-const CACHE = CACHE_PREFIX + "v4";
+const CACHE = CACHE_PREFIX + "v6";
 
 // Keep recovery inside the worker: a cached Next page still needs its CSS and
 // scripts, which may never have been visited or may belong to an older build.
@@ -22,19 +22,20 @@ const OFFLINE_HTML = `<!doctype html>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
-      padding: 24px; background: #f3f4f1; color: #182019;
+      padding: 24px; background: #f1f4ed; color: #222c20;
       font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.6; }
     main { width: 100%; max-width: 440px; padding: clamp(24px, 6vw, 40px);
-      border-radius: 24px; background: #fff; box-shadow: 0 4px 20px rgb(24 32 25 / 4%); }
+      border: 1px solid #dfe7d9; border-radius: 24px; background: #fefffc;
+      box-shadow: 0 8px 28px rgb(34 44 32 / 5%); }
     .symbol { display: inline-grid; place-items: center; width: 48px; height: 48px;
-      border-radius: 50%; background: #eff8d9; color: #173b20; }
+      border-radius: 50%; background: #e8f1e0; color: #34532c; }
     h1 { margin: 20px 0 12px; font-size: 24px; line-height: 1.3; letter-spacing: -.025em; }
-    p { margin: 12px 0; color: #53604f; }
+    p { margin: 12px 0; color: #56634f; }
     a { display: inline-flex; align-items: center; justify-content: center; min-height: 48px;
-      margin-top: 12px; padding: 12px 20px; border-radius: 999px; background: #ceff40;
-      color: #182019; font-weight: 600; text-decoration: none; }
-    a:hover { background: #bff027; }
-    a:focus-visible { outline: 3px solid #173b20; outline-offset: 4px; }
+      margin-top: 12px; padding: 12px 20px; border-radius: 999px; background: #bddba5;
+      color: #294723; font-weight: 600; text-decoration: none; }
+    a:hover { background: #adcf94; }
+    a:focus-visible { outline: 3px solid #34532c; outline-offset: 4px; }
     .hint { margin-top: 24px; font-size: 14px; }
   </style>
 </head>

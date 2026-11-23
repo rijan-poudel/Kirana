@@ -13,6 +13,7 @@ const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const REGISTER_ALIAS = pathToFileURL(path.join(ROOT_DIR, "scripts", "register-alias.mjs")).href;
 
 const testSuites = [
+  { name: "Design System Consistency", file: "scripts/check-design-system.mjs", alias: false },
   { name: "Entry Form Draft Recovery", file: "scripts/test-entry-draft.ts", alias: false },
   { name: "Held Bill Draft Recovery", file: "scripts/test-held-bill-draft.ts", alias: true },
   { name: "Saved Cart Draft Recovery", file: "scripts/test-cart-draft.ts", alias: false },

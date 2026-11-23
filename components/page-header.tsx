@@ -1,15 +1,5 @@
 import type { ReactNode } from "react";
-import { InfoTip } from "@/components/ui/info-tip";
 
-/**
- * Standard Page Header (v2)
- *
- * Implements the new design language:
- * - Geometric typography (24-28px page title, 14-15px subtitle)
- * - Soft brand icon tile
- * - Rounded pill action buttons container
- * - Secondary filter / tab row slot
- */
 export function PageHeader({
   title,
   subtitle,
@@ -24,19 +14,17 @@ export function PageHeader({
   filter?: ReactNode;
 }) {
   return (
-    <header className="mb-6">
+    <header className="surface-card mb-4 px-4 py-4 sm:mb-5 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3.5">
+        <div className="flex min-w-0 flex-1 basis-[min(100%,24rem)] items-center gap-3">
           {icon && (
-            <span aria-hidden="true" className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface text-brand-ink sm:flex">
+            <span aria-hidden="true" className="hidden size-11 shrink-0 items-center justify-center rounded-control bg-brand-soft text-brand-ink sm:flex">
               {icon}
             </span>
           )}
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="font-heading text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">{title}</h1>
-              {subtitle && <InfoTip label={`About ${title}`}>{subtitle}</InfoTip>}
-            </div>
+            <h1 className="font-heading text-2xl font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">{title}</h1>
+            {subtitle && <div className="mt-1 max-w-prose text-sm leading-relaxed text-ink-muted">{subtitle}</div>}
           </div>
         </div>
         {actions && (

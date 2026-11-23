@@ -61,7 +61,7 @@ function DialogContent({
         data-expanded={expanded || undefined}
         data-dialog-controls={glance ? "double" : showCloseButton ? "single" : "none"}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-panel border border-brand/20 bg-surface p-6 text-sm text-ink shadow-[0_24px_80px_rgba(14,40,23,0.28)] outline-none duration-150 sm:max-w-md motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-panel border border-brand/20 bg-surface p-6 text-sm text-ink shadow-dialog outline-none duration-150 sm:max-w-md motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0",
           className,
           glance && "transition-none",
           glance === "workspace"

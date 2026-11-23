@@ -33,7 +33,7 @@ const ACTION_LABEL: Record<string, { en: string; ne: string; variant: "destructi
 export default async function AuditTrailSection({ logs }: { logs: { id: string; action: string; summary: string; createdAt: Date }[] }) {
   const t = tFor(await getLang());
   return (
-    <section className="card p-5">
+    <section className="surface-card p-5">
       <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
         <ScrollText size={18} /> {t("Books change trail", "खाता परिवर्तनको इतिहास")}
       </h2>

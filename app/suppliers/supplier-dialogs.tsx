@@ -534,7 +534,7 @@ export function SupplierDetailDialog({ supplier, onClose, run }: { supplier: Sup
               type="button"
               variant="ghost"
               onClick={() => setConfirmDelete(true)}
-              className="mr-auto text-muted-foreground hover:text-red-600"
+              className="mr-auto text-muted-foreground hover:text-status-danger-text"
             >
               <Trash2 /> Remove
             </Button>

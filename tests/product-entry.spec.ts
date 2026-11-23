@@ -307,11 +307,13 @@ for (const width of [320, 1440]) {
     await save.click();
     await expect(vendor).toBeFocused();
     await expect(vendor).toHaveAttribute("aria-invalid", "true");
+    await expect(vendor).toHaveAccessibleDescription("Who is the bill from? Enter the vendor name.");
     await vendor.fill("Preview purchase depot");
     await pan.fill("123");
     await save.click();
     await expect(pan).toBeFocused();
     await expect(pan).toHaveAttribute("aria-invalid", "true");
+    await expect(pan).toHaveAccessibleDescription("A PAN is 9 digits — check the number printed on the bill.");
     await pan.fill("301234567");
     await dialog.getByLabel("Taxable amount (Rs.)", { exact: true }).fill("100");
     await dialog.getByLabel("VAT (Rs.)", { exact: true }).fill("13");

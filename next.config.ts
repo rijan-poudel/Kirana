@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   // Prisma must stay external so its query engine binary is loaded from
   // node_modules instead of being bundled — required for reliable offline runs.
   serverExternalPackages: ["@prisma/client"],
+  // Fully prefetched live views (stock, balances) can change on another
+  // device. Keep the in-memory navigation window short on a shared shop LAN.
+  experimental: { staleTimes: { static: 20 } },
   // Separate build outputs: `next build`/`next start` use .next-prod while
   // `next dev` uses .next-dev. Sharing one folder let a production build leave
   // stale chunks behind that made every dev page load unstyled and dead

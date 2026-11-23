@@ -221,7 +221,10 @@ export function ProductShelf({
   }
 
   return (
-    <div inert={disabled} className={cn("surface-card flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-3 p-3 sm:p-4", className)}>
+    <section aria-labelledby="counter-products-heading" inert={disabled} className={cn("surface-card flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-3 p-3 sm:p-4", className)}>
+      <h2 id="counter-products-heading" className="sr-only shrink-0 font-heading text-base font-semibold text-ink md:not-sr-only">
+        {lang === "ne" ? "सामान" : "Products"}
+      </h2>
       {/* ── SEARCH & CONTROL HEADER (Pinned) ── */}
       <div className="shrink-0 flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -275,7 +278,7 @@ export function ProductShelf({
                 className={cn(
                   "flex size-9 coarse:size-11 items-center justify-center rounded-control transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ring",
                   listening
-                    ? "bg-status-danger-text text-white animate-pulse"
+                    ? "bg-status-danger-text text-on-status animate-pulse"
                     : "text-ink-muted hover:text-brand-ink hover:bg-brand-soft"
                 )}
                 title={
@@ -584,6 +587,6 @@ export function ProductShelf({
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }

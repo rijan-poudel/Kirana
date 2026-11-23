@@ -396,8 +396,6 @@ export default function BillReviewDialog({
             <Input
               ref={vendorInputRef}
               id="bill-vendor"
-              aria-invalid={errorField === "bill-vendor"}
-              aria-describedby={errorField === "bill-vendor" ? "bill-vendor-message" : undefined}
               value={form.vendorName}
               onChange={(e) => set("vendorName", e.target.value)}
               list="vendor-name-options"

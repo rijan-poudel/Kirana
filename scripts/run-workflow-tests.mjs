@@ -17,7 +17,7 @@ const groups = [
   { name: "Daily billing, stock, settings and offline recovery", files: ["entry-draft-recovery", "held-bill-recovery", "held-bill-toolbar", "cart-recovery", "wholesale-workflow", "wholesale-operations", "smoke", "workflow-accessibility", "counter-usability", "daily-flow-refinement", "stock-floating-controls", "clean-counter", "bill-row-alignment", "sales-polish", "mobile-navigation", "scanner-consistency", "design-consistency", "product-entry", "product-inline-errors", "bulk-entry-layout", "profile-popup", "backup-usability", "offline"] },
   // Layout checks need stocked products; stock-count and sales workflows above
   // deliberately change the shared catalog, including selling products out.
-  { name: "Screen and bill layout with fresh stock", files: ["color-navigation", "khata-filter-clarity", "screen-search-usability", "dialog-reachability", "mouse-friendly-filters", "report-interactions", "report-readability", "table-wheel-recovery", "ui-stability"] },
+  { name: "Screen and bill layout with fresh stock", files: ["color-navigation", "counter-navigation-warmup", "khata-filter-clarity", "screen-search-usability", "dialog-reachability", "mouse-friendly-filters", "report-interactions", "report-readability", "table-wheel-recovery", "ui-stability"] },
   { name: "List search recovery", files: ["list-recovery"] },
   { name: "Checkout simplicity", files: ["checkout-simplicity", "checkout-confirmation-balance", "optional-form-details"] },
   { name: "Checkout discount recovery", files: ["checkout-discount-recovery"] },

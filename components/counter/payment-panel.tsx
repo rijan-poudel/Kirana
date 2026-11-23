@@ -128,7 +128,7 @@ export function PaymentPanel({
     const panel = paymentViewportRef.current;
     if (!isOpen || !panel || pendingCheckout) return;
     const viewport = window.visualViewport;
-    const header = document.querySelector("header.sticky");
+    const header = document.getElementById("shop-header");
     function update() {
       if (!panel || window.innerWidth >= 768) return;
       const offset = viewport?.offsetTop ?? 0;
@@ -761,19 +761,19 @@ export function PaymentPanel({
             {/* Payment Method Switch: Cash / QR / Udharo / Split */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-bold text-ink-muted uppercase">
-                {lang === "ne" ? "भुक्तानी विधि" : "Payment Method"}
-              </label>
+                <span id={`${paymentId}-method-label`} className="text-xs font-bold text-ink-muted uppercase">
+                  {t("Payment Method", "भुक्तानी विधि")}
+                </span>
                 <InfoTip label={t("About payment methods", "भुक्तानी विधिबारे जानकारी")}>
-              <p id={`${paymentId}-method-help`} className="text-sm leading-relaxed text-ink-muted">
-                {paymentMethod === "CASH" ? t("Enter the cash received. Any change or unpaid balance is shown below.", "प्राप्त नगद लेख्नुहोस्। फिर्ता वा तिर्न बाँकी रकम तल देखिन्छ।")
-                  : paymentMethod === "QR" ? t("Check the payment in your banking app, then confirm it below.", "बैंकिङ एपमा भुक्तानी जाँचेर तल पुष्टि गर्नुहोस्।")
-                  : paymentMethod === "UDHARO" ? t("Choose a customer to record this bill in their khata.", "यो बिल खातामा राख्न ग्राहक छान्नुहोस्।")
-                  : t("Divide the total between methods. The amounts must add up to the bill.", "जम्मा रकम विभिन्न विधिमा बाँड्नुहोस्। बाँडिएको रकम बिलसँग मिल्नुपर्छ।")}
-              </p>
+                  <p className="text-sm leading-relaxed text-ink-muted">
+                    {paymentMethod === "CASH" ? t("Enter the cash received. Any change or unpaid balance is shown below.", "प्राप्त नगद लेख्नुहोस्। फिर्ता वा तिर्न बाँकी रकम तल देखिन्छ।")
+                      : paymentMethod === "QR" ? t("Check the payment in your banking app, then confirm it below.", "बैंकिङ एपमा भुक्तानी जाँचेर तल पुष्टि गर्नुहोस्।")
+                      : paymentMethod === "UDHARO" ? t("Choose a customer to record this bill in their khata.", "यो बिल खातामा राख्न ग्राहक छान्नुहोस्।")
+                      : t("Divide the total between methods. The amounts must add up to the bill.", "जम्मा रकम विभिन्न विधिमा बाँड्नुहोस्। बाँडिएको रकम बिलसँग मिल्नुपर्छ।")}
+                  </p>
                 </InfoTip>
               </div>
-              <Segmented aria-label="Payment Method" className="grid w-full grid-cols-2 sm:flex">
+              <Segmented aria-labelledby={`${paymentId}-method-label`} className="grid w-full grid-cols-2 sm:flex">
                 <SegmentedItem
                   checked={paymentMethod === "CASH"}
                   onClick={() => setPaymentMethod("CASH")}
@@ -916,7 +916,7 @@ export function PaymentPanel({
                 <span className="ml-1.5 font-normal normal-case">{paymentMethod === "UDHARO" || (paymentMethod === "CASH" && udharoAdded > 0) || (paymentMethod === "SPLIT" && splitCredit > 0) ? t("Required", "अनिवार्य") : t("Optional", "वैकल्पिक")}</span>
               </label>
               <CustomerPicker
-                inputId="payment-customer-input"
+                id="payment-customer-input"
                 customers={customers}
                 selectedId={selectedCustomerId}
                 onCustomerCreated={onCustomerCreated}

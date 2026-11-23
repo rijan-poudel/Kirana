@@ -83,7 +83,7 @@ export default function SecurityCard({ pinSet }: { pinSet: boolean }) {
   }
 
   return (
-    <section className="card mt-6 p-5">
+    <section className="surface-card mt-6 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
           <LockKeyhole size={18} /> {t("Owner PIN", "मालिकको PIN")}

@@ -4,8 +4,8 @@
   "description": "Offline billing, khata, inventory and delivery for Milan Grocery.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F3F4F1",
-  "theme_color": "#F3F4F1",
+  "background_color": "#F1F4ED",
+  "theme_color": "#F1F4ED",
   "icons": [
     {
       "src": "/icon.svg",

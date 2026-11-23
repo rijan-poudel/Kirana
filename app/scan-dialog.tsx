@@ -504,10 +504,10 @@ export default function ScanDialog({
       {camOn && status === "scanning" && (
         <>
           {/* Aim hint — the whole frame decodes; the band is just a guide. */}
-          <div className="pointer-events-none absolute inset-x-6 top-1/2 h-24 -translate-y-1/2 rounded-lg border border-white/50" />
+          <div className="pointer-events-none absolute inset-x-6 top-1/2 h-24 -translate-y-1/2 rounded-lg border border-camera-ink/50" />
           {!inline && !frameCode && (
             <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center">
-              <span className="rounded-full bg-black/55 px-3 py-1 text-xs font-semibold text-white/90 backdrop-blur-sm">
+              <span className="rounded-full bg-camera/55 px-3 py-1 text-xs font-semibold text-camera-ink/90 backdrop-blur-sm">
                 {t("Point the camera at any barcode", "बारकोडतर्फ क्यामेरा देखाउनुहोस्")}
               </span>
             </div>
@@ -525,8 +525,8 @@ export default function ScanDialog({
             </Button>
           )}
           {/* Live "what's in frame" strip — proves the scanner is looking. */}
-          {frameCode && <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-1.5 bg-black/55 px-3 py-1.5 text-xs text-white/90 backdrop-blur-sm">
-            <span className={cn("size-2 shrink-0 rounded-full", frameCode ? "animate-pulse bg-accent" : "bg-white/50")} />
+          {frameCode && <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-1.5 bg-camera/55 px-3 py-1.5 text-xs text-camera-ink/90 backdrop-blur-sm">
+            <span className={cn("size-2 shrink-0 rounded-full", frameCode ? "animate-pulse bg-accent" : "bg-camera-ink/50")} />
             <span className="font-semibold">{frameCode ? t("Reading", "पढ्दै") : t("Scanning", "स्क्यान हुँदै")}</span>
             {frameCode && (
               <span className="min-w-0 flex-1 truncate font-mono tabular-nums">{labelForCode?.(frameCode) ?? frameCode}</span>
@@ -536,7 +536,7 @@ export default function ScanDialog({
           {/* Just-added confirmation banner. */}
           <div
             className={cn(
-              "absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-brand/95 px-3 py-1.5 text-sm font-semibold text-white transition-opacity",
+              "absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-brand/95 px-3 py-1.5 text-sm font-semibold text-brand-foreground transition-opacity",
               justAdded ? "opacity-100" : "opacity-0",
             )}
           >
@@ -612,7 +612,7 @@ export default function ScanDialog({
   if (!open) return null;
 
   return (
-    <div ref={stationRef} role="dialog" aria-label="Barcode scanner" data-minimized={minimized} className="scanner-station fixed z-50 overflow-hidden border border-border bg-surface text-ink shadow-[0_12px_48px_rgb(24_32_25/18%)]">
+    <div ref={stationRef} role="dialog" aria-label="Barcode scanner" data-minimized={minimized} className="scanner-station fixed z-50 overflow-hidden border border-border bg-surface text-ink shadow-float">
       {minimized && <button type="button" aria-label="Expand scanner" title="Open scanner · Ctrl+Shift+B" onClick={() => toggleMinimized(false)} className="absolute bottom-0 right-0 z-10 grid size-12 place-items-center rounded-full bg-brand text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ScanBarcode className="size-6" aria-hidden="true" />{camOn && status === "scanning" && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full border-2 border-brand bg-accent" />}</button>}
       <div data-scanner-body aria-hidden={minimized || undefined} inert={minimized} className="flex flex-col overflow-y-auto overscroll-contain">
         <div className="flex shrink-0 items-center justify-between gap-2 px-4 py-3">

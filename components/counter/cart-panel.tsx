@@ -322,9 +322,9 @@ export function CartPanel({
           <div className="flex min-w-0 items-center gap-2">
             <div>
               <div className="flex flex-col gap-1">
-                <span className="font-heading text-base font-semibold text-ink">
+                <h2 className="font-heading text-base font-semibold text-ink">
                   {lang === "ne" ? "चालु बिल" : "Current bill"}
-                </span>
+                </h2>
                 {previewBillNo && (
                   <span className="text-xs font-mono tracking-wider text-ink-muted">
                     #{previewBillNo}
@@ -370,7 +370,7 @@ export function CartPanel({
 
       </div>
       <div className="shrink-0 border-b border-border bg-surface px-4 py-3">
-        <CustomerPicker inputId="pos-customer-input" allowClear
+        <CustomerPicker id="pos-customer-input" allowClear
           onEscape={() => document.getElementById("pos-search-input")?.focus({ preventScroll: true })} customers={customers} selectedId={pinnedCustomerId}
           label={lang === "ne" ? "ग्राहकको नाम लेख्नुहोस्" : "Type customer name"}
           onSelect={onCustomerChange} onCustomerCreated={onCustomerCreated} />
@@ -598,16 +598,16 @@ export function CartPanel({
         {cart.length === 0 && (
           <div className="flex h-full min-h-64 flex-col items-center justify-center gap-5 px-5 py-10 text-center">
             <div aria-hidden="true" className="grid size-28 place-items-center rounded-3xl bg-brand-soft">
-              <div className="grid h-20 w-16 place-items-center rounded-xl border border-brand/15 bg-white shadow-[0_8px_20px_rgba(23,59,32,0.12)]"><Receipt className="size-10 text-brand" strokeWidth={1.4} /></div>
+              <div className="grid h-20 w-16 place-items-center rounded-xl border border-brand/15 bg-surface-elevated shadow-panel"><Receipt className="size-10 text-brand" strokeWidth={1.4} /></div>
             </div>
             <p className="font-heading text-lg font-semibold text-brand">{lang === "ne" ? "बिल खाली छ" : "The bill is empty"}</p>
-            <button type="button" onClick={onStartShopping ?? (() => document.getElementById("pos-search-input")?.focus())} className="min-h-11 rounded-control bg-brand px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{lang === "ne" ? "पहिलो सामान छान्नुहोस्" : "Add first item"}</button>
+            <Button type="button" size="lg" onClick={onStartShopping ?? (() => document.getElementById("pos-search-input")?.focus())}>{lang === "ne" ? "पहिलो सामान छान्नुहोस्" : "Add first item"}</Button>
           </div>
         )}
       </div>
 
       {/* ── 3. CART SUMMARY & CHECKOUT FOOTER (Pinned at Bottom) ── */}
-      <div ref={footerRef} data-cart-footer className="shrink-0 border-t border-border/70 p-3 sm:p-3.5 bg-surface space-y-2.5">
+      <div ref={footerRef} data-cart-footer className="shrink-0 space-y-2.5 border-t border-border bg-surface-muted p-3 sm:p-3.5">
         {/* Quick Discount & Rounding Bar */}
         {cart.length > 0 && onUpdateDiscount && (
           <Popover open={discountOpen} onOpenChange={setDiscountOpen}>
@@ -710,7 +710,7 @@ export function CartPanel({
                       onClick={() => setDiscountTypeLocal("flat")}
                       className={cn(
                         "rounded-control px-1.5 py-0.5 text-xs font-bold cursor-pointer transition-colors",
-                        discountTypeLocal === "flat" ? "bg-brand text-brand-foreground" : "text-ink-muted"
+                        discountTypeLocal === "flat" ? "selected-pill" : "text-ink-muted"
                       )}
                     >
                       रु.
@@ -720,7 +720,7 @@ export function CartPanel({
                       onClick={() => setDiscountTypeLocal("percent")}
                       className={cn(
                         "rounded-control px-1.5 py-0.5 text-xs font-bold cursor-pointer transition-colors",
-                        discountTypeLocal === "percent" ? "bg-brand text-brand-foreground" : "text-ink-muted"
+                        discountTypeLocal === "percent" ? "selected-pill" : "text-ink-muted"
                       )}
                     >
                       %
@@ -772,15 +772,16 @@ export function CartPanel({
         {/* Primary Checkout CTA Button */}
         <Button
           size="lg"
+          variant="accent"
           disabled={cart.length === 0 || !pricingReady}
           onClick={onOpenCheckout}
           aria-label={lang === "ne" ? "बिल भुक्तानी गर्नुहोस्" : "Proceed to Payment"}
-          className={cn("bg-accent text-accent-foreground hover:bg-accent-hover disabled:bg-brand-soft disabled:text-brand disabled:opacity-100 h-auto min-h-12 w-full justify-between gap-3 py-3 shadow-2xs font-bold", cart.length > 0 && !pricingError && "disabled:opacity-100 disabled:cursor-wait")}
+          className={cn("h-auto min-h-12 w-full justify-between gap-3 py-3 font-bold shadow-xs ring-1 ring-inset ring-brand/15 disabled:bg-brand-soft disabled:text-brand-ink disabled:opacity-100 disabled:shadow-none", cart.length > 0 && !pricingError && "disabled:cursor-wait")}
         >
           <div className="flex min-w-0 flex-1 items-center gap-2">
 
             <span className="min-w-0 text-left whitespace-normal leading-snug">{lang === "ne" ? "भुक्तानी" : "Pay"}</span>
-            <span className="hidden [@media(min-width:640px)_and_(pointer:fine)]:inline rounded-full bg-black/15 px-1.5 py-0.5 text-xs font-mono font-semibold">
+            <span className="hidden [@media(min-width:640px)_and_(pointer:fine)]:inline rounded-full bg-accent-foreground/10 px-1.5 py-0.5 text-xs font-mono font-semibold">
               F2
             </span>
           </div>

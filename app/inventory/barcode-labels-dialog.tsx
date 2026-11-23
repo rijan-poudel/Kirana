@@ -176,11 +176,11 @@ export function BarcodeLabelsDialog({
 
           {/* Preset format selector & quick actions */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-y border-border py-2.5">
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="text-xs font-bold text-ink-muted uppercase">
                 {lang === "ne" ? "साइज:" : "Label Size:"}
               </span>
-              <Segmented>
+              <Segmented aria-label={lang === "ne" ? "साइज" : "Label Size"}>
                 <SegmentedItem checked={preset === "50x25"} onClick={() => setPreset("50x25")}>
                   50 × 25 mm (Shelf)
                 </SegmentedItem>
@@ -344,7 +344,7 @@ export function BarcodeLabelsDialog({
       {/* ── PORTALLED PRINT SHEET FOR PHYSICAL PRINTER ── */}
       {printing &&
         createPortal(
-          <div id="print-sheet" className="font-sans text-black">
+          <div id="print-sheet" className="font-sans text-paper-ink">
             <style dangerouslySetInnerHTML={{ __html: PRINT_LABEL_STYLES }} />
             <div className={cn("labels-container", `preset-${preset}`)}>
               {itemsToPrint.map(({ product, count }) =>
@@ -392,7 +392,7 @@ function SingleLabelPreview({
   const code = product.barcode!;
 
   return (
-    <div className="border border-border shadow-xs rounded-xl p-2.5 bg-surface text-black font-sans select-none">
+    <div className="border border-border shadow-xs rounded-xl p-2.5 bg-paper text-paper-ink font-sans select-none">
       <div className="flex justify-between items-center text-[10px] text-ink-muted border-b border-border/40 pb-1">
         <span className="font-bold text-ink uppercase tracking-wider">{shop.name}</span>
         <span>{shop.address}</span>
@@ -425,7 +425,7 @@ const PRINT_LABEL_STYLES = `
     body.print-sheet {
       margin: 0 !important;
       padding: 0 !important;
-      background: white !important;
+      background: var(--paper) !important;
     }
 
     .labels-container.preset-50x25 {
@@ -470,7 +470,7 @@ const PRINT_LABEL_STYLES = `
     }
 
     .preset-a4 .label-card {
-      border: 1px dashed #ccc;
+      border: 1px dashed color-mix(in srgb, var(--paper-ink) 20%, var(--paper));
       padding: 2mm;
       height: 28mm;
       display: flex;
@@ -485,7 +485,7 @@ const PRINT_LABEL_STYLES = `
       align-items: center;
       font-size: 7pt;
       font-weight: bold;
-      border-bottom: 0.5pt solid #333;
+      border-bottom: 0.5pt solid color-mix(in srgb, var(--paper-ink) 80%, var(--paper));
       padding-bottom: 0.5mm;
     }
 
@@ -514,13 +514,13 @@ const PRINT_LABEL_STYLES = `
       display: flex;
       justify-content: space-between;
       align-items: baseline;
-      border-top: 0.5pt solid #333;
+      border-top: 0.5pt solid color-mix(in srgb, var(--paper-ink) 80%, var(--paper));
       padding-top: 0.5mm;
     }
 
     .unit-info {
       font-size: 6.5pt;
-      color: #444;
+      color: color-mix(in srgb, var(--paper-ink) 73%, var(--paper));
     }
 
     .price-tag {

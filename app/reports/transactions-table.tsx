@@ -550,7 +550,7 @@ export default function TransactionsTable({
           </DialogHeader>
           {printTarget && receiptData && (
             <>
-              <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-border bg-white p-3 shadow-inner">
+              <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-border bg-paper p-3 shadow-inner">
                 {/* Screen preview; the print copy goes through ReceiptPrintPortal so
                     long receipts paginate instead of being cut off. */}
                 <div>

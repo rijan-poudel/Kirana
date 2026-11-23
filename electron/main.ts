@@ -87,7 +87,7 @@ async function waitForServer(url: string, timeoutMs = 30_000): Promise<void> {
       const ready = await new Promise<boolean>((resolve) => {
         const request = http.get(url, { signal: AbortSignal.timeout(Math.max(1, Math.min(2_000, deadline - Date.now()))) }, (response) => {
           response.resume();
-          resolve([200, 307, 308].includes(response.statusCode ?? 0));
+          resolve(response.statusCode === 204);
         });
         request.once("error", () => resolve(false));
       });
@@ -262,7 +262,7 @@ async function startDesktopApp(): Promise<void> {
   // 5. Wait for server readiness
   const serverUrl = `http://127.0.0.1:${serverPort}`;
   try {
-    await waitForServer(`${serverUrl}/api/alerts`, 30000);
+    await waitForServer(`${serverUrl}/api/health`, 30000);
   } catch (err) {
     traceDesktop(String(err));
     dialog.showErrorBox("Startup Error", `Failed to connect to internal POS server within 30 seconds at ${serverUrl}`);
@@ -285,10 +285,10 @@ function openShopWindow() {
     minHeight: 640,
     ...(process.platform === "win32" ? {
       titleBarStyle: "hidden" as const,
-      titleBarOverlay: { color: "#111827", symbolColor: "#ffffff", height: 28 },
+      titleBarOverlay: { color: "#F1F4ED", symbolColor: "#222C20", height: 28 },
     } : {}),
     title: "Kirana POS — Milan Grocery",
-    backgroundColor: "#111827",
+    backgroundColor: "#F1F4ED",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,

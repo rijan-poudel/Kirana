@@ -7,6 +7,7 @@ for (const width of [320, 838, 1366]) {
     const nav = page.getByRole('navigation', { name: 'Shop navigation', exact: true });
     const highlight = nav.locator('[data-nav-highlight]');
     await expect(highlight).toBeVisible();
+    expect(await nav.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('linear-gradient');
     expect(parseFloat(await highlight.evaluate(el => getComputedStyle(el).borderRadius))).toBeGreaterThanOrEqual(22);
     const header = (await nav.boundingBox())!;
     for (const name of ['Khata', 'Stock', 'Sales']) {
@@ -17,18 +18,18 @@ for (const width of [320, 838, 1366]) {
         const [a, h] = await Promise.all([active.boundingBox(), highlight.boundingBox()]);
         return a && h ? Math.abs(a.x - h.x) + Math.abs(a.width - h.width) : 999;
       }).toBeLessThan(1);
-      expect(await active.evaluate(el => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
+      await expect.poll(() => active.evaluate(el => getComputedStyle(el).color)).toBe('rgb(41, 71, 35)');
       expect((await nav.boundingBox())!.y).toBe(header.y);
     }
     const inactive = nav.getByRole('link', { name: 'Khata', exact: true });
     await inactive.hover();
-    await expect.poll(() => inactive.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(232, 239, 232)');
+    await expect.poll(() => inactive.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(232, 241, 224)');
     await nav.getByRole('button', { name: 'Workflows', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Review sales', exact: true }).click();
     await expect(nav.getByRole('button', { name: 'Workflows', exact: true })).toHaveAttribute('data-shop-nav-active', 'true');
-    expect(await highlight.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(23, 59, 32)');
+    expect(await highlight.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(189, 219, 165)');
     expect(await page.locator('html').evaluate(el => getComputedStyle(el).scrollbarWidth)).toBe('none');
-    expect(await page.locator('body').evaluate(el => getComputedStyle(el, '::selection').backgroundColor)).toBe('rgb(232, 239, 232)');
+    expect(await page.locator('body').evaluate(el => getComputedStyle(el, '::selection').backgroundColor)).toBe('rgb(232, 241, 224)');
     // A short report can fit entirely on desktop Linux. Exercise native wheel
     // scrolling in an overflowing viewport, rather than assuming it overflows.
     await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeVisible();

@@ -7,6 +7,16 @@ for (const width of [320, 838, 1366]) {
     await page.getByRole('button', { name: 'Add one Dozen of Eggs', exact: true }).click();
     if (width < 768) await page.getByRole('button', { name: /^Current Bill/ }).click();
     await page.getByRole('button', { name: 'Proceed to Payment', exact: true }).click();
+    const paymentMethods = page.getByRole('radiogroup', { name: 'Payment Method', exact: true });
+    const cashMethod = paymentMethods.getByRole('radio', { name: 'Cash', exact: true });
+    const splitMethod = paymentMethods.getByRole('radio', { name: 'Split', exact: true });
+    await cashMethod.focus();
+    await cashMethod.press('End');
+    await expect(splitMethod).toBeFocused();
+    await expect(splitMethod).toBeChecked();
+    await splitMethod.press('Home');
+    await expect(cashMethod).toBeFocused();
+    await expect(cashMethod).toBeChecked();
     await expect(page.getByRole('textbox', { name: 'Cash received', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Clear cash amount', exact: true })).toBeHidden();
     await expect(page.getByRole('combobox', { name: 'Pick a customer', exact: true })).toBeHidden();

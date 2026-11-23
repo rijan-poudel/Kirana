@@ -334,7 +334,7 @@ export default function ScanBillDialog({
               </div>
             ) : (
               <>
-                <div className="camera-preview relative overflow-hidden rounded-xl bg-black">
+                <div className="camera-preview relative overflow-hidden rounded-xl bg-camera">
                   {engine === "native" ? (
                     <video ref={setCameraRef} playsInline muted autoPlay className="aspect-[4/3] w-full object-cover" />
                   ) : (
@@ -342,7 +342,7 @@ export default function ScanBillDialog({
                   )}
 
                   {status === "starting" && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/80">
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-camera-ink/80">
                       <Loader2 className="animate-spin" />
                       <p className="text-sm">Starting camera…</p>
                     </div>
@@ -350,8 +350,8 @@ export default function ScanBillDialog({
 
                   {status === "scanning" && (
                     <>
-                      <div className="pointer-events-none absolute inset-10 rounded-lg border border-white/70" />
-                      <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/50 py-1.5 text-center text-xs font-semibold text-white">
+                      <div className="pointer-events-none absolute inset-10 rounded-lg border border-camera-ink/70" />
+                      <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-camera/50 py-1.5 text-center text-xs font-semibold text-camera-ink">
                         Hold the QR steady — it captures by itself
                       </p>
                       {hasTorch && (

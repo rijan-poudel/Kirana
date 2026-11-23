@@ -51,7 +51,7 @@ export default async function SettingsPage({ searchParams }: {
     case "backups":
       await autoBackupIfNeeded();
       content = (
-        <section className="card p-5">
+        <section className="surface-card p-5">
           <h2 className="text-lg font-bold text-foreground">{t("Back up the shop’s records", "पसलको रेकर्ड ब्याकअप गर्नुहोस्")}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {t("Save a copy of the shop’s records, or restore an earlier backup.", "पसलको रेकर्डको प्रति राख्नुहोस् वा पुरानो ब्याकअप पुनर्स्थापना गर्नुहोस्।")}
