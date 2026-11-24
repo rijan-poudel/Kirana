@@ -45,12 +45,23 @@
   --color-status-danger-bg: var(--status-danger-bg);
   --color-status-danger-text: var(--status-danger-text);
   --color-status-danger-border: var(--status-danger-border);
+  --color-status-danger-hover: var(--status-danger-hover);
   --color-status-info-bg: var(--status-info-bg);
   --color-status-info-text: var(--status-info-text);
   --color-status-info-border: var(--status-info-border);
   --color-status-wholesale-bg: var(--status-wholesale-bg);
   --color-status-wholesale-text: var(--status-wholesale-text);
   --color-status-wholesale-border: var(--status-wholesale-border);
+  --color-on-status: var(--on-status);
+
+  /* Print and camera surfaces keep their own neutral contrast. */
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
+  --color-camera: var(--camera);
+  --color-camera-ink: var(--camera-ink);
+  --shadow-panel: var(--panel-shadow);
+  --shadow-float: var(--float-shadow);
+  --shadow-dialog: var(--dialog-shadow);
 
   /* Semantic status aliases for universal compatibility */
   --color-danger: var(--status-danger-text);
@@ -104,27 +115,27 @@
   color-scheme: light;
 
   /* Surfaces & canvas */
-  --canvas: #F3F4F1;
+  --canvas: #FAF9F5;
   --surface: #FFFFFF;
-  --surface-muted: #F5F6F2;
+  --surface-muted: #F4F2EC;
   --surface-elevated: #FFFFFF;
-  --border: #E0E4DC;
-  --control-border: #899083;
-  --border-subtle: #E9ECE6;
+  --border: #E7E4DB;
+  --control-border: #7C786D;
+  --border-subtle: #F0EEE7;
 
   /* Typography */
-  --ink: #182019;
-  --ink-muted: #586353;
+  --ink: #221F19;
+  --ink-muted: #5D594D;
 
   /* Brand primary & accent */
-  --brand: #173B20;
-  --brand-ink: #173B20;
-  --brand-hover: #102D18;
+  --brand: #396000;
+  --brand-ink: #2D4C00;
+  --brand-hover: #2D4C00;
   --brand-foreground: #FFFFFF;
-  --brand-soft: #E8EFE8;
-  --accent: #CEFF40;
-  --accent-hover: #BFF027;
-  --accent-foreground: #182019;
+  --brand-soft: #EDF2DF;
+  --accent: #BDDBA5;
+  --accent-hover: #ADCF94;
+  --accent-foreground: #294723;
 
   /* Status pastel pairs */
   --status-success-bg: #DDF3EA;
@@ -138,6 +149,7 @@
   --status-danger-bg: #FDE3E8;
   --status-danger-text: #C8213F;
   --status-danger-border: #F7BCC8;
+  --status-danger-hover: #A91734;
 
   --status-info-bg: #DCEBFB;
   --status-info-text: #1F5FA8;
@@ -146,6 +158,15 @@
   --status-wholesale-bg: #EEF2FF;
   --status-wholesale-text: #3730A3;
   --status-wholesale-border: #C7D2FE;
+  --on-status: #FFFFFF;
+
+  --paper: #FFFFFF;
+  --paper-ink: #000000;
+  --camera: #000000;
+  --camera-ink: #FFFFFF;
+  --panel-shadow: 0 2px 5px color-mix(in srgb, var(--ink) 3%, transparent), 0 8px 28px color-mix(in srgb, var(--ink) 5%, transparent);
+  --float-shadow: 0 16px 48px color-mix(in srgb, var(--ink) 17%, transparent);
+  --dialog-shadow: 0 24px 80px color-mix(in srgb, var(--ink) 24%, transparent);
 }
 
 @layer base {
@@ -182,7 +203,7 @@
 /* One shared inset keeps phone content and checkout clear of navigation. */
 :root {
   --mobile-nav-space: env(safe-area-inset-bottom, 0px);
-  --app-header-height: 60px;
+  --app-header-bottom: 70px;
 }
 .mobile-bottom-nav {
   height: var(--mobile-nav-space);
@@ -272,7 +293,7 @@ body:has(.counter-main) .notification-dock {
   border-color: var(--border);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 8px 28px rgb(15 27 23 / 14%);
+  box-shadow: var(--float-shadow);
   touch-action: pan-y;
 }
 .notification-dock [data-sonner-toast][data-styled="true"]:not([data-front="true"]),
@@ -338,8 +359,8 @@ body:has(.counter-main) .notification-dock {
     position: static;
     width: var(--receipt-width, 76mm);
     padding: 3mm 2mm;
-    color: black;
-    background: white;
+    color: var(--paper-ink);
+    background: var(--paper);
   }
   body.print-sheet > *:not(#print-sheet) {
     display: none !important;
@@ -351,8 +372,8 @@ body:has(.counter-main) .notification-dock {
   body.print-sheet #print-sheet {
     display: block;
     padding: 10mm;
-    color: black;
-    background: white;
+    color: var(--paper-ink);
+    background: var(--paper);
   }
 }
 
@@ -369,12 +390,11 @@ body:has(.counter-main) .notification-dock {
 }
 
 @utility surface-card {
-  @apply rounded-panel bg-surface text-ink shadow-[0_4px_20px_rgb(24_32_25/4%)];
+  @apply rounded-panel bg-surface text-ink ring-1 ring-inset ring-border shadow-panel;
 }
 
-/* Older screens use card; keep both names on the same panel system. */
-@utility card {
-  @apply rounded-panel bg-surface text-ink shadow-[0_4px_20px_rgb(24_32_25/4%)];
+@utility selected-pill {
+  @apply bg-accent text-accent-foreground;
 }
 
 @keyframes page-progress {
@@ -391,7 +411,7 @@ body:has(.counter-main) .notification-dock {
   top: 0;
   z-index: 31;
   flex: 0 0 max(28px, env(titlebar-area-height, 28px));
-  background: #111827;
+  background: var(--canvas);
   -webkit-app-region: drag;
 }
 
@@ -621,12 +641,39 @@ input[type="search"]::-webkit-search-cancel-button {
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
+.shop-shell {
+  background-image:
+    radial-gradient(ellipse 58rem 24rem at 8% 0, color-mix(in srgb, var(--accent) 9%, var(--canvas)), transparent),
+    radial-gradient(ellipse 44rem 19rem at 92% 0, var(--surface), transparent);
+}
+
+.shop-header {
+  background-color: var(--canvas);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .shop-header {
+    background-color: color-mix(in srgb, var(--canvas) 76%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(118%);
+    backdrop-filter: blur(14px) saturate(118%);
+  }
+}
+
+.shop-nav-track {
+  background: var(--surface);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-elevated) 92%, transparent), color-mix(in srgb, var(--surface) 72%, transparent));
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--surface-elevated), var(--panel-shadow);
+}
+
 .shop-nav-highlight {
   position: absolute;
   pointer-events: none;
   border-radius: 9999px;
-  background: var(--brand);
-  transition: transform 260ms cubic-bezier(.22,1,.36,1), width 260ms cubic-bezier(.22,1,.36,1), height 260ms cubic-bezier(.22,1,.36,1);
+  background-color: var(--accent);
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--surface-elevated) 37%, transparent), transparent 95%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 20%, transparent), 0 2px 5px color-mix(in srgb, var(--ink) 9%, transparent);
+  transition: transform 340ms cubic-bezier(.22,1,.36,1), width 340ms cubic-bezier(.22,1,.36,1), height 340ms cubic-bezier(.22,1,.36,1);
 }
 @media (prefers-reduced-motion: reduce) { .shop-nav-highlight { transition: none; } }
 

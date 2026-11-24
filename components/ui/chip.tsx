@@ -6,32 +6,23 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { pillControl, pillTrack, pressFeedback } from "@/lib/pill-styles";
 import { cn } from "@/lib/utils";
 
-/* ── Chip — the one filter/category pill ───────────────────────────────────
-   aria-pressed toggle used for category rails, status filters and view
-   options. Inactive chips are surface-white with the crisp border;
-   pressed chips fill with brand deep green. `tone="danger"` keeps a filter
-   legible when it means "something needs attention" (e.g. Overdue). */
+/* Filter and category toggle with a separate alert treatment for danger. */
 const chipVariants = cva(
   [pillControl, pressFeedback, "inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0"],
   {
     variants: {
       pressed: {
-        true: "bg-brand text-brand-foreground",
+        true: "",
         false:
           "bg-surface-muted text-ink-muted hover:bg-brand-soft hover:text-ink",
       },
       tone: {
         brand: "",
-        accent: "",
         danger: "",
       },
     },
     compoundVariants: [
-      {
-        tone: "accent",
-        pressed: true,
-        class: "border-transparent bg-brand text-brand-foreground",
-      },
+      { tone: "brand", pressed: true, class: "selected-pill" },
       {
         tone: "danger",
         pressed: false,
@@ -40,7 +31,7 @@ const chipVariants = cva(
       {
         tone: "danger",
         pressed: true,
-        class: "border-transparent bg-status-danger-text text-white hover:bg-red-700",
+        class: "border-transparent bg-status-danger-text text-on-status hover:bg-status-danger-hover",
       },
     ],
     defaultVariants: {
@@ -66,23 +57,24 @@ function Chip({
   );
 }
 
-/* ── Segmented — radio-group pill switch ───────────────────────────────────
-   A muted rounded-full track holding mutually-exclusive options. */
+type SegmentedProps = Omit<React.ComponentProps<"div">, "aria-label" | "aria-labelledby"> & (
+  | { "aria-label": string; "aria-labelledby"?: never }
+  | { "aria-labelledby": string; "aria-label"?: never }
+);
+
 function Segmented({
   className,
-  "aria-label": ariaLabel,
   onKeyDown,
   children,
   ...props
-}: React.ComponentProps<"div">) {
+}: SegmentedProps) {
   return (
     <div
       role="radiogroup"
-      aria-label={ariaLabel}
       data-slot="segmented"
       onKeyDown={(event) => {
         onKeyDown?.(event);
-        if (event.defaultPrevented) return;
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
         const back = event.key === "ArrowLeft" || event.key === "ArrowUp";
         if (!forward && !back && event.key !== "Home" && event.key !== "End") return;
@@ -116,6 +108,7 @@ function SegmentedItem({
 }: ButtonPrimitive.Props & { checked?: boolean }) {
   return (
     <ButtonPrimitive
+      type="button"
       data-slot="segmented-item"
       role="radio"
       aria-checked={checked ?? false}
@@ -125,7 +118,7 @@ function SegmentedItem({
         pillControl,
         pressFeedback,
         checked
-          ? "bg-brand text-brand-foreground shadow-xs"
+          ? "selected-pill shadow-xs"
           : "text-ink-muted hover:bg-brand-soft hover:text-ink",
         className,
       )}

@@ -24,7 +24,7 @@ const buttonVariants = cva(
         destructive:
           "border-status-danger-border bg-status-danger-bg text-status-danger-text hover:bg-status-danger-bg/80 focus-visible:border-status-danger-text/40 focus-visible:ring-status-danger-text/20",
         "destructive-solid":
-          "border-transparent bg-status-danger-text text-white hover:bg-red-700",
+          "border-transparent bg-status-danger-text text-on-status hover:bg-status-danger-hover",
         link:
           "border-transparent text-brand-ink underline-offset-4 hover:underline",
       },

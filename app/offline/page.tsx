@@ -10,10 +10,9 @@ export const metadata = { title: "Offline — Milan Kirana POS" };
  */
 export default function OfflinePage() {
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-canvas px-4 py-10">
-      <div className="w-full max-w-md rounded-3xl border border-border bg-surface p-8 text-center shadow-md">
-        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-warning/20 text-warning-foreground">
-          <WifiOff size={28} />
+    <div className="flex min-h-[100dvh] items-center justify-center bg-canvas px-4 py-10">      <div className="w-full max-w-md rounded-3xl border border-border bg-surface p-8 text-center shadow-md">
+        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-status-warning-bg text-status-warning-text">
+          <WifiOff size={28} aria-hidden="true" />
         </span>
         <h1 className="mt-5 text-xl font-bold text-ink">
           दुकानको कम्प्युटर जोडिएन / Can't Reach Shop PC
@@ -27,11 +26,11 @@ export default function OfflinePage() {
         </p>
         <div className="mt-6 flex justify-center">
           <a href="/" className={buttonVariants()}>
-            <RefreshCw size={15} />
+            <RefreshCw size={15} aria-hidden="true" />
             पुनः प्रयास गर्नुहोस् / Try Again
           </a>
         </div>
-        <p className="mt-5 text-xs text-ink-muted/80">
+        <p className="mt-5 text-xs text-ink-muted">
           पसलको मुख्य कम्प्युटरमा एप चलिरहेको छ कि छैन जाँच्नुहोस्।
         </p>
       </div>

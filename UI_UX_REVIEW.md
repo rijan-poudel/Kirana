@@ -425,3 +425,21 @@ The final staged interface passed npm run verify: 29 correctness suites, desktop
 - v1.1.2 passed the complete exact-version local verification. The Mac bundle built and verified, but its upgrade test opened a fresh v1.1.1 installation without completing shop onboarding; the Updates button was therefore unavailable. The candidate remained unpublished and its release run was canceled.
 - A shared upgrade-test helper now completes onboarding only when the disposable previous-version app requires it. A fresh-database browser check confirms setup completion and that an already-configured shop is not modified.
 - v1.1.3 is a fresh release candidate with the same application improvements and the corrected upgrade fixture. Existing release tags remain unchanged; publication still requires both packaged upgrade checks.
+
+### Counter semantics, labels, and result feedback — 24 November 2026
+
+- Product names are level-three headings below the Products section, removing the skipped heading level on the Sales screen.
+- Counter controls now announce their visible text: the camera action reads “Camera — scan barcode”, and quantity buttons name the product they change. Hold, clear, search, voice-search, profile, and scan-sound labels follow the selected language.
+- Search and category filters show a live result count and a Reset filters action; the count and reset target stay inside phone widths.
+- The bill total is a polite live region, so quantity and discount changes are announced without moving focus.
+- Alert summaries use singular wording for a single alert, low-stock item, over-limit customer, or overdue supplier bill.
+- Verification: TypeScript passed; the affected counter, navigation, accessibility, scanner, held-bill, and layout checks passed; Lighthouse reported 100 for accessibility, best practices, and SEO.
+
+### Complete bilingual coverage and landmark cleanup — 24 November 2026
+
+- Remaining English-only counter and stock messages now follow the language toggle: scanner controls and torch messages, bulk entry fields, bill-QR capture, supplier payment results, bill-photo cleanup, stock receive errors, report edit-bill errors, return failures, and the owner-PIN prompt.
+- Bulk entry’s row-error parser accepts both “Row” and “पंक्ति”, so invalid Nepali rows still focus and highlight correctly.
+- Singular wording fixed for photo cleanup, scanned item counts, product rows, reorder groups, sticker labels, and return lines.
+- The offline fallback gained a `main` landmark, and print-summary buttons announce their localized names.
+- Language helpers (`t`, `setLang`, context value) are now stable callbacks, so memoized translations no longer recompute on every render.
+- Verification: TypeScript passed; counter, scanner, keyboard, bulk-entry, and navigation suites passed (34/34); all routes stayed free of Axe A/AA violations and horizontal overflow at 320 px and 1366 px in both languages.
