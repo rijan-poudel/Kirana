@@ -8,6 +8,7 @@ import { useDesktopUpdate, desktopUpdateMessage } from "@/hooks/use-desktop-upda
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { useMobileKeyboard } from "@/hooks/use-mobile-keyboard";
+import { canWarmShopRoute } from "@/hooks/use-counter-route-warmup";
 import { MAIN_NAV_ITEMS, WORKFLOW_GROUPS, isNavActive } from "@/components/navigation-items";
 import { InventorySubNav } from "@/components/sub-nav";
 import { usePathname, useRouter } from "next/navigation";
@@ -53,10 +54,11 @@ import {
 const ShiftDialog = dynamic(() => import("@/components/shifts/shift-dialog").then((module) => module.ShiftDialog));
 
 const PRIMARY_NAV_ITEMS = MAIN_NAV_ITEMS.slice(0, 3);
+const navControlClass = "relative z-10 flex min-h-11 cursor-pointer select-none items-center justify-center gap-1 whitespace-nowrap rounded-full px-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:gap-2 sm:px-4";
 
 const profileActionClass = "flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm text-ink transition-colors hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring";
 
-function WorkflowMenu({ pathname }: { pathname: string }) {
+function WorkflowMenu({ pathname, warm }: { pathname: string; warm: (href: string) => void }) {
   const { t } = useLanguage();
   const active = !PRIMARY_NAV_ITEMS.some(item => isNavActive(item, pathname)) &&
     WORKFLOW_GROUPS.some((group) => group.links.some((item) => item.href === pathname));
@@ -64,9 +66,8 @@ function WorkflowMenu({ pathname }: { pathname: string }) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger data-shop-nav-active={active || undefined} className={cn(
-        "relative z-10 flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-ring",
-        "h-11 rounded-full px-1.5 text-xs sm:gap-2 sm:px-4 font-medium",
-        active ? "bg-brand text-brand-foreground" : "text-ink-muted hover:bg-brand-soft hover:text-ink"
+        navControlClass,
+        active ? "selected-pill" : "text-ink-muted hover:bg-brand-soft hover:text-ink data-popup-open:bg-brand-soft"
       )}>
         <Compass className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
         {t("Workflows", "कामहरू")}
@@ -80,7 +81,7 @@ function WorkflowMenu({ pathname }: { pathname: string }) {
             {group.links.filter(link => !PRIMARY_NAV_ITEMS.some(item => item.href === link.href)).map(({ href, label, labelNe, icon: Icon }) => (
               <DropdownMenuItem
                 key={href}
-                render={<Link href={href} prefetch={false} aria-current={pathname === href ? "page" : undefined} />}
+                render={<Link href={href} prefetch={false} aria-current={pathname === href ? "page" : undefined} onPointerEnter={() => warm(href)} onFocus={() => warm(href)} />}
                 className="gap-2 px-2 py-2.5"
               >
                 <Icon aria-hidden="true" />
@@ -95,29 +96,37 @@ function WorkflowMenu({ pathname }: { pathname: string }) {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const headerRef = useRef<HTMLElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
   const [highlight, setHighlight] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
 
   useMobileKeyboard();
   const shop = useShopProfile();
   const pathname = usePathname();
+  const { lang, setLang, t } = useLanguage();
   useLayoutEffect(() => {
     const nav = navigationRef.current;
     if (!nav) return;
     const measure = () => {
       const active = nav.querySelector<HTMLElement>('[aria-current="page"], [data-shop-nav-active="true"]');
       if (!active) { setHighlight(null); return; }
-      setHighlight({ x: active.offsetLeft, y: active.offsetTop, width: active.offsetWidth, height: active.offsetHeight });
+      const item = active.getBoundingClientRect();
+      const track = nav.getBoundingClientRect();
+      const next = { x: item.left - track.left - nav.clientLeft, y: item.top - track.top - nav.clientTop, width: item.width, height: item.height };
+      setHighlight((current) => current?.x === next.x && current.y === next.y &&
+        current.width === next.width && current.height === next.height ? current : next);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(nav);
-    for (const item of nav.children) observer.observe(item);
+    nav.querySelectorAll("a, button").forEach((item) => observer.observe(item));
     return () => observer.disconnect();
-  }, [pathname]);
+  }, [pathname, lang]);
 
   const router = useRouter();
-  const { lang, setLang, t } = useLanguage();
+  function warmOnIntent(href: string) {
+    if (href !== pathname && navigator.onLine && canWarmShopRoute(href)) router.prefetch(href);
+  }
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const desktopUpdate = useDesktopUpdate(true);
@@ -225,11 +234,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         // best effort
       }
     }
-    loadAlerts();
+    const firstCheck = window.setTimeout(loadAlerts, pathname === "/" ? 900 : 0);
     const interval = setInterval(loadAlerts, 60000);
     document.addEventListener("visibilitychange", loadAlerts);
     return () => {
       controller.abort();
+      window.clearTimeout(firstCheck);
       clearInterval(interval);
       document.removeEventListener("visibilitychange", loadAlerts);
     };
@@ -241,11 +251,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setWindowsCaption(Boolean((window as Window & { kiranaDesktop?: KiranaDesktopAPI }).kiranaDesktop?.hasWindowsCaption));
   }, []);
 
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const shell = header?.parentElement;
+    if (!header || !shell) return;
+
+    const positionOverlays = () => {
+      const top = parseFloat(getComputedStyle(header).top) || 0;
+      const bottom = top + header.getBoundingClientRect().height;
+      shell.style.setProperty("--app-header-bottom", `${bottom}px`);
+    };
+
+    positionOverlays();
+    const observer = new ResizeObserver(positionOverlays);
+    observer.observe(header);
+    window.addEventListener("resize", positionOverlays);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", positionOverlays);
+      shell.style.removeProperty("--app-header-bottom");
+    };
+  }, [windowsCaption]);
+
   return (
     <div
       data-windows-caption={windowsCaption || undefined}
       className={cn(
-        "flex flex-col bg-canvas text-ink antialiased w-full max-w-full overflow-x-clip pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]",
+        "shop-shell flex flex-col bg-canvas text-ink antialiased w-full max-w-full overflow-x-clip pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]",
         isCounter
           ? "min-h-screen md:h-[100dvh] md:max-h-[100dvh] md:overflow-hidden"
           : "min-h-screen"
@@ -257,18 +289,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         {t("Skip to main content", "मुख्य सामग्रीमा जानुहोस्")}
       </a>
-      <header className="sticky top-0 z-30 w-full shrink-0 border-0 bg-canvas/95 pt-[env(safe-area-inset-top)]">
+      <header ref={headerRef} id="shop-header" className="shop-header sticky top-0 z-30 w-full shrink-0 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex w-full max-w-[1520px] min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 sm:px-6 lg:px-8">
           {/* Shop identity */}
           <div className="flex min-w-0 items-center gap-2.5">
             <Link
               href="/"
-              prefetch={true}
+              prefetch={false}
+              onPointerEnter={() => warmOnIntent("/")}
+              onFocus={() => warmOnIntent("/")}
               className="group relative flex h-11 w-11 sm:h-10.5 sm:w-10.5 shrink-0 items-center justify-center rounded-xl bg-brand text-brand-foreground transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               title={shop.name}
               aria-label={`${shop.name} Home`}
             >
-              {shop.logo ? <img src={shop.logo} alt="" className="size-9 rounded-xl bg-white object-contain" /> : <Store className="h-5 w-5 " />}
+              {shop.logo ? <img src={shop.logo} alt="" className="size-9 rounded-xl bg-surface-elevated object-contain" /> : <Store className="h-5 w-5 " />}
             </Link>
             <div className="flex flex-col min-w-0 max-w-32 sm:max-w-48 lg:hidden xl:flex">
               <span className="font-heading text-sm font-bold tracking-tight text-ink leading-tight truncate">
@@ -277,43 +311,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-            {/* Top navigation at every screen size */}
-            <nav ref={navigationRef} data-nav-highlight-ready={highlight ? "true" : undefined} aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="relative order-3 flex w-full shrink-0 items-center justify-between gap-0.5 sm:order-2 sm:ml-auto sm:w-auto">
-              {highlight && <span aria-hidden="true" data-nav-highlight className="shop-nav-highlight left-0 top-0" style={{ transform: `translate(${highlight.x}px, ${highlight.y}px)`, width: highlight.width, height: highlight.height }} />}
-              {PRIMARY_NAV_ITEMS.map((item) => {
-                const active = isNavActive(item, pathname);
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    prefetch={item.href === "/" || item.href === "/khata" ? true : undefined}
-                    aria-current={active ? "page" : undefined}
+          {/* Top navigation at every screen size */}
+          <nav ref={navigationRef} data-nav-highlight-ready={highlight ? "true" : undefined} aria-label={t("Shop navigation", "पसलको नेभिगेसन")} className="shop-nav-track relative isolate order-3 grid w-full grid-cols-[repeat(3,minmax(0,1fr))_auto] items-center gap-0.5 rounded-full p-1 sm:order-2 sm:ml-auto sm:flex sm:w-auto">
+            {highlight && <span aria-hidden="true" data-nav-highlight className="shop-nav-highlight left-0 top-0" style={{ transform: `translate(${highlight.x}px, ${highlight.y}px)`, width: highlight.width, height: highlight.height }} />}
+            {PRIMARY_NAV_ITEMS.map((item) => {
+              const active = isNavActive(item, pathname);
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  prefetch={false}
+                  onPointerEnter={() => warmOnIntent(item.href)}
+                  onFocus={() => warmOnIntent(item.href)}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    navControlClass,
+                    active
+                      ? "selected-pill"
+                      : "text-ink-muted hover:bg-brand-soft hover:text-ink"
+                  )}
+                >
+                  <Icon aria-hidden="true" className="size-4 shrink-0" />
+                  {/* Devanagari reads smaller than Latin at equal px — bump it
+                      so both languages sit at the same optical size, and keep
+                      pills nowrap so switching never reflows the bar. */}
+                  <span
                     className={cn(
-                      "group relative z-10 flex items-center gap-1 transition-colors duration-100 ease-out shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring select-none cursor-pointer",
-                      "min-h-11 rounded-full px-1.5 sm:gap-2 sm:px-4 text-xs font-medium",
-                      active
-                        ? "bg-brand text-brand-foreground"
-                        : "text-ink-muted hover:bg-brand-soft hover:text-ink"
+                      "whitespace-nowrap",
+                      lang === "ne" ? "text-[14px] xl:text-[15px] leading-none" : "leading-none"
                     )}
                   >
-                    <Icon aria-hidden="true" className="size-4 shrink-0" />
-                    {/* Devanagari reads smaller than Latin at equal px — bump it
-                        so both languages sit at the same optical size, and keep
-                        pills nowrap so switching never reflows the bar. */}
-                    <span
-                      className={cn(
-                        "whitespace-nowrap",
-                        lang === "ne" ? "text-[14px] xl:text-[15px] leading-none" : "leading-none"
-                      )}
-                    >
-                      {lang === "ne" ? item.subLabel : item.label}
-                    </span>
-                  </Link>
-                );
-              })}
-              <WorkflowMenu pathname={pathname} />
-            </nav>
+                    {lang === "ne" ? item.subLabel : item.label}
+                  </span>
+                </Link>
+              );
+            })}
+            <WorkflowMenu pathname={pathname} warm={warmOnIntent} />
+          </nav>
 
           {/* Navigation and quick settings */}
           <div className="order-2 ml-auto flex shrink-0 items-center gap-1.5 sm:order-3 sm:ml-0 sm:gap-2">
@@ -321,11 +356,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <PopoverTrigger
                 className="relative ml-1 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-popup-open:bg-brand-soft"
                 title={t("Profile & quick settings", "प्रोफाइल तथा सेटिङ")}
-                aria-label="Profile and quick settings"
+                aria-label={t("Profile and quick settings", "प्रोफाइल तथा छिटो सेटिङ")}
               >
                 {shop.logo ? <img src={shop.logo} alt="" className="size-8 rounded-full object-contain" /> : Array.from(shop.name.trim())[0]?.toLocaleUpperCase() || <Store className="size-5" aria-hidden="true" />}
                 {(alerts.totalAlerts > 0 || updateReady) && <span className="absolute right-0 top-0 size-2.5 rounded-full bg-status-warning-text ring-2 ring-canvas">
-                  <span className="sr-only">{alerts.totalAlerts > 0 ? t(`${alerts.totalAlerts} alerts`, `${alerts.totalAlerts} सूचना`) : t("Update ready", "अपडेट तयार")}</span>
+                  <span className="sr-only">{alerts.totalAlerts > 0 ? (alerts.totalAlerts === 1 ? t("1 alert", "१ सूचना") : t(`${alerts.totalAlerts} alerts`, `${alerts.totalAlerts} सूचना`)) : t("Update ready", "अपडेट तयार")}</span>
                 </span>}
               </PopoverTrigger>
 
@@ -334,7 +369,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 side="bottom"
                 sideOffset={10}
                 aria-label={t("Profile & quick settings", "प्रोफाइल तथा सेटिङ")}
-                className="w-[320px] max-w-[calc(100vw-24px)] max-h-[min(640px,var(--available-height))] overflow-y-auto overscroll-contain rounded-2xl border border-border bg-surface p-0 gap-0 shadow-lg text-ink outline-none"
+                className="w-[320px] max-w-[calc(100vw-24px)] max-h-[min(640px,var(--available-height))] overflow-y-auto overscroll-contain rounded-panel border border-border bg-surface-elevated p-0 gap-0 shadow-float text-ink outline-none"
               >
                 <div className="border-b border-border px-4 py-4">
                   <h2 className="truncate text-sm font-semibold text-ink">{shop.name}</h2>
@@ -374,7 +409,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <button
                     type="button"
                     onClick={() => setScanSound(!scanSoundOn)}
-                    aria-label="Toggle scan sound"
+                    aria-label={t("Toggle scan sound", "स्क्यानको आवाज बदल्नुहोस्")}
                     aria-pressed={scanSoundOn}
                     className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-lg text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
@@ -382,7 +417,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <span className="flex items-center gap-2">
                       <span className="text-xs text-ink-muted">{scanSoundOn ? t("On", "चालु") : t("Off", "बन्द")}</span>
                       <span aria-hidden="true" className={cn("flex h-6 w-10 items-center rounded-full p-0.5 transition-colors", scanSoundOn ? "bg-brand" : "bg-control-border")}>
-                        <span className={cn("size-5 rounded-full bg-white shadow-xs motion-safe:transition-transform", scanSoundOn && "translate-x-4")} />
+                        <span className={cn("size-5 rounded-full bg-surface-elevated shadow-xs motion-safe:transition-transform", scanSoundOn && "translate-x-4")} />
                       </span>
                     </span>
                   </button>
@@ -411,7 +446,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               <a
                                 href="/api/backup"
                                 download
-                                className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-danger text-white px-2 py-0.5 text-xs font-bold shadow-2xs"
+                                className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-status-danger-text text-on-status px-2 py-0.5 text-xs font-bold shadow-2xs"
                               >
                                 <Download className="h-3 w-3" />
                                 <span>{lang === "ne" ? "ब्याकअप डाउनलोड" : "Backup Now"}</span>
@@ -420,9 +455,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           </div>
                         </div>
                       ) : alerts.backupOverdue ? (
-                        <div className="rounded-xl border border-amber-200 bg-status-warning-bg p-2 text-status-warning-text">
+                        <div className="rounded-xl border border-status-warning-border bg-status-warning-bg p-2 text-status-warning-text">
                           <div className="flex items-start gap-2">
-                            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                            <AlertTriangle className="h-4 w-4 shrink-0 text-status-warning-text mt-0.5" />
                             <div className="flex-1 min-w-0">
                               <p className="font-bold text-xs">
                                 {lang === "ne" ? "डाटाबेस ब्याकअप आवश्यक!" : "Database Backup Overdue"}
@@ -430,7 +465,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               <a
                                 href="/api/backup"
                                 download
-                                className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-amber-600 text-white px-2 py-0.5 text-xs font-bold shadow-2xs"
+                                className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-status-warning-text text-on-status px-2 py-0.5 text-xs font-bold shadow-2xs"
                               >
                                 <Download className="h-3 w-3" />
                                 <span>{lang === "ne" ? "ब्याकअप डाउनलोड" : "Backup Now"}</span>
@@ -448,9 +483,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-brand-soft p-2 transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <Package className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                            <Package className="h-3.5 w-3.5 shrink-0 text-status-warning-text" />
                             <span className="text-xs font-medium text-ink truncate">
-                              {alerts.lowStockCount} {lang === "ne" ? "सामान कम स्टक वा सकियो" : "low stock items"}
+                              {alerts.lowStockCount} {lang === "ne" ? "सामान कम स्टक वा सकियो" : alerts.lowStockCount === 1 ? "low stock item" : "low stock items"}
                             </span>
                           </div>
                           <span className="text-xs font-semibold text-brand-ink shrink-0">
@@ -467,7 +502,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-brand-soft p-2 transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <Clock className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                            <Clock className="h-3.5 w-3.5 shrink-0 text-status-danger-text" />
                             <span className="text-xs font-medium text-ink truncate">
                               {alerts.expiringCount} {lang === "ne" ? "सामान १५ दिनमा म्याद सकिँदै" : "expiring within 15 days"}
                             </span>
@@ -486,9 +521,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           className="flex items-center justify-between rounded-xl bg-surface-muted/60 hover:bg-brand-soft p-2 transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <BookUser className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                            <BookUser className="h-3.5 w-3.5 shrink-0 text-status-info-text" />
                             <span className="text-xs font-medium text-ink truncate">
-                              {alerts.khataExceededCount} {lang === "ne" ? "ग्राहकको सीमा नाघ्यो" : "customers over limit"}
+                              {alerts.khataExceededCount} {lang === "ne" ? "ग्राहकको सीमा नाघ्यो" : alerts.khataExceededCount === 1 ? "customer over limit" : "customers over limit"}
                             </span>
                           </div>
                           <span className="text-xs font-semibold text-brand-ink shrink-0">
@@ -507,7 +542,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           <div className="flex items-center gap-2 min-w-0">
                             <Truck className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
                             <span className="text-xs font-medium text-ink truncate">
-                              {alerts.overduePayablesCount} {lang === "ne" ? "सप्लायर बाँकी रकम" : "overdue supplier bills"}
+                              {alerts.overduePayablesCount} {lang === "ne" ? "सप्लायर बाँकी रकम" : alerts.overduePayablesCount === 1 ? "overdue supplier bill" : "overdue supplier bills"}
                             </span>
                           </div>
                           <span className="text-xs font-semibold text-brand-ink shrink-0">
@@ -556,7 +591,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         id="main-content"
         tabIndex={-1}
         className={cn(
-          "app-main mx-auto min-h-0 w-full max-w-[1520px] flex-1 px-3 pt-2 sm:px-6 sm:pt-3",
+          "app-main mx-auto min-h-0 w-full max-w-[1520px] flex-1 px-3 pt-3 sm:px-6 lg:px-8",
           isCounter
             ? "counter-main flex flex-col md:overflow-hidden"
             : "standard-main"
@@ -564,7 +599,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <div
           className={cn(
-            isCounter ? "pt-0" : "pt-2 sm:pt-3",
             isCounter
               ? "pb-2 md:flex md:h-full md:min-h-0 md:flex-col md:overflow-hidden"
               : "min-h-[calc(100vh-120px)] pb-4 sm:pb-7"

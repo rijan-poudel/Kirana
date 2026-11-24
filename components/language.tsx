@@ -1,8 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { cn } from "@/lib/utils";
 
 /* ── Language ──────────────────────────────────────────────────────────────
    One language on screen at a time — English by default, Nepali on toggle.
@@ -70,7 +69,7 @@ export function LanguageProvider({ children, initialLang = "en" }: { children: R
     document.documentElement.lang = lang === "ne" ? "ne" : "en";
   }, [lang]);
 
-  const setLang = (next: Lang) => {
+  const setLang = useCallback((next: Lang) => {
     setLangState(next);
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
@@ -81,44 +80,15 @@ export function LanguageProvider({ children, initialLang = "en" }: { children: R
     // Server-rendered screens (Reports overview, headers) read the cookie —
     // refresh re-renders them in the new language in the same tap.
     router.refresh();
-  };
+  }, [router]);
 
-  const t = (en: string, ne: string) => (lang === "ne" ? ne : en);
+  const t = useCallback((en: string, ne: string) => (lang === "ne" ? ne : en), [lang]);
 
-  return <LanguageContext.Provider value={{ lang, setLang, t }}>{children}</LanguageContext.Provider>;
+  const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t]);
+
+  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
 
 export function useLanguage() {
   return useContext(LanguageContext);
-}
-
-/** The EN ⇄ ने switch. */
-export function LanguageToggle({ compact = false }: { compact?: boolean }) {
-  const { lang, setLang } = useLanguage();
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Language"
-      className={cn(
-        "inline-flex shrink-0 items-center rounded-lg border border-sidebar-border bg-sidebar-accent p-0.5",
-        compact ? "text-xs" : "text-xs",
-      )}
-    >
-      {(["en", "ne"] as const).map((option) => (
-        <button
-          key={option}
-          type="button"
-          role="radio"
-          aria-checked={lang === option}
-          onClick={() => setLang(option)}
-          className={cn(
-            "rounded-md px-2 py-0.5 font-bold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring coarse:min-h-9 coarse:px-3",
-            lang === option ? "bg-brand text-brand-foreground" : "text-ink-muted hover:text-ink",
-          )}
-        >
-          {option === "en" ? "EN" : "ने"}
-        </button>
-      ))}
-    </div>
-  );
 }

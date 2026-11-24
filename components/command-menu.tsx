@@ -24,6 +24,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
+import { canWarmShopRoute } from "@/hooks/use-counter-route-warmup";
 
 const GROUPS = [
   {
@@ -83,8 +84,8 @@ export function CommandMenu() {
       open={open}
       onOpenChange={setOpen}
       label={t("Jump to a screen", "स्क्रिनमा जानुहोस्")}
-      contentClassName="fixed inset-x-0 top-[10vh] z-[60] mx-auto flex w-[calc(100%-2rem)] max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl shadow-black/10"
-      overlayClassName="fixed inset-0 z-[60] bg-ink/30  backdrop-blur-xs"
+      contentClassName="fixed inset-x-0 top-[10vh] z-[60] mx-auto flex w-[calc(100%-2rem)] max-w-xl flex-col overflow-hidden rounded-panel border border-border bg-popover text-popover-foreground shadow-dialog"
+      overlayClassName="fixed inset-0 z-[60] bg-ink/40 backdrop-blur-sm"
     >
       <div className="flex items-center gap-2 border-b border-border px-4">
         <Search size={18} className="shrink-0 text-muted-foreground" />
@@ -113,7 +114,7 @@ export function CommandMenu() {
                 <Command.Item
                   key={item.id}
                   value={`${t(item.en, item.ne)} ${item.hint} ${item.neHint}`}
-                  onMouseEnter={() => router.prefetch(item.href)}
+                  onMouseEnter={() => { if (canWarmShopRoute(item.href) && navigator.onLine) router.prefetch(item.href); }}
                   onSelect={() => {
                     setOpen(false);
                     router.push(item.href);

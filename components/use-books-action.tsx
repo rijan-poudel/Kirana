@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { unlockOwnerPin } from "@/actions/security-actions";
 import { errorMessage } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 import type { ActionResult } from "@/lib/types";
 
 /**
@@ -44,6 +45,7 @@ export type BooksAction = <T>(
 ) => Promise<ActionResult<T>>;
 
 export function useBooksAction() {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [label, setLabel] = useState<string | null>(null);
@@ -98,7 +100,7 @@ export function useBooksAction() {
       if (!result.ok) return result.error;
       setOpen(false);
       retry.current = null;
-      toast.success("The books are open.");
+      toast.success(t("The books are open.", "हिसाब खुला छ।"));
       await replay();
       return null;
     } catch (error) {
@@ -128,6 +130,7 @@ function PinPromptDialog({
   onCancel: () => void;
   onSubmit: (pin: string) => Promise<string | null>;
 }) {
+  const { t } = useLanguage();
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -158,16 +161,15 @@ function PinPromptDialog({
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <LockKeyhole size={18} /> Owner PIN needed
+            <LockKeyhole size={18} /> {t("Owner PIN needed", "मालिकको पिन चाहिन्छ")}
           </DialogTitle>
           <DialogDescription>
             {action ? (
               <>
-                <span className="font-medium text-foreground">{action}</span> changes the books, so it waits for the
-                owner&apos;s PIN. Enter it and this goes through on its own.
+                <span className="font-medium text-foreground">{action}</span> {t("changes the books, so it waits for the owner's PIN. Enter it and this goes through on its own.", "ले हिसाब परिवर्तन गर्छ, त्यसैले मालिकको पिन पर्खन्छ। पिन हाल्नुहोस्, यो आफै अगाडि बढ्छ।")}
               </>
             ) : (
-              "This changes the books, so it waits for the owner's PIN. Enter it and this goes through on its own."
+              t("This changes the books, so it waits for the owner's PIN. Enter it and this goes through on its own.", "यसले हिसाब परिवर्तन गर्छ, त्यसैले मालिकको पिन पर्खन्छ। पिन हाल्नुहोस्, यो आफै अगाडि बढ्छ।")
             )}
           </DialogDescription>
         </DialogHeader>
@@ -181,8 +183,8 @@ function PinPromptDialog({
             type="password"
             inputMode="numeric"
             autoComplete="off"
-            placeholder="Owner PIN"
-            aria-label="Owner PIN"
+            placeholder={t("Owner PIN", "मालिकको पिन")}
+            aria-label={t("Owner PIN", "मालिकको पिन")}
             aria-invalid={error ? true : undefined}
             className="h-12 text-center text-lg font-bold tracking-[0.4em]"
             autoFocus
@@ -190,11 +192,11 @@ function PinPromptDialog({
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
-              Cancel
+              {t("Cancel", "रद्द गर्नुहोस्")}
             </Button>
             <Button type="submit" disabled={busy || pin.length < 4}>
               {busy ? <Loader2 className="animate-spin" /> : <ShieldCheck />}
-              Unlock &amp; go
+              {t("Unlock & go", "खोलेर अगाडि बढ्नुहोस्")}
             </Button>
           </DialogFooter>
         </form>

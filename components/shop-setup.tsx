@@ -171,7 +171,7 @@ export function ShopSetup({ initial, firstRun = false, onComplete }: { initial: 
               <div className="rounded-2xl border border-border bg-surface p-5">
                 <div className="mb-4 flex items-center justify-between gap-3"><h2 className="text-sm font-semibold">{t("Shop identity", "पसलको परिचय")}</h2><Button type="button" variant="ghost" size="sm" disabled={saving} onClick={() => goToStep(0)} aria-label={t("Edit shop identity", "पसलको परिचय बदल्नुहोस्")}><Pencil size={14} />{t("Edit", "बदल्नुहोस्")}</Button></div>
                 <div className="flex items-center gap-4">
-                  {profile.logo ? <img src={profile.logo} alt="" className="size-14 shrink-0 rounded-xl border border-border bg-white object-contain p-1" /> : <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-ink"><Store /></span>}
+                  {profile.logo ? <img src={profile.logo} alt="" className="size-14 shrink-0 rounded-xl border border-border bg-surface-elevated object-contain p-1" /> : <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-ink"><Store /></span>}
                   <div className="min-w-0"><p className="break-words font-semibold">{profile.name}</p><p className="mt-1 text-xs text-ink-muted">{profile.logo ? t("Logo added", "लोगो थपियो") : t("No logo · you can add one later", "लोगो छैन · पछि थप्न सकिन्छ")}</p></div>
                 </div>
               </div>
@@ -215,11 +215,11 @@ export function ShopSetup({ initial, firstRun = false, onComplete }: { initial: 
 function ShopReceiptPreview({ profile }: { profile: ShopProfile }) {
   const { t } = useLanguage();
   return <div className="min-w-0">
-            <div className="mx-auto max-w-xs rounded-xl bg-white p-6 text-center text-black shadow-sm" style={{ maxWidth: `${profile.receiptWidth * 3.5}px` }}>
-              {profile.logo ? <img src={profile.logo} alt={t("Shop logo preview", "पसलको लोगो")} className="mx-auto mb-3 h-16 max-w-32 object-contain" /> : <Store className="mx-auto mb-3 size-10 text-black/40" />}
+            <div className="mx-auto max-w-xs rounded-xl bg-paper p-6 text-center text-paper-ink shadow-sm" style={{ maxWidth: `${profile.receiptWidth * 3.5}px` }}>
+              {profile.logo ? <img src={profile.logo} alt={t("Shop logo preview", "पसलको लोगो")} className="mx-auto mb-3 h-16 max-w-32 object-contain" /> : <Store className="mx-auto mb-3 size-10 text-paper-ink/40" />}
               <p className="break-words text-lg font-bold">{profile.name || t("Your shop name", "तपाईंको पसलको नाम")}</p>
               {profile.address && <p className="mt-1 break-words text-xs">{profile.address}</p>}{profile.phone && <p className="mt-1 break-words text-xs">{profile.phone}</p>}{profile.pan && <p className="mt-1 break-words text-xs">PAN / VAT: {profile.pan}</p>}
-              <p className="my-4 border-y border-dashed border-black/20 py-2 text-xs">{t("SAMPLE RECEIPT", "नमुना बिल")} #001</p><div className="space-y-3 text-xs"><div className="flex justify-between"><span>{t("Sample item", "नमुना सामान")} × 1</span><span>Rs. 100.00</span></div><div className="flex justify-between border-t border-dashed border-black/20 pt-3 font-bold"><span>{t("TOTAL", "जम्मा")}</span><span>Rs. 100.00</span></div></div><p className="mt-6 text-xs">{t("Thank you. Visit again!", "धन्यवाद! पुनः पाल्नुहोला।")}</p>
+              <p className="my-4 border-y border-dashed border-paper-ink/20 py-2 text-xs">{t("SAMPLE RECEIPT", "नमुना बिल")} #001</p><div className="space-y-3 text-xs"><div className="flex justify-between"><span>{t("Sample item", "नमुना सामान")} × 1</span><span>Rs. 100.00</span></div><div className="flex justify-between border-t border-dashed border-paper-ink/20 pt-3 font-bold"><span>{t("TOTAL", "जम्मा")}</span><span>Rs. 100.00</span></div></div><p className="mt-6 text-xs">{t("Thank you. Visit again!", "धन्यवाद! पुनः पाल्नुहोला।")}</p>
             </div><p className="mt-5 text-center text-xs text-ink-muted">{t("Preview only · no sale is created", "पूर्वावलोकन मात्र · बिक्री भएको छैन")}</p>
   </div>;
 }
