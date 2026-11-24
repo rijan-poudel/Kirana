@@ -58,6 +58,17 @@ if (process.env.KIRANA_E2E_CUSTOMERS === "1") {
   } finally { await prisma.$disconnect(); }
 }
 
+if (process.env.KIRANA_E2E_WHATSAPP === "1") {
+  const { PrismaClient } = await import("@prisma/client");
+  const prisma = new PrismaClient({ datasources: { db: { url: env.DATABASE_URL } } });
+  try {
+    await prisma.customer.createMany({ data: [
+      { name: "WhatsApp recipient fixture", address: "", phone: "+९७7 98००००००4२", currentBalance: 175 },
+      { name: "WhatsApp incomplete fixture", address: "", phone: "+९७7 98००००००4", currentBalance: 175 },
+    ] });
+  } finally { await prisma.$disconnect(); }
+}
+
 if (process.env.KIRANA_E2E_OPERATIONS === "1") {
   const { PrismaClient } = await import("@prisma/client");
   const prisma = new PrismaClient({ datasources: { db: { url: env.DATABASE_URL } } });

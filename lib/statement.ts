@@ -1,22 +1,33 @@
 import { LEGACY_SHOP_PROFILE, type ShopProfile } from "@/lib/shop-profile";
 import { formatDate, formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { asciiPhoneDigits } from "@/lib/phone-digits";
 import { isMoneyIn, isMoneyOut, isSaleType } from "@/lib/transaction-types";
 import type { CustomerOption, DeliveryLogData, HistoryEntry } from "@/lib/types";
 
 /** Nepal country code prefix for wa.me deep links. */
 const CC = "977";
+const NEPAL_MOBILE = /^9[678]\d{8}$/;
+const NEPAL_FIXED_LINE = /^[1-8]\d{7}$/;
 
 /**
- * Normalize a Nepali mobile number for wa.me: strip everything but digits,
- * drop a leading 0, and prefix the country code for 10-digit numbers.
- * Returns null when nothing usable remains.
+ * Preserve every recipient digit. Accept complete Nepal mobiles and an
+ * already-country-coded fixed line; never infer an area code from a local line.
  */
 export function normalizePhone(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  let digits = raw.replace(/\D/g, "");
-  if (digits.startsWith("0")) digits = digits.slice(1);
-  if (digits.length === 10) digits = CC + digits;
-  return digits.length >= 10 && digits.startsWith(CC) ? digits : null;
+  const formatted = asciiPhoneDigits(raw.trim());
+  if (!/^\+?[0-9 ()-]+$/.test(formatted)) return null;
+  const digits = formatted.replace(/[^0-9]/g, "");
+  // Treat a bare 977 as country-coded. A ten-digit value starting that way
+  // is ambiguous with a seven-digit local line missing its area code.
+  if (formatted.startsWith("+") || digits.startsWith(CC)) {
+    if (!digits.startsWith(CC)) return null;
+    const national = digits.slice(CC.length);
+    return NEPAL_MOBILE.test(national) || NEPAL_FIXED_LINE.test(national) ? digits : null;
+  }
+  // Preserve the supported leading-zero notation only for domestic mobiles.
+  const national = digits.startsWith("0") ? digits.slice(1) : digits;
+  return NEPAL_MOBILE.test(national) ? CC + national : null;
 }
 
 /** WhatsApp deep link with a pre-filled message (the user sends it themselves). */

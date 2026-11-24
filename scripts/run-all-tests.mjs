@@ -13,6 +13,7 @@ const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const REGISTER_ALIAS = pathToFileURL(path.join(ROOT_DIR, "scripts", "register-alias.mjs")).href;
 
 const testSuites = [
+  { name: "Design System Consistency", file: "scripts/check-design-system.mjs", alias: false },
   { name: "Entry Form Draft Recovery", file: "scripts/test-entry-draft.ts", alias: false },
   { name: "Held Bill Draft Recovery", file: "scripts/test-held-bill-draft.ts", alias: true },
   { name: "Saved Cart Draft Recovery", file: "scripts/test-cart-draft.ts", alias: false },
@@ -33,6 +34,7 @@ const testSuites = [
   { name: "Nepali Bikram Sambat Date Engine", file: "scripts/test-nepali-date.ts", alias: true },
   { name: "Checkout & Bill Void Money Reversals", file: "scripts/test-checkout-void.ts", alias: true },
   { name: "Khata Advance Balance Math", file: "scripts/test-khata-advance.ts", alias: true },
+  { name: "WhatsApp Recipient Digit Preservation", file: "scripts/test-whatsapp-recipient.ts", alias: true },
   { name: "Split Tender Payment Transactions", file: "scripts/test-split-payments.ts", alias: true },
   { name: "Stock Returns & Restock Ledger", file: "scripts/test-returns.ts", alias: true },
   { name: "SQLite WAL Mode & Null Barcode Hardening", file: "scripts/test-hardening.ts", alias: true },
