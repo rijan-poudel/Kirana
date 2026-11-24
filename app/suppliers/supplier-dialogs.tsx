@@ -206,7 +206,7 @@ export function PaymentDialog({ supplier, onClose, run }: { supplier: SupplierDa
         () => recordSupplierPayment({ supplierId: supplier.id, amount: paymentAmount, note, operationId }),
         { what: "Recording a supplier payment", onDone: ({ newBalance }) => {
           draft.clear(initial);
-          toast.success(`Paid ${formatNPR(paymentAmount)} to ${supplier.name}. ${balanceLabel(newBalance)}`);
+          toast.success(t(`Paid ${formatNPR(paymentAmount)} to ${supplier.name}. ${balanceLabel(newBalance)}`, `${supplier.name} लाई ${formatNPR(paymentAmount)} तिरियो। ${balanceLabel(newBalance)}`));
           router.refresh();
           onClose();
         } },
@@ -380,7 +380,7 @@ export function SupplierDetailDialog({ supplier, onClose, run }: { supplier: Sup
     setBusy(true);
     const response = await run(() => deleteSupplier(supplier.id), {
       what: "Removing a supplier", onDone: () => {
-        toast.success(`${supplier.name} removed.`);
+        toast.success(t(`${supplier.name} removed.`, `${supplier.name} हटाइयो।`));
         router.refresh();
         onClose();
       },
@@ -534,7 +534,7 @@ export function SupplierDetailDialog({ supplier, onClose, run }: { supplier: Sup
               type="button"
               variant="ghost"
               onClick={() => setConfirmDelete(true)}
-              className="mr-auto text-muted-foreground hover:text-red-600"
+              className="mr-auto text-muted-foreground hover:text-status-danger-text"
             >
               <Trash2 /> Remove
             </Button>

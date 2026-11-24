@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { formatNPR, formatDateTime } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
-import { cn, errorMessage } from "@/lib/utils";
+import { errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 import { useShopProfile } from "@/components/shop-profile";
 import {
@@ -23,6 +23,7 @@ import { StatusPill } from "@/components/status-pill";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { ListSearch } from "@/components/list-search";
 import { CollectionSummary } from "@/components/collection-summary";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -376,18 +377,14 @@ export default function DeliveryClient({
 
           <div className="flex flex-wrap items-center gap-2">
             {DELIVERY_VIEWS.map((status) => (
-              <button
+              <Chip
                 key={status}
                 type="button"
-                aria-pressed={filter === status}
+                pressed={filter === status}
                 onClick={() => setFilter(status)}
-                className={cn(
-                  "rounded-full px-3 py-2 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-ring",
-                  filter === status ? "bg-brand text-brand-foreground" : "bg-surface-muted text-ink-muted hover:text-ink"
-                )}
               >
                 {status === "DELIVERED" ? t("Awaiting payment", "भुक्तानी बाँकी") : getStatusLabel(status)} ({counts[status]})
-              </button>
+              </Chip>
             ))}
             <NativeSelect
               aria-label={t("Filter by delivery stage", "ढुवानी अवस्था छान्नुहोस्")}

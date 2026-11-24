@@ -447,7 +447,7 @@ export function ReceiveDeliveryDialog({ products, suppliers, initialProduct, ini
               setLine(scanItem, { name, unit: "", retail: "", sellingUnit: "", packSize: "" });
               requestAnimationFrame(() => document.getElementById(`${id}-${scanItem}-qty`)?.focus());
             } else {
-              toast.error("Barcode not found. Add the product to Stock with this barcode first.");
+              toast.error(t("Barcode not found. Add the product to Stock with this barcode first.", "बारकोड भेटिएन। पहिले यो बारकोडसहित सामान स्टकमा थप्नुहोस्।"));
             }
             setScanItem(null);
           }} />
@@ -455,7 +455,7 @@ export function ReceiveDeliveryDialog({ products, suppliers, initialProduct, ini
         <ScanBillDialog allowPhotoAttachment={false} open={scan} onOpenChange={setScan} onCaptured={(text) => {
           const result = parseVatQr(text);
           if (result.kind === "payment") {
-            toast.error("Scan the invoice QR printed on the bill.");
+            toast.error(t("Scan the invoice QR printed on the bill.", "बिलमा छापिएको इनभ्वाइस QR स्क्यान गर्नुहोस्।"));
             setScan(false);
             return;
           }

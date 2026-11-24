@@ -23,7 +23,7 @@ export default function CustomerPicker({
   onSelect,
   onCustomerCreated,
   allowClear = false,
-  inputId,
+  id,
   onEscape,
   label,
   popoverWidth,
@@ -35,7 +35,7 @@ export default function CustomerPicker({
   onSelect: (id: string | null) => void;
   onCustomerCreated?: (customer: CustomerOption) => void;
   allowClear?: boolean;
-  inputId?: string;
+  id?: string;
   onEscape?: () => void;
   label?: string;
   popoverWidth?: string;
@@ -197,7 +197,7 @@ export default function CustomerPicker({
     <div ref={rootRef} className="relative" data-customer-picker style={popoverWidth ? { width: popoverWidth } : undefined}>
       <div className="relative">
         <UserRound size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-muted" />
-        <Input onBlur={(event) => { if (!rootRef.current?.contains(event.relatedTarget)) setOpen(false); }} id={inputId} ref={searchRef} value={open ? query : selected?.name ?? query}
+        <Input onBlur={(event) => { if (!rootRef.current?.contains(event.relatedTarget)) setOpen(false); }} id={id} ref={searchRef} value={open ? query : selected?.name ?? query}
           role="combobox" aria-describedby={describedBy} aria-invalid={invalid} aria-expanded={open} aria-autocomplete="list" aria-controls={open ? listId : undefined}
           aria-activedescendant={open && (options[highlight] || (query.trim() && !hasExactMatch)) ? `${listId}-${highlight}` : undefined}
           placeholder={inputLabel} aria-label={inputLabel} className="pl-9 pr-9"
@@ -241,7 +241,7 @@ export default function CustomerPicker({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1 truncate font-medium">
-                      {c.isFavorite && <Star size={12} className="shrink-0 fill-amber-400 text-amber-400" />}
+                      {c.isFavorite && <Star size={12} className="shrink-0 fill-status-warning-text text-status-warning-text" />}
                       {c.name}
                     </span>
                     <span className="block truncate text-xs text-muted-foreground">

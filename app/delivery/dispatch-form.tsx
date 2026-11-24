@@ -159,8 +159,7 @@ export function DispatchForm({
     return !first;
   }
 
-  async function handleSubmit(event: FormEvent, andAnother = false) {
-    event.preventDefault();
+  async function saveDispatch(andAnother: boolean) {
     setSaveError("");
     if (submitting || !validate()) return;
     const operationId = draft.value.operationId || newOperationId();
@@ -237,7 +236,10 @@ export function DispatchForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bulk-entry-workspace">
+    <form onSubmit={(event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      void saveDispatch(false);
+    }} className="bulk-entry-workspace">
       <div className="product-entry-body">
       <fieldset disabled={submitting} className="product-entry-fields min-w-0 space-y-4 border-0 p-0">
       {draft.saved && <Button type="button" variant="outline" onClick={draft.resume}>{t("Continue draft", "मस्यौदा जारी राख्नुहोस्")}</Button>}
@@ -252,8 +254,7 @@ export function DispatchForm({
             setErrors((p) => ({ ...p, driver: "" }));
           }}
           placeholder={t("e.g., Ramesh (Brother)", "जस्तै, रमेश (दाइ)")}
-          aria-invalid={!!errors.driver}
-          required
+          aria-required="true"
         />
       </FormField>
 
@@ -313,8 +314,7 @@ export function DispatchForm({
         )}
 
         {!manualMode ? (
-          <CustomerPicker customers={customerOptions} selectedId={customerId} inputId="d-destination" allowClear
-            aria-invalid={Boolean(errors.destination)} aria-describedby={errors.destination ? "d-destination-message" : undefined}
+          <CustomerPicker customers={customerOptions} selectedId={customerId} id="d-destination" allowClear
             label={t("Find a customer by name or phone", "नाम वा फोनबाट ग्राहक खोज्नुहोस्")}
             onCustomerCreated={(customer) => setAddedCustomers((previous) => [...previous, customer])}
             onSelect={(value) => {
@@ -331,8 +331,6 @@ export function DispatchForm({
               setErrors((p) => ({ ...p, destination: "" }));
             }}
             placeholder={t("e.g., Bishal Store, Gaindakot-4", "जस्तै, विशाल स्टोर, गैंडाकोट-४")}
-            aria-invalid={!!errors.destination}
-            aria-describedby={errors.destination ? "d-destination-message" : undefined}
           />
         )}
 
@@ -506,7 +504,6 @@ export function DispatchForm({
               ? t("Auto-filled from products above", "माथिको सामानबाट स्वतः भरिएको")
               : "e.g., 5 sacks rice, 2 cartons oil"
           }
-          aria-invalid={!selectedItems.length && Boolean(errors.items)}
         />
       </FormField>
 
@@ -534,7 +531,6 @@ export function DispatchForm({
           }}
           placeholder="0.00"
           disabled={selectedItems.length > 0}
-          aria-invalid={!!errors.value}
         />
       </FormField>
 
@@ -555,7 +551,9 @@ export function DispatchForm({
           type="button"
           variant="secondary"
           disabled={submitting}
-          onClick={(e) => void handleSubmit(e, true)}
+          onClick={(event) => {
+            if (event.currentTarget.form?.reportValidity()) void saveDispatch(true);
+          }}
           className="flex-1 shadow-xs cursor-pointer"
         >
           <Plus size={14} className="stroke-[3]" />

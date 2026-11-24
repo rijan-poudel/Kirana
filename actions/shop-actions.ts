@@ -7,6 +7,7 @@ import prisma from "@/lib/prisma";
 import { createBackupFile } from "@/lib/backup";
 import { errorMessage } from "@/lib/utils";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { asciiPhoneDigits } from "@/lib/phone-digits";
 import { isBillNoCollision, padBillNo, parseBillNo, receiptLabel, withUniqueBillNo } from "@/lib/bill-number";
 import { MONEY_IN_TYPE, MONEY_OUT_TYPE, SALE_TYPES, isMoneyMovement, isMoneyOut } from "@/lib/transaction-types";
 import { assertBooksUnlocked } from "@/lib/pin";
@@ -1865,7 +1866,7 @@ function parseCustomerInput(input: CustomerInput) {
   if (!name) throw new Error("Customer name is required.");
   const phone = (input.phone ?? "").trim();
   if (!phone) throw new Error("Customer phone number is required.");
-  const digits = phone.replace(/[०-९]/g, (digit) => String("०१२३४५६७८९".indexOf(digit)));
+  const digits = asciiPhoneDigits(phone);
   if (!/^\+?[0-9 ()-]+$/.test(digits) || !/^\d{7,15}$/.test(digits.replace(/\D/g, ""))) {
     throw new Error("Enter a valid customer phone number with 7 to 15 digits.");
   }
@@ -1904,7 +1905,7 @@ export async function importBulkEntries(kind: BulkEntryKind, input: string): Pro
       }
     };
     const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
-    const digits = (value: string) => value.replace(/[०-९]/g, (digit) => String("०१२३४५६७८९".indexOf(digit))).replace(/\D/g, "");
+    const digits = (value: string) => asciiPhoneDigits(value).replace(/\D/g, "");
     await prisma.$transaction(async (tx) => {
       if (kind === "customers") {
         const customers = rows.map((row) => checkRow(row, (cells) => parseCustomerInput(bulkCustomer(cells))));

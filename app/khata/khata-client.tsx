@@ -242,9 +242,9 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
               title={t("Show regular customers", "नियमित ग्राहक देखाउनुहोस्")}
               aria-pressed={filter === "regulars"}
               onClick={() => setFilter(filter === "regulars" ? "all" : "regulars")}
-              className={cn("grid size-11 shrink-0 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-ring", filter === "regulars" ? "border border-brand bg-brand text-brand-foreground" : "border border-border bg-surface text-ink-muted hover:bg-brand-soft")}
+              className={cn("grid size-11 shrink-0 place-items-center rounded-full border border-border transition-colors focus-visible:outline-2 focus-visible:outline-ring", filter === "regulars" ? "selected-pill" : "bg-surface text-ink-muted hover:bg-brand-soft")}
             >
-              <Star aria-hidden="true" className={cn("size-4", filter === "regulars" && "fill-brand-ink")} />
+              <Star aria-hidden="true" className={cn("size-4", filter === "regulars" && "fill-current")} />
             </button>
           </div>
         </div>
