@@ -53,14 +53,14 @@ export default async function PricingSettings() {
 
   return (
     <div className="space-y-5">
-      <section className="card flex flex-wrap items-center justify-between gap-3 p-5">
+      <section className="surface-card flex flex-wrap items-center justify-between gap-3 p-5">
         <div>
           <h2 className="text-lg font-bold">Pricing history</h2>
           <p className="text-sm text-ink-muted">Download sale prices, suggestions, cleared carts, and subsequent bill changes for review.</p>
         </div>
         <a href="/api/pricing-history" download className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Download pricing history</a>
       </section>
-      <section className="card space-y-4 p-5">
+      <section className="surface-card space-y-4 p-5">
         <div>
           <h2 className="text-lg font-bold">Minimum selling price</h2>
           <p className="text-sm text-ink-muted">Checkout includes stock cost, per-product sale expenses, minimum profit, and the configured fee allowance.</p>
@@ -83,7 +83,7 @@ export default async function PricingSettings() {
         )}
       </section>
 
-      <section className="card space-y-4 p-5">
+      <section className="surface-card space-y-4 p-5">
         <h2 className="text-lg font-bold">Customer pricing categories</h2>
         <PricingForm action="category" submitLabel="Add category">
           <Field label="New category name"><input required name="name" maxLength={60} className={control} /></Field>
@@ -110,7 +110,7 @@ export default async function PricingSettings() {
         )}
       </section>
 
-      <section className="card space-y-4 p-5">
+      <section className="surface-card space-y-4 p-5">
         <div>
           <h2 className="text-lg font-bold">Pricing rules</h2>
           <p className="text-sm text-ink-muted">Priority runs from agreements to customer rules, category prices, quantity tiers, standard selling prices, and catalog prices.</p>

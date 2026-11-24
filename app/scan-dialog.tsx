@@ -108,7 +108,7 @@ export default function ScanDialog({
 
   const toggleMinimized = useCallback((next: boolean) => {
     setMinimized(next);
-    requestAnimationFrame(() => stationRef.current?.querySelector<HTMLButtonElement>(next ? '[aria-label="Expand scanner"]' : '[aria-label="Minimize scanner"]')?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => stationRef.current?.querySelector<HTMLButtonElement>(next ? '[data-scan-toggle="expand"]' : '[data-scan-toggle="minimize"]')?.focus({ preventScroll: true }));
     try {
       window.localStorage.setItem("milan-grocery:scan-card-minimized", String(next));
     } catch {
@@ -404,7 +404,7 @@ export default function ScanDialog({
       await track.applyConstraints({ advanced: [{ torch: next }] } as unknown as MediaTrackConstraints);
       setTorchOn(next);
     } catch {
-      toast.error("This camera does not support the torch.");
+      toast.error(t("This camera does not support the torch.", "यो क्यामेरामा टर्च उपलब्ध छैन।"));
     }
   }
 
@@ -504,10 +504,10 @@ export default function ScanDialog({
       {camOn && status === "scanning" && (
         <>
           {/* Aim hint — the whole frame decodes; the band is just a guide. */}
-          <div className="pointer-events-none absolute inset-x-6 top-1/2 h-24 -translate-y-1/2 rounded-lg border border-white/50" />
+          <div className="pointer-events-none absolute inset-x-6 top-1/2 h-24 -translate-y-1/2 rounded-lg border border-camera-ink/50" />
           {!inline && !frameCode && (
             <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center">
-              <span className="rounded-full bg-black/55 px-3 py-1 text-xs font-semibold text-white/90 backdrop-blur-sm">
+              <span className="rounded-full bg-camera/55 px-3 py-1 text-xs font-semibold text-camera-ink/90 backdrop-blur-sm">
                 {t("Point the camera at any barcode", "बारकोडतर्फ क्यामेरा देखाउनुहोस्")}
               </span>
             </div>
@@ -517,7 +517,7 @@ export default function ScanDialog({
               type="button"
               variant="secondary"
               size="icon-sm"
-              aria-label={torchOn ? "Turn torch off" : "Turn torch on"}
+              aria-label={torchOn ? t("Turn torch off", "टर्च बन्द गर्नुहोस्") : t("Turn torch on", "टर्च खोल्नुहोस्")}
               onClick={toggleTorch}
               className="absolute top-2 right-2"
             >
@@ -525,8 +525,8 @@ export default function ScanDialog({
             </Button>
           )}
           {/* Live "what's in frame" strip — proves the scanner is looking. */}
-          {frameCode && <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-1.5 bg-black/55 px-3 py-1.5 text-xs text-white/90 backdrop-blur-sm">
-            <span className={cn("size-2 shrink-0 rounded-full", frameCode ? "animate-pulse bg-accent" : "bg-white/50")} />
+          {frameCode && <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-1.5 bg-camera/55 px-3 py-1.5 text-xs text-camera-ink/90 backdrop-blur-sm">
+            <span className={cn("size-2 shrink-0 rounded-full", frameCode ? "animate-pulse bg-accent" : "bg-camera-ink/50")} />
             <span className="font-semibold">{frameCode ? t("Reading", "पढ्दै") : t("Scanning", "स्क्यान हुँदै")}</span>
             {frameCode && (
               <span className="min-w-0 flex-1 truncate font-mono tabular-nums">{labelForCode?.(frameCode) ?? frameCode}</span>
@@ -536,11 +536,11 @@ export default function ScanDialog({
           {/* Just-added confirmation banner. */}
           <div
             className={cn(
-              "absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-brand/95 px-3 py-1.5 text-sm font-semibold text-white transition-opacity",
+              "absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-brand/95 px-3 py-1.5 text-sm font-semibold text-brand-foreground transition-opacity",
               justAdded ? "opacity-100" : "opacity-0",
             )}
           >
-            <CheckCircle2 size={15} /> Added {justAdded ? labelForCode?.(justAdded) ?? justAdded : ""}
+            <CheckCircle2 size={15} /> {t("Added", "थपियो")} {justAdded ? labelForCode?.(justAdded) ?? justAdded : ""}
           </div>
         </>
       )}
@@ -551,10 +551,10 @@ export default function ScanDialog({
     <div className="flex items-center justify-between gap-3 px-3 py-2">
       <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <ScanBarcode size={14} />
-        {addedCount === 0 ? "Nothing scanned yet" : `${addedCount} item${addedCount === 1 ? "" : "s"} added`}
+        {addedCount === 0 ? t("Nothing scanned yet", "अझै केही स्क्यान भएको छैन") : t(`${addedCount} ${addedCount === 1 ? "item" : "items"} added`, `${addedCount} सामान थपियो`)}
       </p>
       <Button variant="outline" size="sm" onClick={done}>
-        Done
+        {t("Done", "सकियो")}
       </Button>
     </div>
   );
@@ -566,12 +566,12 @@ export default function ScanDialog({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Camera size={18} /> Scan barcode
+              <Camera size={18} /> {t("Scan barcode", "बारकोड स्क्यान गर्नुहोस्")}
             </DialogTitle>
             <DialogDescription>
               {status === "error"
-                ? "Camera unavailable on this connection."
-                : "Scan each item once — it is added to the bill behind this dialog. The dialog stays open for the whole basket."}
+                ? t("Camera unavailable on this connection.", "यो जडानमा क्यामेरा उपलब्ध छैन।")
+                : t("Scan each item once — it is added to the bill behind this dialog. The dialog stays open for the whole basket.", "हरेक सामान एकपटक स्क्यान गर्नुहोस् — यो यसै डायलगपछाडिको बिलमा थपिन्छ। पूरै झोलाका लागि डायलग खुला रहन्छ।")}
             </DialogDescription>
           </DialogHeader>
           {status === "error" ? (
@@ -579,7 +579,7 @@ export default function ScanDialog({
               <div className="flex flex-col items-center gap-2 rounded-lg bg-muted p-6 text-center text-muted-foreground">
                 <CameraOff className="text-muted-foreground/70" />
                 <p role="alert" className="text-sm leading-relaxed">{error}</p>
-                {secure && <Button type="button" variant="secondary" onClick={() => setAttempt(value => value + 1)}>Try camera again</Button>}
+                {secure && <Button type="button" variant="secondary" onClick={() => setAttempt(value => value + 1)}>{t("Try camera again", "क्यामेरा फेरि खोल्नुहोस्")}</Button>}
                 {engine && !secure && (
                   <Button
                     type="button"
@@ -612,8 +612,8 @@ export default function ScanDialog({
   if (!open) return null;
 
   return (
-    <div ref={stationRef} role="dialog" aria-label="Barcode scanner" data-minimized={minimized} className="scanner-station fixed z-50 overflow-hidden border border-border bg-surface text-ink shadow-[0_12px_48px_rgb(24_32_25/18%)]">
-      {minimized && <button type="button" aria-label="Expand scanner" title="Open scanner · Ctrl+Shift+B" onClick={() => toggleMinimized(false)} className="absolute bottom-0 right-0 z-10 grid size-12 place-items-center rounded-full bg-brand text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ScanBarcode className="size-6" aria-hidden="true" />{camOn && status === "scanning" && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full border-2 border-brand bg-accent" />}</button>}
+    <div ref={stationRef} role="dialog" aria-label={t("Barcode scanner", "बारकोड स्क्यानर")} data-minimized={minimized} className="scanner-station fixed z-50 overflow-hidden border border-border bg-surface text-ink shadow-float">
+      {minimized && <button type="button" data-scan-toggle="expand" aria-label={t("Expand scanner", "स्क्यानर खोल्नुहोस्")} title={t("Open scanner · Ctrl+Shift+B", "स्क्यानर खोल्नुहोस् · Ctrl+Shift+B")} onClick={() => toggleMinimized(false)} className="absolute bottom-0 right-0 z-10 grid size-12 place-items-center rounded-full bg-brand text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><ScanBarcode className="size-6" aria-hidden="true" />{camOn && status === "scanning" && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full border-2 border-brand bg-accent" />}</button>}
       <div data-scanner-body aria-hidden={minimized || undefined} inert={minimized} className="flex flex-col overflow-y-auto overscroll-contain">
         <div className="flex shrink-0 items-center justify-between gap-2 px-4 py-3">
           <div className="min-w-0">
@@ -621,16 +621,16 @@ export default function ScanDialog({
             <p role="status" className="mt-0.5 text-xs text-ink-muted">{!camOn ? t("Paused", "रोकिएको") : status === "scanning" ? t("Scanning", "स्क्यान हुँदै") : status === "starting" ? t("Starting…", "खुल्दै…") : t("Camera unavailable", "क्यामेरा उपलब्ध छैन")}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={camOn ? "Turn scanner off" : "Turn scanner on"} onClick={() => onActiveChange?.(!camOn)}>{camOn ? <Pause size={16} /> : <Camera size={16} />}</Button>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label="Minimize scanner" title="Minimize · Ctrl+Shift+B" onClick={() => toggleMinimized(true)}><Minimize2 size={16} /></Button>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label="Collapse scanner" onClick={done}><X size={16} /></Button>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={camOn ? t("Turn scanner off", "स्क्यानर बन्द गर्नुहोस्") : t("Turn scanner on", "स्क्यानर खोल्नुहोस्")} onClick={() => onActiveChange?.(!camOn)}>{camOn ? <Pause size={16} /> : <Camera size={16} />}</Button>
+            <Button type="button" variant="ghost" size="icon-sm" data-scan-toggle="minimize" aria-label={t("Minimize scanner", "स्क्यानर सानो बनाउनुहोस्")} title={t("Minimize · Ctrl+Shift+B", "सानो बनाउनुहोस् · Ctrl+Shift+B")} onClick={() => toggleMinimized(true)}><Minimize2 size={16} /></Button>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={t("Collapse scanner", "स्क्यानर बन्द गर्नुहोस्")} onClick={done}><X size={16} /></Button>
           </div>
         </div>
       {view}
 
       <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2">
         <span className="text-xs text-ink-muted">{addedCount ? `${addedCount} ${t("added", "थपियो")}` : t("Hold a barcode in view", "बारकोड क्यामेरामा देखाउनुहोस्")}</span>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Flip camera preview" aria-pressed={mirrored} title="Reverse preview direction" onClick={flipPreview}><FlipHorizontal2 className="size-4" /></Button>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("Flip camera preview", "क्यामेरा पूर्वावलोकन पल्टाउनुहोस्")} aria-pressed={mirrored} title={t("Reverse preview direction", "पूर्वावलोकन दिशा उल्टाउनुहोस्")} onClick={flipPreview}><FlipHorizontal2 className="size-4" /></Button>
       </div>
       <details open={status === "error" ? true : undefined} className="mt-auto border-t border-border px-3 py-2">
       <summary className="min-h-8 cursor-pointer rounded-control py-1.5 text-xs font-medium text-ink-muted focus-visible:outline-2 focus-visible:outline-ring">{t("Enter barcode manually", "बारकोड आफै लेख्नुहोस्")}</summary>
@@ -642,7 +642,7 @@ export default function ScanDialog({
           value={manualCode}
           onChange={(e) => setManualCode(e.target.value)}
           inputMode="numeric"
-          placeholder="Type a barcode…"
+          placeholder={t("Type a barcode…", "बारकोड टाइप गर्नुहोस्…")}
           aria-label={t("Type a barcode", "बारकोड टाइप गर्नुहोस्")}
           className="h-9 flex-1 text-sm"
         />

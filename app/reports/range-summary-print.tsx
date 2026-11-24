@@ -6,6 +6,7 @@ import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useShopProfile } from "@/components/shop-profile";
 import { formatDate, formatNPR } from "@/lib/format";
+import { useLanguage } from "@/components/language";
 import type { RangeDayRow } from "@/lib/types";
 
 export type RangeSummaryData = {
@@ -35,6 +36,7 @@ export type RangeSummaryData = {
  * the day summary (portalled #print-sheet + body.print-sheet class).
  */
 export default function RangeSummaryPrint({ summary }: { summary: RangeSummaryData }) {
+  const { t } = useLanguage();
   const [printing, setPrinting] = useState(false);
   const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -62,8 +64,8 @@ export default function RangeSummaryPrint({ summary }: { summary: RangeSummaryDa
 
   return (
     <>
-      <Button variant="outline" onClick={() => setPrinting(true)} aria-label="Print the range summary">
-        <Printer /> Print range summary
+      <Button variant="outline" onClick={() => setPrinting(true)} aria-label={t("Print the range summary", "अवधि सारांश प्रिन्ट गर्नुहोस्")}>
+        <Printer /> {t("Print range summary", "अवधि सारांश प्रिन्ट गर्नुहोस्")}
       </Button>
 
       {printing &&
@@ -95,7 +97,7 @@ function RangeSummarySheet({ summary }: { summary: RangeSummaryData }) {
   }
 
   return (
-    <div className="font-sans text-black">
+    <div className="font-sans text-paper-ink">
       <div className="flex items-baseline justify-between">
         <h1 className="text-xl font-bold">{shop.name}</h1>
         <p className="text-sm">{shop.address}</p>
@@ -109,7 +111,7 @@ function RangeSummarySheet({ summary }: { summary: RangeSummaryData }) {
 
       <table className="mt-3 w-full border-collapse text-xs">
         <thead>
-          <tr className="border-b-2 border-black">
+          <tr className="border-b-2 border-paper-ink">
             <th className="py-1 text-left">Date</th>
             <th className="py-1 text-right">Bills</th>
             <th className="py-1 text-right">Sales</th>
@@ -121,7 +123,7 @@ function RangeSummarySheet({ summary }: { summary: RangeSummaryData }) {
         </thead>
         <tbody>
           {summary.days.map((day) => (
-            <tr key={day.dateKey} className="border-b border-black/20">
+            <tr key={day.dateKey} className="border-b border-paper-ink/20">
               <td className="py-1 whitespace-nowrap">{formatDate(day.dateKey + "T00:00:00")}</td>
               <td className="py-1 text-right">{day.bills}</td>
               <td className="py-1 text-right whitespace-nowrap">{formatNPR(day.salesTotal)}</td>
@@ -133,14 +135,14 @@ function RangeSummarySheet({ summary }: { summary: RangeSummaryData }) {
           ))}
           {summary.days.length === 0 && (
             <tr>
-              <td colSpan={7} className="py-2 text-center text-black/60">
+              <td colSpan={7} className="py-2 text-center text-paper-ink/60">
                 No transactions recorded in this range.
               </td>
             </tr>
           )}
           {(summary.daysOmitted ?? 0) > 0 && (
             <tr>
-              <td colSpan={7} className="py-1 text-xs text-black/60">
+              <td colSpan={7} className="py-1 text-xs text-paper-ink/60">
                 … plus {summary.daysOmitted ?? 0} older active day{(summary.daysOmitted ?? 0) === 1 ? "" : "s"} not listed —
                 every total below still covers the whole range.
               </td>
@@ -152,12 +154,12 @@ function RangeSummarySheet({ summary }: { summary: RangeSummaryData }) {
       <table className="mt-4 w-1/2 border-collapse text-sm">
         <tbody>
           {totals.map(([label, value]) => (
-            <tr key={label} className="border-b border-black/20">
+            <tr key={label} className="border-b border-paper-ink/20">
               <td className="py-1 font-semibold">{label}</td>
               <td className="py-1 text-right whitespace-nowrap">{value}</td>
             </tr>
           ))}
-          <tr className="border-t-2 border-black">
+          <tr className="border-t-2 border-paper-ink">
             <td className="py-1 font-bold">Total khata outstanding (all days)</td>
             <td className="py-1 text-right font-bold whitespace-nowrap">{formatNPR(summary.outstandingTotal)}</td>
           </tr>
@@ -165,9 +167,9 @@ function RangeSummarySheet({ summary }: { summary: RangeSummaryData }) {
       </table>
 
       <div className="mt-8 flex gap-8 text-xs">
-        <p className="flex-1 border-t border-black pt-1">Prepared by</p>
-        <p className="flex-1 border-t border-black pt-1">Checked by</p>
-        <p className="flex-1 border-t border-black pt-1">Date</p>
+        <p className="flex-1 border-t border-paper-ink pt-1">Prepared by</p>
+        <p className="flex-1 border-t border-paper-ink pt-1">Checked by</p>
+        <p className="flex-1 border-t border-paper-ink pt-1">Date</p>
       </div>
     </div>
   );

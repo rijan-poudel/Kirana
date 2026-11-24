@@ -38,7 +38,7 @@ export default function SecurityCard({ pinSet }: { pinSet: boolean }) {
         toast.error(result.error);
         return;
       }
-      toast.success("PIN saved — the books are locked to the owner now.");
+      toast.success(t("PIN saved — the books are locked to the owner now.", "पिन सुरक्षित भयो — अब हिसाब मालिकमा सीमित छ।"));
       reset();
       router.refresh();
     });
@@ -51,7 +51,7 @@ export default function SecurityCard({ pinSet }: { pinSet: boolean }) {
         toast.error(result.error);
         return;
       }
-      toast.success("Locked — the books close until the PIN is typed again.");
+      toast.success(t("Locked — the books close until the PIN is typed again.", "लक भयो — पिन फेरि नहालिएसम्म हिसाब बन्द रहनेछ।"));
       router.refresh();
     });
   }
@@ -63,7 +63,7 @@ export default function SecurityCard({ pinSet }: { pinSet: boolean }) {
         toast.error(result.error);
         return;
       }
-      toast.success("PIN removed — the books are open to everyone again.");
+      toast.success(t("PIN removed — the books are open to everyone again.", "पिन हटाइयो — हिसाब फेरि सबैका लागि खुला छ।"));
       router.refresh();
     });
   }
@@ -83,7 +83,7 @@ export default function SecurityCard({ pinSet }: { pinSet: boolean }) {
   }
 
   return (
-    <section className="card mt-6 p-5">
+    <section className="surface-card mt-6 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
           <LockKeyhole size={18} /> {t("Owner PIN", "मालिकको PIN")}

@@ -221,7 +221,10 @@ export function ProductShelf({
   }
 
   return (
-    <div inert={disabled} className={cn("surface-card flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-3 p-3 sm:p-4", className)}>
+    <section aria-labelledby="counter-products-heading" inert={disabled} className={cn("surface-card flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-3 p-3 sm:p-4", className)}>
+      <h2 id="counter-products-heading" className="sr-only shrink-0 font-heading text-base font-semibold text-ink md:not-sr-only">
+        {lang === "ne" ? "सामान" : "Products"}
+      </h2>
       {/* ── SEARCH & CONTROL HEADER (Pinned) ── */}
       <div className="shrink-0 flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -264,7 +267,7 @@ export function ProductShelf({
                   type="button"
                   onClick={clearSearch}
                   className="flex size-9 coarse:size-11 items-center justify-center rounded-control text-ink-muted hover:bg-brand-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
-                  aria-label="Clear search"
+                  aria-label={t("Clear search", "खोज हटाउनुहोस्")}
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -275,17 +278,17 @@ export function ProductShelf({
                 className={cn(
                   "flex size-9 coarse:size-11 items-center justify-center rounded-control transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ring",
                   listening
-                    ? "bg-status-danger-text text-white animate-pulse"
+                    ? "bg-status-danger-text text-on-status animate-pulse"
                     : "text-ink-muted hover:text-brand-ink hover:bg-brand-soft"
                 )}
                 title={
                   listening
                     ? "Listening (Tap to stop)"
                     : lang === "ne"
-                      ? "आवाजद्वारा खोज्नुहोस् (Voice Search)"
-                      : "Voice Search"
+                      ? "आवाजद्वारा खोज्नुहोस्"
+                      : "Voice search"
                 }
-                aria-label="Voice Search"
+                aria-label={t("Voice search", "आवाजद्वारा खोज्नुहोस्")}
               >
                 {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
               </button>
@@ -305,7 +308,7 @@ export function ProductShelf({
                   ? "border-brand bg-brand/10 text-brand-ink font-bold"
                   : "border-border bg-surface text-ink hover:border-brand/40 hover:bg-brand-soft"
               )}
-              aria-label={lang === "ne" ? "बारकोड स्क्यान गर्नुहोस्" : "Scan barcode"}
+              aria-label={lang === "ne" ? "क्यामेरा — बारकोड स्क्यान गर्नुहोस्" : "Camera — scan barcode"}
               aria-pressed={scannerOpen ?? false}
               title={
                 scannerOpen
@@ -367,13 +370,13 @@ export function ProductShelf({
         </HorizontalScroll>
       </div>
 
-      {(query || selectedCategory !== "all") && <div className="flex justify-end"><button type="button" className="min-h-8 px-2 text-sm font-semibold text-brand-ink hover:underline" onClick={() => { setSelectedCategory("all"); clearSearch(); }}>{t("Reset filters", "फिल्टर हटाउनुहोस्")}</button></div>}
+      {(query || selectedCategory !== "all") && <div className="flex items-center justify-between gap-2"><p aria-live="polite" className="min-w-0 truncate pl-1 text-xs text-ink-muted">{t(`${filteredProducts.length} ${filteredProducts.length === 1 ? "product" : "products"} found`, `${filteredProducts.length} सामान भेटियो`)}</p><button type="button" className="min-h-8 shrink-0 coarse:min-h-11 px-2 text-sm font-semibold text-brand-ink hover:underline" onClick={() => { setSelectedCategory("all"); clearSearch(); }}>{t("Reset filters", "फिल्टर हटाउनुहोस्")}</button></div>}
       {/* ── INDEPENDENT SCROLLABLE ITEM GRID CONTAINER ── */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 space-y-3 scrollbar-thin [scrollbar-gutter:stable]">
         {/* ── TOP-SELLERS / QUICK-ITEMS ROW (Pinned when active) ── */}
         {quickProducts.length > 0 && !query && selectedCategory === "all" && (
           <details className="shrink-0 pb-2">
-            <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg text-xs font-medium text-ink-muted px-1 mb-1.5 hover:text-ink focus-visible:outline-2 focus-visible:outline-ring">
+            <summary className="flex min-h-8 coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg text-xs font-medium text-ink-muted px-1 mb-1.5 hover:text-ink focus-visible:outline-2 focus-visible:outline-ring">
               <Flame className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
               <span>{lang === "ne" ? "हालै र धेरै बिक्री भएका सामान" : "Recent & frequent"}</span><ChevronDown className="size-3" aria-hidden="true" />
             </summary>
@@ -388,6 +391,7 @@ export function ProductShelf({
                     type="button"
                     disabled={!quickUnit || !canAddSellingUnit(availableStock.get(p.id) ?? p.stockQuantity, quickUnit)}
                     onClick={() => onAddToCart(p)}
+                    aria-label={t(`Add ${p.name} to bill`, `${p.name} बिलमा थप्नुहोस्`)}
                     className={cn(
                       "group grid disabled:cursor-not-allowed w-40 shrink-0 min-h-12 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-control bg-surface-muted px-3 py-2 text-left text-xs hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
                     )}
@@ -449,14 +453,14 @@ export function ProductShelf({
                       loading="lazy"
                       decoding="async"
                       src={product.imageUrl}
-                      alt={product.name}
+                      alt=""
                       className="h-10 w-10 shrink-0 rounded-xl object-cover border border-border/80 bg-surface shadow-2xs"
                     />
                   ) : null}
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-heading text-sm font-semibold text-ink [overflow-wrap:anywhere] leading-snug">
+                    <h3 className="font-heading text-sm font-semibold text-ink [overflow-wrap:anywhere] leading-snug">
                       {product.name}
-                    </h4>
+                    </h3>
 
                   </div>
                 </div>
@@ -475,7 +479,7 @@ export function ProductShelf({
                     disabled={isOut}
                     onClick={() => onAddToCart(product)}
                     data-card-action
-                    title={isOut ? t("Insufficient stock for this pack", "यो प्याकका लागि स्टक अपर्याप्त") : `Add 1 ${unit} to bill`}
+                    title={isOut ? t("Insufficient stock for this pack", "यो प्याकका लागि स्टक अपर्याप्त") : t(`Add 1 ${unit} to bill`, `बिलमा एक ${unit} थप्नुहोस्`)}
                     aria-label={t(`Add one ${unit} of ${product.name}`, `${product.name} को एक ${unit} थप्नुहोस्`)}
                     className={cn(
                       "pointer-events-auto absolute inset-0 z-[1] rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none"
@@ -584,6 +588,6 @@ export function ProductShelf({
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }

@@ -18,6 +18,7 @@ import { previewSalesBillNumber, recordDiscardedPricing } from "@/actions/shop-a
 import { useLanguage } from "@/components/language";
 import { canAddSellingUnit, preferredSellingUnit, sellingUnits } from "@/lib/selling-units";
 import { useCart } from "@/hooks/use-cart";
+import { useCounterRouteWarmup } from "@/hooks/use-counter-route-warmup";
 import { useCartPricing } from "@/hooks/use-cart-pricing";
 import { useHeldBills, type HeldBill } from "@/hooks/use-held-bills";
 import { useScanner } from "@/hooks/use-scanner";
@@ -144,6 +145,7 @@ export default function CounterClient({
     changeUnit,
     clearCart,
   } = useCart(products, mode);
+  useCounterRouteWarmup(cartHydrated);
   useEffect(() => {
     if (readPendingCheckout()) return;
     try {
@@ -209,7 +211,7 @@ export default function CounterClient({
   function openCheckout() {
     if (cart.length === 0) return;
     if (!pricing.ready) {
-      toast.error(pricing.error ?? "Checking prices. Try again in a moment.");
+      toast.error(pricing.error ?? t("Checking prices. Try again in a moment.", "मूल्य जाँच हुँदैछ। क्षणभरमै फेरि प्रयास गर्नुहोस्।"));
       return;
     }
     const shortage = cart.find((line) => (availableStock.get(line.productId) ?? 0) < 0);
@@ -473,6 +475,8 @@ export default function CounterClient({
   }, [cart, mode, pinnedCustomerId, cartDiscount, checkoutOpen, counterDialogOpen, blockingDialogOpen, scanDialogOpen, activeLineKey, updateQuantity, pricing.ready, pricing.error, availableStock, productsById, t]);
 
   return (
+    <>
+    <h1 aria-label={t("Record a sale", "बिक्री दर्ता")} className="sr-only">{t("Sales", "बिक्री")}</h1>
     <fieldset disabled={!cartHydrated} data-counter-workspace aria-busy={!cartHydrated} inert={!cartHydrated} className="m-0 min-w-0 border-0 p-0 flex flex-col md:h-full md:min-h-0 md:overflow-hidden gap-2">
       {/* Multi-tab Collision Alert */}
       {hasMultipleTabs && !tabAlertDismissed && (
@@ -490,26 +494,24 @@ export default function CounterClient({
             onClick={() => setTabAlertDismissed(true)}
             className="rounded-control p-1 hover:bg-status-warning-bg text-status-warning-text cursor-pointer transition-colors"
             title="Dismiss notice"
-            aria-label="Dismiss notice"
+            aria-label={t("Dismiss notice", "सूचना हटाउनुहोस्")}
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
 
-      <h1 aria-label={t("Record a sale", "बिक्री दर्ता")} className="sr-only">{t("Sales", "बिक्री")}</h1>
-
       {/* Phone View Mode Toggle (< 768px only) */}
-      <div className="shrink-0 flex md:hidden items-center justify-between gap-2 rounded-2xl bg-surface p-1">
+      <div className="shrink-0 flex md:hidden items-center justify-between gap-1 rounded-full border border-border bg-surface p-1">
         <button
           type="button"
           onClick={() => setMobileTab("shelf")}
           aria-pressed={mobileTab === "shelf"}
           disabled={checkoutOpen}
           className={cn(
-            "flex-1 min-h-11 rounded-control py-2 text-sm font-medium transition-colors cursor-pointer",
+            "flex-1 min-h-11 rounded-full py-2 text-sm font-medium transition-colors cursor-pointer",
             mobileTab === "shelf"
-              ? "bg-brand text-brand-foreground shadow-2xs"
+              ? "selected-pill shadow-2xs"
               : "text-ink-muted hover:text-ink"
           )}
         >
@@ -521,9 +523,9 @@ export default function CounterClient({
           disabled={checkoutOpen}
           aria-pressed={mobileTab === "bill"}
           className={cn(
-            "flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-control px-2 py-2 text-xs font-medium transition-colors cursor-pointer sm:text-sm",
+            "flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-2 py-2 text-xs font-medium transition-colors cursor-pointer sm:text-sm",
             mobileTab === "bill"
-              ? "bg-brand text-brand-foreground shadow-2xs"
+              ? "selected-pill shadow-2xs"
               : "text-ink-muted hover:text-ink"
           )}
         >
@@ -691,7 +693,7 @@ export default function CounterClient({
             className="min-h-14 w-full justify-between gap-2 rounded-control bg-brand px-4 text-brand-foreground shadow-lg hover:bg-brand-hover"
           >
             <div className="flex min-w-0 items-center gap-2">
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-xs font-semibold">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-foreground/15 text-xs font-semibold">
                 {cart.length}
               </span>
               <span className="text-left whitespace-normal text-sm leading-tight">{pricing.error ? t("Review bill", "बिल जाँच्नुहोस्") : t("View Bill & Checkout", "बिल हेर्नुहोस् र भुक्तानी")}</span>
@@ -775,5 +777,6 @@ export default function CounterClient({
         receiptLogoUrl={receiptLogoUrl}
       />}
     </fieldset>
+    </>
   );
 }

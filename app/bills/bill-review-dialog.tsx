@@ -260,13 +260,13 @@ export default function BillReviewDialog({
           try {
             await handlePhotoFor(result.data.id, capturedPhoto);
           } catch (error) {
-            toast.warning("Bill saved, but the photo failed.", { description: error instanceof Error ? error.message : undefined });
+            toast.warning(t("Bill saved, but the photo failed.", "बिल सुरक्षित भयो, तर फोटो अपलोड भएन।"), { description: error instanceof Error ? error.message : undefined });
           }
         }
         draft.clear({ form: emptyForm(), rawPayload: null });
         if (andAnother) {
           setCapturedPhoto(null);
-          toast.success(`Bill recorded as no. ${result.data.billNumber}. Ready for next bill.`);
+          toast.success(t(`Bill recorded as no. ${result.data.billNumber}. Ready for next bill.`, `बिल नं. ${result.data.billNumber} मा रेकर्ड भयो। अर्को बिलका लागि तयार।`));
           setDuplicate(null);
           setFormError(null);
           setBsError(null);
@@ -279,7 +279,7 @@ export default function BillReviewDialog({
             vendorInputRef.current?.focus();
           }, 50);
         } else {
-          toast.success(`Bill recorded as no. ${result.data.billNumber}.`);
+          toast.success(t(`Bill recorded as no. ${result.data.billNumber}.`, `बिल नं. ${result.data.billNumber} मा रेकर्ड भयो।`));
           onOpenChange(false);
         }
       } else {
@@ -290,10 +290,10 @@ export default function BillReviewDialog({
             try {
               if (replacePhoto) await handlePhotoFor(billId, replacePhoto);
             } catch (error) {
-              toast.warning("Bill updated, but the photo failed.", { description: errorMessage(error) });
+              toast.warning(t("Bill updated, but the photo failed.", "बिल अद्यावधिक भयो, तर फोटो अपलोड भएन।"), { description: errorMessage(error) });
             }
             draft.clear({ form: emptyForm(), rawPayload: null });
-            toast.success("Bill updated.");
+            toast.success(t("Bill updated.", "बिल अद्यावधिक भयो।"));
             onOpenChange(false);
           },
         });
@@ -322,7 +322,7 @@ export default function BillReviewDialog({
       if (!result.ok) return toast.error(result.error);
       setWantsNewPhoto(false);
       setReplacePhoto(null);
-      toast.success("Photo removed — the record stays.");
+      toast.success(t("Photo removed — the record stays.", "फोटो हटाइयो — रेकर्ड रहनेछ।"));
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -396,8 +396,6 @@ export default function BillReviewDialog({
             <Input
               ref={vendorInputRef}
               id="bill-vendor"
-              aria-invalid={errorField === "bill-vendor"}
-              aria-describedby={errorField === "bill-vendor" ? "bill-vendor-message" : undefined}
               value={form.vendorName}
               onChange={(e) => set("vendorName", e.target.value)}
               list="vendor-name-options"

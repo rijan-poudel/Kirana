@@ -2,7 +2,7 @@
 
 import { catalogSellingRate, sellingUnits } from "@/lib/selling-units";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { BadgePercent, IndianRupee, Loader2, Minus, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -95,6 +95,8 @@ function EditBillForm({
   const { t } = useLanguage();
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<{ discount?: string }>({});
+  const discountAmountId = useId();
+  const discountInputRef = useRef<HTMLInputElement>(null);
 
   const isWholesale = true;
 
@@ -202,15 +204,15 @@ function EditBillForm({
   async function save() {
     if (!bill) return;
     if (needsCustomerForDue) {
-      toast.error(`The corrected bill is ${formatNPR(newDue)} more than was paid — pick a customer so it goes on their khata.`);
+      toast.error(t(`The corrected bill is ${formatNPR(newDue)} more than was paid — pick a customer so it goes on their khata.`, `सच्याइएको बिल तिरेको भन्दा ${formatNPR(newDue)} बढी भयो — ग्राहक छान्नुहोस् ताकि यो उधारोमा जाओस्।`));
       return;
     }
     if (anyDraftInvalid) {
-      toast.error("Every line needs a quantity greater than zero.");
+      toast.error(t("Every line needs a quantity greater than zero.", "हरेक लाइनको मात्रा शून्यभन्दा बढी हुनुपर्छ।"));
       return;
     }
     if (overStockCount > 0) {
-      toast.error("One or more lines go above what's available on the shelf — reduce the quantity.");
+      toast.error(t("One or more lines go above what's available on the shelf — reduce the quantity.", "एक वा बढी लाइन स्टकमा भएकोभन्दा बढी छन् — मात्रा घटाउनुहोस्।"));
       return;
     }
     const dErr: { discount?: string } = {};
@@ -224,6 +226,7 @@ function EditBillForm({
     }
     if (dErr.discount) {
       setErrors(dErr);
+      requestAnimationFrame(() => discountInputRef.current?.focus());
       return;
     }
     setErrors({});
@@ -303,7 +306,7 @@ function EditBillForm({
                           size="icon-sm"
                           aria-label={`Remove ${line.name}`}
                           onClick={() => draft.set("lines", (prev) => prev.filter((l) => l !== line))}
-                          className="text-muted-foreground/60 hover:text-red-600"
+                          className="text-muted-foreground/60 hover:text-status-danger-text"
                         >
                           <Trash2 size={15} />
                         </Button>
@@ -437,8 +440,8 @@ function EditBillForm({
               />
             </FormField>
 
-            <FormField label="Bhaansi" error={errors.discount}>
-              <Segmented aria-label="Discount type" className="grid grid-cols-3">
+            <FormField label="Bhaansi">
+              <Segmented aria-label={t("Discount type", "छुटको प्रकार")} className="grid grid-cols-3">
                 <SegmentedItem
                   type="button"
                   checked={discountType === "none"}
@@ -473,36 +476,33 @@ function EditBillForm({
               </Segmented>
               {discountType !== "none" && (
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      max={discountType === "percent" ? 100 : undefined}
-                      step="any"
-                      value={discountText}
-                      onChange={(e) => {
-                        draft.set("discountText", e.target.value);
-                        setErrors({});
-                      }}
-                      placeholder={discountType === "percent" ? "e.g. 5" : "e.g. 50"}
-                      aria-label={discountType === "percent" ? "Discount percent" : "Discount in rupees"}
-                      aria-invalid={!!errors.discount}
-                    />
-                    <span className="w-20 shrink-0 text-right text-xs font-semibold text-muted-foreground">
+                  <div className="flex items-end gap-2">
+                    <FormField htmlFor={discountAmountId} error={errors.discount} label={discountType === "percent" ? "Discount percent" : "Discount in rupees"}>
+                      <Input
+                        id={discountAmountId}
+                        ref={discountInputRef}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={discountType === "percent" ? 100 : undefined}
+                        step="any"
+                        value={discountText}
+                        onChange={(e) => {
+                          draft.set("discountText", e.target.value);
+                          setErrors({});
+                        }}
+                        placeholder={discountType === "percent" ? "e.g. 5" : "e.g. 50"}
+                      />
+                    </FormField>
+                    <span className="w-20 shrink-0 self-start pt-7 text-right text-xs font-semibold text-muted-foreground">
                       −{formatNPR(discountAmount)}
                     </span>
                   </div>
-                  {errors.discount && (
-                    <p role="alert" className="text-sm font-normal text-destructive">
-                      {errors.discount}
-                    </p>
-                  )}
                   <Input
                     value={discountNote}
                     onChange={(e) => draft.set("discountNote", e.target.value)}
                     placeholder="Note (optional) — regular customer, damaged pack…"
-                    aria-label="Discount note"
+                    aria-label={t("Discount note", "छुट टिप्पणी")}
                   />
                 </div>
               )}
@@ -524,12 +524,12 @@ function EditBillForm({
                 </p>
               )}
               {needsCustomerForDue && (
-                <p className="mt-2 rounded-lg bg-red-500/20 px-2 py-1.5 text-xs font-semibold">
+                <p className="mt-2 rounded-lg bg-status-danger-bg text-status-danger-text px-2 py-1.5 text-xs font-semibold">
                   The bill grew by {formatNPR(newDue)} over what was already paid — pick a customer above so the difference sits on their khata, or lower the bill.
                 </p>
               )}
               {overStockCount > 0 && (
-                <p className="mt-2 rounded-lg bg-red-500/20 px-2 py-1.5 text-xs font-semibold">
+                <p className="mt-2 rounded-lg bg-status-danger-bg text-status-danger-text px-2 py-1.5 text-xs font-semibold">
                   A line goes above what's on the shelf after this correction — lower it before saving.
                 </p>
               )}

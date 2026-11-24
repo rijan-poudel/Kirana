@@ -124,8 +124,10 @@ export default function BillsClient({
     if (days === 0) return;
     void pruneBillPhotos(days).then((result) => {
       if (result.ok && result.data.removed > 0) {
-        toast.info(`Cleaned ${result.data.removed} old bill photo${result.data.removed === 1 ? "" : "s"} — records kept.`, {
-          description: `${formatBytes(result.data.freedBytes)} of disk freed.`,
+        toast.info(result.data.removed === 1
+          ? t("Cleaned 1 old bill photo — records kept.", "१ पुरानो बिल फोटो हटाइयो — रेकर्ड रहनेछ।")
+          : t(`Cleaned ${result.data.removed} old bill photos — records kept.`, `${result.data.removed} पुराना बिल फोटो हटाइयो — रेकर्ड रहनेछ।`), {
+          description: t(`${formatBytes(result.data.freedBytes)} of disk freed.`, `${formatBytes(result.data.freedBytes)} डिस्क खाली भयो।`),
         });
       }
     }).catch(() => {});

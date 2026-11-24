@@ -117,7 +117,7 @@ export default function PaymentQrCard({
   }
 
   return (
-    <section className="card p-5">
+    <section className="surface-card p-5">
       <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
         <QrCode size={18} /> {t("Receipts", "रसिद")}
       </h2>

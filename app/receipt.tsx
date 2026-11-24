@@ -31,7 +31,7 @@ export default function Receipt({
   const received = Math.max(data.paidAmount - advanceApplied, 0);
   const tenders = (data.payments ?? []).filter((payment) => payment.method !== "UDHARO" && payment.amount > 0);
   return (
-    <div className="font-mono text-[11px] leading-snug text-black">
+    <div className="font-mono text-[11px] leading-snug text-paper-ink">
       {data.logoUrl && (
         <div className="mb-1 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -56,7 +56,7 @@ export default function Receipt({
       <p className="text-center font-bold tracking-wider">SALES BILL · बिक्री बिल</p>
       {data.operatorName && <p className="text-center text-[10px]">Operator: {data.operatorName}</p>}
       {data.customerLabel && <p className="text-center font-bold">Customer: {data.customerLabel}</p>}
-      <div className="my-1 border-t border-dashed border-black/40" />
+      <div className="my-1 border-t border-dashed border-paper-ink/40" />
       {data.items.map((item, index) => {
         // The "× rate" segment only prints when it reconciles with the line
         // subtotal at two decimals. A pack billed at Rs. 100/dozen stores a
@@ -75,7 +75,7 @@ export default function Receipt({
           </div>
         );
       })}
-      <div className="my-1 border-t border-dashed border-black/40" />
+      <div className="my-1 border-t border-dashed border-paper-ink/40" />
       {(data.discountAmount ?? 0) > 0 && (
         <div className="flex justify-between">
           <span>DISCOUNT{data.discountNote ? ` (${data.discountNote})` : ""}</span>
@@ -87,7 +87,7 @@ export default function Receipt({
         <span>{formatNPR(data.totalAmount)}</span>
       </div>
       {data.isPanBill && (
-        <div className="my-1 border-t border-dashed border-black/30 pt-1 text-[10px]">
+        <div className="my-1 border-t border-dashed border-paper-ink/30 pt-1 text-[10px]">
           <div className="flex justify-between">
             <span>TAXABLE (करयोग्य रकम)</span>
             <span>{formatNPR(data.taxableAmount ?? round2(data.totalAmount / 1.13))}</span>
@@ -137,14 +137,14 @@ export default function Receipt({
         </div>
       )}
       {paymentQrDataUrl && data.totalAmount > 0 && (
-        <div className="mt-2 border-t border-dashed border-black/40 pt-2 text-center">
+        <div className="mt-2 border-t border-dashed border-paper-ink/40 pt-2 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={paymentQrDataUrl} alt="Payment QR" className="mx-auto h-24 w-24" />
           <p className="font-bold tracking-wider">SCAN TO PAY (फोनपे/खल्ती)</p>
         </div>
       )}
       <p className="mt-2 text-center font-bold">धन्यवाद! पुन: पाल्नुहोला (Thank you, visit again!)</p>
-      <p className="text-center text-[9px] text-black/70">सामान साट्न ७ दिनभित्र सक्कल बिलसहित सम्पर्क गर्नुहोला।</p>
+      <p className="text-center text-[9px] text-paper-ink/70">सामान साट्न ७ दिनभित्र सक्कल बिलसहित सम्पर्क गर्नुहोला।</p>
     </div>
   );
 }

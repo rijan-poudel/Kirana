@@ -13,6 +13,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/components/language";
 
 type BarcodeDetectorLike = { detect: (source: CanvasImageSource) => Promise<{ rawValue: string }[]> };
 type BarcodeDetectorCtor = new (options: { formats: string[] }) => BarcodeDetectorLike;
@@ -37,6 +38,7 @@ export default function ScanBillDialog({
   onCaptured: (raw: string, photoFile: File | null) => void;
   allowPhotoAttachment?: boolean;
 }) {
+  const { t } = useLanguage();
   const secure = typeof window !== "undefined" && window.isSecureContext &&
     typeof navigator.mediaDevices?.getUserMedia === "function";
   const regionId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -302,10 +304,10 @@ export default function ScanBillDialog({
       <DialogContent className="max-h-[90dvh] overflow-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <ScanLine size={18} /> Scan bill QR
+            <ScanLine size={18} /> {t("Scan bill QR", "बिलको QR स्क्यान गर्नुहोस्")}
           </DialogTitle>
           <DialogDescription>
-            Capture the square QR printed on the vendor's bill — VAT details fill themselves in.
+            {t("Capture the square QR printed on the vendor's bill — VAT details fill themselves in.", "सप्लायरको बिलमा छापिएको वर्गाकार QR क्याप्चर गर्नुहोस् — भ्याट विवरण आफै भरिन्छ।")}
           </DialogDescription>
         </DialogHeader>
 
@@ -316,13 +318,13 @@ export default function ScanBillDialog({
         }}>
           <TabsList className="w-full">
             <TabsTrigger value="camera" className="flex-1">
-              <Camera size={14} className="mr-1.5" /> Camera
+              <Camera size={14} className="mr-1.5" /> {t("Camera", "क्यामेरा")}
             </TabsTrigger>
             <TabsTrigger value="photo" className="flex-1">
-              <FileImage size={14} className="mr-1.5" /> Photo
+              <FileImage size={14} className="mr-1.5" /> {t("Photo", "फोटो")}
             </TabsTrigger>
             <TabsTrigger value="paste" className="flex-1">
-              Paste
+              {t("Paste", "टाँस्नुहोस्")}
             </TabsTrigger>
           </TabsList>
 
@@ -330,11 +332,11 @@ export default function ScanBillDialog({
             {!secure || status === "error" ? (
               <div className="flex flex-col items-center gap-2 rounded-xl bg-muted p-6 text-center text-muted-foreground">
                 <CameraOff className="text-muted-foreground/70" />
-                <p className="whitespace-pre-line text-sm leading-relaxed">{error || "Camera unavailable. Use Photo or Paste."}</p>
+                <p className="whitespace-pre-line text-sm leading-relaxed">{error || t("Camera unavailable. Use Photo or Paste.", "क्यामेरा उपलब्ध छैन। फोटो वा टाँस्ने प्रयोग गर्नुहोस्।")}</p>
               </div>
             ) : (
               <>
-                <div className="camera-preview relative overflow-hidden rounded-xl bg-black">
+                <div className="camera-preview relative overflow-hidden rounded-xl bg-camera">
                   {engine === "native" ? (
                     <video ref={setCameraRef} playsInline muted autoPlay className="aspect-[4/3] w-full object-cover" />
                   ) : (
@@ -342,24 +344,24 @@ export default function ScanBillDialog({
                   )}
 
                   {status === "starting" && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/80">
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-camera-ink/80">
                       <Loader2 className="animate-spin" />
-                      <p className="text-sm">Starting camera…</p>
+                      <p className="text-sm">{t("Starting camera…", "क्यामेरा खुल्दै…")}</p>
                     </div>
                   )}
 
                   {status === "scanning" && (
                     <>
-                      <div className="pointer-events-none absolute inset-10 rounded-lg border border-white/70" />
-                      <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/50 py-1.5 text-center text-xs font-semibold text-white">
-                        Hold the QR steady — it captures by itself
+                      <div className="pointer-events-none absolute inset-10 rounded-lg border border-camera-ink/70" />
+                      <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-camera/50 py-1.5 text-center text-xs font-semibold text-camera-ink">
+                        {t("Hold the QR steady — it captures by itself", "QR स्थिर राख्नुहोस् — यो आफै क्याप्चर हुन्छ")}
                       </p>
                       {hasTorch && (
                         <Button
                           type="button"
                           variant="secondary"
                           size="icon-sm"
-                          aria-label={torchOn ? "Turn torch off" : "Turn torch on"}
+                          aria-label={torchOn ? t("Turn torch off", "टर्च बन्द गर्नुहोस्") : t("Turn torch on", "टर्च खोल्नुहोस्")}
                           onClick={toggleTorch}
                           className="absolute top-2 right-2"
                         >
@@ -391,8 +393,8 @@ export default function ScanBillDialog({
                 }}
               />
               {photoBusy ? <Loader2 className="animate-spin text-brand-ink" /> : <ImagePlus size={24} className="text-brand-ink" />}
-              <span className="text-sm font-bold">{photoBusy ? "Looking for the QR…" : "Choose a photo of the bill"}</span>
-              <span className="text-xs text-muted-foreground">The QR must be square-on and fully visible</span>
+              <span className="text-sm font-bold">{photoBusy ? t("Looking for the QR…", "QR खोज्दै…") : t("Choose a photo of the bill", "बिलको फोटो छान्नुहोस्")}</span>
+              <span className="text-xs text-muted-foreground">{t("The QR must be square-on and fully visible", "QR सीधा र पूरै देखिने हुनुपर्छ")}</span>
             </label>
             {photoError && (
               <p className="mt-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">{photoError}</p>
@@ -404,7 +406,7 @@ export default function ScanBillDialog({
                 onChange={(e) => setKeepPhoto(e.target.checked)}
                 className="size-4 accent-brand"
               />
-              Keep the photo with the record (compressed, ~100 KB)
+              {t("Keep the photo with the record (compressed, ~100 KB)", "फोटो रेकर्डसँगै राख्नुहोस् (सङ्कुचित, ~१०० KB)")}
             </label>}
           </TabsContent>
 
@@ -412,13 +414,13 @@ export default function ScanBillDialog({
             <Textarea
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
-              placeholder='Paste the QR text — JSON like {"seller_pan":"…"} or a verification link.'
+              placeholder={t('Paste the QR text — JSON like {"seller_pan":"…"} or a verification link.', 'QR पाठ टाँस्नुहोस् — {"seller_pan":"…"} जस्तो JSON वा प्रमाणीकरण लिङ्क।')}
               rows={5}
               className="font-mono text-xs"
-              aria-label="Paste QR data"
+              aria-label={t("Paste QR data", "QR डाटा टाँस्नुहोस्")}
             />
             <Button onClick={handlePaste} disabled={!pasteText.trim()} className="w-full">
-              Use this data
+              {t("Use this data", "यो डाटा प्रयोग गर्नुहोस्")}
             </Button>
           </TabsContent>
         </Tabs>

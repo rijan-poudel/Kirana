@@ -64,7 +64,7 @@ export default function PinLockScreen() {
             inputMode="numeric"
             autoComplete="off"
             placeholder={t("Owner PIN", "मालिकको PIN")}
-            aria-label="Owner PIN"
+            aria-label={t("Owner PIN", "मालिकको पिन")}
             className="h-12 max-w-[200px] rounded-xl text-center text-lg font-bold tracking-[0.4em]"
             autoFocus
           />

@@ -357,7 +357,7 @@ export function RecentBillsDialog({
           </DialogHeader>
 
           {printTarget && (
-            <div className="my-2 flex-1 overflow-y-auto rounded-xl border border-border bg-white p-3.5 shadow-inner">
+            <div className="my-2 flex-1 overflow-y-auto rounded-xl border border-border bg-paper p-3.5 shadow-inner">
               <Receipt
                 paymentQrDataUrl={paymentQrDataUrl}
                 data={{

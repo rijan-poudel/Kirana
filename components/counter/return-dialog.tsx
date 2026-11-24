@@ -195,7 +195,7 @@ export function CounterReturnDialog({
         toast.error(res.error);
       }
     } catch {
-      toast.error("Failed to process return.");
+      toast.error(t("Failed to process return.", "फिर्ता प्रक्रिया असफल भयो।"));
     } finally {
       setSubmitting(false);
     }
@@ -276,7 +276,7 @@ export function CounterReturnDialog({
                           </span>
                         </div>
                         <p className="text-xs text-ink-muted mt-0.5">
-                          {b.items.length} {lang === "ne" ? "सामानहरू" : "items"} ·{" "}
+                          {b.items.length} {lang === "ne" ? "सामानहरू" : b.items.length === 1 ? "item" : "items"} ·{" "}
                           {new Date(b.createdAt).toLocaleDateString()}
                         </p>
                       </div>
