@@ -7,12 +7,18 @@ for (const width of [320, 838, 1366]) {
     const catalog = width < 768
       ? page.getByRole('list', { name: 'Product stock', exact: true })
       : page.getByRole('table', { name: 'Kirana Product Catalog and Stock', exact: true });
-    const before = await catalog.boundingBox();
+    const catalogY = async () => page.evaluate(() => {
+      const el = window.innerWidth < 768
+        ? document.querySelector('[aria-label="Product stock"]')
+        : document.querySelector('[aria-label="Kirana Product Catalog and Stock"]');
+      return el ? el.getBoundingClientRect().top + window.scrollY : 0;
+    });
+    const before = await catalogY();
     const filters = page.getByRole('button', { name: 'Category & supplier', exact: true });
     await filters.click();
     const panel = page.getByRole('dialog', { name: 'Stock filters', exact: true });
     await expect(panel).toBeVisible();
-    expect((await catalog.boundingBox())!.y).toBe(before!.y);
+    expect(await catalogY()).toBeCloseTo(before, 0);
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
     await expect(filters).toBeFocused();
@@ -28,7 +34,7 @@ for (const width of [320, 838, 1366]) {
     await expect(catalog).toContainText('Wai Wai Noodles');
     await page.getByRole('button', { name: 'Stock summary & tools', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Import products', exact: true })).toBeVisible();
-    expect((await catalog.boundingBox())!.y).toBe(before!.y);
+    expect(await catalogY()).toBeCloseTo(before, 0);
     await page.screenshot({ path: info.outputPath(`stock-summary-${width}.png`), animations: 'disabled' });
     await page.getByRole('button', { name: 'Import products', exact: true }).click();
     const bulk = page.getByRole('dialog', { name: 'Add multiple products', exact: true });

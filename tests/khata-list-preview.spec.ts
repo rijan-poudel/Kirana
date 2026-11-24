@@ -25,6 +25,8 @@ for (const width of [320, 838, 1366]) {
       expect(left!.y).toBe(before!.y);
       expect(await page.evaluate(() => scrollY)).toBe(scrollBefore);
       expect(right!.x).toBeGreaterThan(left!.x + 100);
+      const header = (await page.locator('#shop-header').boundingBox())!;
+      expect(right!.y).toBeGreaterThanOrEqual(header.y + header.height + 15);
       expect(right!.y + right!.height).toBeLessThanOrEqual(828);
       await page.getByRole('textbox', { name: 'Search customers', exact: true }).fill('Fixture customer 001');
       await list.getByRole('button', { name: 'View account for Fixture customer 001', exact: true }).click();

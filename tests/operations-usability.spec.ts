@@ -152,11 +152,13 @@ test("dispatch validation focuses the first missing field without losing the dra
   await page.goto("/delivery");
   await page.getByRole("button", { name: "Create delivery", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Log New Dispatch", exact: true });
-  await dialog.getByRole("button", { name: "Log & Add Another", exact: true }).click();
+  await dialog.getByRole("button", { name: "Log Dispatch", exact: true }).click();
   const driver = dialog.getByLabel("Driver name *", { exact: true });
   await expect(driver).toBeFocused();
+  await expect(driver).toHaveAccessibleDescription("Driver name is required.");
   await driver.fill("Dispatch keyboard driver");
   await dialog.getByRole("button", { name: "Log & Add Another", exact: true }).click();
   await expect(dialog.locator("#d-destination")).toBeFocused();
+  await expect(dialog.locator("#d-destination")).toHaveAccessibleDescription("Select a customer or type a destination name.");
   await expect(driver).toHaveValue("Dispatch keyboard driver");
 });

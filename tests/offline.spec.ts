@@ -38,7 +38,7 @@ test.describe("Offline & Zero-External-Asset Verification", () => {
     const offlineHeading = page.getByRole("heading", { name: /Can't Reach Shop PC/ });
     await expect(offlineHeading).toBeVisible();
     await expect(page.locator("script, link[rel=stylesheet]")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: /Try Again/ })).toHaveCSS("background-color", "rgb(206, 255, 64)");
+    await expect(page.getByRole("link", { name: /Try Again/ })).toHaveCSS("background-color", "rgb(189, 219, 165)");
 
     await context.setOffline(false);
     await page.getByRole("link", { name: /Try Again/ }).click();

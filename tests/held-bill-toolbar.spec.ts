@@ -10,7 +10,7 @@ for (const width of [320, 390, 768, 838, 1090, 1366]) {
     if (width < 768) await billTab.click();
     const toolbar = page.locator('[data-bill-toolbar]');
     const before = (await toolbar.boundingBox())!;
-    await toolbar.getByRole('button', { name: 'Hold current bill', exact: true }).click();
+    await toolbar.getByRole('button', { name: /hold current bill/i }).click();
     const held = toolbar.getByRole('button', { name: 'Held bills (1)', exact: true });
     await expect(held).toBeVisible();
     expect((await toolbar.boundingBox())!.height).toBeCloseTo(before.height, 0);

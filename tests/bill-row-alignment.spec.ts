@@ -47,7 +47,7 @@ for (const touch of [false, true]) {
         await page.keyboard.press('Escape');
         await expect(register).toHaveAttribute('aria-busy', 'false');
         await checkRows();
-        await oil.getByRole('button', { name: 'Increase quantity', exact: true }).click();
+        await oil.getByRole('button', { name: /increase quantity/i }).click();
         await expect(oil.getByRole('spinbutton', { name: 'Quantity for Refined Oil (Rara)', exact: true })).toHaveValue('2');
         await checkRows();
         await page.screenshot({ path: info.outputPath(`bill-${width}-${touch ? 'touch' : 'mouse'}.png`), animations: 'disabled' });

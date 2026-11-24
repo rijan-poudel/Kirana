@@ -18,8 +18,11 @@ test.describe("Profile Popup & Navbar Execution Verification", () => {
     // 3. Verify top header has no border/outline
     const header = page.locator("header");
     await expect(header).toBeVisible();
-    const headerClasses = await header.getAttribute("class");
-    expect(headerClasses).toContain("border-0");
+    const headerBorders = await header.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth];
+    });
+    expect(headerBorders.every((width) => width === "0px")).toBe(true);
 
     // 4. Verify profile icon button on right
     const profileBtn = page.getByRole("button", { name: /Profile and quick settings/i });

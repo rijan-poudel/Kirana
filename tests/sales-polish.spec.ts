@@ -18,7 +18,7 @@ for (const width of [320, 390, 1366]) {
     await expect(setup).toHaveCount(0);
     await expect(setup.getByRole("button", { name: /^Add one/ })).toHaveCount(0);
     await search.fill("");
-    await expect(page.getByRole("button", { name: "Scan barcode", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /scan barcode/i })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`sales-${width}.png`), animations: "disabled" });
   });

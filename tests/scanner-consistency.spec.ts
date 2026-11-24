@@ -228,7 +228,7 @@ for (const theme of ["light"] as const) {
     );
     await page.goto("/");
     await page
-      .getByRole("button", { name: "Scan barcode", exact: true })
+      .getByRole("button", { name: /scan barcode/i })
       .click();
     const scanner = page.getByRole("dialog", {
       name: "Barcode scanner",

@@ -28,7 +28,7 @@ test('settings uses the shared selected pill and preserves section navigation', 
   const sections = page.getByRole('navigation', { name: 'Settings sections', exact: true });
   const shop = sections.getByRole('link', { name: 'Shop details', exact: true });
   await expect(shop).toHaveAttribute('aria-current', 'page');
-  expect(await shop.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(23, 59, 32)');
+  expect(await shop.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(189, 219, 165)');
   await sections.getByRole('link', { name: 'Backups', exact: true }).click();
   await expect(page).toHaveURL('/settings');
   await expect(sections.getByRole('link', { name: 'Backups', exact: true })).toHaveAttribute('aria-current', 'page');

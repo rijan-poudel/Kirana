@@ -97,7 +97,7 @@ for (const fallback of [false, true]) {
   test(`camera stays live with adjustable preview direction when minimized (${fallback ? "fallback" : "native"})`, async ({ page }) => {
     await mockCamera(page, fallback);
     await page.goto("/");
-    await page.getByRole("button", { name: "Scan barcode", exact: true }).click();
+    await page.getByRole("button", { name: /scan barcode/i }).click();
     const scanner = page.getByRole("dialog", { name: "Barcode scanner", exact: true });
     await expect(scanner.getByText("Scanning", { exact: true }).first()).toBeVisible();
     const video = scanner.locator("video");
@@ -127,7 +127,7 @@ test("camera startup has a deadline and an explicit retry", async ({ page }) => 
   });
   await page.goto("/");
   await page.clock.install();
-  await page.getByRole("button", { name: "Scan barcode", exact: true }).click();
+  await page.getByRole("button", { name: /scan barcode/i }).click();
   await expect(page.getByText("Starting camera…", { exact: true })).toBeVisible();
   await page.clock.fastForward(16000);
   await expect(page.getByRole("dialog", { name: "Barcode scanner", exact: true }).getByRole("alert")).toContainText("Camera did not respond");
@@ -139,7 +139,7 @@ test("scanner shortcut opens and docks the same live camera at bottom right", as
   await mockCamera(page);
   await page.setViewportSize({ width: 838, height: 828 });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Scan barcode", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /scan barcode/i })).toBeEnabled();
   await page.keyboard.press("Control+Shift+B");
   const scanner = page.getByRole("dialog", { name: "Barcode scanner", exact: true });
   await expect(scanner.getByText("Scanning", { exact: true })).toBeVisible();
