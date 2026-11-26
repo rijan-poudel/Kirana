@@ -7,7 +7,7 @@ export interface RemoteScanItem {
 }
 
 declare global {
-  // eslint-disable-next-line no-var
+  // `var` is deliberate: these must attach to globalThis across modules.
   var __remoteScans: RemoteScanItem[] | undefined;
   var __remoteScanWatermark: number | undefined;
 }

@@ -57,8 +57,8 @@ export function verifyDatabaseIntegrity(dbPath: string): { ok: boolean; message:
     } finally {
       testDb.close();
     }
-  } catch (err: any) {
-    return { ok: false, message: err?.message || String(err) };
+  } catch (err) {
+    return { ok: false, message: (err as Error)?.message || String(err) };
   }
 }
 
@@ -233,14 +233,14 @@ export function runPreFlightMigrations(
 
     db.close();
     return { ok: true, appliedCount: pending.length, snapshotPath };
-  } catch (error: any) {
+  } catch (error) {
     db.close();
 
     return {
       ok: false,
       appliedCount: 0,
       snapshotPath,
-      error: error?.message || String(error),
+      error: (error as Error)?.message || String(error),
     };
   }
 }

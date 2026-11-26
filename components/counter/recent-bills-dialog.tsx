@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   Banknote,
   BookUser,
-  Clock,
   Layers,
   Loader2,
   Printer,
@@ -12,8 +11,6 @@ import {
   ReceiptText,
   RefreshCw,
   Search,
-  Store,
-  UserRound,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -105,7 +102,7 @@ export function RecentBillsDialog({
       }
     }, term ? 250 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [open, query, refresh, lang]);
+  }, [open, query, refresh, lang, t]);
 
   async function confirmVoid() {
     if (!voidTarget || voiding) return;

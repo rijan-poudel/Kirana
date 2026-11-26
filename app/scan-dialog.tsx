@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Camera, CameraOff, CheckCircle2, Flashlight, FlashlightOff, FlipHorizontal2, Loader2, Maximize2, Minimize2, Pause, ScanBarcode, X } from "lucide-react";
+import { Camera, CameraOff, CheckCircle2, Flashlight, FlashlightOff, FlipHorizontal2, Loader2, Minimize2, Pause, ScanBarcode, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -313,7 +313,7 @@ export default function ScanDialog({
           let inFlight = false;
           const loop = (now: number) => {
             if (cancelled) return;
-            if (!inFlight && now - lastDetect >= DETECT_INTERVAL_MS && videoRef.current?.readyState! >= 2) {
+            if (!inFlight && now - lastDetect >= DETECT_INTERVAL_MS && (videoRef.current?.readyState ?? 0) >= 2) {
               const video = videoRef.current!;
               inFlight = true;
               lastDetect = now;
@@ -421,10 +421,6 @@ export default function ScanDialog({
     onActiveChange?.(false);
     onDeactivate?.();
   }, [onOpenChange, onActiveChange, onDeactivate]);
-
-  const close = useCallback(() => {
-    done();
-  }, [done]);
 
   useEffect(() => {
     if (!open) return;

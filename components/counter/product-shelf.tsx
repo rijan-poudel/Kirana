@@ -410,7 +410,7 @@ export function ProductShelf({
 
         {/* ── PRODUCT TILES GRID ── */}
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
-          {visibleProducts.map((product, index) => {
+          {visibleProducts.map((product) => {
             const unit = preferredSellingUnit(product, mode);
             const price = catalogSellingRate(product, unit, mode);
             const options = sellingUnits(product, mode);

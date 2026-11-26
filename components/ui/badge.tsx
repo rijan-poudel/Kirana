@@ -38,6 +38,9 @@ function Badge({
   ...props
 }: useRender.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
   return useRender({
+    // Forwarded, not dropped: the props type advertises `render`, so a caller
+    // asking for a badge on an <a> or a <button> used to get a <span> back.
+    render,
     defaultTagName: "span",
     props: mergeProps<"span">(
       {

@@ -11,8 +11,14 @@ for (const width of [320, 838, 1366]) {
       const el = window.innerWidth < 768
         ? document.querySelector('[aria-label="Product stock"]')
         : document.querySelector('[aria-label="Kirana Product Catalog and Stock"]');
-      return el ? el.getBoundingClientRect().top + window.scrollY : 0;
+      // Throw rather than report 0: a catalog that has not rendered yet would
+      // otherwise read as a real position of 0 and turn a first-paint race into
+      // a baffling "expected 0, received 904.75" mismatch.
+      if (!el) throw new Error("the product catalog is not in the document");
+      return el.getBoundingClientRect().top + window.scrollY;
     });
+    // Take the baseline only once the catalog is really on screen.
+    await expect(catalog).toBeVisible();
     const before = await catalogY();
     const filters = page.getByRole('button', { name: 'Category & supplier', exact: true });
     await filters.click();

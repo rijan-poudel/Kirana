@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import { catalogSellingRate, packUse, sellingUnits, requiresWholeQuantity } from "@/lib/selling-units";
+import { catalogSellingRate, sellingUnits, requiresWholeQuantity } from "@/lib/selling-units";
 import { round2 } from "@/lib/format";
 import { minimumLineContribution, minimumLineRevenue } from "@/lib/pricing-policy";
 import {

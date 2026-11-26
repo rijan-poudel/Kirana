@@ -11,14 +11,11 @@ import {
   Boxes,
   Camera,
   Clock,
-  History,
   Layers,
   Package,
   PackageCheck,
   Plus,
-  Printer,
   SlidersHorizontal,
-  Trash2,
   TriangleAlert,
   Wallet,
   X,
@@ -27,7 +24,6 @@ import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Chip } from "@/components/ui/chip";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ListSearch } from "@/components/list-search";
@@ -41,7 +37,7 @@ import { DataTable } from "@/components/data-table";
 import { Amount } from "@/components/ui/amount";
 import type { ProductCardData, SupplierOption } from "@/lib/types";
 import { catalogSellingRate, preferredSellingUnit, sellingUnits, sellingPricePerStockUnit, sellingPrice } from "@/lib/selling-units";
-import { formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { formatQuantity, round2 } from "@/lib/format";
 import { formatCalendarDate } from "@/lib/calendar-date";
 import { InfoTip } from "@/components/ui/info-tip";
 import { useLanguage } from "@/components/language";

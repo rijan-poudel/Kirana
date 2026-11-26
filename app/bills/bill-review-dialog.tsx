@@ -555,7 +555,6 @@ export default function BillReviewDialog({
             </p>
             {bill?.hasPhoto && !replacePhoto ? (
               <div className="mt-2 flex items-center gap-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={`/api/bill-photo/${bill.id}`} alt="Bill photo" loading="lazy" className="h-16 w-24 rounded-lg border border-border object-cover" />
                 <Button variant={confirmPhoto ? "destructive" : "ghost"} size="sm" onClick={() => void handleRemovePhoto()}>
                   <Trash2 data-icon="inline-start" /> {confirmPhoto ? "Really remove?" : "Remove photo"}

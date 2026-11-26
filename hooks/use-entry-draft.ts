@@ -45,6 +45,9 @@ export function useEntryDraft<T>(key: string, initial: T) {
         }));
       }));
     } catch { storageFailure("read"); }
+    // Keyed on storageKey alone: `initial` is an object literal from the caller
+    // and would be new every render, re-reading storage and resetting the form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
 
   const update = useCallback((change: T | ((current: T) => T)) => {
@@ -59,6 +62,9 @@ export function useEntryDraft<T>(key: string, initial: T) {
       failedStorage.current.delete(storageKey);
       toast.dismiss(warningId);
     } catch { storageFailure("write"); }
+    // storageFailure and warningId are both derived from storageKey, so the
+    // array already covers every value the body can read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
 
   function set<K extends keyof T>(key: K, change: T[K] | ((value: T[K]) => T[K])) {

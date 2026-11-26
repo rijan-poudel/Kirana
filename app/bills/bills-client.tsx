@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
-  Camera,
   Download,
   FileText,
   HardDrive,
@@ -18,10 +17,8 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
+
+
 import {
   Dialog,
   DialogContent,
@@ -131,7 +128,8 @@ export default function BillsClient({
         });
       }
     }).catch(() => {});
-  }, []);
+    // Runs once for the life of the screen; `t` only changes with the language.
+  }, [t]);
 
   const fiscalYears = useMemo(() => {
     const years = new Set<string>();
@@ -475,6 +473,7 @@ export default function BillsClient({
       {receipt && <ReceiveDeliveryDialog
         key={receipt.order?.id ?? receipt.initialProduct?.id ?? "purchase"}
         {...receipt}
+        run={books.run}
         onClose={() => router.replace(receipt.returnHref)}
         onSaved={() => router.refresh()}
       />}
@@ -541,6 +540,9 @@ function BillDetailDialog({
       setConfirmDelete(false);
       setDeleting(false);
     }
+    // Keyed on the bill's id on purpose: re-running on a new object of the same
+    // bill (a refresh) would wipe the in-flight delete state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bill?.id]);
 
   if (!bill) return null;
@@ -623,7 +625,6 @@ function BillDetailDialog({
 
           {bill.hasPhoto ? (
             <a href={`/api/bill-photo/${bill.id}`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-border">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/api/bill-photo/${bill.id}`} alt={`Photo of bill ${bill.vendorBillNo ?? bill.billNumber}`} loading="lazy" className="max-h-64 w-full object-contain" />
             </a>
           ) : (

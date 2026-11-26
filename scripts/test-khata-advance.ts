@@ -1,4 +1,3 @@
-import { round2 } from "@/lib/format";
 import { isMoneyIn, isMoneyOut, isSaleType } from "../lib/transaction-types";
 import { buildReminderText, buildStatementText } from "../lib/statement.ts";
 import type { CustomerOption, HistoryEntry } from "../lib/types";

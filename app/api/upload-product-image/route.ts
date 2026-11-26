@@ -58,8 +58,8 @@ export async function POST(req: Request) {
 
     const imageUrl = `/uploads/products/${filename}?v=${Date.now()}`;
     return NextResponse.json({ ok: true, imageUrl });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Upload error:", error);
-    return NextResponse.json({ ok: false, error: error?.message || "Failed to upload image" }, { status: 500 });
+    return NextResponse.json({ ok: false, error: (error as Error)?.message || "Failed to upload image" }, { status: 500 });
   }
 }

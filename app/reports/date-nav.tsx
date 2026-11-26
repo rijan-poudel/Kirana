@@ -174,7 +174,6 @@ export default function DateNav({ view }: { view: ReportsView }) {
   }
 
   // Range mode: presets + custom from/to pickers + back to day view.
-  const from = new Date(view.fromKey + "T00:00:00");
   const to = new Date(view.toKey + "T00:00:00");
   const thisWeekFrom = startOfWeek(today);
   const thisMonthFrom = startOfMonth(today);

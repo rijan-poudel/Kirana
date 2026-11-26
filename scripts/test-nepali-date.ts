@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { adToBs, toNepaliDigits, getStoreCurrentDateHeader } from "../lib/nepali-date";
+import {
+  adToBs,
+  toNepaliDigits,
+  getStoreCurrentDateHeader,
+  bsCalendarSpanMismatches,
+  BS_PROVISIONAL_YEARS,
+} from "../lib/nepali-date";
 
 console.log("Running Bikram Sambat (BS) date engine tests...");
 
@@ -29,5 +35,23 @@ assert.equal(oct25.standardBs, "2083.07.08");
 const headerNe = getStoreCurrentDateHeader("ne");
 assert.ok(headerNe.combined.includes("BS"));
 console.log("Current store date header:", headerNe.combined);
+
+// Test 4: Every month table spans exactly to the next year's start.
+// This is the invariant a wrong table breaks: one day short makes the year's
+// last day convert to its first, one day long shifts every month after the
+// surplus. BS 2081 and 2082 were both off by a day until this was checked.
+const mismatches = bsCalendarSpanMismatches();
+const unexpected = mismatches.filter((entry) => !BS_PROVISIONAL_YEARS.includes(entry.year));
+assert.deepEqual(
+  unexpected,
+  [],
+  `month tables must sum to the AD span they cover — off for: ${JSON.stringify(unexpected)}`,
+);
+const provisional = mismatches.filter((entry) => BS_PROVISIONAL_YEARS.includes(entry.year));
+if (provisional.length > 0) {
+  console.log(
+    `  note: ${provisional.map((entry) => `BS ${entry.year} (${entry.tableDays} vs ${entry.spanDays} days)`).join(", ")} provisional — no official patro yet`,
+  );
+}
 
 console.log("All Bikram Sambat date engine tests passed!");

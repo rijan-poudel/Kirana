@@ -12,10 +12,8 @@ import {
   getPinStatus,
   isValidPin,
   makeUnlockCookieValue,
-  pinLockRemainingMs,
-  registerPinFailure,
   storePin,
-  verifyPin,
+  verifyPinThrottled,
 } from "@/lib/pin";
 
 /**
@@ -75,40 +73,22 @@ export async function unlockOwnerPin(pin: string): Promise<ActionResult<null>> {
   if (!secret) return { ok: false, error: "No PIN is set — nothing to unlock." };
   // Brute-force guard: without it, a 4-digit PIN falls to minutes of scripted
   // guesses from any browser on the shop WiFi.
-  const lockRemaining = await pinLockRemainingMs();
-  if (lockRemaining > 0) {
-    const minutes = Math.ceil(lockRemaining / 60000);
-    return {
-      ok: false,
-      error: `Too many wrong attempts — wait ${minutes} minute${minutes === 1 ? "" : "s"} and try again.`,
-    };
-  }
-  if (!(await verifyPin(pin))) {
-    const attempts = await registerPinFailure();
-    const left = 5 - attempts;
-    return {
-      ok: false,
-      error:
-        left > 0
-          ? `Wrong PIN — ${left} attempt${left === 1 ? "" : "s"} left before a 5-minute lock.`
-          : "Wrong PIN — the lock refuses attempts for 5 minutes.",
-    };
-  }
-  await clearPinFailures();
+  const verified = await verifyPinThrottled(pin);
+  if (!verified.ok) return verified;
   await setUnlockCookie(secret);
   return { ok: true, data: null };
 }
 
-/** Verify owner PIN without setting cookie — used for single inline overrides (e.g. credit limit). */
+/** Verify owner PIN without setting cookie — used for single inline overrides (e.g. credit limit).
+ *  Goes through the same lock as the unlock form: verifying here without counting
+ *  the guess would be a straight way around the 5-attempt limit. */
 export async function verifyOwnerPinAction(pin: string): Promise<ActionResult<{ verified: boolean }>> {
   const secret = await getPinSecret();
   if (!secret) {
     return { ok: true, data: { verified: true } };
   }
-  const match = await verifyPin(pin);
-  if (!match) {
-    return { ok: false, error: "Incorrect owner PIN — verification failed." };
-  }
+  const verified = await verifyPinThrottled(pin);
+  if (!verified.ok) return verified;
   return { ok: true, data: { verified: true } };
 }
 

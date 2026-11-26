@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Compass, Store } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { getLang, tFor } from "@/lib/server-lang";
@@ -15,9 +16,9 @@ export default async function NotFound() {
         "ठेगाना जाँच गर्नुहोस् वा काउन्टरमा फर्कनुहोस्।",
       )}
     >
-      <a href="/" className={buttonVariants()}>
+      <Link href="/" className={buttonVariants()}>
         <Store /> {t("Go to Counter", "काउन्टरमा जानुहोस्")}
-      </a>
+      </Link>
     </PageRecovery>
   );
 }

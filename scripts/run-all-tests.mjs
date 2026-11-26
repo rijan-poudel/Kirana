@@ -40,6 +40,7 @@ const testSuites = [
   { name: "SQLite WAL Mode & Null Barcode Hardening", file: "scripts/test-hardening.ts", alias: true },
   { name: "Live WAL Checkpoint & Disaster Recovery Restore", file: "scripts/test-backup-wal-restore.ts", alias: true },
   { name: "Customer Credit Limits & Owner PIN Override", file: "scripts/test-credit-limit.ts", alias: true },
+  { name: "Owner Lock on Money Paths", file: "scripts/test-books-lock.ts", alias: true },
   { name: "Returns, Voids & Split Payment Consistency", file: "scripts/test-returns-void-consistency.ts", alias: true },
   { name: "Versioned Database Migration Engine", file: "scripts/test-migration-engine.ts", alias: true },
   { name: "3-2-1 Backup Engine & Recovery Archive", file: "scripts/test-backup-321.ts", alias: true },
@@ -52,11 +53,9 @@ console.log(`  Platform: ${process.platform} (${process.arch})`);
 console.log(`======================================================\n`);
 
 let passedCount = 0;
-let failedCount = 0;
 
 for (let i = 0; i < testSuites.length; i++) {
   const suite = testSuites[i];
-  const targetScript = path.join(ROOT_DIR, suite.file);
   const args = [];
 
   if (suite.alias) {
@@ -79,7 +78,6 @@ for (let i = 0; i < testSuites.length; i++) {
   if (result.status === 0) {
     passedCount++;
   } else {
-    failedCount++;
     console.error(`\n[FAIL] Test suite failed: ${suite.name} (${suite.file}) with exit code ${result.status}\n`);
     process.exit(result.status || 1);
   }

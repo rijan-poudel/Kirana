@@ -39,10 +39,6 @@ function getLocalIps() {
   return ips.length > 0 ? Array.from(new Set(ips)) : ["127.0.0.1"];
 }
 
-function lanIp() {
-  return getLocalIps()[0] || "localhost";
-}
-
 function ensureCerts(ips) {
   fs.mkdirSync(CERT_DIR, { recursive: true });
 

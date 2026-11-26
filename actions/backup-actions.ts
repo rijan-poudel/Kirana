@@ -7,6 +7,7 @@ import { PrismaClient } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { assertBooksUnlocked } from "@/lib/pin";
 import { BACKUPS_DIR, listBackups } from "@/lib/backup";
+import { getDatabasePath } from "@/lib/paths";
 import { writeAudit } from "@/lib/audit";
 import { errorMessage } from "@/lib/utils";
 import type { ActionResult } from "@/lib/types";
@@ -103,7 +104,11 @@ export async function restoreBackup(filename: string): Promise<ActionResult<{ re
     }
 
     // ── 2. Safety copy of the live books (WAL folded in first) ──
-    const dbPath = path.join(process.cwd(), "prisma", "shop.db");
+    // Resolve the live file the same way the rest of the app does. A packaged
+    // install keeps its books in KIRANA_DATA_DIR, not in prisma/ beside the
+    // source, so the old hardcoded path either missed the real database or —
+    // worse — swapped a stale file while Prisma kept serving the live one.
+    const dbPath = getDatabasePath();
     if (!fs.existsSync(dbPath)) {
       throw new Error("The live database file was not found where the app expects it — restore manually instead.");
     }

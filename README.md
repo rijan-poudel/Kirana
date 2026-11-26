@@ -48,7 +48,7 @@ npm start
 
 Keep the same `DATABASE_URL` in `.env` for development and production. Relative SQLite paths resolve from `prisma/`; the default `file:./shop.db` means `prisma/shop.db`. Packaged desktop installs manage their own persistent data directory automatically.
 
-Full developer check: `npm run verify` runs the correctness suites, desktop compilation, production build, type check, and all supported workflow groups. `npm run test:workflows` runs just the browser workflows. The fresh-install browser check is `KIRANA_E2E_SETUP=1 npx playwright test tests/shop-setup.spec.ts`. Individual checks remain available as `npm run typecheck`, `npm test`, and `npm run test:e2e`. Browser checks require `npx playwright install chromium` once. Browser checks automatically start an isolated server on port 3317 with a disposable demo database; your shop records are never used.
+Full developer check: `npm run verify` runs lint, the correctness suites, desktop compilation, production build, type check, and all supported workflow groups. `npm run test:workflows` runs just the browser workflows. The fresh-install browser check is `KIRANA_E2E_SETUP=1 npx playwright test tests/shop-setup.spec.ts`. Individual checks remain available as `npm run lint`, `npm run typecheck`, `npm test`, and `npm run test:e2e`. Browser checks require `npx playwright install chromium` once. Browser checks automatically start an isolated server on port 3317 with a disposable demo database; your shop records are never used.
 
 Use the semantic tokens in `app/globals.css` and the shared controls in `components/ui` when adding screens. Use `surface-card` for panels and `selected-pill` for a selected option. Print and camera surfaces have their own `paper` and `camera` tokens. `node scripts/check-design-system.mjs` checks color usage, contrast and the palette used by the startup, app icon and offline surfaces. It also runs as part of `npm test` and CI.
 
@@ -244,9 +244,11 @@ anything looks off. The version constant lives in `lib/constants.ts`
 | `npm run db:studio` | Browse raw data in Prisma Studio (http://localhost:5555) |
 | `node scripts/clean-test-data.js` | Wipe test transactions/customers, keep products |
 | `node scripts/test-vat-qr.ts` | Run the deterministic bill-QR parser tests (plain node) |
+| `npm run lint` | ESLint over the app, scripts and browser tests (`--fix` prunes dead imports) |
+| `npm run typecheck` | TypeScript over the app and the Next-generated route types |
 | `npm run test:e2e` | Everyday shop smoke tests on a disposable database |
 | `npm run test:workflows` | Build once, then check all browser workflows with isolated large-list and recovery fixtures |
-| `npm run verify` | Core correctness, desktop compilation, production build, types and browser workflows |
+| `npm run verify` | Lint, core correctness, desktop compilation, production build, types and browser workflows |
 
 ## Troubleshooting
 

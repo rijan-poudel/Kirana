@@ -34,7 +34,6 @@ export default function Receipt({
     <div className="font-mono text-[11px] leading-snug text-paper-ink">
       {data.logoUrl && (
         <div className="mb-1 text-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={data.logoUrl} alt="Logo" className="mx-auto max-h-12 max-w-[120px] object-contain" />
         </div>
       )}
@@ -138,7 +137,6 @@ export default function Receipt({
       )}
       {paymentQrDataUrl && data.totalAmount > 0 && (
         <div className="mt-2 border-t border-dashed border-paper-ink/40 pt-2 text-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={paymentQrDataUrl} alt="Payment QR" className="mx-auto h-24 w-24" />
           <p className="font-bold tracking-wider">SCAN TO PAY (फोनपे/खल्ती)</p>
         </div>

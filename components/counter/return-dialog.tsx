@@ -6,11 +6,7 @@ import { useEffect, useState } from "react";
 import {
   RotateCcw,
   Search,
-  CheckCircle2,
-  AlertTriangle,
   Loader2,
-  X,
-  Package,
   Banknote,
   BookUser,
 } from "lucide-react";
@@ -28,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { formatNPR, round2 } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
 import { useLanguage } from "@/components/language";
+import type { BooksAction } from "@/components/use-books-action";
 import { searchReturnableBills, processReturn } from "@/actions/shop-actions";
 
 interface ReturnableBill {
@@ -82,11 +79,15 @@ function invalidSelection(item: ReturnSelection, fallbackUnit = "packet"): boole
 export function CounterReturnDialog({
   isOpen,
   initialBillId,
+  run,
   onClose,
   onSuccess,
 }: {
   isOpen: boolean;
   initialBillId?: string | null;
+  /** A refund puts stock back and can move khata money, so it is owner-gated.
+   *  This is what turns that refusal into the shared PIN prompt + retry. */
+  run: BooksAction;
   onClose: () => void;
   onSuccess: () => void;
 }) {
@@ -153,7 +154,12 @@ export function CounterReturnDialog({
       if (active) setSearching(false);
     });
     return () => { active = false; };
-  }, [isOpen, initialBillId]);
+    // `t` is stable per language, so listing it costs nothing and keeps the
+    // failure message from staying in the language the fetch started in.
+    // handleSelectBill is deliberately absent: it is rebuilt every render, so
+    // depending on it would re-run this fetch in a loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialBillId, t]);
 
   const selectedList = Object.values(returnItems).filter((item) => item.quantity > 0);
   const invalidQuantity = Object.values(returnItems).some((item) => invalidSelection(item,
@@ -169,7 +175,7 @@ export function CounterReturnDialog({
 
     setSubmitting(true);
     try {
-      const res = await processReturn({
+      const res = await run(() => processReturn({
         transactionId: selectedBill?.id ?? null,
         customerId: selectedBill?.customerId ?? null,
         items: selectedList.map((i) => ({
@@ -180,7 +186,7 @@ export function CounterReturnDialog({
         })),
         refundMethod,
         reason: reason.trim() || null,
-      });
+      }));
 
       if (res.ok) {
         toast.success(

@@ -2,14 +2,11 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Calendar,
   Copy,
   History,
   Loader2,
   MessageCircle,
   Printer,
-  Receipt,
-  User,
   Wallet,
   X,
 } from "lucide-react";
@@ -19,7 +16,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";

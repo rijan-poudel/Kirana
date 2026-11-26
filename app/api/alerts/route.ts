@@ -76,9 +76,9 @@ export async function GET() {
       daysSinceBackup,
       totalAlerts,
     });
-  } catch (error: any) {
+  } catch (error) {
     return NextResponse.json(
-      { ok: false, error: error?.message || "Failed to load alerts" },
+      { ok: false, error: (error as Error)?.message || "Failed to load alerts" },
       { status: 500 }
     );
   }

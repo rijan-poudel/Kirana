@@ -19,6 +19,9 @@ export function PricingForm({
 
   useEffect(() => {
     if (result.saved) draft.clear({});
+    // `draft` is rebuilt each render; depending on it would re-clear the form on
+    // every render for as long as result.saved stays true.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result]);
 
   function restore() {

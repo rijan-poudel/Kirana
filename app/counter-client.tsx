@@ -1,12 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  Boxes,
   Layers,
   Pause,
   X,
@@ -16,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import type { CustomerOption, PriceMode, ProductCardData } from "@/lib/types";
 import { previewSalesBillNumber, recordDiscardedPricing } from "@/actions/shop-actions";
 import { useLanguage } from "@/components/language";
+import { useBooksAction } from "@/components/use-books-action";
 import { canAddSellingUnit, preferredSellingUnit, sellingUnits } from "@/lib/selling-units";
 import { useCart } from "@/hooks/use-cart";
 import { useCounterRouteWarmup } from "@/hooks/use-counter-route-warmup";
@@ -110,6 +109,10 @@ export default function CounterClient({
   const [returnDialogOpen, setReturnDialogOpen] = useState(false);
   const [returnBillId, setReturnBillId] = useState<string | null>(null);
   const [recentBillsOpen, setRecentBillsOpen] = useState(false);
+
+  // Refunds rewrite the books, so they take the owner's PIN. The prompt lives
+  // here — once per screen — rather than inside the dialog it gates.
+  const books = useBooksAction();
 
   // Counter quick discount
   const [cartDiscount, setCartDiscount] = useState<{
@@ -290,6 +293,9 @@ export default function CounterClient({
         setQuickAddBarcode(barcode);
       }
     };
+    // This effect only republishes the latest handler into a ref; addProduct is
+    // rebuilt each render, and depending on it would just re-run that assignment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, addToCart, playScanBeep, lang]);
 
   const phoneScanCursor = useRef<number | null>(null);
@@ -472,6 +478,9 @@ export default function CounterClient({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+    // handleHoldBill/openCheckout/removeBillLine are redefined every render;
+    // listing them would tear down and re-add this window listener each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cart, mode, pinnedCustomerId, cartDiscount, checkoutOpen, counterDialogOpen, blockingDialogOpen, scanDialogOpen, activeLineKey, updateQuantity, pricing.ready, pricing.error, availableStock, productsById, t]);
 
   return (
@@ -736,17 +745,29 @@ export default function CounterClient({
         barcode={quickAddBarcode ?? ""}
         initialName={quickAddName ?? ""}
         existingCategories={Array.from(new Set(products.map((p) => p.category).filter(Boolean)))}
-        onCreated={(newProduct) => {
+        onCreated={(newProduct, addToBill) => {
           setLocalProducts((prev) => [newProduct, ...prev]);
-          addProduct(newProduct);
           setQuickAddBarcode(null);
           setQuickAddName(null);
-          playSuccessChime();
-          toast.success(
-            lang === "ne"
-              ? `${newProduct.name} क्याटलग र बिलमा थपियो`
-              : `Added ${newProduct.name} to catalog and bill`
-          );
+          // "Save Only" means the cashier is stocking the shelf, not serving
+          // this customer. Adding the line anyway also blocked the sale: the
+          // dialog skips its cost/stock checks on that path, so the bill ended
+          // up holding an item with no cost price that Checkout refuses to take.
+          if (addToBill) {
+            addProduct(newProduct);
+            playSuccessChime();
+            toast.success(
+              lang === "ne"
+                ? `${newProduct.name} क्याटलग र बिलमा थपियो`
+                : `Added ${newProduct.name} to catalog and bill`
+            );
+          } else {
+            toast.success(
+              lang === "ne"
+                ? `${newProduct.name} स्टकमा थपियो`
+                : `Added ${newProduct.name} to stock`
+            );
+          }
         }}
         onCancel={() => {
           setQuickAddBarcode(null);
@@ -759,6 +780,7 @@ export default function CounterClient({
       {returnDialogOpen && <CounterReturnDialog
         isOpen={returnDialogOpen}
         initialBillId={returnBillId}
+        run={books.run}
         onClose={() => { setReturnDialogOpen(false); setReturnBillId(null); }}
         onSuccess={() => router.refresh()}
       />}
@@ -776,6 +798,8 @@ export default function CounterClient({
         receiptWidthMm={receiptWidthMm}
         receiptLogoUrl={receiptLogoUrl}
       />}
+
+      {books.prompt}
     </fieldset>
     </>
   );

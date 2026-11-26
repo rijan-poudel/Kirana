@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Image, Loader2, QrCode, Trash2, Upload } from "lucide-react";
+// Aliased so this icon is not mistaken for an <img> element — both by readers
+// and by jsx-a11y's alt-text rule, which keys on the name.
+import { Image as ImageIcon, Loader2, QrCode, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -160,7 +162,7 @@ export default function PaymentQrCard({
       {/* Receipt Logo Upload Section */}
       <div className="mt-5 border-t border-border/70 pt-4">
         <h3 className="flex items-center gap-1.5 text-xs font-bold text-ink uppercase tracking-wider">
-          <Image size={14} className="text-brand-ink" />
+          <ImageIcon size={14} className="text-brand-ink" />
           {t("Shop Brand Logo for Thermal Receipts", "थर्मल रसिदका लागि पसलको लोगो")}
         </h3>
         <p className="mt-0.5 text-xs text-muted-foreground">
@@ -173,7 +175,6 @@ export default function PaymentQrCard({
         <div className="mt-3 flex flex-wrap items-center gap-3">
           {logoUrl ? (
             <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-muted p-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={logoUrl} alt="Logo" className="h-10 max-w-[120px] object-contain" />
               <button
                 type="button"

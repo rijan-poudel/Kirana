@@ -4,7 +4,7 @@ import { HorizontalScroll } from "@/components/horizontal-scroll";
 
 import { purchasingUnits, preferredPurchasingUnit, requiresWholeQuantity } from "@/lib/selling-units";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createPortal } from "react-dom";
@@ -140,12 +140,14 @@ export default function ReorderClient({
    * How much to order: with sales history, cover a 7-day lead time past what's
    * on the shelf. Without any, fall back to refilling up to the alert level.
    */
-  function suggestedOrder(product: ProductCardData): number {
+  // useCallback rather than a plain function: the memos below depend on it, and
+  // a fresh identity every render would recompute the whole reorder list each time.
+  const suggestedOrder = useCallback((product: ProductCardData): number => {
     const daily = (velocity.get(product.id) ?? 0) / 30;
     const byVelocity = Math.ceil(daily * LEAD_TIME_DAYS) - product.stockQuantity;
     const refillToAlert = Math.ceil(product.lowStockAt) - product.stockQuantity;
     return Math.max(0, round2(Math.max(byVelocity, refillToAlert) - (onOrder[product.id] ?? 0)));
-  }
+  }, [velocity, onOrder]);
 
   useEffect(() => {
     if (!printing && !printingGroup) return;
@@ -177,7 +179,7 @@ export default function ReorderClient({
         suggest: suggestedOrder(p),
       }))
       .filter((item) => item.suggest > 0);
-  }, [filtered, velocity, onOrder]);
+  }, [filtered, velocity, suggestedOrder]);
 
   const itemsToDisplay = useMemo(() => {
     if (reorderOnly) return reorderList;
@@ -186,7 +188,7 @@ export default function ReorderClient({
       daily: (velocity.get(p.id) ?? 0) / 30,
       suggest: suggestedOrder(p),
     }));
-  }, [filtered, velocity, onOrder, reorderOnly, reorderList]);
+  }, [filtered, velocity, reorderOnly, reorderList, suggestedOrder]);
 
   // Group items by supplier
   const supplierGroups = useMemo<SupplierGroup[]>(() => {

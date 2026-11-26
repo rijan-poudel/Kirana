@@ -1,5 +1,29 @@
 # Release notes
 
+## Unreleased — owner lock, VAT and date correctness
+
+### Money and records
+
+- **Refunds now need the owner PIN.** Returning an item put stock back and could cut a customer's khata balance with no PIN at all, from any device on the shop WiFi. It now takes the same lock as voiding a bill, and the counter answers the refusal with the usual PIN prompt so a helper is never left at a dead end.
+- **Stock intake takes the PIN only where money moves.** Recording a supplier cost — what the shop owes the vendor, or cash paid to them — is owner-gated like `Record supplier payment` already was. Taking stock in without a cost stays open to helpers.
+- **Wrong PINs are counted everywhere, not just on the unlock form.** The 5-attempt lock could be sidestepped by verifying through the credit-limit override, which never counted the guess. Every path that accepts a PIN now shares one lock.
+- **Editing a bill re-computes its VAT.** A corrected PAN bill kept the previous total's taxable/VAT figures, so the printed tax invoice and the accountant's CSV showed parts that no longer added up to the whole.
+- **Restore swaps the database the app is actually using.** The live file was hardcoded to `prisma/shop.db`, which a packaged install does not use — restore failed, or worse, replaced a file the app was not serving from.
+- **Vendor bill numbers survive past 99,999.** One numbering site compared the padded numbers as text, where `"100000"` sorts below `"99999"` and every later insert collided.
+
+### Counter
+
+- **"Save Only" no longer adds the product to the bill.** It stocked the shelf and billed the customer at the same time, leaving an item with no cost price that Checkout then refused to take.
+
+### Nepali dates
+
+- Bikram Sambat conversion no longer silently reports a year's first day for a date outside the month tables it covers, which mislabelled the whole of BS 2081's final day. Out-of-range days now stay inside their own year.
+
+### Housekeeping
+
+- Added ESLint (flat config, `npm run lint`, wired into CI and `verify`) and cleared the whole backlog: dead imports, unused state, and several places where a rule's advice would have changed behaviour are now recorded with the reason at the line.
+- Removed three unreferenced modules and made `Badge` honour the `render` prop it advertises.
+
 ## v1.1.3 — Workflow and interface refinement
 
 - Consistent top navigation, dark-green selection, soft-green hover states, spacing, and corner radii.

@@ -5,26 +5,14 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Info,
-  BadgePercent,
-  Check,
   ChevronDown,
   ChevronUp,
-  Clock,
-  Coins,
-  Keyboard,
   Minus,
   Pause,
-  Percent,
   Plus,
   Receipt,
-  RotateCcw,
-  Scale,
-  ShoppingBag,
-  Sparkles,
   Tag,
   Trash2,
-  UserCheck,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -40,7 +28,6 @@ import type { CartDiscountState, CustomerOption, PriceMode, ProductCardData } fr
 import type { CartLine } from "@/hooks/use-cart";
 import { packUse, sellingUnits } from "@/lib/selling-units";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
-import { NprFlow } from "@/components/number-flow";
 import { Amount } from "@/components/ui/amount";
 import CustomerPicker from "@/app/customer-picker";
 import { cartLineTotal, quoteAllowsPayment } from "@/hooks/use-cart";
@@ -48,6 +35,10 @@ import { pillControl } from "@/lib/pill-styles";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/components/language";
+
+/** Shared identity for "no discount applied", so the discount memo below keeps
+ *  a stable dependency instead of a new object on every render. */
+const NO_DISCOUNT: CartDiscountState = { type: "none", value: 0 };
 
 export type { CartDiscountState };
 
@@ -175,14 +166,10 @@ export function CartPanel({
     [cart]
   );
 
-  // Total quantity count (e.g. 5.5 units)
-  const totalItemsCount = useMemo(
-    () => round2(cart.reduce((sum, l) => sum + l.quantity, 0)),
-    [cart]
-  );
-
-  // Discount computation
-  const activeDiscount = discount ?? { type: "none", value: 0 };
+  // Discount computation. The no-discount fallback is a module constant so it
+  // keeps one identity across renders — a fresh object literal here made the
+  // memo below recompute on every render of the counter.
+  const activeDiscount = discount ?? NO_DISCOUNT;
   const discountAmount = useMemo(() => {
     if (activeDiscount.type === "none" || activeDiscount.value <= 0) return 0;
     if (activeDiscount.type === "flat") {

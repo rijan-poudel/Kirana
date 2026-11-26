@@ -47,22 +47,42 @@ export async function getPinStatus(): Promise<{ pinSet: boolean; unlocked: boole
   return { pinSet: true, unlocked: checkUnlockCookie(cookieJar.get(PIN_COOKIE)?.value, secret) };
 }
 
+const LOCKED_MESSAGE = "The books are locked — ask the owner to unlock with their PIN.";
+
+/** The only slice of the Prisma client the lock guard reads. Both the shared
+ *  client and an open transaction satisfy it, which matters because SQLite
+ *  takes one writer: a guard that reached for the shared client from inside a
+ *  running transaction would block behind that very transaction instead of
+ *  answering. */
+export type PinSettingsReader = {
+  appSetting: { findUnique(args: { where: { key: string } }): Promise<{ value: string } | null> };
+};
+
 /** Guard for server actions that rewrite the books — returns a LOCKED result
  *  while the PIN lock is on, so the client UI can never be the only gate. The
  *  code is what lets the UI answer with a PIN prompt + retry rather than
- *  showing the same sentence as a dead-end error. */
+ *  showing the same sentence as a dead-end error.
+ *
+ *  Pass the transaction client when the check has to happen inside a
+ *  $transaction, so the lock is read on the same connection doing the write. */
+export async function assertBooksUnlockedWith(reader: PinSettingsReader): Promise<
+  { ok: true } | { ok: false; error: string; code: "LOCKED" }
+> {
+  const [hash, secret, cookieJar] = await Promise.all([
+    reader.appSetting.findUnique({ where: { key: "pinHash" } }),
+    reader.appSetting.findUnique({ where: { key: "pinSecret" } }),
+    cookies(),
+  ]);
+  // No PIN configured, or this browser already holds a valid unlock.
+  if (!hash?.value || !secret?.value) return { ok: true };
+  if (checkUnlockCookie(cookieJar.get(PIN_COOKIE)?.value, secret.value)) return { ok: true };
+  return { ok: false, error: LOCKED_MESSAGE, code: "LOCKED" };
+}
+
 export async function assertBooksUnlocked(): Promise<
   { ok: true } | { ok: false; error: string; code: "LOCKED" }
 > {
-  const { pinSet, unlocked } = await getPinStatus();
-  if (pinSet && !unlocked) {
-    return {
-      ok: false,
-      error: "The books are locked — ask the owner to unlock with their PIN.",
-      code: "LOCKED",
-    };
-  }
-  return { ok: true };
+  return assertBooksUnlockedWith(prisma);
 }
 
 /** Verify a PIN against the stored hash. False when no PIN is set. */
@@ -105,6 +125,42 @@ export async function registerPinFailure(): Promise<number> {
 
 export async function clearPinFailures(): Promise<void> {
   await putSetting("pinFailCount", "0");
+}
+
+function lockMessage(remainingMs: number): string {
+  const minutes = Math.ceil(remainingMs / 60000);
+  return `Too many wrong attempts — wait ${minutes} minute${minutes === 1 ? "" : "s"} and try again.`;
+}
+
+/** Verify a PIN for any path other than the unlock form, honouring the same
+ *  5-attempt lock. Every surface that accepts a PIN has to come through here:
+ *  a path that verifies without counting is a way straight around the lock,
+ *  which is the only thing between a 4-digit PIN and a scripted guess on the
+ *  shop LAN. */
+export async function verifyPinThrottled(pin: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const lockRemaining = await pinLockRemainingMs();
+  if (lockRemaining > 0) return { ok: false, error: lockMessage(lockRemaining) };
+  if (await verifyPin(pin)) {
+    await clearPinFailures();
+    return { ok: true };
+  }
+  const attempts = await registerPinFailure();
+  const left = PIN_MAX_ATTEMPTS - attempts;
+  return {
+    ok: false,
+    error:
+      left > 0
+        ? `Wrong PIN — ${left} attempt${left === 1 ? "" : "s"} left before a 5-minute lock.`
+        : "Wrong PIN — the lock refuses attempts for 5 minutes.",
+  };
+}
+
+/** Lock state for a caller that is already inside a transaction. Returns the
+ *  message to show while locked, or null when attempts may proceed. */
+export async function pinLockMessageFrom(reader: PinSettingsReader): Promise<string | null> {
+  const row = await reader.appSetting.findUnique({ where: { key: "pinLockUntil" } });
+  const remaining = (Number(row?.value) || 0) - Date.now();
+  return remaining > 0 ? lockMessage(remaining) : null;
 }
 
 /** Store a new PIN (or replace the old one), minting its salt + cookie secret. */

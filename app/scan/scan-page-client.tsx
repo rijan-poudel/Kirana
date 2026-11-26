@@ -64,7 +64,7 @@ export default function ScanPageClient({
 }: {
   products: ScannerProduct[];
 }) {
-  const { lang, t } = useLanguage();
+  const { t } = useLanguage();
 
   const { secure, engine } = useCameraSupport();
 
@@ -328,7 +328,7 @@ export default function ScanPageClient({
             if (
               !inFlight &&
               now - lastDetect >= DETECT_INTERVAL_MS &&
-              videoRef.current?.readyState! >= 2
+              (videoRef.current?.readyState ?? 0) >= 2
             ) {
               const video = videoRef.current!;
               inFlight = true;

@@ -41,6 +41,9 @@ jobs:
       - name: Generate Multi-Architecture Prisma Client
         run: npx prisma generate
 
+      - name: Lint
+        run: npm run lint
+
       - name: "Run core correctness suites"
         run: npm test
 

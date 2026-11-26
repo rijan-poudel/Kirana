@@ -4,11 +4,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from "react";
 import {
-  AlertTriangle,
   ArrowLeft,
   Banknote,
   CheckCircle2,
-  ChevronLeft,
   HandCoins,
   KeyRound,
   Loader2,
@@ -16,21 +14,15 @@ import {
   Printer,
   QrCode,
   RotateCcw,
-  Sparkles,
-  UserCheck,
-  UserRound,
-  X,
   Plus,
   Trash2,
   ShieldAlert,
-  Smartphone,
   CreditCard,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Segmented, SegmentedItem } from "@/components/ui/chip";
 import { InfoTip } from "@/components/ui/info-tip";
-import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -52,10 +44,9 @@ import type {
   SplitPaymentMethod,
 } from "@/lib/types";
 import { cartLineTotal, quoteAllowsPayment, type CartLine } from "@/hooks/use-cart";
-import { formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { formatNPR, round2 } from "@/lib/format";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { checkout } from "@/actions/shop-actions";
-import { NprFlow } from "@/components/number-flow";
 import { Amount } from "@/components/ui/amount";
 import CustomerPicker from "@/app/customer-picker";
 import Receipt from "@/app/receipt";
@@ -1223,8 +1214,8 @@ export function PaymentPanel({
                 } else {
                   setPinError(res.error || "Incorrect PIN");
                 }
-              } catch (err: any) {
-                setPinError(err.message || "Failed to verify PIN");
+              } catch (err) {
+                setPinError((err as Error)?.message || "Failed to verify PIN");
               } finally {
                 setPinVerifying(false);
               }

@@ -1,6 +1,7 @@
 "use client";
 
 import { NativeSelect } from "@/components/ui/native-select";
+import type { BooksAction } from "@/components/use-books-action";
 
 import { useId, useMemo, useRef, useState } from "react";
 import { Camera, Plus, ScanLine, Trash2 } from "lucide-react";
@@ -39,13 +40,16 @@ function hasItemDetails(line: typeof emptyLine) {
   return Object.values(line).some((value) => value?.trim());
 }
 
-export function ReceiveDeliveryDialog({ products, suppliers, initialProduct, initialQuantity, initialUnit, order, onClose, onSaved }: {
+export function ReceiveDeliveryDialog({ products, suppliers, initialProduct, initialQuantity, initialUnit, order, run, onClose, onSaved }: {
   products: ProductCardData[];
   initialProduct?: ProductCardData;
   initialQuantity?: number;
   initialUnit?: string;
   suppliers: SupplierOption[];
   order?: ReceiptOrder;
+  /** Carrying a cost means the shop now owes the vendor, so saving waits for
+   *  the owner's PIN — this answers that refusal with the shared prompt. */
+  run: BooksAction;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -172,7 +176,7 @@ export function ReceiveDeliveryDialog({ products, suppliers, initialProduct, ini
     savingRef.current = true;
     setSaving(true);
     try {
-      const result = await receiveStock(activeLines.map((line) => {
+      const result = await run(() => receiveStock(activeLines.map((line) => {
         const product = findProduct(line.name);
         const sellingPack = product && (sellingUnits(product).find((unit) => unit.name === line.sellingUnit) ?? sellingUnits(product)[0]);
         return {
@@ -193,7 +197,7 @@ export function ReceiveDeliveryDialog({ products, suppliers, initialProduct, ini
         bill: { operationId: attemptId, raw, total: total.trim() ? Number(total) : undefined, date: draft.value.date || undefined },
         paidAmount: Number(draft.value.paid) || 0,
         supplierOrderId: order?.id,
-      });
+      }));
       if (!result.ok) return setError(result.error);
       draft.clear(initial);
       toast.success(supplierId ? "Stock and purchase bill saved." : "Stock received. See Stock history for the receipt.");

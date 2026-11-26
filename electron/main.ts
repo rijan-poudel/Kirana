@@ -371,10 +371,10 @@ ipcMain.handle("export-backup-usb", async (event) => {
       path: backupResult.filePath,
       fileName: backupResult.fileName,
     };
-  } catch (err: any) {
+  } catch (err) {
     return {
       ok: false,
-      error: err?.message || String(err),
+      error: (err as Error)?.message || String(err),
     };
   }
 });

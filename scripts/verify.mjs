@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const checks = [
   { name: "Release version consistency", args: ["scripts/check-release-version.mjs"] },
+  { name: "Lint", args: ["node_modules/eslint/bin/eslint.js", "."] },
   { name: "Core correctness", args: ["scripts/run-all-tests.mjs"] },
   { name: "Desktop compilation", args: ["node_modules/typescript/bin/tsc", "-p", "tsconfig.electron.json"] },
   // Next generates route types before the explicit type check, including on a fresh clone.

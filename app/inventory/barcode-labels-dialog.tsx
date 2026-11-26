@@ -3,16 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  Check,
   Minus,
   Plus,
   Printer,
   Search,
-  SlidersHorizontal,
   Tag,
-  X,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,7 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Chip, Segmented, SegmentedItem } from "@/components/ui/chip";
+import { Segmented, SegmentedItem } from "@/components/ui/chip";
 import type { ProductCardData } from "@/lib/types";
 import { sellingPrice } from "@/lib/selling-units";
 import { formatNPR } from "@/lib/format";

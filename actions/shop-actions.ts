@@ -8,12 +8,12 @@ import { createBackupFile } from "@/lib/backup";
 import { errorMessage } from "@/lib/utils";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { asciiPhoneDigits } from "@/lib/phone-digits";
-import { isBillNoCollision, padBillNo, parseBillNo, receiptLabel, withUniqueBillNo } from "@/lib/bill-number";
+import { isBillNoCollision, padBillNo, receiptLabel, withUniqueBillNo } from "@/lib/bill-number";
 import { MONEY_IN_TYPE, MONEY_OUT_TYPE, SALE_TYPES, isMoneyMovement, isMoneyOut } from "@/lib/transaction-types";
-import { assertBooksUnlocked } from "@/lib/pin";
+import { assertBooksUnlocked, assertBooksUnlockedWith, pinLockMessageFrom, registerPinFailure } from "@/lib/pin";
 import { pinMatches } from "@/lib/pin-crypto";
 import { describeItems, writeAudit, writeAuditTx } from "@/lib/audit";
-import { sellingUnits, requiresWholeQuantity, isPieceUnit, catalogSellingRate, PACK_USES, packUse } from "@/lib/selling-units";
+import { sellingUnits, requiresWholeQuantity, isPieceUnit, catalogSellingRate, PACK_USES } from "@/lib/selling-units";
 import { parseBillInput } from "@/lib/purchase-bill-input";
 import { parseVatQr } from "@/lib/vat-qr";
 import { bulkCustomer, bulkProduct, parseBulkRows, type BulkEntryKind } from "@/lib/bulk-entry";
@@ -28,15 +28,14 @@ import type {
   CustomerHistoryData,
   CustomerInput,
   DeliveryInput,
-  DeliveryItemInput,
   EditTransactionInput,
   HistoryEntry,
   ProcessReturnInput,
   ProductInput,
   ReceiptData,
-  ReceiptLine,
   ReceiveStockLineInput,
   StockAdjustInput,
+  SplitPaymentMethod,
   StockMoveData,
   SupplierData,
   SupplierDetailData,
@@ -65,6 +64,36 @@ function toActionError(error: unknown): string {
 
 function refreshShopPaths(paths: string[]) {
   for (const p of paths) revalidatePath(p);
+}
+
+/** Raised when the owner lock refuses a money write that happens inside a
+ *  $transaction. The guard cannot simply return a LOCKED result from in there,
+ *  so it throws this and the action's catch turns it back into one — the UI
+ *  sees the same PIN prompt it gets from every other gated action. */
+class LockedError extends Error {}
+
+/** Wrong owner PIN on an inline override. Carries whether the guess should count
+ *  toward the brute-force lock: it is counted by the catcher, after the
+ *  transaction that rejected the guess has rolled back, because a counter
+ *  written inside that transaction would be rolled back with it. */
+class PinRejectedError extends Error {
+  // Written out rather than as a constructor parameter property: the test
+  // harness runs these files through Node's strip-only TypeScript support,
+  // which does not implement that syntax.
+  readonly countFailure: boolean;
+
+  constructor(message: string, countFailure: boolean) {
+    super(message);
+    this.countFailure = countFailure;
+  }
+}
+
+/** The VAT breakdown stored on a PAN bill. Checkout and bill editing both call
+ *  this: the printed tax invoice has to add up, so a corrected bill must not
+ *  keep the previous total's tax figures. */
+function panVatSplit(total: number): { taxableAmount: number; vatAmount: number } {
+  const taxableAmount = round2(total / 1.13);
+  return { taxableAmount, vatAmount: round2(total - taxableAmount) };
 }
 
 /** The product shape the unit/stock helpers work with. */
@@ -691,9 +720,9 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
                 where: { id: existing.id }, data: { totalAmount: { increment: costTotal } },
               });
             } else {
-              const highest = await tx.purchaseBill.findFirst({ orderBy: { billNumber: "desc" }, select: { billNumber: true } });
+              const highest = await highestPurchaseBillNo(tx);
               const created = await tx.purchaseBill.create({
-                data: { ...payload, source: "STOCK", billNumber: padBillNo(parseBillNo(highest?.billNumber) + 1) },
+                data: { ...payload, source: "STOCK", billNumber: padBillNo(highest + 1) },
               });
               purchaseBillId = created.id;
             }
@@ -930,7 +959,6 @@ export async function receiveStock(
           const { unitName, factor } = ordered?.unitName && ordered.unitName === raw.unitName
             ? { unitName: ordered.unitName, factor: ordered.unitFactor }
             : resolveUnit(product, raw.unitName);
-          const pack = product.units.find((entry) => entry.name === unitName);
           if (requiresWholeQuantity(unitName) && !Number.isSafeInteger(quantity)) {
             throw new Error(`Enter a whole number of ${unitName} packs for ${product.name}.`);
           }
@@ -1109,6 +1137,17 @@ export async function receiveStock(
       if (bill && declaredTotal !== undefined && Math.abs(round2(declaredTotal) - round2(payableAdded)) > 0.01) {
         throw new Error("The item costs must add up to the bill total. Include VAT and other bill charges in the item costs.");
       }
+
+      // Taking stock in stays open to helpers, but the moment a cost is recorded
+      // this stops being a stock count and becomes money: the shop now owes the
+      // vendor, or cash left the drawer. Those lines need the owner's lock, the
+      // same as recordSupplierPayment. A paid amount can never exceed the
+      // payable, so the payable being non-zero covers both writes below.
+      if (payableAdded > 0) {
+        const guard = await assertBooksUnlockedWith(tx);
+        if (!guard.ok) throw new LockedError(guard.error);
+      }
+
       if (paidAmount > 0 && supplierId) {
         await tx.supplierPayment.create({ data: { supplierId, amount: paidAmount, note: `Paid on purchase bill ${supplierBillNo ?? billNumber ?? ""}` } });
         await tx.supplier.update({ where: { id: supplierId }, data: { balance: { decrement: paidAmount } } });
@@ -1134,13 +1173,12 @@ export async function receiveStock(
     });
 
     const result = bill
-      ? await withUniqueBillNo(async () => parseBillNo((await prisma.purchaseBill.findFirst({
-          orderBy: { billNumber: "desc" }, select: { billNumber: true },
-        }))?.billNumber), receive)
+      ? await withUniqueBillNo(() => highestPurchaseBillNo(), receive)
       : await receive();
     refreshShopPaths(["/", "/inventory", "/inventory/history", "/bills", "/reports", "/suppliers", "/reorder", "/reorder/orders"]);
     return { ok: true, data: result };
   } catch (error) {
+    if (error instanceof LockedError) return { ok: false, error: error.message, code: "LOCKED" };
     return { ok: false, error: toActionError(error) };
   }
 }
@@ -1725,6 +1763,11 @@ export async function editTransaction(
       }
 
       // 3. Rewrite the bill in place — same receipt number.
+      // A PAN bill's tax breakdown is derived from its total, so a corrected
+      // total has to carry it along: the printed tax invoice and the
+      // accountant's CSV both read these straight off the row, and leaving the
+      // old figures behind made the parts stop adding up to the whole.
+      const editedVat = original.isPanBill ? panVatSplit(newTotal) : { taxableAmount: 0, vatAmount: 0 };
       await tx.transaction.update({
         where: { id: original.id },
         data: {
@@ -1736,6 +1779,8 @@ export async function editTransaction(
           paidAmount: newPaid,
           advanceApplied: newAdvanceApplied,
           paymentStatus,
+          taxableAmount: editedVat.taxableAmount,
+          vatAmount: editedVat.vatAmount,
           items: {
             deleteMany: {},
             create: lines.map((line) => ({
@@ -2020,6 +2065,17 @@ async function highestSalesBillNo(client: Prisma.TransactionClient | typeof pris
   return Number(rows[0]?.max_no ?? 0);
 }
 
+/** The vendor-bill twin of highestSalesBillNo. The padded bill numbers sort
+ *  correctly as text only while they stay five digits: the sixth digit makes
+ *  "100000" sort below "99999", so a text `orderBy` would hand back 99999 for
+ *  ever and every later insert would collide. Comparing as integers instead
+ *  keeps the numbering alive past that width. */
+async function highestPurchaseBillNo(client: Prisma.TransactionClient | typeof prisma = prisma): Promise<number> {
+  const rows = await client.$queryRaw<{ max_no: number | null }[]>`
+    SELECT MAX(CAST("billNumber" AS INTEGER)) AS max_no FROM "PurchaseBill" WHERE "billNumber" IS NOT NULL`;
+  return Number(rows[0]?.max_no ?? 0);
+}
+
 /**
  * The number the next sale will be issued under. Read inside the sale's own
  * transaction: SQLite serialises writers, so a second till finishing a sale
@@ -2286,10 +2342,22 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
             if (!hashRow?.value || !saltRow?.value) {
               authorized = true;
             } else if (input.creditOverridePin) {
+              // This is the second surface that accepts an owner PIN, so it has
+              // to honour the same lock as the unlock form — a verify that does
+              // not count its guesses is just a quieter way to brute-force one.
+              const locked = await pinLockMessageFrom(tx);
+              if (locked) throw new PinRejectedError(locked, false);
               authorized = pinMatches(input.creditOverridePin.trim(), hashRow.value, saltRow.value);
               if (!authorized) {
-                throw new Error("Invalid owner PIN. Authorization failed.");
+                throw new PinRejectedError("Invalid owner PIN. Authorization failed.", true);
               }
+              // A correct PIN ends the streak, exactly as unlocking does — read
+              // and cleared on this transaction's own connection.
+              await tx.appSetting.upsert({
+                where: { key: "pinFailCount" },
+                update: { value: "0" },
+                create: { key: "pinFailCount", value: "0" },
+              });
             }
             if (!authorized) {
               throw new Error(
@@ -2331,8 +2399,9 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         }
       }
 
-      const taxableAmount = input.isPanBill ? round2(totalAmount / 1.13) : 0;
-      const vatAmount = input.isPanBill ? round2(totalAmount - taxableAmount) : 0;
+      const { taxableAmount, vatAmount } = input.isPanBill
+        ? panVatSplit(totalAmount)
+        : { taxableAmount: 0, vatAmount: 0 };
 
       // Link to active cashier shift if one is currently open
       let shiftId: string | null = null;
@@ -2471,6 +2540,13 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
     }
     return result;
   } catch (error) {
+    if (error instanceof PinRejectedError) {
+      // Counted here, not where the guess was made: the transaction that saw it
+      // has already rolled back, and an increment written inside would have gone
+      // with it — leaving the lock permanently disengaged on this path.
+      if (error.countFailure) await registerPinFailure();
+      return { ok: false, error: error.message };
+    }
     if (error instanceof PricingChangedError) return { ok: false, error: error.message, code: "PRICING_CHANGED" };
     if (input?.attemptId && (error instanceof Prisma.PrismaClientKnownRequestError ||
       error instanceof Prisma.PrismaClientUnknownRequestError ||
@@ -3479,7 +3555,8 @@ export async function getRecentSalesBills(limit = 15, query = ""): Promise<Actio
         baseUnit: i.product?.baseUnit ?? "pcs",
       })),
       payments: t.payments.map((p) => ({
-        method: p.method as any,
+        // The column is plain text; the receipt type is the narrow union.
+        method: p.method as SplitPaymentMethod,
         amount: p.amount,
       })),
     }));
@@ -3494,6 +3571,12 @@ export async function processReturn(
   input: ProcessReturnInput
 ): Promise<ActionResult<{ returnRecordId: string; totalRefund: number }>> {
   try {
+    // A refund puts stock back and can move khata money, and the amounts are
+    // supplied by the caller — the same shape of write as voidTransaction,
+    // which is gated. Without this the action was an open door on the shop LAN.
+    const guard = await assertBooksUnlocked();
+    if (!guard.ok) return guard;
+
     const items = Array.isArray(input.items) ? input.items : [];
     if (items.length === 0) throw new Error("Select at least one item to return.");
 

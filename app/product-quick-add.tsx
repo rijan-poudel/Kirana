@@ -59,9 +59,9 @@ function QuickAddForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const initial = { name: initialName, retailStr: "", baseUnit: "packet", category: "", sellAs: "WHOLESALE" as SellAs,
-    costStr: "", wholesaleStr: "", openingStock: "1" };
+    costStr: "", openingStock: "1" };
   const draft = useEntryDraft(`counter-product:${barcode || initialName || "new"}`, initial);
-  const { name, retailStr, baseUnit, category, sellAs, costStr, wholesaleStr, openingStock } = draft.value;
+  const { name, retailStr, baseUnit, category, sellAs, costStr, openingStock } = draft.value;
   const [showMore, setShowMore] = useState(false);
   function set<K extends keyof typeof initial>(key: K, value: (typeof initial)[K]) {
     draft.update((current) => ({ ...current, [key]: value }));

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { PriceMode, ProductCardData } from "@/lib/types";
 import type { PricingQuote } from "@/lib/pricing-types";
 export interface CartLine {

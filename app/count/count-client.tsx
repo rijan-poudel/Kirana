@@ -192,6 +192,9 @@ export default function CountClient({ products }: { products: CountRow[] }) {
     inputs.current.get(product.id)?.scrollIntoView({ behavior: "smooth", block: "center" });
     toast.success(t(`Counted one ${product.scanUnit} of ${product.name}`, `${product.name} एक थपियो`));
     return true;
+    // setEntries is a plain function rebuilt each render, so listing it would
+    // make recordScan — and everything downstream of it — new every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, t]);
 
   // Keep scanner input out of quantity fields. The search box also accepts a

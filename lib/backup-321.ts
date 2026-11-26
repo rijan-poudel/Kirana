@@ -281,10 +281,10 @@ export async function restore321BackupArchive(
       quarantinePath,
       restoredManifest: manifest,
     };
-  } catch (err: any) {
+  } catch (err) {
     return {
       ok: false,
-      error: err?.message || String(err),
+      error: (err as Error)?.message || String(err),
     };
   } finally {
     // Clean up temporary extraction directory

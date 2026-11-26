@@ -34,7 +34,7 @@ import PinLockScreen from "./pin-lock-screen";
 import RangeSummaryPrint, { type RangeSummaryData } from "./range-summary-print";
 import { CategoryPieChart, ReportsTabs, SalesTrendChart } from "./reports-tabs";
 import TransactionsTable from "./transactions-table";
-import type { ProductSalesRow, RangeDayRow, ReportRowData, ProductCardData, CustomerOption } from "@/lib/types";
+import type { ProductSalesRow, RangeDayRow, ReportRowData, ProductCardData, CustomerOption, SplitPaymentMethod } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -305,7 +305,8 @@ export default async function ReportsPage({
       advanceApplied: t.advanceApplied,
       paymentStatus: t.paymentStatus,
       payments: t.payments.map((p) => ({
-        method: p.method as any,
+        // The column is plain text; the receipt type is the narrow union.
+        method: p.method as SplitPaymentMethod,
         amount: p.amount,
         reference: p.reference,
       })),

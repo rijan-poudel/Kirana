@@ -98,11 +98,11 @@ const BS_CALENDAR_DATA: Record<number, BsYearData> = {
     startDateAd: "2023-04-14",
   },
   2081: {
-    days: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
+    days: [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31],
     startDateAd: "2024-04-13",
   },
   2082: {
-    days: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
+    days: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
     startDateAd: "2025-04-14",
   },
   2083: {
@@ -138,6 +138,39 @@ const BS_CALENDAR_DATA: Record<number, BsYearData> = {
     startDateAd: "2033-04-13",
   },
 };
+
+/**
+ * BS years whose month table is provisional.
+ *
+ * Nepal's Calendar Determination Committee publishes each year's patro on a
+ * rolling basis, so no official month table exists yet for these years and the
+ * compiled calendars disagree. Their tables are exempt from the span check
+ * below rather than being guessed at; re-derive them when the official patro
+ * is published.
+ */
+export const BS_PROVISIONAL_YEARS: readonly number[] = [2089, 2090];
+
+/**
+ * Years whose month table does not add up to the distance between their own
+ * start date and the next year's start.
+ *
+ * That invariant is what keeps the conversion trustworthy: a table that is one
+ * day short labels the year's last days as its first, and one that is a day
+ * long shifts every month after the surplus. Exposed so the test suite fails
+ * if an edit to the table breaks the chain.
+ */
+export function bsCalendarSpanMismatches(): { year: number; tableDays: number; spanDays: number }[] {
+  const years = Object.keys(BS_CALENDAR_DATA).map(Number).sort((a, b) => a - b);
+  const mismatches: { year: number; tableDays: number; spanDays: number }[] = [];
+  for (let i = 0; i < years.length - 1; i++) {
+    const current = BS_CALENDAR_DATA[years[i]];
+    const next = BS_CALENDAR_DATA[years[i + 1]];
+    const tableDays = current.days.reduce((total, days) => total + days, 0);
+    const spanDays = Math.round((Date.parse(next.startDateAd) - Date.parse(current.startDateAd)) / 86400000);
+    if (tableDays !== spanDays) mismatches.push({ year: years[i], tableDays, spanDays });
+  }
+  return mismatches;
+}
 
 export interface BsDateResult {
   year: number;
@@ -196,8 +229,13 @@ export function adToBs(date: Date = new Date()): BsDateResult | null {
   }
 
   let remainingDays = dayOffset;
-  let month = 1;
-  let day = 1;
+  // Default to the last day of the year rather than to Baishakh 1. If a year's
+  // month table ever sums to less than the AD span it covers, the offset runs
+  // past all twelve months and the loop below never breaks; starting at 1/1
+  // then labelled the year's final day as its first, a whole year off. Clamping
+  // keeps any such error bounded to the year it belongs to.
+  let month = 12;
+  let day = yearData.days[11];
 
   for (let m = 0; m < 12; m++) {
     const daysInMonth = yearData.days[m];

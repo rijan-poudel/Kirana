@@ -76,7 +76,7 @@ export function ShiftDialog({
       });
 
     return () => { active = false; };
-  }, [isOpen, lang, reload]);
+  }, [isOpen, lang, reload, t]);
 
   async function handleOpenShift() {
     if (submitting) return;

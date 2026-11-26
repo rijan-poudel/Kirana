@@ -530,7 +530,7 @@ function EditBillForm({
               )}
               {overStockCount > 0 && (
                 <p className="mt-2 rounded-lg bg-status-danger-bg text-status-danger-text px-2 py-1.5 text-xs font-semibold">
-                  A line goes above what's on the shelf after this correction — lower it before saving.
+                  A line goes above what&apos;s on the shelf after this correction — lower it before saving.
                 </p>
               )}
             </div>

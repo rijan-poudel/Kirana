@@ -14,7 +14,6 @@ import { InventorySubNav } from "@/components/sub-nav";
 import { usePathname, useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  Barcode,
   Bell,
   BookUser,
   ChevronDown,

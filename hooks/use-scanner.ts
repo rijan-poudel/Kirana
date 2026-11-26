@@ -182,6 +182,9 @@ export function useScanner({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
+    // playScanBeep is rebuilt each render but only reads soundEnabled, which is
+    // already listed — so this re-subscribes exactly when the beep can change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, onScanMatch, onScanUnknown, soundEnabled, enabled]);
 
   return {

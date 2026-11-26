@@ -15,16 +15,21 @@ export default function OfflinePage() {
           <WifiOff size={28} aria-hidden="true" />
         </span>
         <h1 className="mt-5 text-xl font-bold text-ink">
-          दुकानको कम्प्युटर जोडिएन / Can't Reach Shop PC
+          दुकानको कम्प्युटर जोडिएन / Can&apos;t Reach Shop PC
         </h1>
         <p className="mt-3 text-sm text-ink-muted leading-relaxed">
           काउन्टर कम्प्युटर अहिले सम्पर्कमा छैन — रिबुट हुँदै वा वाइफाइ छुटेको हुन सक्छ।
           पहिले बनेका सबै बिलहरू सुरक्षित छन्।
         </p>
         <p className="mt-1 text-xs text-ink-muted">
-          The counter computer isn't answering. Any completed bills are safely saved.
+          The counter computer isn&apos;t answering. Any completed bills are safely saved.
         </p>
         <div className="mt-6 flex justify-center">
+          {/* A plain <a> on purpose: this page is served from the service worker
+              cache while the shop PC is unreachable, and next/link would try to
+              fetch a route payload that cannot arrive. Only a full navigation
+              can be answered from the cache. */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a href="/" className={buttonVariants()}>
             <RefreshCw size={15} aria-hidden="true" />
             पुनः प्रयास गर्नुहोस् / Try Again

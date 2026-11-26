@@ -14,7 +14,6 @@ execSync("node scripts/db-push.mjs --skip-generate", {
 
 const prisma = (await import("@/lib/prisma")).default;
 const { checkout, editTransaction, processReturn, voidTransaction } = await import("@/actions/shop-actions");
-const { round2 } = await import("@/lib/format");
 
 async function run() {
   console.log("returns, voids, and split payment consistency tests");
@@ -292,6 +291,52 @@ async function run() {
     const voidOld = await voidTransaction(oldTx.id);
     assert.equal(voidOld.ok, true, "legacy bill without Payment rows voids cleanly");
     console.log("  ok   Scenario E: legacy bills without Payment rows fully supported");
+
+    // -------------------------------------------------------------
+    // SCENARIO F: editing a PAN bill carries its VAT breakdown along
+    // -------------------------------------------------------------
+    console.log("  -- Scenario F: PAN bill VAT follows an edited total");
+    // 10 x Rs. 113 = Rs. 1,130 incl. 13% VAT -> taxable 1,000 + VAT 130.
+    // Udharo so the edit can raise the total without a walk-in overpay rule.
+    const panBill = await checkout({
+      type: "RETAIL",
+      customerId: customer.id,
+      newCustomer: null,
+      items: [{ productId: p1.id, quantity: 10, unitPrice: 113 }],
+      paidAmount: 0,
+      isPanBill: true,
+    });
+    assert.equal(panBill.ok, true, "PAN bill checkout must succeed");
+    if (!panBill.ok) throw new Error((panBill as any).error);
+
+    let panRow = await prisma.transaction.findUniqueOrThrow({ where: { id: panBill.data.transactionId } });
+    assert.equal(panRow.isPanBill, true, "bill must be stored as a PAN bill");
+    assert.equal(panRow.totalAmount, 1130, "PAN bill total must be 1,130");
+    assert.equal(panRow.taxableAmount, 1000, "taxable amount must be 1,000 of 1,130");
+    assert.equal(panRow.vatAmount, 130, "VAT must be 130 of 1,130");
+
+    // Double the bill. The tax figures are derived from the total, so they have
+    // to move with it — a printed tax invoice whose parts don't sum to its own
+    // total is the bug this guards.
+    const editPan = await editTransaction({
+      transactionId: panBill.data.transactionId,
+      customerId: customer.id,
+      items: [{ productId: p1.id, quantity: 20, unitPrice: 113 }],
+      discount: null,
+    });
+    if (!editPan.ok) throw new Error(`editing the PAN bill must succeed: ${(editPan as any).error}`);
+    assert.equal(editPan.ok, true, "editing the PAN bill must succeed");
+
+    panRow = await prisma.transaction.findUniqueOrThrow({ where: { id: panBill.data.transactionId } });
+    assert.equal(panRow.totalAmount, 2260, "edited PAN bill total must be 2,260");
+    assert.equal(panRow.taxableAmount, 2000, "taxable amount must be recomputed to 2,000");
+    assert.equal(panRow.vatAmount, 260, "VAT must be recomputed to 260");
+    assert.equal(
+      Math.round(((panRow.taxableAmount ?? 0) + (panRow.vatAmount ?? 0)) * 100) / 100,
+      panRow.totalAmount,
+      "taxable + VAT must add back up to the edited total",
+    );
+    console.log("  ok   Scenario F: PAN bill VAT recomputed with the edited total");
   } finally {
     // Cleanup
     await prisma.returnItem.deleteMany({

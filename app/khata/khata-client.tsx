@@ -16,7 +16,6 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { CustomerOption } from "@/lib/types";
-import { formatNPR } from "@/lib/format";
 import { buildReminderText, whatsappLink } from "@/lib/statement";
 import { ListSearch } from "@/components/list-search";
 

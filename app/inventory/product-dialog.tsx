@@ -46,7 +46,6 @@ export function ProductDialog(props: ProductDialogProps) {
 function ProductEditor({
   target,
   existingCategories,
-  existingUnits,
   existingPacks,
   suppliers = [],
   onClose,
@@ -71,7 +70,7 @@ function ProductEditor({
     imageUrl: product?.imageUrl ?? "",
   };
   const draft = useEntryDraft<typeof initial & { stockEntry?: StockEntry; costEntry?: PurchaseCostEntry }>(`product:${product?.id ?? "new"}`, initial);
-  const { name, category, barcode, baseUnit, retailPrice, wholesalePrice, costPrice, stockQuantity, lowStockAt, sellAs, units, expiryDate, imageUrl } = draft.value;
+  const { name, category, barcode, baseUnit, wholesalePrice, costPrice, stockQuantity, lowStockAt, sellAs, units, expiryDate, imageUrl } = draft.value;
   function set<K extends keyof typeof initial>(key: K, value: (typeof initial)[K]) {
     draft.update((current) => ({ ...current, [key]: value }));
     const fieldId = ({ name: "product-name-input", wholesalePrice: "product-sellingPrice", lowStockAt: "product-lowStockAt", costPrice: "product-costPrice" } as Partial<Record<keyof typeof initial, string>>)[key];
@@ -222,8 +221,8 @@ function ProductEditor({
       if (!data.ok) throw new Error(data.error);
       set("imageUrl", data.imageUrl);
       toast.success(lang === "ne" ? "तस्बिर सुरक्षित भयो।" : "Image uploaded.");
-    } catch (err: any) {
-      setFormError(err.message || "Failed to upload image");
+    } catch (err) {
+      setFormError((err as Error)?.message || "Failed to upload image");
     } finally {
       setUploadingImage(false);
       if (e.target) e.target.value = "";
@@ -319,8 +318,8 @@ function ProductEditor({
       onSaved();
       if (addAnother) nameInputRef.current?.focus();
       else onClose();
-    } catch (err: any) {
-      setFormError(err.message || "Failed to save product");
+    } catch (err) {
+      setFormError((err as Error)?.message || "Failed to save product");
     } finally {
       setSaving(false);
     }
