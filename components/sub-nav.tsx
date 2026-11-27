@@ -25,8 +25,10 @@ export function SubNav({ items }: { items: SubNavItem[] }) {
         {items.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
+          // Fetch a fresh stock ledger on entry, including before hydration.
+          const NavLink = item.href === "/inventory/history" ? "a" : Link;
           return (
-            <Link
+            <NavLink
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
@@ -59,7 +61,7 @@ export function SubNav({ items }: { items: SubNavItem[] }) {
                   {item.badge}
                 </span>
               )}
-            </Link>
+            </NavLink>
           );
         })}
       </div>
