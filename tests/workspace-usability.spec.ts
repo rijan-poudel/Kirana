@@ -33,6 +33,13 @@ test("phone stock keeps products in view and reveals additional filters on deman
   await more.click();
   await expect(stock).toContainText("Cost / Dozen");
   await page.screenshot({ path: testInfo.outputPath("stock-compact-phone.png"), animations: "disabled" });
+  const tools = page.getByRole("button", { name: "Stock summary & tools", exact: true });
+  await tools.click();
+  const overview = page.getByRole("region", { name: "Stock overview", exact: true });
+  await overview.getByRole("button", { name: /^Needs selling pack/ }).click();
+  await expect(tools).toHaveAttribute("aria-expanded", "false");
+  await expect(stock).toContainText("Candle");
+  await expect(stock).not.toContainText("Eggs");
 });
 
 test("customer overview distinguishes money owed from advances", async ({ page }) => {

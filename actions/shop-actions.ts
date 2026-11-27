@@ -8,7 +8,8 @@ import { createBackupFile } from "@/lib/backup";
 import { errorMessage } from "@/lib/utils";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { asciiPhoneDigits } from "@/lib/phone-digits";
-import { isBillNoCollision, padBillNo, receiptLabel, withUniqueBillNo } from "@/lib/bill-number";
+import { issueNumber, previewNumber } from "@/lib/bill-sequence";
+import { isBillNoCollision, receiptLabel } from "@/lib/bill-number";
 import { MONEY_IN_TYPE, MONEY_OUT_TYPE, SALE_TYPES, isMoneyMovement, isMoneyOut } from "@/lib/transaction-types";
 import { assertBooksUnlocked, assertBooksUnlockedWith, pinLockMessageFrom, registerPinFailure } from "@/lib/pin";
 import { pinMatches } from "@/lib/pin-crypto";
@@ -311,7 +312,7 @@ export async function updateProduct(id: string, input: ProductInput): Promise<Ac
       // not a side effect of an edit.
       const existing = await tx.product.findUnique({
         where: { id },
-        select: { baseUnit: true, stockQuantity: true, _count: { select: { stockMoves: true, supplierOrderLines: true } } },
+        select: { baseUnit: true, wholesalePrice: true, stockQuantity: true, _count: { select: { stockMoves: true, supplierOrderLines: true } } },
       });
       if (!existing) throw new Error("Product not found — it may have been removed.");
       if (data.baseUnit.toLowerCase() !== existing.baseUnit.toLowerCase() && existing._count.supplierOrderLines > 0) {
@@ -333,7 +334,7 @@ export async function updateProduct(id: string, input: ProductInput): Promise<Ac
           category: data.category,
           barcode: data.barcode,
           baseUnit: data.baseUnit,
-          retailPrice: data.retailPrice,
+          retailPrice: existing.wholesalePrice === data.wholesalePrice ? undefined : data.retailPrice,
           wholesalePrice: data.wholesalePrice,
           costPrice: data.costPrice,
           sellAs: data.sellAs,
@@ -720,9 +721,8 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
                 where: { id: existing.id }, data: { totalAmount: { increment: costTotal } },
               });
             } else {
-              const highest = await highestPurchaseBillNo(tx);
               const created = await tx.purchaseBill.create({
-                data: { ...payload, source: "STOCK", billNumber: padBillNo(highest + 1) },
+                data: { ...payload, source: "STOCK", billNumber: await issueNumber(tx, "purchase") },
               });
               purchaseBillId = created.id;
             }
@@ -864,7 +864,7 @@ export async function receiveStock(
       throw new Error("Enter a valid bill total.");
     }
     const fingerprint = operationId ? createHash("sha256").update(JSON.stringify([items, batch])).digest("hex") : null;
-    const receive = (billNumber?: string) => prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       let received = 0;
       let newProducts = 0;
       let payableAdded = 0;
@@ -895,7 +895,8 @@ export async function receiveStock(
       let purchaseBillId: string | null = null;
       let accumulateBillTotal = false;
       let declaredTotal = bill?.total ?? fields?.totalAmount;
-      if (bill && supplier && billNumber) {
+      let billNumber: string | null = null;
+      if (bill && supplier) {
         const totalAmount = bill.total ?? fields?.totalAmount ?? 0;
         const payload = parseBillInput({
           vendorName: fields?.vendorName || supplier.name,
@@ -923,10 +924,11 @@ export async function receiveStock(
               } })
             : existing
           : await tx.purchaseBill.create({ data: {
-              ...payload, billNumber, source: bill.raw ? "QR" : useLineCosts ? "STOCK" : "MANUAL",
+              ...payload, billNumber: await issueNumber(tx, "purchase"), source: bill.raw ? "QR" : useLineCosts ? "STOCK" : "MANUAL",
               rawPayload: bill.raw || null,
             } });
         purchaseBillId = purchaseBill.id;
+        billNumber = purchaseBill.billNumber;
         accumulateBillTotal = purchaseBill.source === "STOCK" || (!existing && useLineCosts);
       }
 
@@ -1172,9 +1174,6 @@ export async function receiveStock(
       return { received: round2(received), newProducts };
     });
 
-    const result = bill
-      ? await withUniqueBillNo(() => highestPurchaseBillNo(), receive)
-      : await receive();
     refreshShopPaths(["/", "/inventory", "/inventory/history", "/bills", "/reports", "/suppliers", "/reorder", "/reorder/orders"]);
     return { ok: true, data: result };
   } catch (error) {
@@ -2048,48 +2047,10 @@ export async function deleteCustomer(id: string): Promise<ActionResult<null>> {
 /* Billing (Counter)                                                   */
 /* ------------------------------------------------------------------ */
 
-/**
- * The highest sales-bill number issued so far.
- *
- * Compared numerically, not as text: zero-padded numbers only sort correctly
- * while they stay within BILL_NO_WIDTH digits, and the day the shop crosses
- * bill 99999 a lexicographic "highest" keeps returning 99999 — proposing the
- * same colliding number on every checkout, forever.
- */
-async function highestSalesBillNo(client: Prisma.TransactionClient | typeof prisma = prisma): Promise<number> {
-  const rows = await client.$queryRaw<{ max_no: number | null }[]>`
-    SELECT MAX(CAST("billNumber" AS INTEGER)) AS max_no FROM "Transaction" WHERE "billNumber" IS NOT NULL`;
-  // SQLite INTEGER arrives as a BigInt through $queryRaw — a bare `+ 1` on it
-  // throws "Cannot mix BigInt and other types", which made the SECOND sale of
-  // the shop's life fail at the till (the first saw MAX = NULL → 0).
-  return Number(rows[0]?.max_no ?? 0);
-}
-
-/** The vendor-bill twin of highestSalesBillNo. The padded bill numbers sort
- *  correctly as text only while they stay five digits: the sixth digit makes
- *  "100000" sort below "99999", so a text `orderBy` would hand back 99999 for
- *  ever and every later insert would collide. Comparing as integers instead
- *  keeps the numbering alive past that width. */
-async function highestPurchaseBillNo(client: Prisma.TransactionClient | typeof prisma = prisma): Promise<number> {
-  const rows = await client.$queryRaw<{ max_no: number | null }[]>`
-    SELECT MAX(CAST("billNumber" AS INTEGER)) AS max_no FROM "PurchaseBill" WHERE "billNumber" IS NOT NULL`;
-  return Number(rows[0]?.max_no ?? 0);
-}
-
-/**
- * The number the next sale will be issued under. Read inside the sale's own
- * transaction: SQLite serialises writers, so a second till finishing a sale
- * cannot slip a row in between the read and the write, and the unique index
- * behind `billNumber` is the backstop if it ever does.
- */
-async function nextSalesBillNo(tx: Prisma.TransactionClient): Promise<string> {
-  return padBillNo((await highestSalesBillNo(tx)) + 1);
-}
-
 /** Shown on the counter as "the number this bill will get" — never typed. */
 export async function previewSalesBillNumber(): Promise<ActionResult<string>> {
   try {
-    return { ok: true, data: await nextSalesBillNo(prisma as unknown as Prisma.TransactionClient) };
+    return { ok: true, data: await previewNumber(prisma, "sale") };
   } catch (error) {
     return { ok: false, error: toActionError(error) };
   }
@@ -2443,7 +2404,7 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
           shiftId,
           // Automatic and unique — the shopkeeper never types it, and the
           // printed bill carries this same number.
-          billNumber: await nextSalesBillNo(tx),
+          billNumber: await issueNumber(tx, "sale"),
           payments: { create: recordedPayments },
           items: {
             create: lines.map((line) => ({
@@ -3117,7 +3078,7 @@ export async function settleDelivery(
                 : "UDHARO"
               : "PAID"
             : "PAID",
-          billNumber: await nextSalesBillNo(tx),
+          billNumber: await issueNumber(tx, "sale"),
           payments: {
             create: onCredit
               ? (dueForBill > 0 ? [{ method: "UDHARO", amount: dueForBill }] : [])
