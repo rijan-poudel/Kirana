@@ -280,8 +280,22 @@ export default function InventoryClient({
     );
   }
 
+  function applyOverviewFilter(filter: StockFilter) {
+    setStockToolsOpen(false);
+    clearStockFilters();
+    setStockFilter(filter);
+  }
+
+  const stockOverview = (
+    <CollectionSummary label={t("Stock overview", "स्टकको अवस्था")} items={[
+      { label: t("Needs restock", "थप्नुपर्ने स्टक"), value: lowStockProducts + outOfStockProducts, tone: lowStockProducts + outOfStockProducts > 0 ? "warning" : "default", active: stockFilter === "restock", onClick: () => applyOverviewFilter("restock") },
+      { label: t("Expiring soon", "म्याद सकिँदै"), value: expiringProducts.length, active: stockFilter === "expiring", onClick: () => applyOverviewFilter("expiring") },
+      { label: t("Needs selling pack", "बिक्री प्याक चाहिने"), value: setupCount, active: stockFilter === "setup", onClick: () => applyOverviewFilter("setup") },
+    ]} />
+  );
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       {/* ── PAGE HEADER & ACTIONS ── */}
       <PageHeader
         title={lang === "ne" ? "स्टक तथा सामान सूची" : "Stock & Inventory"}
@@ -352,6 +366,7 @@ export default function InventoryClient({
           <span>{lang === "ne" ? "बारकोड स्टिकर" : "Print Labels"}</span>
         </Button>
         </div>
+        <div className="sm:hidden">{stockOverview}</div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             label={lang === "ne" ? "कुल सामान संख्या" : "Total Products"}
@@ -390,11 +405,7 @@ export default function InventoryClient({
       </SummaryDisclosure>
             {bulkOpen && <BulkEntryDialog kind="products" categories={existingCategories} units={products.map((product) => product.baseUnit)} packs={products.flatMap((product) => product.units.map((unit) => unit.name))} controlled={{ open: bulkOpen, setOpen: setBulkOpen }} />}
 
-      <CollectionSummary label={t("Stock overview", "स्टकको अवस्था")} items={[
-        { label: t("Needs restock", "थप्नुपर्ने स्टक"), value: lowStockProducts + outOfStockProducts, tone: lowStockProducts + outOfStockProducts > 0 ? "warning" : "default", active: stockFilter === "restock", onClick: () => { clearStockFilters(); setStockFilter("restock"); } },
-        { label: t("Expiring soon", "म्याद सकिँदै"), value: expiringProducts.length, active: stockFilter === "expiring", onClick: () => { clearStockFilters(); setStockFilter("expiring"); } },
-        { label: t("Needs selling pack", "बिक्री प्याक चाहिने"), value: setupCount, active: stockFilter === "setup", onClick: () => { clearStockFilters(); setStockFilter("setup"); } },
-      ]} />
+      <div className="hidden sm:block">{stockOverview}</div>
 
       {/* ── SEARCH & FILTER CONTROLS ── */}
       <div className="surface-card flex flex-col gap-3 p-3 sm:p-4">
@@ -415,7 +426,7 @@ export default function InventoryClient({
 
           {/* Stock Level Chips */}
           <div className="flex min-w-0 w-full items-center gap-2 lg:w-auto">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto p-0.5 sm:flex-wrap sm:overflow-visible">
             <Chip pressed={stockFilter === "all"} onClick={() => setStockFilter("all")}>
               {lang === "ne" ? "सबै" : "All"} ({products.length})
             </Chip>
