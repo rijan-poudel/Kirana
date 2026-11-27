@@ -1,7 +1,8 @@
 # Release notes
 
-## v1.1.4 — Owner lock, bill numbering and phone inventory
+## v1.1.5 — Owner lock, bill numbering and phone inventory
 
+- Stock history opens directly from the stock list or navigation bar and loads the latest movements for the selected product.
 - Phone inventory keeps the product list within reach and groups stock overview filters under Stock summary & tools.
 - Sales and purchases now keep separate persistent bill sequences across voids and deletions.
 - Editing product details preserves a legacy retail price when its selling price stays the same.
@@ -27,6 +28,10 @@
 
 - Added ESLint (flat config, `npm run lint`, wired into CI and `verify`) and cleared the whole backlog: dead imports, unused state, and several places where a rule's advice would have changed behaviour are now recorded with the reason at the line.
 - Removed three unreferenced modules and made `Badge` honour the `render` prop it advertises.
+
+## v1.1.4 — Unpublished candidate
+
+The installer upgrades passed, but release verification caught intermittent navigation failures entering Stock history. v1.1.5 includes the navigation fix.
 
 ## v1.1.3 — Workflow and interface refinement
 

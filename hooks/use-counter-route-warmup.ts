@@ -9,7 +9,6 @@ const counterWarmRoutes = [
   "/bills",
   "/suppliers",
   "/delivery",
-  "/inventory/history",
   "/count",
   "/reorder",
   "/reorder/orders",

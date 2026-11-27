@@ -217,13 +217,12 @@ export default function InventoryClient({
             <StatusPill status="LOW_STOCK" withDot={false} />
           ) : null}
         </div>
-        <Link
+        <a
           href={`/inventory/history?product=${encodeURIComponent(p.id)}`}
-          prefetch={false}
           className="text-xs font-medium text-brand-ink underline-offset-4 hover:underline"
         >
           {lang === "ne" ? "स्टक इतिहास" : "Stock history"}
-        </Link>
+        </a>
       </div>
     );
   }
@@ -260,7 +259,7 @@ export default function InventoryClient({
             },
             {
               label: lang === "ne" ? "कारोबार इतिहास हेर्नुहोस्" : "View Movements Ledger",
-              onClick: () => router.push(`/inventory/history?product=${encodeURIComponent(p.id)}`),
+              onClick: () => window.location.assign(`/inventory/history?product=${encodeURIComponent(p.id)}`),
             },
             {
               label: lang === "ne" ? "बारकोड स्टिकर छाप्नुहोस्" : "Print Barcode Sticker",
