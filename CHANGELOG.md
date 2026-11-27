@@ -1,6 +1,10 @@
 # Release notes
 
-## Unreleased — owner lock, VAT and date correctness
+## v1.1.4 — Owner lock, bill numbering and phone inventory
+
+- Phone inventory keeps the product list within reach and groups stock overview filters under Stock summary & tools.
+- Sales and purchases now keep separate persistent bill sequences across voids and deletions.
+- Editing product details preserves a legacy retail price when its selling price stays the same.
 
 ### Money and records
 

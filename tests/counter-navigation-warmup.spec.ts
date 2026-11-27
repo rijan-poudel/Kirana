@@ -20,9 +20,9 @@ test("the Counter is ready before background navigation warms Stock and Khata", 
     new URL(response.url()).pathname === "/khata" && response.request().headers().rsc === "1" && response.ok()
   );
   await page.goto("/");
-  const [stock, khata] = await Promise.all([backgroundStock, backgroundKhata]);
-  expect(await stock.finished()).toBeNull();
-  expect(await khata.finished()).toBeNull();
+  // A streamed prefetch can stay open until navigation. Verify that it is
+  // usable by opening Stock with new requests blocked below.
+  await Promise.all([backgroundStock, backgroundKhata]);
   expect(warmed.get("/inventory")).toBe(true);
   expect(warmed.get("/khata")).toBe(true);
 

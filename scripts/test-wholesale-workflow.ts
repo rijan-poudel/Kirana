@@ -12,7 +12,7 @@ process.env.KIRANA_DATA_DIR = directory;
 execFileSync(process.execPath, ["scripts/db-push.mjs", "--skip-generate"], { env: process.env, stdio: "pipe" });
 const { default: prisma, prismaReady } = await import("@/lib/prisma");
 await prismaReady;
-const { createProduct, receiveStock, checkout, getCartPrices, voidTransaction, createDeliveryLog, cancelDelivery, updateProduct, countStock, searchReturnableBills, processReturn, adjustStock } = await import("@/actions/shop-actions");
+const { previewSalesBillNumber, createProduct, receiveStock, checkout, getCartPrices, voidTransaction, createDeliveryLog, cancelDelivery, updateProduct, countStock, searchReturnableBills, processReturn, adjustStock } = await import("@/actions/shop-actions");
 const { saveSupplierOrder } = await import("@/actions/supplier-order-actions");
 const { sellingUnits, catalogSellingRate, sellingPrice, sellingPricePerStockUnit } = await import("@/lib/selling-units");
 const { bulkProduct, parseBulkRows } = await import("@/lib/bulk-entry");
@@ -49,6 +49,16 @@ try {
     assert.equal(oldOrder?.unitName, "");
     assert.equal(oldOrder?.unitFactor, 1);
   } finally { legacyDb.close(); }
+  // Existing installations may have already voided their highest receipt.
+  await prisma.auditLog.create({ data: { action: "void", summary: "Legacy receipt", detail: JSON.stringify({ billNumber: "99999" }) } });
+  assert.equal(ok(await previewSalesBillNumber()), "100000");
+  const { issueNumber, previewNumber } = await import("@/lib/bill-sequence");
+  assert.equal(await previewNumber(prisma, "purchase"), "00001");
+  await assert.rejects(prisma.$transaction(async tx => {
+    assert.equal(await issueNumber(tx, "purchase"), "00001");
+    throw new Error("Rollback test");
+  }), /Rollback test/);
+  assert.equal(await previewNumber(prisma, "purchase"), "00001");
   const supplier = await prisma.supplier.create({ data: { name: "KitKat distributor" } });
   const input = {
     name: "KitKat 12-piece packet", category: "Chocolate", barcode: "", baseUnit: "packet",
@@ -91,7 +101,9 @@ try {
   const credit = ok(await checkout({ ...baseSale, customerId: customer.id, items: [{ productId: id, quantity: 3 }], paidAmount: 20 }));
   assert.equal(credit.totalAmount, 120);
   assert.equal((await prisma.customer.findUniqueOrThrow({ where: { id: customer.id } })).currentBalance, 100);
+  const afterCredit = ok(await previewSalesBillNumber());
   ok(await voidTransaction(credit.transactionId));
+  assert.equal(ok(await previewSalesBillNumber()), afterCredit, "voiding the latest sale must not recycle its number");
   assert.equal((await prisma.product.findUniqueOrThrow({ where: { id } })).stockQuantity, 12);
   assert.equal((await prisma.customer.findUniqueOrThrow({ where: { id: customer.id } })).currentBalance, 0);
   const dispatch = ok(await createDeliveryLog({ driverName: "Driver", destinationClient: "Buyer shop", itemsSummary: "One box", totalValue: 220, items: [{ productId: id, quantity: 1, unitName: "Box", unitPrice: 220 }] }));
@@ -113,6 +125,9 @@ try {
   }));
   assert.equal(returnedBox.totalRefund, 80);
   assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: legacy.id } })).stockQuantity, 100);
+  await prisma.product.update({ where: { id }, data: { retailPrice: 99 } });
+  ok(await updateProduct(id, { ...input, category: "Chocolate bars" }));
+  assert.equal((await prisma.product.findUniqueOrThrow({ where: { id } })).retailPrice, 99);
   const changedUnit = await updateProduct(id, { ...input, baseUnit: "carton" });
   assert.equal(changedUnit.ok, false, "existing stock cannot be silently re-denominated");
   const imported = bulkProduct(["Imported", "Chocolate", "", "packet", "20", "30", "10", "Carton", "12", "350"]);

@@ -7,10 +7,10 @@ import { revalidatePath } from "next/cache";
 import prisma from "@/lib/prisma";
 import { assertBooksUnlocked } from "@/lib/pin";
 import { BILL_PHOTOS_DIR, deleteBillPhoto, saveBillPhoto } from "@/lib/bill-photos";
-import { padBillNo, withUniqueBillNo } from "@/lib/bill-number";
+import { issueNumber, previewNumber } from "@/lib/bill-sequence";
 import { parseBillInput } from "@/lib/purchase-bill-input";
 import { errorMessage } from "@/lib/utils";
-import { writeAudit } from "@/lib/audit";
+import { writeAudit, writeAuditTx } from "@/lib/audit";
 import type { ActionResult, BillInput, SaveBillResult } from "@/lib/types";
 
 /* ------------------------------------------------------------------ */
@@ -26,26 +26,10 @@ function refreshBills() {
 /* Automatic bill numbering                                             */
 /* ------------------------------------------------------------------ */
 
-/**
- * The highest vendor-bill number issued so far.
- *
- * Compared numerically, not as text: zero-padded numbers only sort correctly
- * while they stay within BILL_NO_WIDTH digits — past bill 99999 a lexicographic
- * "highest" keeps proposing the same colliding number, and the retry loop in
- * withUniqueBillNo would burn all twelve attempts on it.
- */
-async function highestBillNumber(): Promise<number> {
-  const rows = await prisma.$queryRaw<{ max_no: number | null }[]>`
-    SELECT MAX(CAST("billNumber" AS INTEGER)) AS max_no FROM "PurchaseBill" WHERE "billNumber" IS NOT NULL`;
-  // Number(): SQLite INTEGER arrives as a BigInt through $queryRaw, and the
-  // bare `+ 1` on the caller side would throw on the second vendor bill.
-  return Number(rows[0]?.max_no ?? 0);
-}
-
 /** The number the next saved bill will get — shown in the form as a preview. */
 export async function previewBillNumber(): Promise<ActionResult<string>> {
   try {
-    return { ok: true, data: padBillNo((await highestBillNumber()) + 1) };
+    return { ok: true, data: await previewNumber(prisma, "purchase") };
   } catch (error) {
     return { ok: false, error: errorMessage(error) };
   }
@@ -127,8 +111,8 @@ export async function saveBill(input: BillInput, options?: { allowDuplicate?: bo
     };
 
     // The bill number is ours, never the user's, and never repeats.
-    const created = await withUniqueBillNo(highestBillNumber, (billNumber) =>
-      prisma.purchaseBill.create({ data: { ...payload, billNumber } }),
+    const created = await prisma.$transaction(async (tx) =>
+      tx.purchaseBill.create({ data: { ...payload, billNumber: await issueNumber(tx, "purchase") } }),
     );
     refreshBills();
     return { ok: true, data: { status: "saved", id: created.id, billNumber: created.billNumber } };
@@ -170,13 +154,16 @@ export async function deleteBill(id: string): Promise<ActionResult<null>> {
   const guard = await assertBooksUnlocked();
   if (!guard.ok) return guard;
   try {
-    const bill = await prisma.purchaseBill.delete({ where: { id } });
+    const bill = await prisma.$transaction(async tx => {
+      const deleted = await tx.purchaseBill.delete({ where: { id } });
+      await writeAuditTx(
+        tx, "delete_bill",
+        `Deleted ${deleted.vendorName}'s bill ${deleted.billNumber} (${deleted.totalAmount.toFixed(2)}, VAT ${deleted.vatAmount.toFixed(2)}) from the VAT records`,
+        { vendor: deleted.vendorName, billNumber: deleted.billNumber, total: deleted.totalAmount, vat: deleted.vatAmount },
+      );
+      return deleted;
+    });
     deleteBillPhoto(bill.photoPath);
-    await writeAudit(
-      "delete_bill",
-      `Deleted ${bill.vendorName}'s bill ${bill.billNumber} (${bill.totalAmount.toFixed(2)}, VAT ${bill.vatAmount.toFixed(2)}) from the VAT records`,
-      { vendor: bill.vendorName, billNumber: bill.billNumber, total: bill.totalAmount, vat: bill.vatAmount },
-    );
     refreshBills();
     return { ok: true, data: null };
   } catch (error) {

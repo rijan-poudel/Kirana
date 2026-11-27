@@ -44,17 +44,9 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Kirana POS $GITHUB_REF_NAME" --notes "Builds are being verified."
           fi
-          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
-          ## Kirana POS ${{ github.ref_name }} — Stable v1
-
-          - Clearer checkout, prominent change or credit recorded, and a primary New Sale action.
-          - Required-first forms with saved drafts and inline product errors.
-          - Floating account previews, stock filters, and workflow summaries that keep lists steady.
-          - Consistent navigation, colors, spacing, and mouse-friendly category controls.
-          - Improved stock, purchases, supplier accounts, customer payments, and reports.
-          - Steady bill rows, floating notifications, keyboard controls and accessibility improvements.
-          - First-time shop setup, consistent backups and checks for upgrading existing installations.
-
+          awk -v tag="$GITHUB_REF_NAME" '$1 == "##" {if (found) exit; found = ($2 == tag)} found' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          test -s "$RUNNER_TEMP/release-notes.md"
+          cat >> "$RUNNER_TEMP/release-notes.md" <<'NOTES'
           Your existing shop database stays in the persistent app data folder. Save a full backup from **Shop settings → Backups** before upgrading.
 
           ### 📥 Which file should I download?
