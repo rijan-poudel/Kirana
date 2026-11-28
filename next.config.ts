@@ -4,7 +4,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // Prisma must stay external so its query engine binary is loaded from
   // node_modules instead of being bundled — required for reliable offline runs.
-  serverExternalPackages: ["@prisma/client"],
+  // The libSQL adapter stack ships native bindings that must not be bundled.
+  serverExternalPackages: ["@prisma/client", "@prisma/adapter-libsql", "@libsql/client"],
   // Fully prefetched live views (stock, balances) can change on another
   // device. Keep the in-memory navigation window short on a shared shop LAN.
   experimental: { staleTimes: { static: 20 } },

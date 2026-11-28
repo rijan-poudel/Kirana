@@ -157,6 +157,31 @@ Settings → Phone setup shows a QR code with the LAN address — scan it from t
 and open the counter there. The cart, stock and khata are shared live with the
 PC (same database).
 
+## Hosted deployment (Vercel + Turso)
+
+The same app also runs on Vercel (auto-builds on every push to `main`). Vercel's
+serverless filesystem is ephemeral, so the hosted site uses **Turso** — libSQL
+over the network, SQLite-compatible, so the desktop schema works unchanged.
+
+The hosted database is a **separate** shop: it never syncs with the shop PC's
+`prisma/shop.db`, and the two will diverge if bills are recorded in both.
+Backups (`VACUUM INTO` snapshots) and file uploads (product/bill photos) write
+to the local disk, so those screens are shop-PC features only.
+
+First-time setup:
+
+1. `turso db create kirana`, then `turso db tokens create kirana`.
+2. In the Vercel project → Settings → Environment Variables, set
+   `TURSO_DATABASE_URL` to the `libsql://…` URL and `TURSO_AUTH_TOKEN` to the token.
+3. Create the tables (safe: it refuses if the database already has any):
+   `TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=… npm run db:push:hosted`
+   (add `--dry-run` to preview the SQL).
+4. Redeploy from Vercel. `GET /api/health` answers **204** when the hosted
+   database is reachable, 503 when it is not.
+
+Locally, both variables also accept a `file:` URL, which is how the hosted
+mode is tested without a Turso account.
+
 ## Data & Backups
 
 - All data lives in **`prisma/shop.db`** (single SQLite file).
@@ -240,6 +265,7 @@ anything looks off. The version constant lives in `lib/constants.ts`
 | `npm run start:phone` | HTTPS for phones, production build |
 | `npm run build` && `npm start` | Optimized production mode (slightly faster pages) |
 | `npm run db:push` | Apply schema changes to the database |
+| `npm run db:push:hosted` | Apply the schema to the hosted Turso/libSQL database (set `TURSO_DATABASE_URL`) |
 | `npm run db:seed` | Add the 20 staple starter products (skips if any exist) |
 | `npm run db:studio` | Browse raw data in Prisma Studio (http://localhost:5555) |
 | `node scripts/clean-test-data.js` | Wipe test transactions/customers, keep products |
