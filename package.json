@@ -19,6 +19,7 @@
     "test": "node scripts/run-all-tests.mjs",
     "postinstall": "prisma generate",
     "db:push": "node scripts/db-push.mjs",
+    "db:push:hosted": "node scripts/db-push-turso.mjs",
     "db:seed": "node prisma/seed.js",
     "db:studio": "prisma studio",
     "pin:reset": "node scripts/pin-reset.mjs",
@@ -35,7 +36,9 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
+    "@libsql/client": "^0.8.1",
     "@number-flow/react": "^0.6.2",
+    "@prisma/adapter-libsql": "^6.19.3",
     "@prisma/client": "^6.16.0",
     "@types/qrcode": "^1.5.6",
     "class-variance-authority": "^0.7.1",

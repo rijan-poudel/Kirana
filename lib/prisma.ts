@@ -1,8 +1,16 @@
 import { PrismaClient } from "@prisma/client";
+import { PrismaLibSQL } from "@prisma/adapter-libsql";
 import { formatSqliteUrl, getDatabasePath } from "./paths";
 
+// Hosted mode: when TURSO_DATABASE_URL is set, the same sqlite-provider schema
+// talks to a network libSQL/Turso database through a driver adapter. This is
+// what makes the Vercel deployment usable — Vercel's serverless filesystem is
+// ephemeral, so a local SQLite file cannot persist there. Desktop and LAN
+// deployments leave both variables unset and keep the local file below.
+const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
+
 // Ensure DATABASE_URL is initialized if not present in process.env
-if (!process.env.DATABASE_URL) {
+if (!tursoUrl && !process.env.DATABASE_URL) {
   process.env.DATABASE_URL = formatSqliteUrl(getDatabasePath());
 }
 
@@ -17,14 +25,19 @@ const isFreshClient = !globalForPrisma.prisma;
 
 export const prisma =
   globalForPrisma.prisma ??
-  new PrismaClient({
-    datasources: {
-      db: {
-        url: process.env.DATABASE_URL,
-      },
-    },
-    log: ["error", "warn"],
-  });
+  (tursoUrl
+    ? new PrismaClient({
+        adapter: new PrismaLibSQL({ url: tursoUrl, authToken: process.env.TURSO_AUTH_TOKEN }),
+        log: ["error", "warn"],
+      })
+    : new PrismaClient({
+        datasources: {
+          db: {
+            url: process.env.DATABASE_URL,
+          },
+        },
+        log: ["error", "warn"],
+      }));
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
@@ -41,6 +54,10 @@ export const prismaReady: Promise<void> = isFreshClient ? (() => {
   // so attempting the PRAGMAs only spammed the deploy log with prisma:error —
   // and locally they would tune a database the build never queries anyway.
   if (process.env.NEXT_PHASE === "phase-production-build") return Promise.resolve();
+  // WAL journal mode, busy_timeout and friends tune concurrent access to a
+  // shared local file. A network libSQL database manages its own, so hosted
+  // mode skips them entirely.
+  if (tursoUrl) return Promise.resolve();
   const lowMemory = process.env.KIRANA_LOW_MEMORY === "1";
   return prisma
     .$queryRawUnsafe(`PRAGMA busy_timeout = 5000;`)

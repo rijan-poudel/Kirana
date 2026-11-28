@@ -51,9 +51,17 @@ registerHooks({
     if (specifier.startsWith("@/")) {
       return nextResolve(withExtension(ROOT + specifier.slice(2)), context);
     }
-    if (specifier.startsWith(".") && context.parentURL?.startsWith("file:")) {
-      // Only rewrite when an extension had to be appended (extensionless TS
-      // imports); passing everything through a file URL breaks CJS require().
+    if (
+      specifier.startsWith(".") &&
+      context.parentURL?.startsWith(ROOT) &&
+      !context.parentURL.includes("/node_modules/")
+    ) {
+      // Only rewrite extensionless imports of *repo source* (the Node TS
+      // loader needs the real file). node_modules must never be rewritten:
+      // delegating a constructed file:// URL there breaks CJS require() — the
+      // default CJS resolver wants a path, not a URL, so e.g. libsql's
+      // extensionless `require('./process')` died with MODULE_NOT_FOUND. This
+      // surfaced when lib/prisma.ts started importing @prisma/adapter-libsql.
       const candidate = withExtension(new URL(specifier, context.parentURL).href);
       if (candidate !== new URL(specifier, context.parentURL).href) {
         return nextResolve(candidate, context);
