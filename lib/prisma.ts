@@ -36,6 +36,11 @@ if (process.env.NODE_ENV !== "production") {
 // for every new client, not just in production. Skipping them in dev is what
 // caused SQLITE_BUSY errors when a backup ran alongside a sale.
 export const prismaReady: Promise<void> = isFreshClient ? (() => {
+  // `next build` evaluates route modules while collecting page data, before any
+  // request exists. On Vercel there is no reachable SQLite file in that phase,
+  // so attempting the PRAGMAs only spammed the deploy log with prisma:error —
+  // and locally they would tune a database the build never queries anyway.
+  if (process.env.NEXT_PHASE === "phase-production-build") return Promise.resolve();
   const lowMemory = process.env.KIRANA_LOW_MEMORY === "1";
   return prisma
     .$queryRawUnsafe(`PRAGMA busy_timeout = 5000;`)
