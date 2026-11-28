@@ -14,7 +14,16 @@ const nextConfig: NextConfig = {
   // (hydration 404s) until the folder was deleted by hand.
   // Browser verification can also select a private output directory so another
   // production build cannot replace scripts underneath an active test server.
-  distDir: process.env.KIRANA_NEXT_DIST_DIR ?? (process.env.NODE_ENV === "production" ? ".next-prod" : ".next-dev"),
+  // Exception: Vercel's builder collects the canonical `.next` directory after
+  // the build, so a Vercel build (VERCEL=1, with NODE_ENV=production) must not
+  // use the local split — otherwise the deploy fails with NEXT_OUTPUT_DIR_MISSING.
+  distDir:
+    process.env.KIRANA_NEXT_DIST_DIR ??
+    (process.env.VERCEL
+      ? ".next"
+      : process.env.NODE_ENV === "production"
+        ? ".next-prod"
+        : ".next-dev"),
   // A single-shop LAN app doesn't advertise its framework, and the PIN-gated
   // screens must not be framable (clickjacking against an unlocked session).
   poweredByHeader: false,
