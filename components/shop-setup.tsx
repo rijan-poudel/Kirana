@@ -164,7 +164,7 @@ export function ShopSetup({ initial, firstRun = false, onComplete }: { initial: 
             </>}
             {(!firstRun || step === 1) && <>
               <label htmlFor="shop-address" className="block space-y-2 text-sm font-semibold">{t("Shop address (optional)", "पसलको ठेगाना (ऐच्छिक)")}<Input id="shop-address" autoComplete="street-address" maxLength={200} value={profile.address} onChange={(e) => update("address", e.target.value)} placeholder={t("Street, city", "टोल, सहर")} /></label>
-              <div className="grid gap-5 sm:grid-cols-2"><label htmlFor="shop-phone" className="block space-y-2 text-sm font-semibold">{t("Phone (optional)", "फोन (ऐच्छिक)")}<Input id="shop-phone" type="tel" autoComplete="tel" maxLength={40} value={profile.phone} onChange={(e) => update("phone", e.target.value)} /></label><label htmlFor="shop-pan" className="block space-y-2 text-sm font-semibold">{t("PAN / VAT number (optional)", "PAN / VAT नम्बर (ऐच्छिक)")}<Input id="shop-pan" maxLength={30} value={profile.pan} onChange={(e) => update("pan", e.target.value)} /></label></div>
+              <div className="grid gap-5 sm:grid-cols-2"><label htmlFor="shop-phone" className="block space-y-2 text-sm font-semibold">{t("Phone (optional)", "फोन (ऐच्छिक)")}<Input id="shop-phone" type="tel" autoComplete="tel" maxLength={40} value={profile.phone} onChange={(e) => update("phone", e.target.value)} /></label><label htmlFor="shop-pan" className="block space-y-2 text-sm font-semibold">{t("PAN number (optional)", "PAN नम्बर (ऐच्छिक)")}<Input id="shop-pan" inputMode="numeric" maxLength={9} value={profile.pan} onChange={(e) => update("pan", e.target.value)} /></label></div>
               <fieldset><legend className="mb-2 text-sm font-semibold">{t("Receipt paper size", "बिलको कागजको आकार")}</legend><div className="flex flex-wrap gap-3">{[58, 76, 80].map((width) => <label key={width} className={`flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-3 text-sm ${profile.receiptWidth === width ? "border-brand bg-brand-soft" : "border-border"}`}><input type="radio" name="receipt-width" value={width} checked={profile.receiptWidth === width} onChange={() => update("receiptWidth", width)} />{width} mm</label>)}</div><p className="mt-2 text-xs text-ink-muted">{t("Not sure? Keep 76 mm. You can change it before printing.", "थाहा छैन? ७६ mm राख्नुहोस्। छाप्नुअघि बदल्न सकिन्छ।")}</p></fieldset>
             </>}
             {firstRun && step === 2 && <div className="space-y-4">
@@ -181,7 +181,7 @@ export function ShopSetup({ initial, firstRun = false, onComplete }: { initial: 
                   {[
                     [t("Address", "ठेगाना"), profile.address],
                     [t("Phone", "फोन"), profile.phone],
-                    [t("PAN / VAT", "PAN / VAT"), profile.pan],
+                    [t("PAN", "PAN"), profile.pan],
                     [t("Paper size", "कागजको आकार"), `${profile.receiptWidth} mm`],
                   ].map(([label, value]) => <div key={label} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-3"><dt className="text-ink-muted">{label}</dt><dd className="break-words text-right">{value.trim() || <span className="text-ink-muted">{t("Not added", "राखिएको छैन")}</span>}</dd></div>)}
                 </dl>
@@ -218,7 +218,7 @@ function ShopReceiptPreview({ profile }: { profile: ShopProfile }) {
             <div className="mx-auto max-w-xs rounded-xl bg-paper p-6 text-center text-paper-ink shadow-sm" style={{ maxWidth: `${profile.receiptWidth * 3.5}px` }}>
               {profile.logo ? <img src={profile.logo} alt={t("Shop logo preview", "पसलको लोगो")} className="mx-auto mb-3 h-16 max-w-32 object-contain" /> : <Store className="mx-auto mb-3 size-10 text-paper-ink/40" />}
               <p className="break-words text-lg font-bold">{profile.name || t("Your shop name", "तपाईंको पसलको नाम")}</p>
-              {profile.address && <p className="mt-1 break-words text-xs">{profile.address}</p>}{profile.phone && <p className="mt-1 break-words text-xs">{profile.phone}</p>}{profile.pan && <p className="mt-1 break-words text-xs">PAN / VAT: {profile.pan}</p>}
+              {profile.address && <p className="mt-1 break-words text-xs">{profile.address}</p>}{profile.phone && <p className="mt-1 break-words text-xs">{profile.phone}</p>}{profile.pan && <p className="mt-1 break-words text-xs">PAN: {profile.pan}</p>}
               <p className="my-4 border-y border-dashed border-paper-ink/20 py-2 text-xs">{t("SAMPLE RECEIPT", "नमुना बिल")} #001</p><div className="space-y-3 text-xs"><div className="flex justify-between"><span>{t("Sample item", "नमुना सामान")} × 1</span><span>Rs. 100.00</span></div><div className="flex justify-between border-t border-dashed border-paper-ink/20 pt-3 font-bold"><span>{t("TOTAL", "जम्मा")}</span><span>Rs. 100.00</span></div></div><p className="mt-6 text-xs">{t("Thank you. Visit again!", "धन्यवाद! पुनः पाल्नुहोला।")}</p>
             </div><p className="mt-5 text-center text-xs text-ink-muted">{t("Preview only · no sale is created", "पूर्वावलोकन मात्र · बिक्री भएको छैन")}</p>
   </div>;

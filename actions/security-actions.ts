@@ -1,11 +1,12 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import type { ActionResult } from "@/lib/types";
 import { writeAudit } from "@/lib/audit";
 import {
   PIN_COOKIE,
   PIN_TTL_MS,
+  requestIsHttps,
   clearPinFailures,
   deletePin,
   getPinSecret,
@@ -29,11 +30,6 @@ import {
  * Secure cookies are dropped by the browser, which would break unlocking —
  * but the security card tells the owner to prefer the HTTPS proxy.
  */
-async function requestIsHttps(): Promise<boolean> {
-  const h = await headers();
-  return (h.get("x-forwarded-proto") ?? "").split(",")[0].trim() === "https";
-}
-
 async function setUnlockCookie(secret: string): Promise<void> {
   (await cookies()).set(PIN_COOKIE, makeUnlockCookieValue(secret), {
     httpOnly: true,

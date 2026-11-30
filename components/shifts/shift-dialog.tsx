@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { formatNPR } from "@/lib/format";
 import { useLanguage } from "@/components/language";
 import {
-  getCurrentShift,
+  getShiftContext,
   openShift,
   closeShift,
   type CashierShiftData,
@@ -39,6 +39,7 @@ export function ShiftDialog({
 }) {
   const { lang, t } = useLanguage();
   const [currentShift, setCurrentShift] = useState<CashierShiftData | null>(null);
+  const [operator, setOperator] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -52,7 +53,8 @@ export function ShiftDialog({
   const closingInitial = { countedCash: "", closingNotes: "" };
   const openingDraft = useEntryDraft("shift-open", openingInitial);
   const closingDraft = useEntryDraft(`shift-close:${currentShift?.id ?? "loading"}`, closingInitial);
-  const { cashierName, openingFloat } = openingDraft.value;
+  const { openingFloat } = openingDraft.value;
+  const cashierName = operator ?? openingDraft.value.cashierName;
   const { countedCash, closingNotes } = closingDraft.value;
   const activeDraft = currentShift ? closingDraft : openingDraft;
 
@@ -62,9 +64,10 @@ export function ShiftDialog({
     let active = true;
     setLoading(true);
     setLoadError("");
-    getCurrentShift()
-      .then((res) => {
+    getShiftContext()
+      .then(({ operator, shift: res }) => {
         if (!active) return;
+        setOperator(operator);
         if (res.ok) setCurrentShift(res.data);
         else setLoadError(res.error);
       })
@@ -260,7 +263,7 @@ export function ShiftDialog({
                 </label>
                 <Input
                   id={cashierId}
-                  disabled={submitting}
+                  disabled={submitting || operator !== null}
                   value={cashierName}
                   onChange={(e) => openingDraft.set("cashierName", e.target.value)}
                   placeholder="e.g. Ramesh / Milan"

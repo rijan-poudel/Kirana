@@ -2,11 +2,11 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { DatabaseBackup, Download, Loader2, RotateCcw, TriangleAlert } from "lucide-react";
+import { DatabaseBackup, Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { saveBackup } from "@/actions/shop-actions";
-import { restoreBackup, verifyBackup } from "@/actions/backup-actions";
+import { verifyBackup } from "@/actions/backup-actions";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { errorMessage } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
@@ -16,14 +16,11 @@ import type { BackupInfo } from "@/lib/types";
 export default function BackupPanel({ backups, lastCheck }: { backups: BackupInfo[]; lastCheck?: string }) {
   const { t } = useLanguage();
   const router = useRouter();
-  const [operation, setOperation] = useState<"save" | "restore" | "export" | "verify" | null>(null);
+  const [operation, setOperation] = useState<"save" | "export" | "verify" | null>(null);
   const busyRef = useRef(false);
   const busy = operation !== null;
   const saving = operation === "save";
-  const restoring = operation === "restore";
   const exporting = operation === "export";
-  // Picking a snapshot never replaces the books without a second action.
-  const [restoreTarget, setRestoreTarget] = useState<BackupInfo | null>(null);
   const [isDesktop, setIsDesktop] = useState(false);
 
   function desktopApi() {
@@ -94,25 +91,6 @@ export default function BackupPanel({ backups, lastCheck }: { backups: BackupInf
     } finally { finish(); }
   }
 
-  async function onRestore() {
-    if (!restoreTarget || !begin("restore")) return;
-    try {
-      const response = await restoreBackup(restoreTarget.filename);
-      if (response.ok) {
-        toast.success(t(
-          `Books restored from ${response.data.restoredFrom}. The previous records are saved as ${response.data.safetyCopy}. Restart the app to load the restored records.`,
-          `${response.data.restoredFrom} बाट रेकर्ड पुनर्स्थापित भयो। पहिलेको रेकर्ड ${response.data.safetyCopy} मा सुरक्षित छ। पुनर्स्थापित रेकर्ड खोल्न एप फेरि सुरु गर्नुहोस्।`
-        ), { duration: 12000 });
-        setRestoreTarget(null);
-        router.refresh();
-      } else {
-        toast.error(response.error);
-      }
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally { finish(); }
-  }
-
   return (
     <div className="mt-4" aria-busy={busy}>
       <div className="flex flex-wrap gap-2">
@@ -150,7 +128,6 @@ export default function BackupPanel({ backups, lastCheck }: { backups: BackupInf
         <div className="mt-4 min-w-0">
           <ul aria-label={t("Saved backups", "सुरक्षित ब्याकअपहरू")} className="divide-y divide-border rounded-xl border border-border">
             {backups.map((backup) => {
-              const confirming = restoreTarget?.filename === backup.filename;
               return (
                 <li key={backup.filename} className="flex min-w-0 flex-wrap items-center justify-between gap-2 p-3">
                   <div className="min-w-0 flex-1 basis-44">
@@ -159,38 +136,20 @@ export default function BackupPanel({ backups, lastCheck }: { backups: BackupInf
                       {formatDateTime(backup.createdAt)} · {formatBytes(backup.sizeBytes)}
                     </p>
                   </div>
-                  {confirming ? (
-                    <div className="w-full space-y-2 rounded-lg bg-status-warning-bg p-2 text-status-warning-text">
-                      <p className="text-xs font-semibold">{t("Replace the current records with this backup?", "अहिलेको रेकर्ड यो ब्याकअपले फेर्ने?")}</p>
-                      <div className="flex flex-wrap gap-2">
-                        <Button variant="destructive" size="sm" onClick={onRestore} disabled={busy}>
-                          {restoring ? <Loader2 className="animate-spin" /> : <TriangleAlert />}
-                          {restoring ? t("Restoring…", "फेर्दै…") : t("Restore backup", "ब्याकअप पुनर्स्थापना गर्नुहोस्")}
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(null)} disabled={busy}>
-                          {t("Cancel", "रद्द गर्नुहोस्")}
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
                     <div className="flex flex-wrap gap-2">
                       <Button variant="outline" size="sm" disabled={busy} onClick={() => void onVerify(backup.filename)}>
                         {operation === "verify" && <Loader2 className="animate-spin" />}
                         {t("Check backup", "ब्याकअप जाँच गर्नुहोस्")}
                       </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(backup)} disabled={busy}>
-                        <RotateCcw /> {t("Restore", "फेर्नुहोस्")}
-                      </Button>
                     </div>
-                  )}
                 </li>
               );
             })}
           </ul>
           <p className="mt-2 text-xs text-muted-foreground">
             {t(
-              "Restoring replaces the shop’s records and saves a copy of the current records first. Restart the app after restoring.",
-              "पुनर्स्थापना गर्दा अहिलेको रेकर्डको प्रति राखेर पसलको रेकर्ड फेरिन्छ। त्यसपछि एप फेरि खोल्नुहोस्।"
+              "Recover backups in a separate data directory and reconcile the latest bill and print numbers before reopening the counter.",
+              "ब्याकअप छुट्टै फोल्डरमा खोल्नुहोस्। काउन्टर खोल्नुअघि अन्तिम बिल नम्बर र प्रिन्ट अभिलेख मिलाउनुहोस्।"
             )}
           </p>
         </div>

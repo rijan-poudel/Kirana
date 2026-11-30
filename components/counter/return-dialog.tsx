@@ -2,7 +2,7 @@
 
 import { requiresWholeQuantity } from "@/lib/selling-units";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   RotateCcw,
   Search,
@@ -27,6 +27,12 @@ import { useLanguage } from "@/components/language";
 import type { BooksAction } from "@/components/use-books-action";
 import { searchReturnableBills, processReturn } from "@/actions/shop-actions";
 
+import { newOperationId } from "@/lib/operation-id";
+import type { ProcessReturnInput } from "@/lib/types";
+
+const pendingKey = "kirana-pending-return-v1";
+type PendingReturn = ProcessReturnInput & { operationId: string };
+
 interface ReturnableBill {
   id: string;
   billNumber: string | null;
@@ -49,6 +55,7 @@ interface ReturnableBill {
 }
 
 interface ReturnSelection {
+  basePrice?: number;
   factor?: number;
   unitName?: string;
   productId: string;
@@ -67,8 +74,23 @@ function selectionFor(item: ReturnableBill["items"][number]): ReturnSelection {
   return {
     productId: item.productId, productName: item.productName,
     quantity: 0, maxQuantity: requiresWholeQuantity(unitName) ? Math.floor(available + 1e-9) : available,
-    unitPrice: item.unitPrice * factor, factor, unitName, restock: true,
+    unitPrice: item.unitPrice * factor, basePrice: item.unitPrice, factor, unitName, restock: true,
   };
+}
+
+function returnLine(item: ReturnSelection) {
+  const factor = item.factor ?? 1;
+  return {
+    productId: item.productId,
+    quantity: round2(item.quantity * factor),
+    unitPrice: item.basePrice ?? item.unitPrice / factor,
+    restock: item.restock,
+  };
+}
+
+function refundSubtotal(item: ReturnSelection) {
+  const { quantity, unitPrice } = returnLine(item);
+  return round2(quantity * unitPrice);
 }
 
 function invalidSelection(item: ReturnSelection, fallbackUnit = "packet"): boolean {
@@ -104,6 +126,29 @@ export function CounterReturnDialog({
   const draft = useEntryDraft("customer-return", initial);
   const { selectedBill, returnItems, refundMethod, reason } = draft.value;
   const [submitting, setSubmitting] = useState(false);
+
+  const [pending, setPending] = useState<PendingReturn | null>(null);
+  const [needsConfirmation, setNeedsConfirmation] = useState(false);
+  const sending = useRef(false);
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(pendingKey);
+      const saved = raw && JSON.parse(raw) as PendingReturn;
+      if (saved && /^[a-f0-9]{32}$/.test(saved.operationId) && Array.isArray(saved.items)) {
+        setPending(saved);
+        setNeedsConfirmation(true);
+      }
+    } catch { /* The open dialog can still retry in memory. */ }
+  }, []);
+
+  function rememberPending(value: PendingReturn | null) {
+    setPending(value);
+    if (!value) setNeedsConfirmation(false);
+    try {
+      if (value) sessionStorage.setItem(pendingKey, JSON.stringify(value));
+      else sessionStorage.removeItem(pendingKey);
+    } catch { /* Keep the request in memory when storage is unavailable. */ }
+  }
 
   async function handleSearch() {
     if (!searchQuery.trim() || searching) return;
@@ -164,50 +209,57 @@ export function CounterReturnDialog({
   const selectedList = Object.values(returnItems).filter((item) => item.quantity > 0);
   const invalidQuantity = Object.values(returnItems).some((item) => invalidSelection(item,
     selectedBill?.items.find((line) => line.productId === item.productId)?.unitName));
-  const totalRefund = round2(selectedList.reduce((sum, item) => sum + round2(item.quantity * item.unitPrice), 0));
+  const totalRefund = round2(selectedList.reduce((sum, item) => sum + refundSubtotal(item), 0));
 
   async function handleSubmitReturn() {
-    if (submitting || invalidQuantity) return;
-    if (selectedList.length === 0) {
-      toast.error(lang === "ne" ? "फिर्ता गर्ने सामान छान्नुहोस्।" : "Select at least one item to return.");
+    if (sending.current || (!pending && invalidQuantity)) return;
+    if (!pending && selectedList.length === 0) {
+      toast.error(t("Select at least one item to return.", "फिर्ता गर्ने सामान छान्नुहोस्।"));
       return;
     }
-
+    const input: PendingReturn = pending ?? {
+      operationId: newOperationId(), transactionId: selectedBill?.id ?? null,
+      customerId: selectedBill?.customerId ?? null, items: selectedList.map(returnLine),
+      refundMethod, reason: reason.trim() || null,
+    };
+    sending.current = true;
     setSubmitting(true);
+    rememberPending(input);
     try {
-      const res = await run(() => processReturn({
-        transactionId: selectedBill?.id ?? null,
-        customerId: selectedBill?.customerId ?? null,
-        items: selectedList.map((i) => ({
-          productId: i.productId,
-          quantity: round2(i.quantity * (i.factor ?? 1)),
-          unitPrice: i.unitPrice / (i.factor ?? 1),
-          restock: i.restock,
-        })),
-        refundMethod,
-        reason: reason.trim() || null,
-      }));
-
-      if (res.ok) {
-        toast.success(
-          lang === "ne"
-            ? `रु. ${formatNPR(res.data.totalRefund)} को फिर्ता सम्पन्न भयो!`
-            : `Return of ${formatNPR(res.data.totalRefund)} processed!`
-        );
+      const res = await run(async () => {
+        const response = await processReturn(input);
+        // A lost response leaves the exact submitted request available to retry.
+        if (!response.ok && response.code === "RETURN_REFUSED") rememberPending(null);
+        return response;
+      }, { onDone: (result) => {
+        rememberPending(null);
+        toast.success(t(`Return of ${formatNPR(result.totalRefund)} processed.`, `${formatNPR(result.totalRefund)} को फिर्ता सम्पन्न भयो।`));
         draft.clear(initial);
         onSuccess();
         onClose();
-      } else {
-        toast.error(res.error);
+      } });
+      if (!res.ok) {
+        if (res.code !== "RETURN_REFUSED") setNeedsConfirmation(true);
+        if (res.code !== "LOCKED") toast.error(res.error);
       }
-    } catch {
-      toast.error(t("Failed to process return.", "फिर्ता प्रक्रिया असफल भयो।"));
     } finally {
+      sending.current = false;
       setSubmitting(false);
     }
   }
 
   if (!isOpen) return null;
+
+  if (pending && needsConfirmation) return <Dialog open onOpenChange={open => !open && !submitting && onClose()}>
+    <DialogContent><DialogHeader>
+      <DialogTitle>{t("Confirm return", "फिर्ता पुष्टि गर्नुहोस्")}</DialogTitle>
+      <DialogDescription>{t("Retry this request to confirm whether the refund was recorded. Retrying uses the same return reference.",
+        "फिर्ता रकम दर्ता भएको पुष्टि गर्न यही अनुरोध फेरि पठाउनुहोस्। उही फिर्ता सन्दर्भ प्रयोग हुन्छ।")}</DialogDescription>
+    </DialogHeader>
+    <p className="font-semibold">{formatNPR(round2(pending.items.reduce((sum, item) => sum + round2(item.quantity * item.unitPrice), 0)))} · {pending.refundMethod}</p>
+    <Button onClick={handleSubmitReturn} disabled={submitting}>{submitting ? t("Checking…", "जाँच हुँदैछ…") : t("Retry return", "फिर्ता पुनः प्रयास गर्नुहोस्")}</Button>
+    </DialogContent>
+  </Dialog>;
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && !submitting && onClose()}>
@@ -418,7 +470,7 @@ export function CounterReturnDialog({
                           </div>
 
                           <div className="w-20 text-right">
-                            <Amount value={sel.quantity * sel.unitPrice} size="sm" color="default" weight="bold" />
+                            <Amount value={refundSubtotal(sel)} size="sm" color="default" weight="bold" />
                           </div>
                         </div>
                         {invalidSelection(sel, item.unitName) && (

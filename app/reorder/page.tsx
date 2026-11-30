@@ -23,7 +23,7 @@ export default async function ReorderPage() {
       where: {
         transaction: {
           createdAt: { gte: cutoff },
-          type: { in: ["RETAIL", "WHOLESALE"] },
+          cancelledAt: null, type: { in: ["RETAIL", "WHOLESALE"] },
         },
       },
       _sum: { quantity: true },

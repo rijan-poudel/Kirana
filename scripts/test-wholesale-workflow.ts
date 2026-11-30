@@ -51,8 +51,10 @@ try {
   } finally { legacyDb.close(); }
   // Existing installations may have already voided their highest receipt.
   await prisma.auditLog.create({ data: { action: "void", summary: "Legacy receipt", detail: JSON.stringify({ billNumber: "99999" }) } });
-  assert.equal(ok(await previewSalesBillNumber()), "100000");
+  assert.match(ok(await previewSalesBillNumber()), /^\d{4}\/\d{2}-00001$/);
   const { issueNumber, previewNumber } = await import("@/lib/bill-sequence");
+  assert.equal(await previewNumber(prisma, "sale", new Date("2026-07-16T18:14:59Z")), "2082/83-00001");
+  assert.equal(await previewNumber(prisma, "sale", new Date("2026-07-16T18:15:00Z")), "2083/84-00001");
   assert.equal(await previewNumber(prisma, "purchase"), "00001");
   await assert.rejects(prisma.$transaction(async tx => {
     assert.equal(await issueNumber(tx, "purchase"), "00001");
@@ -92,17 +94,49 @@ try {
   assert.equal((await prisma.product.findUniqueOrThrow({ where: { id } })).stockQuantity, 24);
   const baseSale = { type: "RETAIL" as const, customerId: null, newCustomer: null };
   const sale = ok(await checkout({ ...baseSale, attemptId: "d".repeat(32), items: [{ productId: id, quantity: 2, unitName: "Box" }], paidAmount: 440 }));
+  const { prepareReceiptPrint } = await import("@/actions/receipt-actions");
+  const firstPrint = ok(await prepareReceiptPrint(sale.transactionId));
+  assert.equal(firstPrint.label, "Original · सक्कल");
+  assert.equal(firstPrint.receipt.items[0].quantity, 2);
+  assert.equal(firstPrint.receipt.items[0].unitName, "Box");
+  await prisma.appSetting.upsert({ where: { key: "shopName" }, update: { value: "Changed shop" }, create: { key: "shopName", value: "Changed shop" } });
+  const copies = await Promise.all([prepareReceiptPrint(sale.transactionId), prepareReceiptPrint(sale.transactionId)]);
+  assert.deepEqual(copies.map(copy => ok(copy).label).sort(), ["Copy of Original · प्रतिलिपि 1", "Copy of Original · प्रतिलिपि 2"]);
+  assert.deepEqual(ok(copies[0]).receipt, firstPrint.receipt);
   assert.equal(sale.type, "WHOLESALE", "every new sale uses the single shop flow");
   assert.equal(sale.totalAmount, 440);
   assert.equal((await prisma.product.findUniqueOrThrow({ where: { id } })).stockQuantity, 12);
   const fractional = await checkout({ ...baseSale, items: [{ productId: id, quantity: 0.5, unitName: "packet" }], paidAmount: 20 });
   assert.equal(fractional.ok, false, "packets cannot be split into individual pieces");
-  const customer = await prisma.customer.create({ data: { name: "Buyer shop", address: "Gaindakot" } });
+  const customer = await prisma.customer.create({ data: { name: "Buyer shop", address: "Gaindakot", pan: "123456789" } });
   const credit = ok(await checkout({ ...baseSale, customerId: customer.id, items: [{ productId: id, quantity: 3 }], paidAmount: 20 }));
+  await prisma.customer.update({ where: { id: customer.id }, data: { name: "Updated buyer", pan: "987654321" } });
+  const originalBuyer = ok(await prepareReceiptPrint(credit.transactionId)).receipt;
+  assert.equal(originalBuyer.customerLabel, "Buyer shop");
+  assert.equal(originalBuyer.buyerPan, "123456789");
   assert.equal(credit.totalAmount, 120);
   assert.equal((await prisma.customer.findUniqueOrThrow({ where: { id: customer.id } })).currentBalance, 100);
   const afterCredit = ok(await previewSalesBillNumber());
-  ok(await voidTransaction(credit.transactionId));
+  ok(await voidTransaction(credit.transactionId, "Incorrect entry"));
+  assert.match(ok(await prepareReceiptPrint(credit.transactionId)).label, /CANCELLED.*Incorrect entry/);
+  assert.equal((await voidTransaction(credit.transactionId, "second cancellation")).ok, false);
+  const { GET: exportRegister } = await import("@/app/api/export/route");
+  const { nepalDateKey } = await import("@/lib/nepal-billing-date");
+  const day = nepalDateKey(new Date(credit.createdAt!));
+  const request = { nextUrl: new URL(`http://localhost/api/export?kind=pan-register&from=${day}&to=${day}`) };
+  const response = await exportRegister(request as import("next/server").NextRequest);
+  assert.equal(response.status, 200);
+  const register = await response.text();
+  const cancelledRow = register.split("\r\n").find(row => row.includes(credit.transactionId));
+  assert.ok(cancelledRow);
+  assert.ok(cancelledRow.includes("Buyer shop,123456789,120,0,0,0,120,Not submitted,Yes,No"));
+  assert.ok(cancelledRow.endsWith("Incorrect entry"));
+  for (const [format, mime] of [["xml", "application/xml"], ["print", "text/html"]]) {
+    request.nextUrl.searchParams.set("format", format);
+    const alternate = await exportRegister(request as import("next/server").NextRequest);
+    assert.ok(alternate.headers.get("content-type")?.startsWith(mime));
+    assert.ok((await alternate.text()).includes("Incorrect entry"));
+  }
   assert.equal(ok(await previewSalesBillNumber()), afterCredit, "voiding the latest sale must not recycle its number");
   assert.equal((await prisma.product.findUniqueOrThrow({ where: { id } })).stockQuantity, 12);
   assert.equal((await prisma.customer.findUniqueOrThrow({ where: { id: customer.id } })).currentBalance, 0);

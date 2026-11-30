@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useShopProfile } from "@/components/shop-profile";
+import { nepalDateKey } from "@/lib/nepal-billing-date";
+import { formatCalendarDate } from "@/lib/calendar-date";
 import { formatDate, formatNPR } from "@/lib/format";
 import { useLanguage } from "@/components/language";
 import type { RangeDayRow } from "@/lib/types";
@@ -106,7 +108,7 @@ function RangeSummarySheet({ summary }: { summary: RangeSummaryData }) {
       <p className="text-xs">
         {summary.bills} bill{summary.bills === 1 ? "" : "s"}
         {summary.profitToday !== null ? ` • profit after cost ≈ ${formatNPR(summary.profitToday)}` : ""} • printed{" "}
-        {formatDate(new Date())}
+        {formatCalendarDate(nepalDateKey(new Date()))}
       </p>
 
       <table className="mt-3 w-full border-collapse text-xs">

@@ -1,5 +1,7 @@
 "use server";
 
+import { requireBillingOperator } from "@/lib/billing-operator";
+import { writeAuditTx } from "@/lib/audit";
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { saleCashAmount } from "@/lib/sale-cash";
@@ -49,6 +51,15 @@ export async function getCurrentShift(): Promise<ActionResult<CashierShiftData |
   }
 }
 
+export async function getShiftContext() {
+  try {
+    const operator = await requireBillingOperator(prisma);
+    return { operator, shift: await getCurrentShift() };
+  } catch (error) {
+    return { operator: null, shift: { ok: false as const, error: errorMessage(error) } };
+  }
+}
+
 export async function openShift({
   cashierName,
   openingFloat,
@@ -57,12 +68,12 @@ export async function openShift({
   openingFloat: number;
 }): Promise<ActionResult<CashierShiftData>> {
   try {
-    const name = cashierName.trim();
-    if (!name) throw new Error("Enter the cashier's name.");
     const flt = round2(openingFloat);
     if (!Number.isFinite(flt) || flt < 0) throw new Error("Enter a valid opening float.");
 
     const shift = await prisma.$transaction(async (tx) => {
+      const name = await requireBillingOperator(tx) ?? cashierName.trim();
+      if (!name) throw new Error("Enter the cashier's name.");
       const closed = await tx.cashierShift.updateMany({
         where: { status: "OPEN" },
         data: { status: "CLOSED", closedAt: new Date() },
@@ -109,6 +120,7 @@ export async function closeShift({
     if (!Number.isFinite(counted) || counted < 0) throw new Error("Enter a valid counted cash amount.");
 
     const { variance, expectedCash } = await prisma.$transaction(async (tx) => {
+      const operator = await requireBillingOperator(tx);
       const claimed = await tx.cashierShift.updateMany({
         where: { id: shiftId, status: "OPEN" },
         data: { status: "CLOSED", closedAt: new Date() },
@@ -119,6 +131,7 @@ export async function closeShift({
       // Calculate cash in drawer from transactions during this shift
       const transactions = await tx.transaction.findMany({
         where: {
+          cancelledAt: null,
           OR: [
             { shiftId: shift.id },
             { createdAt: { gte: shift.openedAt }, shiftId: null },
@@ -131,8 +144,11 @@ export async function closeShift({
       const cashReturns = await tx.returnRecord.aggregate({
         _sum: { totalRefund: true },
         where: {
-          createdAt: { gte: shift.openedAt },
           refundMethod: "CASH",
+          OR: [
+            { cashShiftId: shift.id },
+            { cashShiftRecorded: false, createdAt: { gte: shift.openedAt, lte: shift.closedAt! } },
+          ],
         },
       });
       const supplierPayments = await tx.supplierPayment.aggregate({
@@ -168,6 +184,7 @@ export async function closeShift({
         },
       });
 
+      if (operator) await writeAuditTx(tx, "shift_closed", `Shift closed by ${operator}`, { shiftId, operator, variance });
       return { variance, expectedCash };
     });
 

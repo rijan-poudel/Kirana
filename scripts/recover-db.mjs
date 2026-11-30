@@ -10,7 +10,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { restore321BackupArchive } from "../lib/backup-321.ts";
-import { getDatabasePath } from "../lib/paths.ts";
 
 const archivePath = process.argv[2];
 
@@ -28,7 +27,6 @@ if (!fs.existsSync(resolvedPath)) {
 
 console.log("=== Kirana Disaster Recovery Engine ===");
 console.log(`Source archive: ${resolvedPath}`);
-console.log(`Target database: ${getDatabasePath()}`);
 console.log("\nStarting disaster recovery sequence...");
 
 try {
@@ -40,9 +38,7 @@ try {
   }
 
   console.log("\n✅ Recovery successfully completed!");
-  if (result.quarantinePath) {
-    console.log(`Previous live state safely quarantined to: ${result.quarantinePath}`);
-  }
+  console.log(`Recovered database: ${path.join(result.recoveredDirectory, "shop.db")}`);
 
   if (result.restoredManifest) {
     const m = result.restoredManifest;
@@ -58,7 +54,7 @@ try {
     console.log("-------------------------\n");
   }
 
-  console.log("Database integrity verified. Ready to start Kirana.");
+  console.log("Recovered copy verified. Reconcile issued bills, cancellations, and print counts before resuming sales.");
 } catch (err) {
   console.error("\n❌ Fatal error during recovery:", err);
   process.exit(1);

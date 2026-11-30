@@ -39,6 +39,10 @@ function withExtension(url) {
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (TEST_STUBS) {
+      if (specifier === "next/headers" && process.env.KIRANA_TEST_COOKIE_JAR === "1") {
+        const source = "const values = new Map(); export async function cookies() { return { get: k => values.has(k) ? {value:values.get(k)} : undefined, set:(k,v)=>values.set(k,v), delete:k=>values.delete(k) }; } export async function headers(){return new Map();}";
+        return { url: "data:text/javascript," + encodeURIComponent(source), shortCircuit: true };
+      }
       if (TEST_STUBS[specifier]) {
         return { url: "data:text/javascript," + encodeURIComponent(TEST_STUBS[specifier]), shortCircuit: true };
       }

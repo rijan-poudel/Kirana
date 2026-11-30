@@ -15,6 +15,18 @@ process.env.KIRANA_DATA_DIR = TEST_DIR;
 
 console.log("=== Testing Kirana Versioned Migration Engine ===");
 
+// Earlier retry-aware inserts used SQLite UTC text, while register ranges bind milliseconds.
+const refunds = new DatabaseSync(":memory:");
+try {
+  refunds.exec(`CREATE TABLE ReturnRecord (id TEXT PRIMARY KEY, createdAt DATETIME, requestFingerprint TEXT, totalRefund REAL);
+    INSERT INTO ReturnRecord VALUES ('older', '2026-11-29 18:15:00', 'fingerprint', 100),
+      ('numeric', 1795976100123, NULL, 20);`);
+  refunds.exec(fs.readFileSync(new URL("../prisma/migrations/20261130010000_return_drawer/migration.sql", import.meta.url), "utf8"));
+  assert.equal(refunds.prepare("SELECT createdAt FROM ReturnRecord WHERE id='older'").get()?.createdAt, Date.parse("2026-11-29T18:15:00Z"));
+  assert.equal(refunds.prepare("SELECT createdAt FROM ReturnRecord WHERE id='numeric'").get()?.createdAt, 1795976100123);
+  assert.equal(refunds.prepare("SELECT sum(totalRefund) AS total FROM ReturnRecord").get()?.total, 120);
+} finally { refunds.close(); }
+
 // 1. Setup mock migrations directory
 const mockMigrationsDir = path.join(TEST_DIR, "migrations");
 fs.mkdirSync(mockMigrationsDir, { recursive: true });

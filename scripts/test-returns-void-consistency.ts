@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 
 const scratch = path.join(os.tmpdir(), `kirana-returns-void-test-${process.pid}.db`);
 process.env.DATABASE_URL = `file:${scratch}`;
@@ -96,7 +97,7 @@ async function run() {
     assert.equal(p1Stock, 47, "stock must restock to 47 after partial return");
 
     // Attempt to void billA: MUST BE BLOCKED to prevent double restock and ledger corruption!
-    const voidBlocked = await voidTransaction(billA.data.transactionId);
+    const voidBlocked = await voidTransaction(billA.data.transactionId, "Incorrect entry");
     assert.equal(voidBlocked.ok, false, "voiding bill with existing return must fail");
     assert.match(
       voidBlocked.error,
@@ -182,20 +183,12 @@ async function run() {
       items: [{ productId: p2.id, quantity: 2, unitPrice: 50 }],
       discount: null,
     });
-    assert.equal(editC.ok, true, "editing billC must succeed");
-    if (!editC.ok) throw new Error((editC as any).error);
-
-    // Customer balance should adjust from 150 to 50
+    assert.ok(!editC.ok && editC.error.includes("read-only"));
     custBal = (await prisma.customer.findUniqueOrThrow({ where: { id: customer.id } })).currentBalance;
-    assert.equal(custBal, 50, "customer balance after edit must be 50");
+    assert.equal(custBal, 150);
+    const originalTender = await prisma.payment.findFirstOrThrow({ where: { transactionId: billC.data.transactionId, method: "UDHARO" } });
+    assert.equal(originalTender.amount, 150);
 
-    // Check Payment rows on billC: udharo payment should be updated to 50
-    const paymentsC = await prisma.payment.findMany({ where: { transactionId: billC.data.transactionId } });
-    const udharoP = paymentsC.find((p) => p.method === "UDHARO");
-    assert.equal(udharoP?.amount, 50, "UDHARO Payment row must be updated to 50");
-    console.log("  ok   Scenario C: edit bill with Payment rows synchronized properly");
-
-    // -------------------------------------------------------------
     // SCENARIO D: Reject invalid returns
     // -------------------------------------------------------------
     console.log("  -- Scenario D: reject invalid returns");
@@ -255,7 +248,7 @@ async function run() {
     assert.equal(billToVoid.ok, true);
     if (!billToVoid.ok) throw new Error((billToVoid as any).error);
 
-    const voidRes = await voidTransaction(billToVoid.data.transactionId);
+    const voidRes = await voidTransaction(billToVoid.data.transactionId, "Incorrect entry");
     assert.equal(voidRes.ok, true, "voiding simple bill must succeed");
 
     // Attempting return on voided bill must fail
@@ -288,55 +281,42 @@ async function run() {
     assert.equal(paymentRows.length, 0, "legacy bill has 0 Payment rows");
 
     // Verify it still voids cleanly like old data
-    const voidOld = await voidTransaction(oldTx.id);
+    const voidOld = await voidTransaction(oldTx.id, "Incorrect entry");
     assert.equal(voidOld.ok, true, "legacy bill without Payment rows voids cleanly");
     console.log("  ok   Scenario E: legacy bills without Payment rows fully supported");
 
     // -------------------------------------------------------------
-    // SCENARIO F: editing a PAN bill carries its VAT breakdown along
-    // -------------------------------------------------------------
-    console.log("  -- Scenario F: PAN bill VAT follows an edited total");
-    // 10 x Rs. 113 = Rs. 1,130 incl. 13% VAT -> taxable 1,000 + VAT 130.
-    // Udharo so the edit can raise the total without a walk-in overpay rule.
-    const panBill = await checkout({
-      type: "RETAIL",
-      customerId: customer.id,
-      newCustomer: null,
-      items: [{ productId: p1.id, quantity: 10, unitPrice: 113 }],
-      paidAmount: 0,
-      isPanBill: true,
+    // Seed an invoice written by an older release.
+    const historical = await prisma.transaction.create({
+      data: { type: "RETAIL", customerId: customer.id, totalAmount: 1130, paidAmount: 0,
+        paymentStatus: "UNPAID", isPanBill: true, taxableAmount: 1000, vatAmount: 130 },
     });
-    assert.equal(panBill.ok, true, "PAN bill checkout must succeed");
-    if (!panBill.ok) throw new Error((panBill as any).error);
+    const attemptId = "a".repeat(32);
+    const historicalSale = { customerId: customer.id, isPanBill: true, items: [{ productId: p1.id, quantity: 10, unitPrice: 113 }], newCustomer: null, paidAmount: 0, type: "RETAIL" as const };
+    const stockBefore = (await prisma.product.findUniqueOrThrow({ where: { id: p1.id } })).stockQuantity;
+    const denied = await checkout({ ...historicalSale, attemptId });
+    assert.ok(!denied.ok && denied.error.includes("Tax invoicing is unavailable"));
+    assert.equal(await prisma.checkoutAttempt.count({ where: { id: attemptId } }), 0);
+    assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: p1.id } })).stockQuantity, stockBefore);
 
-    let panRow = await prisma.transaction.findUniqueOrThrow({ where: { id: panBill.data.transactionId } });
-    assert.equal(panRow.isPanBill, true, "bill must be stored as a PAN bill");
-    assert.equal(panRow.totalAmount, 1130, "PAN bill total must be 1,130");
-    assert.equal(panRow.taxableAmount, 1000, "taxable amount must be 1,000 of 1,130");
-    assert.equal(panRow.vatAmount, 130, "VAT must be 130 of 1,130");
-
-    // Double the bill. The tax figures are derived from the total, so they have
-    // to move with it — a printed tax invoice whose parts don't sum to its own
-    // total is the bug this guards.
-    const editPan = await editTransaction({
-      transactionId: panBill.data.transactionId,
-      customerId: customer.id,
-      items: [{ productId: p1.id, quantity: 20, unitPrice: 113 }],
-      discount: null,
+    // A client can retry a sale committed by an older version after losing its reply.
+    const savedReceipt = { transactionId: historical.id, isPanBill: true, totalAmount: 1130 };
+    await prisma.checkoutAttempt.create({ data: {
+      id: attemptId, fingerprint: createHash("sha256").update(JSON.stringify(historicalSale)).digest("hex"),
+      result: JSON.stringify(savedReceipt),
+    } });
+    const replay = await checkout({ ...historicalSale, attemptId });
+    assert.ok(replay.ok);
+    assert.deepEqual(replay.data, savedReceipt);
+    const edited = await editTransaction({
+      transactionId: historical.id, customerId: customer.id,
+      items: [{ productId: p1.id, quantity: 20, unitPrice: 113 }], discount: null,
     });
-    if (!editPan.ok) throw new Error(`editing the PAN bill must succeed: ${(editPan as any).error}`);
-    assert.equal(editPan.ok, true, "editing the PAN bill must succeed");
-
-    panRow = await prisma.transaction.findUniqueOrThrow({ where: { id: panBill.data.transactionId } });
-    assert.equal(panRow.totalAmount, 2260, "edited PAN bill total must be 2,260");
-    assert.equal(panRow.taxableAmount, 2000, "taxable amount must be recomputed to 2,000");
-    assert.equal(panRow.vatAmount, 260, "VAT must be recomputed to 260");
-    assert.equal(
-      Math.round(((panRow.taxableAmount ?? 0) + (panRow.vatAmount ?? 0)) * 100) / 100,
-      panRow.totalAmount,
-      "taxable + VAT must add back up to the edited total",
-    );
-    console.log("  ok   Scenario F: PAN bill VAT recomputed with the edited total");
+    const voided = await voidTransaction(historical.id, "Incorrect entry");
+    for (const result of [edited, voided]) {
+      assert.ok(!result.ok && result.error.includes("read-only"));
+    }
+    assert.deepEqual(await prisma.transaction.findUniqueOrThrow({ where: { id: historical.id } }), historical);
   } finally {
     // Cleanup
     await prisma.returnItem.deleteMany({

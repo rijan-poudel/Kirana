@@ -2,6 +2,44 @@
 
 > **Welcome to Kirana POS** — an offline-first retail counter billing, inventory, and customer khata management system designed specifically for grocery and retail stores.
 
+## Nepal electronic billing and IRD enlistment
+
+**Deployment status.** Use this build for internal shop records. Issue each required customer invoice through the shop’s authorized process. Entering a PAN in the shop profile identifies the shop on its receipt. Older releases offered a tax invoice checkbox. Preserve those historical records and reconcile them with the shop’s tax records before making a correction.
+
+### Preparing the application
+
+1. **Producer or authorized distributor.** Identify the legal entity, PAN, exact product name and version, front end, back end and delivery model. Schedule 1 of the Electronic Billing Procedure sets out the producer’s declaration and supporting documents, including PAN, firm or company registration and tax clearance. Sign only after the release meets the applicable requirements.
+2. **Product review.** Prepare the installer, requirements, design, architecture and user manual for the same version. Demonstrate the evidence below on a clean installation and on a restored database. Record the resulting IRD listing reference against that version.
+3. **Merchant permission.** The listed supplier provides the Schedule 2 letter. The taxpayer applies to their registered tax office under Schedule 3 with the applicable attachments and branch details. Keep the office’s Schedule 4 permission with the shop’s deployment records. Confirm the current forms, applicable notices and CBMS obligations with that office.
+
+### PAN-only shop workflow
+
+Record the shop’s nine-digit PAN in setup. Save a business buyer’s PAN and address in Khata before checkout. Checkout and settled deliveries allocate a number within the Nepal fiscal year and save the seller, buyer, items and payment amounts as they stood at the sale. A vendor’s VAT invoice can still be recorded as a purchase.
+
+Correct an unsaved cart directly. For a completed sale, open Recent bills, select the sale and enter the cancellation reason. The original stays in Reports → PAN sales register with the reason. Check any physical refund separately, then enter the replacement sale with a fresh number. Use Return items for a partial return. Historical VAT-marked sales are read-only.
+
+Print through Kirana to record the print request. The first request for a new record produces an original. Subsequent requests produce numbered copies. A printer failure or a dismissed print dialog consumes the request number. Older records with unknown print history start as copies. Reconcile these internal records to the shop’s authorized PAN bills until enlistment and merchant permission are established. Download the full register in CSV or XML, or open the print view and save it as PDF, for the selected Nepal dates to review original values, cancellations, print counts and recorded shift attribution.
+
+### Identify the person using each till
+
+In **Settings → Owner access**, set the owner PIN and add a named counter operator with a personal 6–8 digit PIN. Adding the first account activates sign-in for new sales, delivery settlements, returns, cancellations and receipt print requests across the shop. On each till, select **Counter operator** and sign in. Sign out before handing the till to someone else. An operator session lasts eight hours. Switching operators clears any owner unlock on that browser. Cancellation and returns still use the existing owner controls.
+
+The sale keeps its original operator. A cancellation records the person who cancelled it, each print request has its own audit entry, and the register exports the most recent print operator. Before enrolment, older cashier names may come from a shift and do not establish individual sign-in. To revoke access, disable the account under Owner access. Resetting the operator PIN also revokes existing sessions.
+
+### Evidence for a fiscal release
+
+| Area | Demonstration required before release |
+| --- | --- |
+| Invoice and tax | Review the non-VAT Schedule 6 layout against the shop’s registration. Check buyer and seller PAN, payment method, units, discounts, total in words and signature space. |
+| Numbering and reprints | Demonstrate fiscal-year serial numbers across two tills and year rollover, one original, and marked copies with a stored and printed copy count. |
+| Corrections and returns | Preserve the original. Demonstrate cancellation with reason, linked correction or credit note, stock and khata reconciliation, and a printable history. Restrict destructive changes across the complete fiscal data model. |
+| Inspection | Demonstrate Schedule 5 master bill and Schedule 6 sales reports, user activity logs, data exports, fiscal-year backups of records and logs, and recovery without reusing an issued number. |
+| CBMS and hosting | Verify the applicable IRD API, transmission timing, duplicate handling and reconciliation. Test a connection loss without claiming successful submission. Review the actual server location and access arrangements against section 7 for hosted installations. |
+
+Retain the software listing and office permission for the exact version and branch. The register records local print requests. The register includes the available Schedule 5 fields. IRD review of the statutory formats and operator controls, CBMS integration and office acceptance remain outstanding.
+
+Use the [IRD Electronic Billing Procedure](https://ird.gov.np/content/5490/tax-laws-16910453028/), [IRD enlistment list](https://ird.gov.np/content/9368/notice-17599213073/), [CBMS developer documentation](https://ird.gov.np/content/9052/cbmsapitechnicaldocumentfor/) and [IRD transmission notice](https://ird.gov.np/content/13488/cbms-notice-01-04/) for the review. The linked list is a dated publication. Verify the current listing for the exact producer, product and version.
+
 ---
 
 ## 1. Quick Installation
@@ -75,8 +113,8 @@ If a computer hard drive fails, is replaced, or you move to a new machine:
 
 ### Rehearse recovery on a spare Windows PC or test VM
 1. At closing, record a recent receipt number and total, one stock quantity, and one khata balance. Export a fresh `.kirana` archive to USB.
-2. Install the same Kirana version on a spare PC or test VM. With Kirana closed there, have a technician restore the USB archive using the command below. It writes to the target computer’s Kirana data folder.
-3. Open Kirana on the test computer. Match the receipt in **Reports**, the quantity in **Stock**, and the balance in **Khata** against the values recorded at export. Open a vendor bill photo if the backup includes one.
+2. Install the same Kirana version on a spare PC or test VM. With Kirana closed there, have a technician restore the USB archive using the command below. It writes into a new folder under `recovery/` and prints the recovered database path.
+3. Point the test instance at the recovered directory and open Kirana. Match the receipt in **Reports**, the quantity in **Stock**, and the balance in **Khata** against the values recorded at export. Open a vendor bill photo if the backup includes one.
 
 ### Standalone Emergency Recovery CLI (Without Starting App)
 If the operating system or browser cannot start, a technician can restore the store data with one terminal command:
@@ -86,11 +124,10 @@ node --import ./scripts/register-alias.mjs scripts/recover-db.mjs "/path/to/your
 Run this from the Kirana source folder with its dependencies installed. Set `KIRANA_DATA_DIR` to the target installation’s data folder first. On Windows PowerShell, run `$env:KIRANA_DATA_DIR = Join-Path $env:APPDATA 'Kirana'`.
 
 The recovery tool:
-* Checks the SHA-256 archive checksum.
-* Quarantines corrupted files to `quarantine/`.
-* Wipes any incomplete SQLite sidecars (`.db-wal`, `.db-shm`).
+* Checks the archived database against the size and SHA-256 checksum in the manifest.
+* Extracts the archive into its own recovery directory. The live books stay available for reconciliation.
 * Verifies `PRAGMA integrity_check` on the restored database.
-* Prints a summary of restored products, customers, and bills.
+* Checks the product, customer, transaction, stock movement, bill photo and product image counts against the manifest. Prints the recovered database path for reconciliation.
 
 ---
 

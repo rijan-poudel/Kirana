@@ -5,34 +5,33 @@ import { useSearchParams } from "next/navigation";
 import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { parseCalendarDate } from "@/lib/calendar-date";
-import { formatDate } from "@/lib/format";
+import { formatCalendarDate, parseCalendarDate } from "@/lib/calendar-date";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { describeRange, startOfToday, toDateKey } from "@/lib/utils";
+import { describeRange } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 function key(date: Date) {
-  return toDateKey(date);
+  return date.toISOString().slice(0, 10);
 }
 
 function startOfWeek(date: Date) {
   const d = new Date(date);
-  d.setDate(d.getDate() - d.getDay()); // weeks run Sunday → Saturday
+  d.setUTCDate(d.getUTCDate() - d.getUTCDay()); // weeks run Sunday → Saturday
   return d;
 }
 
 function startOfMonth(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
 }
 
 function endOfMonth(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth() + 1, 0);
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0));
 }
 
 function lastMonthRange(date: Date) {
-  const first = new Date(date.getFullYear(), date.getMonth() - 1, 1);
+  const first = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1));
   return { from: first, to: endOfMonth(first) };
 }
 
@@ -76,7 +75,7 @@ function RangeDates({ fromKey, toKey, todayKey, onApply, disabled }: {
  * Reports navigation: day stepping (prev/next/pick/Today) plus range presets
  * (week/month/custom) that switch the page into range mode via ?from=&to=.
  */
-export default function DateNav({ view }: { view: ReportsView }) {
+export default function DateNav({ view, todayKey }: { view: ReportsView; todayKey: string }) {
   const { t } = useLanguage();
   const [rangeOpen, setRangeOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -111,10 +110,10 @@ export default function DateNav({ view }: { view: ReportsView }) {
     navigate(`/reports?from=${key(from)}&to=${key(to)}${tabQuery}`);
   }
 
-  const today = startOfToday();
+  const today = new Date(todayKey);
 
   if (view.mode === "day") {
-    const picked = new Date(view.dateKey + "T00:00:00");
+    const picked = new Date(view.dateKey);
     const isToday = view.dateKey === key(today);
     const canGoNext = picked.getTime() < today.getTime();
     return (
@@ -138,7 +137,7 @@ export default function DateNav({ view }: { view: ReportsView }) {
               if (!value) return;
               try {
                 if (!parseCalendarDate(value) || value > key(today)) { setDateError(true); return; }
-                goDay(new Date(value + "T00:00:00"));
+                goDay(new Date(value));
               } catch { setDateError(true); }
             }}
             disabled={disabled}
@@ -156,7 +155,7 @@ export default function DateNav({ view }: { view: ReportsView }) {
         <Button variant="outline" disabled={disabled} onClick={() => setRangeOpen(true)}>
           <CalendarRange /> {t("Range view", "अवधि दृश्य")}
         </Button>
-        <span className="text-xs font-medium text-ink-muted">{WEEKDAYS[picked.getDay()]}, {formatDate(picked)}</span>
+        <span className="text-xs font-medium text-ink-muted">{WEEKDAYS[picked.getUTCDay()]}, {formatCalendarDate(view.dateKey)}</span>
         <Dialog open={rangeOpen} onOpenChange={setRangeOpen}>
           <DialogContent>
             <DialogHeader><DialogTitle>{t("Report range", "रिपोर्ट अवधि")}</DialogTitle></DialogHeader>
@@ -174,7 +173,7 @@ export default function DateNav({ view }: { view: ReportsView }) {
   }
 
   // Range mode: presets + custom from/to pickers + back to day view.
-  const to = new Date(view.toKey + "T00:00:00");
+  const to = new Date(view.toKey);
   const thisWeekFrom = startOfWeek(today);
   const thisMonthFrom = startOfMonth(today);
   const prev = lastMonthRange(today);

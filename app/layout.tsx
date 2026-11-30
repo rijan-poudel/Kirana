@@ -1,3 +1,6 @@
+import Link from "next/link";
+import prisma from "@/lib/prisma";
+import { currentBillingOperator } from "@/lib/billing-operator";
 import { getShopSetup } from "@/lib/shop-profile-server";
 import { ShopProfileProvider } from "@/components/shop-profile";
 import { ShopSetupGate } from "@/components/shop-setup-gate";
@@ -40,7 +43,7 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [{ profile, required }, lang] = await Promise.all([getShopSetup(), getLang()]);
+  const [{ profile, required }, lang, operatorCount, operator] = await Promise.all([getShopSetup(), getLang(), prisma.billingOperator.count(), currentBillingOperator(prisma)]);
   return (
     <html lang={lang} className={`${jakarta.variable} ${devanagari.variable}`} suppressHydrationWarning>
       <body className="antialiased min-h-screen bg-canvas text-ink">
@@ -50,7 +53,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </Suspense>
             <ShopProfileProvider value={profile}>
               <ShopSetupGate required={required} profile={profile}>
-                <AppShell>{children}</AppShell>
+                <AppShell>
+                  {operatorCount > 0 && <Link href="/operator" className="mb-2 inline-flex rounded-control border px-3 py-1 text-sm">
+                    {lang === "ne" ? "काउन्टर कर्मचारी" : "Counter operator"} · {operator || (lang === "ne" ? "लगइन" : "Sign in")}
+                  </Link>}
+                  {children}
+                </AppShell>
                 <CommandMenu />
                 <PwaRegister />
                 <ShortcutHelp />
