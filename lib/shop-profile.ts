@@ -27,7 +27,8 @@ export function validateShopProfile(value: ShopProfile): string | null {
     if (typeof value[key] !== "string") return "Please enter valid shop details.";
   }
   if (!value.name.trim() || value.name.trim().length > 100) return "Enter a company name of up to 100 characters.";
-  if (value.address.length > 200 || value.phone.length > 40 || value.pan.length > 30) return "Please shorten the address, phone number, or PAN / VAT number.";
+  if (value.address.length > 200 || value.phone.length > 40) return "Please shorten the address or phone number.";
+  if (value.pan.trim() && !/^\d{9}$/.test(value.pan.trim())) return "Enter the nine digits on your PAN certificate.";
   if (![58, 76, 80].includes(value.receiptWidth)) return "Choose 58, 76, or 80 mm receipt paper.";
   // Only locally encoded raster images. No remote tracking URLs or SVG markup.
   if (value.logo && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value.logo) || value.logo.length > 600_000)) {

@@ -11,7 +11,6 @@ import {
   KeyRound,
   Loader2,
   LockKeyhole,
-  Printer,
   QrCode,
   RotateCcw,
   Plus,
@@ -39,7 +38,6 @@ import type {
   CustomerOption,
   PriceMode,
   ProductCardData,
-  ReceiptData,
   SplitPaymentLine,
   SplitPaymentMethod,
 } from "@/lib/types";
@@ -49,8 +47,7 @@ import { useEntryDraft } from "@/hooks/use-entry-draft";
 import { checkout } from "@/actions/shop-actions";
 import { Amount } from "@/components/ui/amount";
 import CustomerPicker from "@/app/customer-picker";
-import Receipt from "@/app/receipt";
-import ReceiptPrintPortal from "@/app/receipt-print";
+import { ReceiptPrintButton } from "@/components/receipt-print-button";
 import { playSuccessChime, playErrorBuzz } from "@/lib/scan-sound";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/components/language";
@@ -69,8 +66,6 @@ export function PaymentPanel({
   customers,
   pinnedCustomerId,
   mode,
-  panMode,
-  onPanModeChange,
   isOpen,
   onClose,
   onSaleComplete,
@@ -83,7 +78,6 @@ export function PaymentPanel({
   onCustomerChange,
   paymentQrDataUrl,
   receiptWidthMm,
-  receiptLogoUrl,
   initialDiscount,
   onDiscountChange,
   className,
@@ -93,8 +87,6 @@ export function PaymentPanel({
   customers: CustomerOption[];
   pinnedCustomerId: string | null;
   mode: PriceMode;
-  panMode: boolean;
-  onPanModeChange: (enabled: boolean) => void;
   isOpen: boolean;
   onClose: () => void;
   onSaleComplete: () => void;
@@ -107,7 +99,6 @@ export function PaymentPanel({
   onCustomerChange: (customerId: string | null) => void;
   paymentQrDataUrl?: string | null;
   receiptWidthMm?: number;
-  receiptLogoUrl?: string | null;
   onDiscountChange?: (discount: { type: "none" | "flat" | "percent"; value: number; note?: string }) => void;
   initialDiscount?: { type: "none" | "flat" | "percent"; value: number; note?: string } | null;
   className?: string;
@@ -157,7 +148,7 @@ export function PaymentPanel({
     signature,
     paymentMethod: pendingCheckout?.paymentMethod ?? ("CASH" as PaymentMethod),
     tendered: pendingCheckout?.cashTendered?.toString() ?? null,
-    pan: panMode,
+    pan: false,
     splitLines: pendingCheckout?.paymentMethod === "SPLIT"
       ? pendingCheckout.input.payments?.map((line) => ({ ...line, amount: String(line.amount), reference: line.reference ?? undefined })) ?? []
       : [{ method: "CASH", amount: "" }, { method: "FONEPAY", amount: "" }] as SplitLineState[],
@@ -208,14 +199,6 @@ export function PaymentPanel({
     () => Math.max(0, round2(grossTotal - discountAmount)),
     [grossTotal, discountAmount]
   );
-
-  // Itemized 13% VAT for PAN mode
-  const vatBreakdown = useMemo(() => {
-    if (!panMode || netTotal <= 0) return null;
-    const taxable = round2(netTotal / 1.13);
-    const vat = round2(netTotal - taxable);
-    return { taxable, vat };
-  }, [panMode, netTotal]);
 
   const tenderedStr = tendered ?? (paymentMethod === "UDHARO" ? "0" : netTotal > 0 ? String(netTotal) : "");
   function setTenderedStr(change: string | ((value: string) => string)) {
@@ -490,7 +473,7 @@ export function PaymentPanel({
                 note: discountNote || null,
               }
             : null,
-        isPanBill: panMode,
+        isPanBill: false,
       };
       const attempt: PendingCheckout = { input, paymentMethod, cashTendered: paymentMethod === "CASH" ? tenderedAmount : null };
       onPendingCheckoutChange(attempt);
@@ -553,36 +536,6 @@ export function PaymentPanel({
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
-  // Construct receipt data for printing
-  const receiptData: ReceiptData | null = useMemo(() => {
-    if (!completedResult) return null;
-    return {
-      id: completedResult.transactionId,
-      billNumber: completedResult.billNumber,
-      createdAt: completedResult.createdAt ?? new Date().toISOString(),
-      type: completedResult.type,
-      customerLabel: activeCustomer?.name ?? null,
-      paymentStatus: completedResult.paymentStatus,
-      payments: completedResult.payments,
-      items: completedResult.lines.map((line) => ({
-        name: line.name,
-        quantity: line.quantity,
-        unitName: line.unitName === line.baseUnit ? "" : line.unitName,
-        baseUnit: line.baseUnit,
-        unitPrice: line.quantity > 0 ? line.subtotal / line.quantity : line.unitPrice,
-        subtotal: line.subtotal,
-      })),
-      discountAmount: completedResult.discountAmount,
-      totalAmount: completedResult.totalAmount,
-      paidAmount: completedResult.paidAmount,
-      isPanBill: completedResult.isPanBill,
-      taxableAmount: completedResult.taxableAmount,
-      vatAmount: completedResult.vatAmount,
-      operatorName: completedResult.operatorName,
-      logoUrl: receiptLogoUrl,
-    };
-  }, [completedResult, activeCustomer, receiptLogoUrl]);
-
   function handleResetNewSale() {
     setCompletedResult(null);
     onSaleComplete();
@@ -618,7 +571,7 @@ export function PaymentPanel({
         className
       )}
     >
-      {completedResult && receiptData ? (
+      {completedResult ? (
         /* ── IN-PANEL SUCCESS & THERMAL RECEIPT PREVIEW ── */
         <div className="flex h-full flex-col items-center justify-between gap-6 overflow-y-auto py-2 text-center">
           <div className="w-full max-w-sm space-y-4">
@@ -670,14 +623,7 @@ export function PaymentPanel({
 
           {/* Action buttons: Print & New Sale */}
           <div className="sticky bottom-0 w-full max-w-sm shrink-0 space-y-2.5 bg-surface py-2">
-            <ReceiptPrintPortal widthMm={receiptWidthMm}>
-              <Receipt
-                data={receiptData}
-                tenderedAmount={completedTendered ?? undefined}
-                changeAmount={completedChange}
-                paymentQrDataUrl={paymentQrDataUrl}
-              />
-            </ReceiptPrintPortal>
+
 
             <Button
               size="lg"
@@ -688,15 +634,7 @@ export function PaymentPanel({
               <span>{lang === "ne" ? "नयाँ बिल (New Sale)" : "New Sale"}</span>
             </Button>
 
-            <Button
-              variant="outline"
-              size="lg"
-              onClick={() => window.print()}
-              className="w-full justify-center"
-            >
-              <Printer className="h-4 w-4" />
-              <span>{lang === "ne" ? "बिल प्रिन्ट गर्नुहोस्" : "Print Receipt"}</span>
-            </Button>
+            <ReceiptPrintButton id={completedResult.transactionId} widthMm={receiptWidthMm} paymentQrDataUrl={paymentQrDataUrl} tenderedAmount={completedTendered ?? undefined} changeAmount={completedChange} />
           </div>
         </div>
       ) : (
@@ -728,11 +666,6 @@ export function PaymentPanel({
                 <p className="text-xs font-bold text-ink-muted uppercase tracking-wider">
                   {lang === "ne" ? "भुक्तानी गर्नुपर्ने कुल रकम" : "Total Amount to Pay"}
                 </p>
-                {vatBreakdown && (
-                  <p className="mt-0.5 text-xs text-ink-muted font-medium">
-                    {lang === "ne" ? "करयोग्य:" : "Tax:"} {formatNPR(vatBreakdown.taxable)} + {formatNPR(vatBreakdown.vat)} VAT
-                  </p>
-                )}
                 {discountAmount > 0 && (
                   <p className="mt-0.5 text-xs font-medium text-ink-muted">
                     {lang === "ne" ? `छुट: -${formatNPR(discountAmount)}` : `Disc: -${formatNPR(discountAmount)}`}
@@ -745,7 +678,6 @@ export function PaymentPanel({
           <div inert={loading} aria-busy={loading} className="min-h-0 flex-1 overflow-y-auto my-2 space-y-2.5 pr-1 scrollbar-thin [scrollbar-gutter:stable]">
             {hasPaymentDraft && (
               <Button type="button" variant="outline" onClick={() => {
-                onPanModeChange(paymentDraft.saved!.pan);
                 paymentDraft.resume();
               }}>{t("Continue payment draft", "भुक्तानीको मस्यौदा जारी राख्नुहोस्")}</Button>
             )}
@@ -1074,24 +1006,7 @@ export function PaymentPanel({
                 </Button>
               </div>
             )}
-            <details open={panMode || undefined} className="rounded-control border border-border px-3 py-2">
-              <summary className="min-h-8 cursor-pointer rounded-control py-1 text-sm font-medium text-ink-muted focus-visible:outline-2 focus-visible:outline-ring">{t("Invoice options", "बिलका विकल्पहरू")}</summary>
-            <label className="flex min-h-9 cursor-pointer items-center gap-2 px-1 text-sm text-ink">
-              <input
-                type="checkbox"
-                checked={panMode}
-                disabled={loading}
-                onChange={(event) => {
-                  const pan = event.target.checked;
-                  onPanModeChange(pan);
-                  paymentDraft.update((current) => ({ ...current, signature, pan }));
-                }}
-                className="h-4 w-4 accent-brand"
-              />
-              {lang === "ne" ? "प्यान बिल जारी गर्नुहोस्" : "Issue a PAN invoice"}
-            </label>
-
-            </details>
+            <p className="text-xs text-ink-muted">{t("Internal sales record only. Issue the required invoice through your authorized billing process.", "यो आन्तरिक बिक्री अभिलेख मात्र हो। आवश्यक बीजक आफ्नो स्वीकृत प्रक्रियाबाट जारी गर्नुहोस्।")}</p>
           </div>
 
           {/* Footer Complete CTA */}

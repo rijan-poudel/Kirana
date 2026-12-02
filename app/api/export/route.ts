@@ -1,10 +1,13 @@
 import type { NextRequest } from "next/server";
 import prisma from "@/lib/prisma";
+import { listRegisterReturns } from "@/lib/sales-register";
+import { describeReportSale } from "@/lib/report-sale";
 import { saleCost } from "@/lib/sale-cost";
 import { receiptLabel } from "@/lib/bill-number";
 import { MONEY_IN_TYPE, MONEY_OUT_TYPE, isMoneyOut } from "@/lib/transaction-types";
 import { formatQuantity, round2 } from "@/lib/format";
-import { startOfDay } from "@/lib/utils";
+import type { ReceiptData } from "@/lib/types";
+import { nepalDateKey, nepalDateRange, nepalTime } from "@/lib/nepal-billing-date";
 import { getPinStatus } from "@/lib/pin";
 
 export const dynamic = "force-dynamic";
@@ -20,18 +23,13 @@ export const dynamic = "force-dynamic";
  * set, the export is part of the locked books and demands the unlock cookie.
  */
 
-function parseDateKey(value: string | null): Date | null {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  return startOfDay(value);
-}
-
 function csvCell(value: string | number | null): string {
   const text = value === null ? "" : String(value);
   // Guard spreadsheet formula injection: a leading = + - @ tab would execute
   // as a formula when the accountant opens the file. Prefix with a quote.
   const guarded = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
   // Quote anything with a comma, quote or newline; double the quotes inside.
-  return /[",\n]/.test(guarded) ? `"${guarded.replace(/"/g, '""')}"` : guarded;
+  return /[",\r\n]/.test(guarded) ? `"${guarded.replace(/"/g, '""')}"` : guarded;
 }
 
 export async function GET(request: NextRequest) {
@@ -76,7 +74,7 @@ export async function GET(request: NextRequest) {
           csvCell(c.creditLimit != null ? round2(c.creditLimit) : "None"),
           csvCell(c.isFavorite ? "Yes" : "No"),
           csvCell(c._count.transactions),
-          csvCell(c.updatedAt.toISOString().slice(0, 10)),
+          csvCell(nepalDateKey(c.updatedAt)),
         ].join(",")
       );
     }
@@ -85,18 +83,85 @@ export async function GET(request: NextRequest) {
     return new Response(csvContent, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="milan-khata-${new Date().toISOString().slice(0, 10)}.csv"`,
+        "Content-Disposition": `attachment; filename="milan-khata-${nepalDateKey(new Date())}.csv"`,
       },
     });
   }
 
-  const from = parseDateKey(params.get("from"));
-  const to = parseDateKey(params.get("to"));
-  if (!from || !to) {
-    return new Response("from and to must be YYYY-MM-DD dates", { status: 400 });
+  if (kind === "sales-returns") {
+    const from = params.get("from") ?? "";
+    const to = params.get("to") ?? "";
+    const range = nepalDateRange(from, to);
+    if (!range) return new Response("Choose a valid Nepal date range.", { status: 400 });
+    const returns = await listRegisterReturns(prisma, range);
+    const rows = ["Return ID,Return date (Nepal),Original bill,Sale date (Nepal),Transaction ID,Refund method,Refund amount,Reason"];
+    for (const row of returns) {
+      const sale = row.transaction;
+      rows.push([row.id, nepalDateKey(row.createdAt), sale && receiptLabel(sale.billNumber, sale.id),
+        sale && nepalDateKey(sale.createdAt), sale?.id ?? null, row.refundMethod, row.totalRefund, row.reason].map(csvCell).join(","));
+    }
+    return new Response("\ufeff" + rows.join("\r\n"), { headers: {
+      "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store",
+      "Content-Disposition": `attachment; filename="sales-returns-${from}-to-${to}.csv"`,
+    } });
   }
-  const rangeEnd = new Date(to);
-  rangeEnd.setDate(rangeEnd.getDate() + 1);
+
+  if (kind === "pan-register") {
+    const from = params.get("from") ?? "";
+    const to = params.get("to") ?? "";
+    const createdAt = nepalDateRange(from, to);
+    if (!createdAt) return new Response("Choose a valid Nepal date range.", { status: 400 });
+    const sales = await prisma.transaction.findMany({
+      where: { type: { in: ["RETAIL", "WHOLESALE"] }, createdAt },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { payments: true, customer: { select: { name: true } } },
+    });
+    const columns = ["Fiscal year", "Bill number", "Sale date (Nepal)", "Seller PAN", "Buyer", "Buyer PAN", "Gross",
+      "Discount", "Taxable amount", "VAT", "Total", "IRD sync", "Print requested", "Active", "Latest print request (UTC)",
+      "Entered by", "Latest print operator / legacy shift cashier", "Real time submission", "Payment method", "VAT refund",
+      "Transaction ID", "Print requests", "Entered by signed-in operator", "Printed by signed-in operator", "Cancelled (UTC)", "Cancelled by", "Cancellation reason"];
+    const records: (string | number | null)[][] = [];
+    for (const bill of sales) {
+      const saved: ReceiptData | null = bill.receiptSnapshot ? JSON.parse(bill.receiptSnapshot) : null;
+      records.push([
+        bill.billNumber?.match(/^(\d{4}\/\d{2})-/)?.[1] ?? "", receiptLabel(bill.billNumber, bill.id),
+        nepalDateKey(bill.createdAt), saved?.seller?.pan ?? "", (saved ? saved.customerLabel : bill.customer?.name) ?? "Walk-in",
+        saved?.buyerPan ?? "", round2(bill.totalAmount + bill.discountAmount), bill.discountAmount, bill.taxableAmount,
+        bill.vatAmount, bill.totalAmount, saved ? "Not submitted" : "Unknown", bill.printCount ? "Yes" : saved ? "No" : "Unknown",
+        bill.cancelledAt ? "No" : "Yes", bill.lastPrintAt?.toISOString() ?? "", bill.operatorName,
+        bill.lastPrintedBy, saved ? "No" : "Unknown", bill.payments.map(p => p.method).join(" + "), saved ? 0 : "",
+        bill.id, bill.printCount, bill.operatorVerified ? "Yes" : "Unverified", bill.printOperatorVerified ? "Yes" : "Unverified", bill.cancelledAt?.toISOString() ?? "", bill.cancelledBy, bill.cancelReason,
+      ]);
+    }
+    const format = params.get("format");
+    if (format === "xml" || format === "print") {
+      const escape = (value: string | number | null) => String(value ?? "").replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+      if (format === "xml") {
+        const bills = records.map(row => "<bill>" + row.map((v, i) =>
+          `<field name="${escape(columns[i])}">${escape(v)}</field>`).join("") + "</bill>");
+        return new Response(`<?xml version="1.0" encoding="UTF-8"?><sales_register from="${from}" to="${to}">${bills.join("")}</sales_register>`,
+          { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store",
+            "Content-Disposition": `attachment; filename="pan-sales-register-${from}-to-${to}.xml"` } });
+      }
+      const bills = records.map(row => `<section><h2>Bill ${escape(row[1])}</h2><dl>${columns.map((c, i) =>
+        `<div><dt>${escape(c)}</dt><dd>${escape(row[i]) || "—"}</dd></div>`).join("")}</dl></section>`);
+      return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>PAN sales register</title>
+        <style>body{font:14px system-ui;margin:2rem}section{break-inside:avoid;border-top:1px solid;padding-top:1em}
+        dl{display:grid;grid-template-columns:repeat(3,1fr);gap:.5em}dt{font-size:.8em}dd{margin:0;overflow-wrap:anywhere}
+        @media print{body{margin:0}p.help{display:none}}</style><h1>PAN sales register</h1><p>${from} – ${to} · Nepal · ${records.length} records</p>
+        <p class="help">Use your browser’s Print command to print or save as PDF.</p>${bills.join("")}</html>`,
+        { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+          "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" } });
+    }
+    const rows = [columns.join(","), ...records.map(row => row.map(csvCell).join(","))];
+    return new Response("\ufeff" + rows.join("\r\n"), { headers: {
+      "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store",
+      "Content-Disposition": `attachment; filename="pan-sales-register-${from}-to-${to}.csv"`,
+    } });
+  }
+
+  const createdAt = nepalDateRange(params.get("from") ?? "", params.get("to") ?? "");
+  if (!createdAt) return new Response("Choose a valid Nepal date range.", { status: 400 });
 
   const reportKind = kind === "products" ? "products" : "transactions";
   const rows: string[] = [];
@@ -104,7 +169,7 @@ export async function GET(request: NextRequest) {
   if (reportKind === "transactions") {
     const [sales, payments] = await Promise.all([
       prisma.transaction.findMany({
-        where: { createdAt: { gte: from, lt: rangeEnd }, type: { in: ["RETAIL", "WHOLESALE"] } },
+        where: { createdAt, cancelledAt: null, type: { in: ["RETAIL", "WHOLESALE"] } },
         orderBy: { createdAt: "asc" },
         include: {
           customer: { select: { name: true } },
@@ -112,7 +177,7 @@ export async function GET(request: NextRequest) {
         },
       }),
       prisma.transaction.findMany({
-        where: { createdAt: { gte: from, lt: rangeEnd }, type: { in: [MONEY_IN_TYPE, MONEY_OUT_TYPE] } },
+        where: { createdAt, cancelledAt: null, type: { in: [MONEY_IN_TYPE, MONEY_OUT_TYPE] } },
         orderBy: { createdAt: "asc" },
         include: { customer: { select: { name: true } } },
       }),
@@ -124,7 +189,7 @@ export async function GET(request: NextRequest) {
         "Time",
         "Receipt #",
         "Type",
-        "PAN Bill",
+        "Legacy VAT invoice",
         "Customer",
         "Items",
         "Gross total",
@@ -142,28 +207,26 @@ export async function GET(request: NextRequest) {
       ].join(","),
     );
     for (const t of sales) {
-      const itemsText = t.items
-        .map((i) => `${formatQuantity(i.quantity)} ${i.product.name}${i.unitName ? ` (${i.unitName})` : ""}`)
-        .join("; ");
+      const { customerName, itemSummary } = describeReportSale(t);
       const cost = saleCost(t);
       const gross = round2(t.totalAmount + t.discountAmount);
-      const taxable = t.taxableAmount ?? (t.isPanBill ? round2(t.totalAmount / 1.13) : 0);
-      const vat = t.vatAmount ?? (t.isPanBill ? round2(t.totalAmount - taxable) : 0);
+      const taxable = t.taxableAmount;
+      const vat = t.vatAmount;
       const date = t.createdAt;
       rows.push(
         [
-          `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
-          `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`,
+          nepalDateKey(date),
+          nepalTime(date),
           `#${receiptLabel(t.billNumber, t.id)}`,
           "SALE",
           t.isPanBill ? "YES" : "NO",
-          t.customer?.name ?? "Cash walk-in",
-          itemsText,
+          customerName ?? "Cash walk-in",
+          itemSummary,
           gross.toFixed(2),
           t.discountAmount.toFixed(2),
           t.discountNote ?? "",
-          taxable.toFixed(2),
-          vat.toFixed(2),
+          taxable?.toFixed(2) ?? "",
+          vat?.toFixed(2) ?? "",
           t.totalAmount.toFixed(2),
           round2(t.paidAmount - t.advanceApplied).toFixed(2),
           // An overpay parks the extra as advance (paidAmount runs past the
@@ -184,8 +247,8 @@ export async function GET(request: NextRequest) {
       const date = p.createdAt;
       rows.push(
         [
-          `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
-          `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`,
+          nepalDateKey(date),
+          nepalTime(date),
           `#${receiptLabel(p.billNumber, p.id)}`,
           p.type,
           "NO",
@@ -211,7 +274,7 @@ export async function GET(request: NextRequest) {
   } else {
     // What-sold export: per-product totals for the range.
     const sales = await prisma.transaction.findMany({
-      where: { createdAt: { gte: from, lt: rangeEnd }, type: { in: ["RETAIL", "WHOLESALE"] } },
+      where: { createdAt, cancelledAt: null, type: { in: ["RETAIL", "WHOLESALE"] } },
       include: { items: { include: { product: { select: { name: true, category: true, costPrice: true } } } } },
     });
     const byProduct = new Map<string, { name: string; category: string; qty: number; revenue: number; cogs: number }>();

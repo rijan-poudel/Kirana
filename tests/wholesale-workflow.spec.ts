@@ -178,7 +178,19 @@ test("a carton sale returns as one full carton and restores the original stock",
   await expect(returns.getByRole("button", { name: /Confirm Return/ })).toBeDisabled();
   await quantity.fill("1");
   await expect(returns.getByRole("button", { name: /Confirm Return/ })).toContainText("816.00");
+  // Deliver the refund to the server, then lose its acknowledgement.
+  let dropped = false;
+  await page.route("**/*", async route => {
+    if (dropped || route.request().method() !== "POST" || !route.request().postData()?.includes("operationId")) return route.fallback();
+    dropped = true;
+    await route.fetch();
+    await route.abort("failed");
+  });
   await returns.getByRole("button", { name: /Confirm Return/ }).click();
+  const confirm = page.getByRole("dialog", { name: "Confirm return", exact: true });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Retry return" }).click();
+  await expect(confirm).toBeHidden();
   await expect(returns).toBeHidden();
   await page.goto("/inventory");
   await page.getByRole("searchbox", { name: "Search stock", exact: true }).fill("Salt (1kg Packet)");

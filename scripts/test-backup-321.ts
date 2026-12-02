@@ -1,15 +1,14 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import assert from "node:assert";
 import { mock } from "node:test";
-import { unpackTarGz } from "../lib/tar-archive.ts";
+import { packTarGz, unpackTarGz } from "../lib/tar-archive.ts";
 import { DatabaseSync } from "node:sqlite";
 import { create321BackupArchive, restore321BackupArchive } from "../lib/backup-321.ts";
 import { getDatabasePath, getBillPhotosDir, getProductUploadsDir } from "../lib/paths.ts";
 
-const TEST_DIR = "/tmp/kirana-backup321-tests";
-fs.rmSync(TEST_DIR, { recursive: true, force: true });
-fs.mkdirSync(TEST_DIR, { recursive: true });
+const TEST_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "kirana-backup321-tests-"));
 
 process.env.KIRANA_DATA_DIR = TEST_DIR;
 process.env.DATABASE_URL = `file:${path.join(TEST_DIR, "shop.db")}`;
@@ -98,25 +97,17 @@ try {
 assert.deepStrictEqual(fs.readFileSync(backup.filePath), originalArchive, "The original recovery archive must remain intact");
 await prisma.$disconnect();
 
-// 4. Test Disaster Simulation: Corrupt live DB and delete photos
-console.log("-> Test 2: Disaster simulation and full recovery");
-fs.writeFileSync(dbPath, "CORRUPTED_GARBAGE_DATA_TRIGGERING_CRASH");
-fs.rmSync(path.join(billPhotosDir, "bill-101.jpg"));
-fs.rmSync(path.join(productUploadsDir, "sugar-thumb.webp"));
-
+// Issue a later bill and replace a photo after the archive was created.
+const live = new DatabaseSync(dbPath);
+live.exec(`INSERT INTO "Transaction" VALUES ('t2', 51.0)`);
+fs.writeFileSync(path.join(billPhotosDir, "bill-101.jpg"), "newer-live-photo");
 const restore = await restore321BackupArchive(backup.filePath);
-assert.strictEqual(restore.ok, true, `Restore failed: ${restore.error}`);
-assert(restore.quarantinePath && fs.existsSync(restore.quarantinePath), "Quarantine folder must be created");
+assert(restore.ok && restore.recoveredDirectory, restore.error);
+assert.equal(live.prepare('SELECT count(*) AS c FROM "Transaction"').get()?.c, 2);
+live.close();
+assert.equal(fs.readFileSync(path.join(billPhotosDir, "bill-101.jpg"), "utf8"), "newer-live-photo");
 
-// 5. Verify Quarantine preserved the corrupted state
-const quarantinedFile = path.join(restore.quarantinePath!, "shop.db");
-assert(fs.existsSync(quarantinedFile), "Quarantine must contain the previous state");
-const quarantinedContent = fs.readFileSync(quarantinedFile, "utf-8");
-assert.strictEqual(quarantinedContent, "CORRUPTED_GARBAGE_DATA_TRIGGERING_CRASH", "Quarantine must retain exact prior state");
-console.log("   ✓ Quarantine mechanism successfully preserved prior state before restore");
-
-// 6. Verify restored database integrity and row counts
-const restoredDb = new DatabaseSync(dbPath, { readOnly: true });
+const restoredDb = new DatabaseSync(path.join(restore.recoveredDirectory, "shop.db"), { readOnly: true });
 const prodRows = restoredDb.prepare(`SELECT * FROM "Product" ORDER BY id;`).all() as { id: string; name: string }[];
 assert.strictEqual(prodRows.length, 2);
 assert.strictEqual(prodRows[0].name, "Sugar 1kg");
@@ -140,11 +131,25 @@ restoredDb.close();
 console.log("   ✓ Restored database verified with 100% data fidelity");
 
 // 7. Verify restored bill photos and product uploads
-assert(fs.existsSync(path.join(billPhotosDir, "bill-101.jpg")), "Restored bill photo must exist");
-assert.strictEqual(fs.readFileSync(path.join(billPhotosDir, "bill-101.jpg"), "utf-8"), "sample-bill-photo-bytes-test");
-assert(fs.existsSync(path.join(productUploadsDir, "sugar-thumb.webp")), "Restored product upload must exist");
-assert.strictEqual(fs.readFileSync(path.join(productUploadsDir, "sugar-thumb.webp"), "utf-8"), "sample-product-image-bytes-test");
+assert(fs.existsSync(path.join(restore.recoveredDirectory, "data", "bill-photos", "bill-101.jpg")), "Restored bill photo must exist");
+assert.strictEqual(fs.readFileSync(path.join(restore.recoveredDirectory, "data", "bill-photos", "bill-101.jpg"), "utf-8"), "sample-bill-photo-bytes-test");
+assert(fs.existsSync(path.join(restore.recoveredDirectory, "uploads", "products", "sugar-thumb.webp")), "Restored product upload must exist");
+assert.strictEqual(fs.readFileSync(path.join(restore.recoveredDirectory, "uploads", "products", "sugar-thumb.webp"), "utf-8"), "sample-product-image-bytes-test");
 console.log("   ✓ Restored photos and image uploads verified");
+
+// A readable database with an inconsistent manifest must not produce a recovered copy.
+const damagedDir = path.join(TEST_DIR, "inconsistent");
+const files = unpackTarGz(backup.filePath, damagedDir);
+const manifest = { ...backup.manifest, database: { ...backup.manifest.database, transactionCount: 99 } };
+const damagedArchive = path.join(TEST_DIR, "inconsistent.kirana");
+packTarGz(files.map(name => ({
+  name: name.split(path.sep).join("/"),
+  buffer: name === "backup-manifest.json" ? Buffer.from(JSON.stringify(manifest)) : fs.readFileSync(path.join(damagedDir, name)),
+})), damagedArchive);
+const rejected = await restore321BackupArchive(damagedArchive);
+assert.equal(rejected.ok, false);
+assert.match(rejected.error ?? "", /Transaction count/);
+assert.deepEqual(fs.readdirSync(path.join(TEST_DIR, "recovery")), [path.basename(restore.recoveredDirectory)]);
 
 // Clean up
 fs.rmSync(TEST_DIR, { recursive: true, force: true });

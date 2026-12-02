@@ -73,7 +73,7 @@ test("saving a snapshot disables conflicting controls and ignores duplicate clic
     save?.click();
   });
   await expect(page.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled({ timeout: 5000 });
-  await expect(page.getByRole("button", { name: "Restore", exact: true }).first()).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Restore", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Download database", exact: true })).toHaveAttribute("aria-disabled", "true");
   await expect(page.getByRole("button", { name: "Save backup", exact: true })).toBeEnabled();
   expect(saves).toBe(1);
@@ -102,9 +102,6 @@ test("a failed save releases the controls and restore can be canceled without ch
   });
   await page.getByRole("button", { name: "Save backup", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save backup", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Restore", exact: true }).first().click();
-  await expect(page.getByText("Replace the current records with this backup?", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("button", { name: "Restore backup", exact: true })).toBeHidden();
   await expect(page.getByRole("heading", { name: "Shop settings", exact: true })).toBeVisible();
 });

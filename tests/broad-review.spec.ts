@@ -66,7 +66,7 @@ test("reports search the complete day and preview the exact VAT, tenders, and ad
   await panel.getByRole("button", { name: "Show more transactions (30 remaining)", exact: true }).click();
   await expect(panel.getByRole("row")).toHaveCount(91);
   const search = page.getByRole("textbox", { name: "Search transactions", exact: true });
-  await search.fill("#rpt-000");
+  await search.fill("#rpt-०००");
   await expect(panel.getByRole("row")).toHaveCount(2);
   await search.fill("RPT-VAT-001");
   await panel.getByRole("row").filter({ hasText: "RPT-VAT-001" }).click();

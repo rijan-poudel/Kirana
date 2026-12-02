@@ -6,7 +6,9 @@ import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 
 // Set isolated scratch database for WAL backup & restore test
-const scratch = path.join(os.tmpdir(), `kirana-wal-test-${process.pid}.db`);
+const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), "kirana-wal-test-"));
+process.env.KIRANA_DATA_DIR = scratchDir;
+const scratch = path.join(scratchDir, "shop.db");
 process.env.DATABASE_URL = `file:${scratch}`;
 execSync("node scripts/db-push.mjs --skip-generate", {
   cwd: path.resolve(import.meta.dirname, ".."),
@@ -49,7 +51,7 @@ async function run() {
 
   // 3. Simulate Restore into an isolated temporary database
   const tempDbName = `temp-restore-test-${Date.now()}.db`;
-  const tempDbPath = path.join(process.cwd(), "backups", tempDbName);
+  const tempDbPath = path.join(scratchDir, tempDbName);
 
   // Copy candidate into place and remove any stale sidecars
   fs.copyFileSync(backupPath, tempDbPath);
@@ -102,7 +104,5 @@ run()
   })
   .finally(async () => {
     await prisma.$disconnect();
-    fs.rmSync(scratch, { force: true });
-    fs.rmSync(`${scratch}-wal`, { force: true });
-    fs.rmSync(`${scratch}-shm`, { force: true });
+    fs.rmSync(scratchDir, { recursive: true, force: true });
   });

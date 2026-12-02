@@ -2,8 +2,9 @@
 
 import { useShopProfile } from "@/components/shop-profile";
 import { receiptLabel } from "@/lib/bill-number";
-import { formatDateTime, formatNPR, formatQuantity, round2 } from "@/lib/format";
-import { adToBs } from "@/lib/nepali-date";
+import { formatNPR, formatQuantity, round2 } from "@/lib/format";
+import { rupeesInWords } from "@/lib/rupees-in-words";
+import { nepalBsDate } from "@/lib/nepal-billing-date";
 import type { ReceiptData } from "@/lib/types";
 
 /**
@@ -25,34 +26,37 @@ export default function Receipt({
    *  customer can scan-to-pay at the till. */
   paymentQrDataUrl?: string | null;
 }) {
-  const shop = useShopProfile();
+  const currentShop = useShopProfile();
+  const shop = data.seller ?? currentShop;
   const dueAmount = Math.max(data.totalAmount - data.paidAmount, 0);
   const advanceApplied = data.advanceApplied ?? 0;
   const received = Math.max(data.paidAmount - advanceApplied, 0);
   const tenders = (data.payments ?? []).filter((payment) => payment.method !== "UDHARO" && payment.amount > 0);
   return (
     <div className="font-mono text-[11px] leading-snug text-paper-ink">
-      {data.logoUrl && (
+      {(data.logoUrl || currentShop.logo) && (
         <div className="mb-1 text-center">
-          <img src={data.logoUrl} alt="Logo" className="mx-auto max-h-12 max-w-[120px] object-contain" />
+          <img src={data.logoUrl || currentShop.logo} alt="Logo" className="mx-auto max-h-12 max-w-[120px] object-contain" />
         </div>
       )}
       <p className="text-center text-sm font-bold uppercase">{shop.name}</p>
       <p className="text-center">{shop.address}</p>
       {shop.phone && <p className="text-center">{shop.phone}</p>}
-      {shop.pan && <p className="text-center">PAN / VAT: {shop.pan}</p>}
+      {shop.pan && <p className="text-center">PAN: {shop.pan}</p>}
       <p className="mt-1 text-center font-bold">
-        {data.isPanBill ? "Tax Invoice (कर विजक)" : "Receipt"} #
+        {data.isPanBill ? "Historical tax bill copy (प्रतिलिपि)" : data.type === "PAYMENT" ? "Payment receipt" : data.type === "PAYOUT" ? "Refund record" : data.seller?.pan ? "PAN sale · प्यान बिक्री" : "Receipt"} #
         {receiptLabel(data.billNumber, data.id)}
       </p>
       <p className="text-center text-[10px]">
         {(() => {
-          const bs = adToBs(new Date(data.createdAt));
+          const bs = nepalBsDate(new Date(data.createdAt));
           return bs ? `${bs.formattedNe.split(",")[0]} (BS) · ` : "";
         })()}
-        {formatDateTime(data.createdAt)}
+        {new Date(data.createdAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", hour12: false }) + " NPT"}
       </p>
-      <p className="text-center font-bold tracking-wider">SALES BILL · बिक्री बिल</p>
+      <p className="text-center font-bold tracking-wider">INTERNAL RECORD · आन्तरिक अभिलेख</p>
+      {data.buyerPan && <p className="text-center">Buyer PAN: {data.buyerPan}</p>}
+      {data.buyerAddress && <p className="text-center">Buyer address: {data.buyerAddress}</p>}
       {data.operatorName && <p className="text-center text-[10px]">Operator: {data.operatorName}</p>}
       {data.customerLabel && <p className="text-center font-bold">Customer: {data.customerLabel}</p>}
       <div className="my-1 border-t border-dashed border-paper-ink/40" />
@@ -66,7 +70,7 @@ export default function Receipt({
         return (
           <div key={index} className="flex justify-between gap-2">
             <span className="min-w-0">
-              {formatQuantity(item.quantity)} {item.unitName || item.baseUnit}{" "}
+              {index + 1}. {formatQuantity(item.quantity)} {item.unitName || item.baseUnit}{" "}
               {priceAddsUp ? <>× {formatNPR(item.unitPrice)} </> : null}
               {item.name}
             </span>
@@ -85,15 +89,19 @@ export default function Receipt({
         <span>TOTAL</span>
         <span>{formatNPR(data.totalAmount)}</span>
       </div>
+      {data.seller && !data.isPanBill && <>
+        <p>In words: {rupeesInWords(data.totalAmount)}</p>
+        <p>Payment: {data.payments?.map(p => p.method).join(" + ") || data.paymentStatus}</p>
+      </>}
       {data.isPanBill && (
         <div className="my-1 border-t border-dashed border-paper-ink/30 pt-1 text-[10px]">
           <div className="flex justify-between">
             <span>TAXABLE (करयोग्य रकम)</span>
-            <span>{formatNPR(data.taxableAmount ?? round2(data.totalAmount / 1.13))}</span>
+            <span>{data.taxableAmount == null ? "—" : formatNPR(data.taxableAmount)}</span>
           </div>
           <div className="flex justify-between">
             <span>13% VAT (मू.अ.कर)</span>
-            <span>{formatNPR(data.vatAmount ?? round2(data.totalAmount - round2(data.totalAmount / 1.13)))}</span>
+            <span>{data.vatAmount == null ? "—" : formatNPR(data.vatAmount)}</span>
           </div>
         </div>
       )}
@@ -135,12 +143,13 @@ export default function Receipt({
           <span>{formatNPR(dueAmount)}</span>
         </div>
       )}
-      {paymentQrDataUrl && data.totalAmount > 0 && (
+      {paymentQrDataUrl && dueAmount > 0 && (data.type === "RETAIL" || data.type === "WHOLESALE") && (
         <div className="mt-2 border-t border-dashed border-paper-ink/40 pt-2 text-center">
           <img src={paymentQrDataUrl} alt="Payment QR" className="mx-auto h-24 w-24" />
           <p className="font-bold tracking-wider">SCAN TO PAY (फोनपे/खल्ती)</p>
         </div>
       )}
+      {data.seller && <p className="mt-6 border-t border-dashed text-center">Authorized signature · अधिकृत हस्ताक्षर</p>}
       <p className="mt-2 text-center font-bold">धन्यवाद! पुन: पाल्नुहोला (Thank you, visit again!)</p>
       <p className="text-center text-[9px] text-paper-ink/70">सामान साट्न ७ दिनभित्र सक्कल बिलसहित सम्पर्क गर्नुहोला।</p>
     </div>

@@ -35,7 +35,7 @@ import { VoidImpact } from "./void-impact";
 import { useBooksAction } from "@/components/use-books-action";
 import { useLanguage } from "@/components/language";
 import Receipt from "@/app/receipt";
-import ReceiptPrintPortal from "@/app/receipt-print";
+import { ReceiptPrintButton } from "@/components/receipt-print-button";
 import { cn } from "@/lib/utils";
 
 export function RecentBillsDialog({
@@ -66,7 +66,9 @@ export function RecentBillsDialog({
   const hasCurrentResults = billsQuery === query.trim();
   const [refresh, setRefresh] = useState(0);
   const [printTarget, setPrintTarget] = useState<ReceiptData | null>(null);
+  const [reason, setReason] = useState("");
   const [voidTarget, setVoidTarget] = useState<ReceiptData | null>(null);
+  useEffect(() => { setReason(""); }, [voidTarget]);
   const [voiding, setVoiding] = useState(false);
 
   useEffect(() => {
@@ -107,7 +109,7 @@ export function RecentBillsDialog({
   async function confirmVoid() {
     if (!voidTarget || voiding) return;
     setVoiding(true);
-    const result = await books.run(() => voidTransaction(voidTarget.id), {
+    const result = await books.run(() => voidTransaction(voidTarget.id, reason), {
       what: t("Voiding a bill", "बिल रद्द"),
       onDone: () => {
         setVoidTarget(null);
@@ -304,7 +306,7 @@ export function RecentBillsDialog({
                       <Button size="xs" variant="outline" disabled={loading || Boolean(loadError)} onClick={() => onReturnBill(b.id)}>
                         {t("Return items", "सामान फिर्ता")}
                       </Button>
-                      <Button size="xs" variant="ghost" disabled={loading || Boolean(loadError)} onClick={() => setVoidTarget(b)} className="text-status-danger-text">
+                      <Button size="xs" variant="ghost" disabled={b.isPanBill || loading || Boolean(loadError)} onClick={() => setVoidTarget(b)} className="text-status-danger-text">
                         {t("Void bill", "बिल रद्द")}
                       </Button>
                     </div>
@@ -330,9 +332,12 @@ export function RecentBillsDialog({
             <DialogDescription>{t("Review the changes before confirming.", "पुष्टि गर्नुअघि परिवर्तनहरू जाँच्नुहोस्।")}</DialogDescription>
           </DialogHeader>
           {voidTarget && <VoidImpact bill={voidTarget} />}
+          <label className="grid gap-1 text-sm">{t("Reason for cancellation", "रद्द गर्नुको कारण")}
+            <input className="rounded-control border border-border p-2" value={reason} maxLength={300} onChange={event => setReason(event.target.value)} />
+          </label>
           <DialogFooter>
             <Button variant="outline" disabled={voiding} onClick={() => setVoidTarget(null)}>{t("Keep bill", "बिल राख्नुहोस्")}</Button>
-            <Button variant="destructive" disabled={voiding} onClick={confirmVoid}>{t("Confirm void", "रद्द पुष्टि गर्नुहोस्")}</Button>
+            <Button variant="destructive" disabled={voiding || !reason.trim()} onClick={confirmVoid}>{t("Confirm void", "रद्द पुष्टि गर्नुहोस्")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -373,28 +378,10 @@ export function RecentBillsDialog({
             >
               {t("Back", "फर्कनुहोस्")}
             </Button>
-            <Button
-              size="sm"
-              onClick={() => window.print()}
-              className="gap-1.5"
-            >
-              <Printer size={14} />
-              <span>{t("Print Receipt", "रसिद छाप्नुहोस्")}</span>
-            </Button>
+            {printTarget && <ReceiptPrintButton id={printTarget.id} widthMm={receiptWidthMm} paymentQrDataUrl={paymentQrDataUrl} />}
           </DialogFooter>
 
-          {/* Portalled Print Copy for Physical Thermal Printer */}
-          {printTarget && (
-            <ReceiptPrintPortal widthMm={receiptWidthMm}>
-              <Receipt
-                paymentQrDataUrl={paymentQrDataUrl}
-                data={{
-                  ...printTarget,
-                  logoUrl: receiptLogoUrl || printTarget.logoUrl,
-                }}
-              />
-            </ReceiptPrintPortal>
-          )}
+
         </DialogContent>
       </Dialog>
     </>

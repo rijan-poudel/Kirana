@@ -15,6 +15,7 @@ import SecurityCard from "../reports/security-card";
 import { DesktopUpdates } from "./desktop-updates";
 import { SettingsNavigation } from "./settings-navigation";
 import { PhoneSetup } from "./phone-setup";
+import { OperatorForm } from "@/app/operator/operator-form";
 import PricingSettings from "./pricing-settings";
 
 export const dynamic = "force-dynamic";
@@ -68,9 +69,16 @@ export default async function SettingsPage({ searchParams }: {
     case "pricing":
       content = <PricingSettings />;
       break;
-    case "access":
-      content = <SecurityCard pinSet={pinStatus.pinSet} />;
+    case "access": {
+      const operators = await prisma.billingOperator.findMany({ select: { name: true, disabled: true }, orderBy: { name: "asc" } });
+      content = <div className="space-y-4"><SecurityCard pinSet={pinStatus.pinSet} />
+        <h2 className="text-lg font-semibold">{t("Counter operators", "काउन्टर कर्मचारी")}</h2>
+        {operators.length > 0 && <ul>{operators.map(op => <li key={op.name}>{op.name}{op.disabled && " · " + t("Disabled", "निष्क्रिय")}</li>)}</ul>}
+        {pinStatus.pinSet ? <><p>{t("Adding the first operator requires sign-in on every till for sales, returns, cancellations and receipt printing.", "पहिलो कर्मचारी थपेपछि हरेक काउन्टरमा बिक्री, फिर्ता, रद्द र रसिद छाप्न लगइन चाहिन्छ।")}</p><OperatorForm manage /></>
+          : <p>{t("Set the owner PIN to manage operator accounts.", "कर्मचारीको खाता व्यवस्थापन गर्न मालिकको पिन राख्नुहोस्।")}</p>}
+      </div>;
       break;
+    }
     case "phone":
       content = await PhoneSetup({ t });
       break;

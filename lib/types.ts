@@ -6,7 +6,7 @@ import type { PriceChoice } from "@/lib/pricing-types";
 /** Why an action refused. `LOCKED` means the owner PIN is on and this browser
  *  isn't unlocked — the client answers that with a PIN prompt and a retry
  *  instead of an error toast. */
-export type ActionErrorCode = "LOCKED" | "SALE_VOIDED" | "SALE_UNCERTAIN" | "PRICING_CHANGED";
+export type ActionErrorCode = "LOCKED" | "SALE_VOIDED" | "SALE_UNCERTAIN" | "RETURN_REFUSED" | "PRICING_CHANGED";
 
 /** Standard envelope returned by every server action. */
 export type ActionResult<T = null> =
@@ -45,6 +45,7 @@ export type ProductCardData = {
 
 /** Customer fields used across khata / billing screens. */
 export type CustomerOption = {
+  pan?: string | null;
   id: string;
   name: string;
   phone: string | null;
@@ -82,6 +83,7 @@ export type ReturnLineInput = {
 };
 
 export type ProcessReturnInput = {
+  operationId?: string;
   transactionId?: string | null;
   customerId?: string | null;
   items: ReturnLineInput[];
@@ -90,6 +92,7 @@ export type ProcessReturnInput = {
 };
 
 export type CustomerInput = {
+  pan?: string;
   name: string;
   phone: string;
   address: string;
@@ -451,6 +454,9 @@ export type ReceiptLine = {
 
 /** A saved transaction rendered by the shared receipt + report components. */
 export type ReceiptData = {
+  seller?: { name: string; address: string; pan: string; phone: string };
+  buyerPan?: string | null;
+  buyerAddress?: string | null;
   id: string;
   billNumber?: string | null; // automatic, unique — printed in place of the raw id
   isPanBill?: boolean; // tax invoice
@@ -476,6 +482,7 @@ export type ReportLineData = ReceiptLine & { productId: string };
 
 /** One row of the day report table. */
 export type ReportRowData = {
+  savedReceipt?: ReceiptData;
   id: string;
   billNumber: string | null; // automatic, unique — printed on the receipt
   isPanBill: boolean;
@@ -486,6 +493,7 @@ export type ReportRowData = {
   typeLabel: string; // RETAIL | WHOLESALE | PAYMENT
   customerName: string | null;
   customerId: string | null;
+  itemSummary: string;
   items: ReportLineData[];
   totalAmount: number;
   discountAmount: number;

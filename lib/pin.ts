@@ -1,5 +1,5 @@
 import { randomBytes } from "crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import prisma from "@/lib/prisma";
 import {
   PIN_COOKIE,
@@ -30,6 +30,11 @@ import {
 const PIN_KEYS = ["pinHash", "pinSalt", "pinSecret"] as const;
 
 export { PIN_COOKIE, PIN_TTL_MS, checkUnlockCookie, isValidPin, makeUnlockCookieValue };
+
+export async function requestIsHttps(): Promise<boolean> {
+  const h = await headers();
+  return (h.get("x-forwarded-proto") ?? "").split(",")[0].trim() === "https";
+}
 
 async function getSetting(key: string): Promise<string | null> {
   const row = await prisma.appSetting.findUnique({ where: { key } });

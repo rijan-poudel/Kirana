@@ -66,7 +66,7 @@ export async function quotePrices(
   const history = new Map<string, { quantity: number; rate: number }[]>();
   const firstVisit = customerId && (settings.policy.introductoryDiscountPercent ?? 0) > 0
     ? !await tx.transaction.findFirst({
-      where: { customerId, type: { in: ["RETAIL", "WHOLESALE"] } },
+      where: { customerId, cancelledAt: null, type: { in: ["RETAIL", "WHOLESALE"] } },
       select: { id: true },
     })
     : false;
@@ -80,7 +80,7 @@ export async function quotePrices(
         FROM "Transaction" t
         JOIN "TransactionItem" i ON i."transactionId" = t."id"
         WHERE t."customerId" = ${customerId}
-          AND t."type" IN ('RETAIL', 'WHOLESALE')
+          AND t."cancelledAt" IS NULL AND t."type" IN ('RETAIL', 'WHOLESALE')
           AND t."createdAt" >= ${new Date(Date.now() - 180 * 86400000)}
           AND t."totalAmount" + t."discountAmount" > 0
           AND i."quantity" > 0
