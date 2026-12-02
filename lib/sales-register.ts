@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { asciiDigits } from "./ascii-digits";
 import prisma from "./prisma";
 
 const PAGE_SIZE = 50;
@@ -9,8 +10,10 @@ export function readSalesRegister(createdAt: { gte: Date; lt: Date }, number: st
   if (status === "active") where.cancelledAt = null;
   if (status === "cancelled") where.cancelledAt = { not: null };
   if (number) {
-    where.OR = [{ billNumber: number }];
-    if (/^[a-z0-9]{8}$/i.test(number)) where.OR.push({ billNumber: null, id: { endsWith: number.toLowerCase() } });
+    const term = number.trim().replace(/^#\s*/, "");
+    const digits = asciiDigits(term);
+    where.OR = [{ billNumber: { in: [term, digits] } }];
+    if (/^[a-z0-9]{8}$/i.test(digits)) where.OR.push({ billNumber: null, id: { endsWith: digits.toLowerCase() } });
   }
 
   return prisma.$transaction(async tx => {

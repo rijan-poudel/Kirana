@@ -8,7 +8,7 @@ import prisma from "@/lib/prisma";
 import { createBackupFile } from "@/lib/backup";
 import { errorMessage } from "@/lib/utils";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
-import { asciiPhoneDigits } from "@/lib/phone-digits";
+import { asciiDigits } from "@/lib/ascii-digits";
 import { requireBillingOperator } from "@/lib/billing-operator";
 import { snapshotReceipt } from "@/lib/saved-receipt";
 import { issueNumber, previewNumber } from "@/lib/bill-sequence";
@@ -1618,7 +1618,7 @@ function parseCustomerInput(input: CustomerInput) {
   if (!name) throw new Error("Customer name is required.");
   const phone = (input.phone ?? "").trim();
   if (!phone) throw new Error("Customer phone number is required.");
-  const digits = asciiPhoneDigits(phone);
+  const digits = asciiDigits(phone);
   if (!/^\+?[0-9 ()-]+$/.test(digits) || !/^\d{7,15}$/.test(digits.replace(/\D/g, ""))) {
     throw new Error("Enter a valid customer phone number with 7 to 15 digits.");
   }
@@ -1658,7 +1658,7 @@ export async function importBulkEntries(kind: BulkEntryKind, input: string): Pro
       }
     };
     const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
-    const digits = (value: string) => asciiPhoneDigits(value).replace(/\D/g, "");
+    const digits = (value: string) => asciiDigits(value).replace(/\D/g, "");
     await prisma.$transaction(async (tx) => {
       if (kind === "customers") {
         const customers = rows.map((row) => checkRow(row, (cells) => parseCustomerInput(bulkCustomer(cells))));
@@ -3097,17 +3097,21 @@ export async function saveBackup(): Promise<ActionResult<{ filename: string; siz
 
 function saleSearch(query: string): Prisma.TransactionWhereInput {
   const q = query.trim().slice(0, 120);
-  const term = q.replace(/^#\s*/, "");
+  const originalTerm = q.replace(/^#\s*/, "");
+  const term = asciiDigits(originalTerm);
+  const legacyMatch = /^[a-z0-9]{8}$/i.test(term) ? [{ billNumber: null, id: { endsWith: term.toLowerCase() } }] : [];
   if (q.startsWith("#") && term) {
     return {
       type: { in: [...SALE_TYPES] },
-      OR: [{ billNumber: term }, ...(term.length === 8 ? [{ billNumber: null, id: { endsWith: term } }] : [])],
+      OR: [{ billNumber: { in: [originalTerm, term] } }, ...legacyMatch],
     };
   }
   const amount = term.replace(/^(?:rs\.?|रु\.?)\s*/i, "").replace(/,/g, "");
   const matches: Prisma.TransactionWhereInput[] = [
     { id: term },
     { billNumber: { contains: term } },
+    ...(term === originalTerm ? [] : [{ billNumber: { contains: originalTerm } }]),
+    ...legacyMatch,
     { customer: { name: { contains: q } } },
     { customer: { phone: { contains: q } } },
     { items: { some: { product: { name: { contains: q } } } } },

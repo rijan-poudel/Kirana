@@ -39,6 +39,7 @@ import { useBooksAction } from "@/components/use-books-action";
 import { nepalTime } from "@/lib/nepal-billing-date";
 import { formatNPR } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
+import { asciiDigits } from "@/lib/ascii-digits";
 import { receiptLabel } from "@/lib/bill-number";
 import { useLanguage } from "@/components/language";
 import type { ReportRowData, ReceiptData } from "@/lib/types";
@@ -46,7 +47,7 @@ import { isMoneyIn, isMoneyMovement, isMoneyOut, isSaleType } from "@/lib/transa
 import Receipt from "../receipt";
 import { ReceiptPrintButton } from "@/components/receipt-print-button";
 
-const normalizeSearch = (value: string) => value.toLowerCase().replace(/[०-९]/g, digit => String("०१२३४५६७८९".indexOf(digit)));
+const normalizeSearch = (value: string) => asciiDigits(value.toLowerCase());
 
 const moneyBadgeVariant = (typeLabel: string) =>
   isMoneyOut(typeLabel) ? "info" : isMoneyIn(typeLabel) ? "success" : typeLabel === "WHOLESALE" ? "wholesale" : "muted";

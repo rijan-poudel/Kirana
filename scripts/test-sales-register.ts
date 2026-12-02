@@ -27,6 +27,15 @@ try {
   assert.equal(filtered.cancelled._sum.totalAmount, 20);
   const numbered = await readSalesRegister(range, "2083/84-00001", "active");
   assert.equal(numbered.count, 1);
+  const nepaliRef = "# २०८३/८४-००००१";
+  assert.equal((await readSalesRegister(range, nepaliRef, "active")).bills[0].id, numbered.bills[0].id);
+  const { searchReturnableBills } = await import("@/actions/shop-actions");
+  const returnLookup = await searchReturnableBills(nepaliRef);
+  assert.ok(returnLookup.ok);
+  assert.deepEqual(returnLookup.data.map(row => row.id), [numbered.bills[0].id]);
+  const cancelledLookup = await searchReturnableBills("#ABCDEFGH");
+  assert.ok(cancelledLookup.ok);
+  assert.equal(cancelledLookup.data.length, 0);
   const last = await readSalesRegister(range, "", "all", "999");
   assert.equal(last.count, 51);
   assert.equal(last.page, 2);
