@@ -1,5 +1,11 @@
 # Release notes
 
+## v1.1.6 — Issued receipts and sales reporting
+
+- Reprint saved receipts and track cancellations in the PAN sales register.
+- Record the signed-in billing operator and accept printed bill references with Nepali digits.
+- Keep retried refunds from recording a second repayment and associate cash refunds with the drawer shift.
+
 ## v1.1.5 — Owner lock, bill numbering and phone inventory
 
 - Stock history opens directly from the stock list or navigation bar and loads the latest movements for the selected product.

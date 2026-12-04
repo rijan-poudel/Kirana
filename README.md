@@ -10,12 +10,12 @@ Runs entirely on one computer. **No internet connection is ever needed** — all
 data lives in a single local SQLite file (`prisma/shop.db`). Phones on the same
 WiFi can use it too (see *Using from a phone* below).
 
-## Stable desktop release — v1.1.5
+## Stable desktop release — v1.1.6
 
 Download installers from [GitHub Releases](https://github.com/rijan-poudel/Kirana/releases/latest):
 
-- **macOS, Apple Silicon (M-series):** `Kirana-POS-v1.1.5-macOS-AppleSilicon.dmg`. Open the disk image and drag **Kirana POS** to Applications. Intel Macs are not included in this release.
-- **Windows 10/11, 64-bit:** `Kirana-POS-v1.1.5-Windows-Setup.exe`. Run the setup wizard and launch **Kirana POS** from the desktop or Start menu.
+- **macOS, Apple Silicon (M-series):** `Kirana-POS-v1.1.6-macOS-AppleSilicon.dmg`. Open the disk image and drag **Kirana POS** to Applications. Intel Macs are not included in this release.
+- **Windows 10/11, 64-bit:** `Kirana-POS-v1.1.6-Windows-Setup.exe`. Run the setup wizard and launch **Kirana POS** from the desktop or Start menu.
 
 The desktop app includes its own runtime; Node.js is only needed for development. These installers are independently distributed; macOS is ad-hoc signed rather than Apple-notarized. Repository access is required while the GitHub project is private.
 
@@ -176,7 +176,7 @@ First-time setup:
 3. Create the tables (safe: it refuses if the database already has any):
    `TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=… npm run db:push:hosted`
    (add `--dry-run` to preview the SQL).
-4. Redeploy from Vercel. `GET /api/health` answers **204** when the hosted
+4. Deploy from Vercel. Production builds upgrade the existing billing schema in a write transaction before promotion. Preview builds skip the upgrade. `GET /api/health` answers **204** when the hosted
    database is reachable, 503 when it is not.
 
 Locally, both variables also accept a `file:` URL, which is how the hosted

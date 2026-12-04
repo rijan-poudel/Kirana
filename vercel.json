@@ -1,0 +1,3 @@
+{
+  "buildCommand": "npm run build && node scripts/upgrade-hosted.mjs"
+}
