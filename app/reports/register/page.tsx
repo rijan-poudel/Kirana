@@ -45,9 +45,9 @@ export default async function RegisterPage({ searchParams }: {
       <label className="grid gap-1">{t("From (AD)", "देखि (ई.सं.)")}<Input type="date" name="from" defaultValue={from} required /></label>
       <label className="grid gap-1">{t("To (AD)", "सम्म (ई.सं.)")}<Input type="date" name="to" defaultValue={to} required /></label>
       <label className="grid gap-1">{t("Bill number", "बिल नम्बर")}<Input name="bill" defaultValue={number} placeholder="2083/84-00001" /></label>
-      <label className="grid gap-1">{t("Status", "स्थिति")}<NativeSelect name="status" defaultValue={status}>
+      <div className="grid gap-1"><label htmlFor="register-status">{t("Status", "स्थिति")}</label><NativeSelect id="register-status" name="status" defaultValue={status}>
         <option value="all">{t("All bills", "सबै बिल")}</option><option value="active">{t("Active", "कायम")}</option><option value="cancelled">{t("Cancelled", "रद्द")}</option>
-      </NativeSelect></label>
+      </NativeSelect></div>
       <Button type="submit">{t("Show bills", "बिल हेर्नुहोस्")}</Button>
       {(number || status !== "all") && <Link className="self-center underline" href={periodUrl}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Link>}
     </form>
