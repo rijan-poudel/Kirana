@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 
 /**
  * Copies static assets, public files, and Prisma native engines into
@@ -47,4 +48,12 @@ if (fs.existsSync(prismaClientSrc)) {
   console.log("  ✓ Copied multi-target Prisma engines and schema to standalone node_modules");
 }
 
+// Load the adapter from the distribution to catch missing native modules before packaging.
+const requireStandalone = createRequire(path.join(standaloneDir, "server.js"));
+requireStandalone("@prisma/adapter-libsql");
+const binding = Object.keys(requireStandalone.cache).find((name) =>
+  name.includes(`${path.sep}@libsql${path.sep}`) && name.endsWith(".node"));
+if (!binding?.startsWith(standaloneDir + path.sep)) {
+  throw new Error("The native libSQL driver must resolve inside the standalone bundle.");
+}
 console.log("[Kirana Packaging] Standalone bundle is ready for desktop packaging!\n");

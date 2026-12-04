@@ -1,5 +1,10 @@
 # Release notes
 
+## v1.1.7 — Verified desktop upgrades and billing records
+
+- Include the platform-specific database driver in the installer and verify it during packaging.
+- Preserve the selected customer statement when closing its payment dialog.
+
 ## v1.1.6 — Issued receipts and sales reporting
 
 - Reprint saved receipts and track cancellations in the PAN sales register.

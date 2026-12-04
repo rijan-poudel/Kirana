@@ -350,7 +350,7 @@ export default function KhataClient({ customers }: { customers: CustomerOption[]
       </div>}
 
       </div>
-      {historyTarget && <KhataHistoryDialog
+      {historyTarget && !paymentTarget && !payoutTarget && <KhataHistoryDialog
         customer={customers.find((c) => c.id === historyTarget.id) ?? historyTarget}
         embedded={widePreview}
         onClose={closeHistory}

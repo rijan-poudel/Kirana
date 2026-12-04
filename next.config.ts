@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: process.cwd(),
+  // libsql resolves the native package name at runtime on each build platform.
+  outputFileTracingIncludes: {
+    "/*": ["./node_modules/@libsql/{darwin-*,win32-*,linux-*}/**/*"],
+  },
   // Prisma must stay external so its query engine binary is loaded from
   // node_modules instead of being bundled — required for reliable offline runs.
   // The libSQL adapter stack ships native bindings that must not be bundled.
