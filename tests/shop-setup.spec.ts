@@ -36,7 +36,7 @@ test("fresh shop setup preserves a draft, previews branding and survives restart
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Shop address (optional)").fill("Gaindakot, Nepal");
   await page.getByLabel("Phone (optional)").fill("9800000000");
-  await page.getByLabel("PAN / VAT number (optional)").fill("123456789");
+  await page.getByLabel("PAN number (optional)").fill("123456789");
   await page.getByRole("radio", { name: "80 mm" }).check();
   await page.getByRole("button", { name: "Preview my receipt", exact: true }).click();
   await expect(preview).toContainText("123456789");
