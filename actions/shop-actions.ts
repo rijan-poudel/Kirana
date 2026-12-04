@@ -3100,9 +3100,10 @@ function saleSearch(query: string): Prisma.TransactionWhereInput {
   const originalTerm = q.replace(/^#\s*/, "");
   const term = asciiDigits(originalTerm);
   const legacyMatch = /^[a-z0-9]{8}$/i.test(term) ? [{ billNumber: null, id: { endsWith: term.toLowerCase() } }] : [];
+  const activeSales = { cancelledAt: null, type: { in: [...SALE_TYPES] } };
   if (q.startsWith("#") && term) {
     return {
-      type: { in: [...SALE_TYPES] },
+      ...activeSales,
       OR: [{ billNumber: { in: [originalTerm, term] } }, ...legacyMatch],
     };
   }
@@ -3119,7 +3120,7 @@ function saleSearch(query: string): Prisma.TransactionWhereInput {
   if (/^\d+(?:\.\d{1,2})?$/.test(amount) && Number.isFinite(Number(amount))) {
     matches.push({ totalAmount: Number(amount) });
   }
-  return { cancelledAt: null, type: { in: [...SALE_TYPES] }, ...(term ? { OR: matches } : {}) };
+  return { ...activeSales, ...(term ? { OR: matches } : {}) };
 }
 
 export async function searchReturnableBills(query: string): Promise<
