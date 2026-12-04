@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { asciiPhoneDigits } from "../lib/phone-digits.ts";
+import { asciiDigits } from "../lib/ascii-digits.ts";
 import { buildReminderText, whatsappLink } from "../lib/statement.ts";
 import type { CustomerOption } from "../lib/types.ts";
 
@@ -30,7 +30,7 @@ assert.equal(whatsappLink("+९७७ (१) ४००००४२", "test"), "ht
 // Explicit domestic or international notation unambiguously identifies the national part.
 assert.equal(whatsappLink("+977 ९७७१४००००४", "test"), "https://wa.me/9779771400004?text=test");
 assert.equal(whatsappLink("०९७७१४००००४", "test"), "https://wa.me/9779771400004?text=test");
-assert.equal(asciiPhoneDigits("  +९७7 (98०) ०००-००४2  "), "  +977 (980) 000-0042  ");
+assert.equal(asciiDigits("  +९७7 (98०) ०००-००४2  "), "  +977 (980) 000-0042  ");
 
 for (const value of [
   null, undefined, "", "  ---  ", "980०0042", "+९७7९800०0004",

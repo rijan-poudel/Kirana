@@ -2,6 +2,7 @@ name: Desktop release (Apple Silicon and Windows)
 
 on:
   push:
+    branches: ["publish/v*.*.*"]
     tags:
       - "v*.*.*"
 
@@ -24,27 +25,44 @@ jobs:
 
   prepare-release:
     name: Prepare draft release
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout release source
         uses: actions/checkout@v5
 
       - name: Verify release version
-        run: node scripts/check-release-version.mjs "$GITHUB_REF_NAME"
+        id: version
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#publish/}"
+          node scripts/check-release-version.mjs "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
 
       - name: Create or resume the draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+          if [ "$GITHUB_REF_TYPE" = branch ]; then
+            existing=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | cut -f1)
+            if [ -z "$existing" ]; then
+              gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA"
+            elif [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "Release tag already exists on another commit."
+              exit 1
+            fi
+          fi
+          if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft); then
             if [ "$draft" != "true" ]; then
               echo "Refusing to replace an already published release. Push a new version tag."
               exit 1
             fi
           else
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Kirana POS $GITHUB_REF_NAME" --notes "Builds are being verified."
+            gh release create "$RELEASE_TAG" --draft --verify-tag --title "Kirana POS $RELEASE_TAG" --notes "Builds are being verified."
           fi
-          awk -v tag="$GITHUB_REF_NAME" '$1 == "##" {if (found) exit; found = ($2 == tag)} found' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          awk -v tag="$RELEASE_TAG" '$1 == "##" {if (found) exit; found = ($2 == tag)} found' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
           test -s "$RUNNER_TEMP/release-notes.md"
           cat >> "$RUNNER_TEMP/release-notes.md" <<'NOTES'
           Your existing shop database stays in the persistent app data folder. Save a full backup from **Shop settings → Backups** before upgrading.
@@ -53,8 +71,8 @@ jobs:
 
           | Your Computer / Laptop | Download Installer | Notes |
           | :--- | :--- | :--- |
-          | 🍏 **Mac (Apple Silicon, including M5)** | **`Kirana-POS-${{ github.ref_name }}-macOS-AppleSilicon.dmg`** | All modern Macs (MacBook Air/Pro, iMac, Mac mini) |
-          | 🪟 **Windows PC / Laptop** | **`Kirana-POS-${{ github.ref_name }}-Windows-Setup.exe`** | Setup Wizard for Windows 10 & 11 (64-bit) |
+          | 🍏 **Mac (Apple Silicon, including M5)** | **`Kirana-POS-${{ steps.version.outputs.tag }}-macOS-AppleSilicon.dmg`** | All modern Macs (MacBook Air/Pro, iMac, Mac mini) |
+          | 🪟 **Windows PC / Laptop** | **`Kirana-POS-${{ steps.version.outputs.tag }}-Windows-Setup.exe`** | Setup Wizard for Windows 10 & 11 (64-bit) |
 
           ---
 
@@ -74,13 +92,14 @@ jobs:
           ```
           Then launch **Kirana POS** from Applications!
           NOTES
-          gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh release edit "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
 
   build-macos:
     name: Build macOS (Apple Silicon)
     needs: prepare-release
     runs-on: macos-latest
     env:
+      RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
       DATABASE_URL: "file:./shop.db"
 
     steps:
@@ -127,28 +146,29 @@ jobs:
           gh release download "$previous" --pattern '*-macOS-AppleSilicon.dmg' --dir "$RUNNER_TEMP/previous-release"
           baseline=$(find "$RUNNER_TEMP/previous-release" -maxdepth 1 -name '*.dmg' -print -quit)
           candidate=$(find dist-packages -maxdepth 1 -name '*.dmg' -print -quit)
-          GH_TOKEN= node scripts/test-packaged-update.mjs "$baseline" "$candidate" "${previous#v}" "${GITHUB_REF_NAME#v}"
+          GH_TOKEN= node scripts/test-packaged-update.mjs "$baseline" "$candidate" "${previous#v}" "${RELEASE_TAG#v}"
 
       - name: Upload macOS installer to the draft release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = "true"
+          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = "true"
           mkdir -p release-dist
           shopt -s nullglob
           installers=(dist-packages/*.dmg)
           test "${#installers[@]}" -eq 1
-          destination="release-dist/Kirana-POS-${GITHUB_REF_NAME}-macOS-AppleSilicon.dmg"
+          destination="release-dist/Kirana-POS-${RELEASE_TAG}-macOS-AppleSilicon.dmg"
           cp "${installers[0]}" "$destination"
           test -s "$destination"
-          gh release upload "$GITHUB_REF_NAME" "$destination" --clobber
+          gh release upload "$RELEASE_TAG" "$destination" --clobber
 
   build-windows:
     name: Build Windows (x64)
     needs: prepare-release
     runs-on: windows-latest
     env:
+      RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
       DATABASE_URL: "file:./shop.db"
 
     steps:
@@ -189,47 +209,48 @@ jobs:
           gh release download "$previous" --pattern '*-Windows-Setup.exe' --dir "$RUNNER_TEMP/previous-release"
           baseline=$(find "$RUNNER_TEMP/previous-release" -maxdepth 1 -name '*.exe' -print -quit)
           candidate=$(find dist-packages -maxdepth 1 -name '*.exe' -print -quit)
-          GH_TOKEN= node scripts/test-packaged-update.mjs "$baseline" "$candidate" "${previous#v}" "${GITHUB_REF_NAME#v}"
+          GH_TOKEN= node scripts/test-packaged-update.mjs "$baseline" "$candidate" "${previous#v}" "${RELEASE_TAG#v}"
 
       - name: Upload Windows installer to the draft release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = "true"
+          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = "true"
           mkdir -p release-dist
           shopt -s nullglob
           installers=(dist-packages/*.exe)
           test "${#installers[@]}" -eq 1
-          destination="release-dist/Kirana-POS-${GITHUB_REF_NAME}-Windows-Setup.exe"
+          destination="release-dist/Kirana-POS-${RELEASE_TAG}-Windows-Setup.exe"
           cp "${installers[0]}" "$destination"
           test -s "$destination"
-          gh release upload "$GITHUB_REF_NAME" "$destination" --clobber
+          gh release upload "$RELEASE_TAG" "$destination" --clobber
 
   publish-release:
     name: Publish Release to GitHub
-    needs: [verify, build-macos, build-windows]
+    needs: [prepare-release, verify, build-macos, build-windows]
     runs-on: ubuntu-latest
 
     env:
+      RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
       GH_TOKEN: ${{ github.token }}
 
     steps:
       - name: Download verified installers from the draft
         run: |
-          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = "true"
+          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = "true"
           mkdir release-dist
-          gh release download "$GITHUB_REF_NAME" --pattern "Kirana-POS-${GITHUB_REF_NAME}-macOS-AppleSilicon.dmg" --dir release-dist
-          gh release download "$GITHUB_REF_NAME" --pattern "Kirana-POS-${GITHUB_REF_NAME}-Windows-Setup.exe" --dir release-dist
+          gh release download "$RELEASE_TAG" --pattern "Kirana-POS-${RELEASE_TAG}-macOS-AppleSilicon.dmg" --dir release-dist
+          gh release download "$RELEASE_TAG" --pattern "Kirana-POS-${RELEASE_TAG}-Windows-Setup.exe" --dir release-dist
 
       - name: Verify installers and upload checksums
         working-directory: release-dist
         run: |
-          test -s "Kirana-POS-${GITHUB_REF_NAME}-macOS-AppleSilicon.dmg"
-          test -s "Kirana-POS-${GITHUB_REF_NAME}-Windows-Setup.exe"
-          sha256sum "Kirana-POS-${GITHUB_REF_NAME}-macOS-AppleSilicon.dmg" "Kirana-POS-${GITHUB_REF_NAME}-Windows-Setup.exe" > SHA256SUMS.txt
+          test -s "Kirana-POS-${RELEASE_TAG}-macOS-AppleSilicon.dmg"
+          test -s "Kirana-POS-${RELEASE_TAG}-Windows-Setup.exe"
+          sha256sum "Kirana-POS-${RELEASE_TAG}-macOS-AppleSilicon.dmg" "Kirana-POS-${RELEASE_TAG}-Windows-Setup.exe" > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
-          gh release upload "$GITHUB_REF_NAME" SHA256SUMS.txt --clobber
+          gh release upload "$RELEASE_TAG" SHA256SUMS.txt --clobber
 
       - name: Publish the complete release
-        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+        run: gh release edit "$RELEASE_TAG" --draft=false --latest

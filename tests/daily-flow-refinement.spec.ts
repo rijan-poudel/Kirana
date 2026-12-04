@@ -55,8 +55,7 @@ for (const width of [320, 838, 1366]) {
     await expect(page.getByText('Enter the cash received. Any change or unpaid balance is shown below.', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(heading).toBeVisible();
-    await page.getByText('Invoice options', { exact: true }).click();
-    await expect(page.getByRole('checkbox', { name: 'Issue a PAN invoice', exact: true })).toBeVisible();
+    await expect(page.getByText(/^Internal sales record only/)).toBeVisible();
     await page.getByRole('button', { name: 'Exact', exact: true }).click();
     const complete = page.getByRole('button', { name: /Complete Sale/ });
     await expect(complete).toBeEnabled();

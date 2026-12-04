@@ -1,5 +1,6 @@
 "use server";
 
+import { remainingReturnPrices, remainingUnitPrice } from "@/lib/return-pricing";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -7,7 +8,9 @@ import prisma from "@/lib/prisma";
 import { createBackupFile } from "@/lib/backup";
 import { errorMessage } from "@/lib/utils";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
-import { asciiPhoneDigits } from "@/lib/phone-digits";
+import { asciiDigits } from "@/lib/ascii-digits";
+import { requireBillingOperator } from "@/lib/billing-operator";
+import { snapshotReceipt } from "@/lib/saved-receipt";
 import { issueNumber, previewNumber } from "@/lib/bill-sequence";
 import { isBillNoCollision, receiptLabel } from "@/lib/bill-number";
 import { MONEY_IN_TYPE, MONEY_OUT_TYPE, SALE_TYPES, isMoneyMovement, isMoneyOut } from "@/lib/transaction-types";
@@ -87,14 +90,6 @@ class PinRejectedError extends Error {
     super(message);
     this.countFailure = countFailure;
   }
-}
-
-/** The VAT breakdown stored on a PAN bill. Checkout and bill editing both call
- *  this: the printed tax invoice has to add up, so a corrected bill must not
- *  keep the previous total's tax figures. */
-function panVatSplit(total: number): { taxableAmount: number; vatAmount: number } {
-  const taxableAmount = round2(total / 1.13);
-  return { taxableAmount, vatAmount: round2(total - taxableAmount) };
 }
 
 /** The product shape the unit/stock helpers work with. */
@@ -1496,7 +1491,7 @@ export async function getSupplierDetail(supplierId: string): Promise<ActionResul
  * taken off the customer's khata, and a PAYMENT is charged back to the khata.
  * All inside one atomic transaction.
  */
-export async function voidTransaction(transactionId: string): Promise<ActionResult<null>> {
+export async function voidTransaction(transactionId: string, reason?: string): Promise<ActionResult<null>> {
   // A void unwinds stock and khata — the most destructive thing in the app.
   const guard = await assertBooksUnlocked();
   if (!guard.ok) return guard;
@@ -1510,6 +1505,7 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
         },
       });
       if (!transaction) throw new Error("This transaction was already removed.");
+      if (transaction.isPanBill) throw new Error("Historical tax bills are read-only. Record corrections through your authorized invoicing process.");
 
       const existingReturns = await tx.returnRecord.count({ where: { transactionId } });
       if (existingReturns > 0) {
@@ -1518,6 +1514,12 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
         );
       }
 
+      const operator = await requireBillingOperator(tx);
+      const explanation = reason?.trim();
+      if (!explanation || explanation.length > 300) {
+        throw new Error("Enter a cancellation reason of up to 300 characters.");
+      }
+      if (transaction.cancelledAt) throw new Error("This bill has already been cancelled.");
       if (isMoneyMovement(transaction.type)) {
         // Reverse a settlement or a refund: the money goes back onto their
         // khata. A refund was money out, so reversing it puts the advance
@@ -1576,6 +1578,7 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
           : `Voided ${transaction.type.toLowerCase()} bill ${receiptLabel(transaction.billNumber, transaction.id)}${who} — ${formatNPR(transaction.totalAmount)}; ${describeItems(transaction.items.map((i) => ({ quantity: i.quantity, unitName: i.unitName, productName: i.product.name })))} back on the shelf`,
         {
           transactionId: transaction.id,
+          reason: explanation, operator,
           type: transaction.type,
           billNumber: transaction.billNumber,
           totalAmount: transaction.totalAmount,
@@ -1586,7 +1589,10 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
         },
       );
 
-      await tx.transaction.delete({ where: { id: transaction.id } });
+      await tx.transaction.update({
+        where: { id: transaction.id, cancelledAt: null },
+        data: { cancelledAt: new Date(), cancelReason: explanation, cancelledBy: operator },
+      });
     });
 
     refreshShopPaths(["/", "/inventory", "/khata", "/reports", "/delivery", "/reorder"]);
@@ -1596,309 +1602,9 @@ export async function voidTransaction(transactionId: string): Promise<ActionResu
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Editing a saved bill (fixing a mistake in place)                    */
-/* ------------------------------------------------------------------ */
-
-/**
- * Corrects a wrongly-entered bill IN PLACE — same receipt number, so the
- * paper trail never contradicts itself. Reverses the original line-by-line
- * (items back to the shelf with a VOID ledger row, khata due taken back),
- * then re-prices the edited lines at today's prices (same math as checkout),
- * rewrites the transaction's items/totals, applies the new stock decrement
- * and adjusts each affected customer's khata balance by exactly the delta.
- * All inside one atomic transaction.
- */
-export async function editTransaction(
-  input: EditTransactionInput,
-): Promise<ActionResult<{ transactionId: string; totalAmount: number; paidAmount: number; dueAmount: number }>> {
-  // Re-pricing a bill rewrites its totals and the khata behind it.
-  const guard = await assertBooksUnlocked();
-  if (!guard.ok) return guard;
-  try {
-    const result = await prisma.$transaction(async (tx) => {
-      const original = await tx.transaction.findUnique({
-        where: { id: input.transactionId },
-        include: {
-          items: { include: { product: { select: { name: true } } } },
-          customer: { select: { name: true } },
-        },
-      });
-      if (!original) throw new Error("This bill was already removed.");
-
-      const existingReturns = await tx.returnRecord.count({ where: { transactionId: input.transactionId } });
-      if (existingReturns > 0) {
-        throw new Error(
-          "This bill has return records against it and cannot be edited in place. Manage returns through the ledger."
-        );
-      }
-      if (isMoneyMovement(original.type)) {
-        throw new Error(
-          isMoneyOut(original.type)
-            ? "Refunds can't be edited — void it and record a new refund instead."
-            : "Khata payments can't be edited — void it and re-record it instead.",
-        );
-      }
-
-      const cartItems = Array.isArray(input.items) ? input.items : [];
-      if (cartItems.length === 0) throw new Error("A bill needs at least one line.");
-
-      const type = original.type === "WHOLESALE" ? "WHOLESALE" : "RETAIL";
-      const oldTotal = original.totalAmount;
-      const oldPaid = original.paidAmount;
-      const oldDue = round2(oldTotal - oldPaid);
-      const oldCustomerId: string | null = original.customerId;
-
-      // 1. Reverse the original bill: restock every line, log a VOID row.
-      for (const item of original.items) {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { stockQuantity: { increment: item.quantity } },
-        });
-        await tx.stockMove.create({
-          data: {
-            productId: item.productId,
-            delta: item.quantity,
-            reason: "VOID",
-            note: `Edited bill #${receiptLabel(original.billNumber, original.id)}`,
-            refType: "TRANSACTION",
-            refId: original.id,
-          },
-        });
-      }
-
-      // 2. Re-price the corrected lines — trust the database, never the browser.
-      const products = await tx.product.findMany({
-        where: { id: { in: cartItems.map((i) => i.productId) } },
-        include: { units: true },
-      });
-      const productMap = new Map(products.map((p) => [p.id, p]));
-
-      let grossTotal = 0;
-      const lines: CheckoutLineResult[] = [];
-      for (const item of cartItems) {
-        const quantity = Number(item.quantity);
-        if (!Number.isFinite(quantity) || quantity <= 0) {
-          throw new Error("Every line needs a quantity greater than zero.");
-        }
-        const product = productMap.get(item.productId);
-        if (!product) throw new Error("A product on this bill is no longer in the catalog.");
-        const { unitName, factor } = resolveUnit(product, item.unitName);
-        const baseQuantity = round2(quantity * factor);
-        if (baseQuantity <= 0) throw new Error(`Quantity for ${product.name} must be greater than zero.`);
-        const defaultUnitPrice = catalogSellingRate(product, unitName, type === "WHOLESALE" ? "wholesale" : "retail") / factor;
-        let unitPrice = defaultUnitPrice;
-        if (item.unitPrice != null && Number.isFinite(Number(item.unitPrice))) {
-          // Full precision, exactly like checkout — a pack billed at Rs.
-          // 100/dozen must land as Rs. 100 here too, not 8.33 × 12.
-          const override = Number(item.unitPrice);
-          if (override < 0) throw new Error(`Rate for ${product.name} cannot be negative.`);
-          unitPrice = override;
-        }
-        const subtotal = round2(unitPrice * baseQuantity);
-        grossTotal += subtotal;
-        lines.push({
-          productId: product.id,
-          name: product.name,
-          quantity,
-          unitName,
-          baseQuantity,
-          baseUnit: product.baseUnit,
-          unitPrice,
-          subtotal,
-        });
-      }
-      grossTotal = round2(grossTotal);
-
-      let discountAmount = 0;
-      let discountNote: string | null = null;
-      if (input.discount) {
-        const raw = Number(input.discount.value);
-        if (input.discount.type === "percent") {
-          if (!Number.isFinite(raw) || raw < 0 || raw > 100) {
-            throw new Error("Enter a discount between 0 and 100%.");
-          }
-          discountAmount = round2((grossTotal * raw) / 100);
-        } else {
-          if (!Number.isFinite(raw) || raw < 0) throw new Error("Discount amount must be zero or more.");
-          discountAmount = Math.min(round2(raw), grossTotal);
-        }
-        if (discountAmount > 0) discountNote = (input.discount.note ?? "").trim() || null;
-      }
-      const newTotal = round2(grossTotal - discountAmount);
-      assertSaleMeetsCostFloor(lines, productMap, grossTotal, newTotal, await readPricingSettings(tx), original.isPanBill);
-
-      // The cash already collected stays with the bill — a correction never
-      // claws back cash the customer genuinely handed over. paidAmount mixes
-      // that cash with any advance the bill spent, so unpack it first:
-      // advance is given back before cash is touched, and a bill that moves to
-      // a different customer drops the advance entirely — that credit belongs
-      // to the old customer's khata, and the new one never handed it over.
-      const oldCash = round2(oldPaid - original.advanceApplied);
-      const customerChanged = input.customerId !== oldCustomerId;
-      const newCash = customerChanged ? Math.min(oldCash, newTotal) : oldCash;
-      const newAdvanceApplied = customerChanged
-        ? 0
-        : round2(Math.min(original.advanceApplied, Math.max(newTotal - newCash, 0)));
-      const newPaid = round2(newCash + newAdvanceApplied);
-      const newDue = round2(Math.max(newTotal - newPaid, 0));
-      const paymentStatus = newDue <= 0 ? "PAID" : newPaid > 0 ? "PARTIAL" : "UDHARO";
-      if (newDue > 0 && !input.customerId) {
-        throw new Error("A bill with an outstanding amount needs a khata customer.");
-      }
-
-      // Same-product lines in different units share one shelf — aggregate.
-      const stockNeeded = new Map<string, number>();
-      for (const line of lines) {
-        stockNeeded.set(line.productId, round2((stockNeeded.get(line.productId) ?? 0) + line.baseQuantity));
-      }
-      for (const [productId, needed] of stockNeeded) {
-        const product = productMap.get(productId)!;
-        if (product.stockQuantity < needed) {
-          throw new Error(
-            `Not enough stock for ${product.name}. Available: ${product.stockQuantity} ${product.baseUnit}.`,
-          );
-        }
-      }
-
-      // 3. Rewrite the bill in place — same receipt number.
-      // A PAN bill's tax breakdown is derived from its total, so a corrected
-      // total has to carry it along: the printed tax invoice and the
-      // accountant's CSV both read these straight off the row, and leaving the
-      // old figures behind made the parts stop adding up to the whole.
-      const editedVat = original.isPanBill ? panVatSplit(newTotal) : { taxableAmount: 0, vatAmount: 0 };
-      await tx.transaction.update({
-        where: { id: original.id },
-        data: {
-          customerId: input.customerId,
-          totalAmount: newTotal,
-          unitemizedCost: null,
-          discountAmount,
-          discountNote,
-          paidAmount: newPaid,
-          advanceApplied: newAdvanceApplied,
-          paymentStatus,
-          taxableAmount: editedVat.taxableAmount,
-          vatAmount: editedVat.vatAmount,
-          items: {
-            deleteMany: {},
-            create: lines.map((line) => ({
-              productId: line.productId,
-              quantity: line.baseQuantity,
-              unitName: line.unitName === line.baseUnit ? "" : line.unitName,
-              unitPrice: line.unitPrice,
-              subtotal: line.subtotal,
-              // Freeze this lot's cost onto the line: restocking at a new cost
-              // must never rewrite the profit the shop made today.
-              costAtSale: productMap.get(line.productId)?.costPrice ?? null,
-            })),
-          },
-        },
-      });
-
-      // Synchronize Payment rows if they exist for this bill
-      const existingPayments = await tx.payment.findMany({ where: { transactionId: original.id } });
-      if (existingPayments.length > 0) {
-        if (paymentStatus === "UDHARO") {
-          await tx.payment.deleteMany({ where: { transactionId: original.id } });
-          await tx.payment.create({
-            data: { transactionId: original.id, method: "UDHARO", amount: newTotal },
-          });
-        } else if (newPaid > 0) {
-          if (newDue > 0) {
-            const udharoRow = existingPayments.find((p) => p.method === "UDHARO");
-            if (udharoRow) {
-              await tx.payment.update({ where: { id: udharoRow.id }, data: { amount: newDue } });
-            } else {
-              await tx.payment.create({ data: { transactionId: original.id, method: "UDHARO", amount: newDue } });
-            }
-          } else {
-            await tx.payment.deleteMany({ where: { transactionId: original.id, method: "UDHARO" } });
-          }
-        }
-      }
-
-      for (const line of lines) {
-        await tx.product.update({
-          where: { id: line.productId },
-          data: { stockQuantity: { decrement: line.baseQuantity } },
-        });
-        await tx.stockMove.create({
-          data: {
-            productId: line.productId,
-            delta: -line.baseQuantity,
-            reason: "SALE",
-            unitName: line.unitName,
-            quantity: line.quantity,
-            refType: "TRANSACTION",
-            refId: original.id,
-          },
-        });
-      }
-
-      // 4. Khata: a sale contributes exactly `total - cash` to a balance
-      // (advance spent + due left), so the correction re-homes that charge.
-      if (input.customerId === oldCustomerId && input.customerId) {
-        // Same customer, cash untouched: the whole correction lands as the
-        // change in the charge. A shrunk bill returns the due AND any advance
-        // it spent, and cash over the corrected total parks itself as advance
-        // on the khata — the drawer and the books stay in agreement.
-        const delta = round2(newTotal - newCash - original.advanceApplied - oldDue);
-        if (delta !== 0) {
-          await tx.customer.update({
-            where: { id: input.customerId },
-            data: { currentBalance: { increment: delta } },
-          });
-        }
-      } else {
-        // The old bill's whole contribution comes off the old customer, plus
-        // any cash the moved bill doesn't take — together `oldTotal - newCash`
-        // — and that excess stays with them as advance. The new customer
-        // carries only the moved bill's own charge (`total - cash`).
-        if (oldCustomerId) {
-          const remove = round2(oldTotal - newCash);
-          if (remove !== 0) {
-            await tx.customer.update({
-              where: { id: oldCustomerId },
-              data: { currentBalance: { decrement: remove } },
-            });
-          }
-        }
-        if (input.customerId) {
-          const add = round2(newTotal - newCash);
-          if (add !== 0) {
-            await tx.customer.update({
-              where: { id: input.customerId },
-              data: { currentBalance: { increment: add } },
-            });
-          }
-        }
-      }
-
-      await writeAuditTx(tx, "edit_bill", `Corrected bill ${receiptLabel(original.billNumber, original.id)}${original.customer?.name ? ` for ${original.customer.name}` : ""} — ${formatNPR(oldTotal)} → ${formatNPR(newTotal)}`, {
-        billNumber: original.billNumber,
-        oldTotal,
-        newTotal,
-        oldPaid,
-        newPaid,
-        newDue,
-        oldItems: original.items.map((i) => ({ name: i.product.name, quantity: i.quantity, unitName: i.unitName })),
-        newItems: lines.map((l) => ({ name: l.name, quantity: l.quantity, unitName: l.unitName })),
-      });
-
-      return {
-        transactionId: original.id,
-        totalAmount: newTotal,
-        paidAmount: newPaid,
-        dueAmount: newDue,
-      };
-    });
-
-    refreshShopPaths(["/", "/inventory", "/khata", "/reports", "/delivery", "/reorder"]);
-    return { ok: true, data: result };
-  } catch (error) {
-    return { ok: false, error: toActionError(error) };
-  }
+/** Compatibility response for older tills with the edit dialog already open. */
+export async function editTransaction(_input: EditTransactionInput): Promise<ActionResult<never>> {
+  return { ok: false, error: "Saved bills are read-only. Cancel with a reason and record the corrected sale under a new number." };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1906,11 +1612,13 @@ export async function editTransaction(
 /* ------------------------------------------------------------------ */
 
 function parseCustomerInput(input: CustomerInput) {
+  const pan = input.pan?.trim();
+  if (pan && !/^\d{9}$/.test(pan)) throw new Error("Enter a nine-digit buyer PAN.");
   const name = (input.name ?? "").trim();
   if (!name) throw new Error("Customer name is required.");
   const phone = (input.phone ?? "").trim();
   if (!phone) throw new Error("Customer phone number is required.");
-  const digits = asciiPhoneDigits(phone);
+  const digits = asciiDigits(phone);
   if (!/^\+?[0-9 ()-]+$/.test(digits) || !/^\d{7,15}$/.test(digits.replace(/\D/g, ""))) {
     throw new Error("Enter a valid customer phone number with 7 to 15 digits.");
   }
@@ -1922,6 +1630,7 @@ function parseCustomerInput(input: CustomerInput) {
     name,
     phone,
     address: (input.address ?? "").trim(),
+    pan: input.pan === undefined ? undefined : pan || null,
     creditLimit,
   };
 }
@@ -1949,7 +1658,7 @@ export async function importBulkEntries(kind: BulkEntryKind, input: string): Pro
       }
     };
     const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
-    const digits = (value: string) => asciiPhoneDigits(value).replace(/\D/g, "");
+    const digits = (value: string) => asciiDigits(value).replace(/\D/g, "");
     await prisma.$transaction(async (tx) => {
       if (kind === "customers") {
         const customers = rows.map((row) => checkRow(row, (cells) => parseCustomerInput(bulkCustomer(cells))));
@@ -2138,13 +1847,18 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
             throw new Error("This checkout reference belongs to a different sale.");
           }
           const receipt = JSON.parse(previous.result) as CheckoutResult;
-          const bill = await tx.transaction.findUnique({ where: { id: receipt.transactionId }, select: { id: true } });
-          return bill
+          const bill = await tx.transaction.findUnique({ where: { id: receipt.transactionId }, select: { id: true, cancelledAt: true } });
+          return bill && !bill.cancelledAt
             ? { ok: true, data: receipt }
             : { ok: false, error: "This sale was already saved and later voided.", code: "SALE_VOIDED" };
         }
       }
 
+      if (input.isPanBill !== undefined && input.isPanBill !== false) {
+        throw new Error("Tax invoicing is unavailable in this release. Use the shop’s authorized invoicing process.");
+      }
+
+      const operator = await requireBillingOperator(tx);
       // Resolve the customer: pick an existing one or create on the spot.
       let customerId: string | null = input.customerId || null;
       if (!customerId && input.newCustomer) {
@@ -2164,7 +1878,7 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         if (!product) throw new Error("A product in the cart was removed from stock. Please start a new bill.");
         return priceLine(product, item, type);
       });
-      const quotes = await quotePrices(tx, settings, pricedLines, customerId, type, input.isPanBill === true);
+      const quotes = await quotePrices(tx, settings, pricedLines, customerId, type, false);
       let grossTotal = 0;
       const lines: CheckoutLineResult[] = [];
       const decisions = [];
@@ -2228,7 +1942,7 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         if (discountAmount > 0) discountNote = (input.discount.note ?? "").trim() || null;
       }
       const totalAmount = round2(grossTotal - discountAmount);
-      assertSaleMeetsCostFloor(lines, productMap, grossTotal, totalAmount, settings, input.isPanBill === true);
+      assertSaleMeetsCostFloor(lines, productMap, grossTotal, totalAmount, settings, false);
 
       // Amount actually collected, including cash and digital payments.
       // An advance or new udharo is accounted for separately below.
@@ -2337,7 +2051,7 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
                 previousBalance: cust.currentBalance,
                 udharoAmount: netUdharoAdded,
                 projectedBalance: projected,
-                operator: input.operatorName ?? "Owner/Cashier",
+                operator,
               }
             );
           }
@@ -2360,19 +2074,16 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         }
       }
 
-      const { taxableAmount, vatAmount } = input.isPanBill
-        ? panVatSplit(totalAmount)
-        : { taxableAmount: 0, vatAmount: 0 };
-
       // Link to active cashier shift if one is currently open
       let shiftId: string | null = null;
+      let cashier: string | null = null;
       try {
         const activeShift = await tx.cashierShift.findFirst({
           where: { status: "OPEN" },
           orderBy: { openedAt: "desc" },
-          select: { id: true },
+          select: { id: true, cashierName: true },
         });
-        if (activeShift) shiftId = activeShift.id;
+        if (activeShift) { shiftId = activeShift.id; cashier = activeShift.cashierName; }
       } catch {
         // Shift linkage is best-effort
       }
@@ -2384,6 +2095,7 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         recordedPayments.push({ method: "UDHARO", amount: dueAmount, reference: null });
       }
 
+      const issuedAt = new Date();
       const transaction = await tx.transaction.create({
         data: {
           customerId,
@@ -2397,14 +2109,16 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
           // rather than counting money the drawer never saw.
           advanceApplied,
           paymentStatus,
-          isPanBill: input.isPanBill === true,
-          taxableAmount,
-          vatAmount,
-          operatorName: input.operatorName?.trim() || null,
+          isPanBill: false,
+          taxableAmount: 0,
+          vatAmount: 0,
+          operatorName: operator ?? cashier,
+          operatorVerified: operator !== null,
           shiftId,
           // Automatic and unique — the shopkeeper never types it, and the
           // printed bill carries this same number.
-          billNumber: await issueNumber(tx, "sale"),
+          createdAt: issuedAt,
+          billNumber: await issueNumber(tx, "sale", issuedAt),
           payments: { create: recordedPayments },
           items: {
             create: lines.map((line) => ({
@@ -2420,10 +2134,14 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         },
       });
 
+      await snapshotReceipt(tx, transaction.id, { items: lines.map(line => ({
+        name: line.name, quantity: line.quantity, unitName: line.unitName, baseUnit: line.baseUnit,
+        unitPrice: line.subtotal / line.quantity, subtotal: line.subtotal,
+      })) });
       await writeAuditTx(tx, "pricing_sale", `Pricing for bill #${transaction.billNumber}`, {
         transactionId: transaction.id, customerId, cashier: transaction.operatorName,
         predictorVersion: PREDICTOR_VERSION, completed: true,
-        type, vat: input.isPanBill === true, policy: settings.policy,
+        type, vat: false, policy: settings.policy,
         paymentMethods: recordedPayments.map(({ method, amount }) => ({ method, amount })),
         discountAmount, grossTotal, totalAmount,
         lines: decisions.map((decision, index) => ({
@@ -2467,8 +2185,8 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
         createdAt: transaction.createdAt.toISOString(),
         billNumber: transaction.billNumber,
         isPanBill: transaction.isPanBill,
-        taxableAmount,
-        vatAmount,
+        taxableAmount: 0,
+        vatAmount: 0,
         operatorName: transaction.operatorName,
         type,
         grossTotal,
@@ -2552,6 +2270,7 @@ export async function recordPayment(input: {
       if (input.operationId) {
         const entry = await tx.transaction.findUnique({ where: { id: input.operationId } });
         if (entry) {
+          if (entry.cancelledAt) throw new Error("This payment reference has been cancelled.");
           if (entry.customerId !== customer.id || entry.type !== "PAYMENT" || entry.totalAmount !== amount || entry.discountNote !== note) {
             throw new Error("This payment reference was already used. Check the payment history.");
           }
@@ -2566,9 +2285,12 @@ export async function recordPayment(input: {
         data: { currentBalance: { decrement: amount } },
       });
 
+      const operator = await requireBillingOperator(tx);
       await tx.transaction.create({
         data: {
           id: input.operationId,
+          operatorName: operator,
+          operatorVerified: operator !== null,
           customerId: customer.id,
           type: "PAYMENT",
           totalAmount: amount,
@@ -2629,6 +2351,7 @@ export async function recordCustomerPayout(input: {
       if (input.operationId) {
         const entry = await tx.transaction.findUnique({ where: { id: input.operationId } });
         if (entry) {
+          if (entry.cancelledAt) throw new Error("This payment reference has been cancelled.");
           if (entry.customerId !== customer.id || entry.type !== MONEY_OUT_TYPE || entry.totalAmount !== amount || entry.discountNote !== note) {
             throw new Error("This payment reference was already used. Check the payment history.");
           }
@@ -2657,9 +2380,12 @@ export async function recordCustomerPayout(input: {
         data: { currentBalance: { increment: amount } },
       });
 
+      const operator = await requireBillingOperator(tx);
       await tx.transaction.create({
         data: {
           id: input.operationId,
+          operatorName: operator,
+          operatorVerified: operator !== null,
           customerId: customer.id,
           type: MONEY_OUT_TYPE,
           totalAmount: amount,
@@ -2695,18 +2421,18 @@ export async function getCustomerHistory(customerId: string): Promise<ActionResu
   try {
     const [transactions, salesAgg, paymentsAgg, payoutsAgg] = await Promise.all([
       prisma.transaction.findMany({
-        where: { customerId },
+        where: { customerId, cancelledAt: null },
         orderBy: { createdAt: "desc" },
         take: 100,
         include: { items: { include: { product: true } } },
       }),
       prisma.transaction.aggregate({
-        where: { customerId, type: { in: [...SALE_TYPES] } },
+        where: { customerId, cancelledAt: null, type: { in: [...SALE_TYPES] } },
         _sum: { totalAmount: true, paidAmount: true, advanceApplied: true },
         _count: { _all: true },
       }),
-      prisma.transaction.aggregate({ where: { customerId, type: MONEY_IN_TYPE }, _sum: { totalAmount: true } }),
-      prisma.transaction.aggregate({ where: { customerId, type: MONEY_OUT_TYPE }, _sum: { totalAmount: true } }),
+      prisma.transaction.aggregate({ where: { customerId, cancelledAt: null, type: MONEY_IN_TYPE }, _sum: { totalAmount: true } }),
+      prisma.transaction.aggregate({ where: { customerId, cancelledAt: null, type: MONEY_OUT_TYPE }, _sum: { totalAmount: true } }),
     ]);
 
     const entries: HistoryEntry[] = transactions.map((t) => ({
@@ -3063,8 +2789,12 @@ export async function settleDelivery(
         );
       }
 
+      const issuedAt = new Date();
+      const operator = await requireBillingOperator(tx);
       const bill = await tx.transaction.create({
         data: {
+          operatorName: operator,
+          operatorVerified: operator !== null,
           customerId: log.customerId ?? undefined,
           type: "WHOLESALE",
           totalAmount: log.totalValue,
@@ -3078,7 +2808,8 @@ export async function settleDelivery(
                 : "UDHARO"
               : "PAID"
             : "PAID",
-          billNumber: await issueNumber(tx, "sale"),
+          createdAt: issuedAt,
+          billNumber: await issueNumber(tx, "sale", issuedAt),
           payments: {
             create: onCredit
               ? (dueForBill > 0 ? [{ method: "UDHARO", amount: dueForBill }] : [])
@@ -3097,6 +2828,11 @@ export async function settleDelivery(
         },
       });
 
+      await snapshotReceipt(tx, bill.id, {
+        ...(log.customerId ? {} : { customerLabel: log.destinationClient }),
+        ...(log.items.length ? {} : { items: [{ name: log.itemsSummary, quantity: 1, unitName: "delivery",
+          baseUnit: "delivery", unitPrice: log.totalValue, subtotal: log.totalValue }] }),
+      });
       await writeAuditTx(tx, "pricing_sale", `Pricing for delivery bill #${bill.billNumber}`, {
         transactionId: bill.id, customerId: bill.customerId, deliveryId: id, completed: true, declaredCost,
         paymentMethods: [{ method: paymentType, amount: log.totalValue }],
@@ -3361,17 +3097,22 @@ export async function saveBackup(): Promise<ActionResult<{ filename: string; siz
 
 function saleSearch(query: string): Prisma.TransactionWhereInput {
   const q = query.trim().slice(0, 120);
-  const term = q.replace(/^#\s*/, "");
+  const originalTerm = q.replace(/^#\s*/, "");
+  const term = asciiDigits(originalTerm);
+  const legacyMatch = /^[a-z0-9]{8}$/i.test(term) ? [{ billNumber: null, id: { endsWith: term.toLowerCase() } }] : [];
+  const activeSales = { cancelledAt: null, type: { in: [...SALE_TYPES] } };
   if (q.startsWith("#") && term) {
     return {
-      type: { in: [...SALE_TYPES] },
-      OR: [{ billNumber: term }, ...(term.length === 8 ? [{ billNumber: null, id: { endsWith: term } }] : [])],
+      ...activeSales,
+      OR: [{ billNumber: { in: [originalTerm, term] } }, ...legacyMatch],
     };
   }
   const amount = term.replace(/^(?:rs\.?|रु\.?)\s*/i, "").replace(/,/g, "");
   const matches: Prisma.TransactionWhereInput[] = [
     { id: term },
     { billNumber: { contains: term } },
+    ...(term === originalTerm ? [] : [{ billNumber: { contains: originalTerm } }]),
+    ...legacyMatch,
     { customer: { name: { contains: q } } },
     { customer: { phone: { contains: q } } },
     { items: { some: { product: { name: { contains: q } } } } },
@@ -3379,7 +3120,7 @@ function saleSearch(query: string): Prisma.TransactionWhereInput {
   if (/^\d+(?:\.\d{1,2})?$/.test(amount) && Number.isFinite(Number(amount))) {
     matches.push({ totalAmount: Number(amount) });
   }
-  return { type: { in: [...SALE_TYPES] }, ...(term ? { OR: matches } : {}) };
+  return { ...activeSales, ...(term ? { OR: matches } : {}) };
 }
 
 export async function searchReturnableBills(query: string): Promise<
@@ -3408,12 +3149,12 @@ export async function searchReturnableBills(query: string): Promise<
 > {
   try {
     const txns = await prisma.transaction.findMany({
-      where: saleSearch(query),
+      where: { ...saleSearch(query), cancelledAt: null },
       orderBy: { createdAt: "desc" },
       take: 10,
       include: {
         customer: { select: { id: true, name: true } },
-        returns: { select: { items: { select: { productId: true, quantity: true } } } },
+        returns: { select: { items: { select: { productId: true, quantity: true, subtotal: true } } } },
         items: {
           include: {
             product: { select: { name: true, baseUnit: true, retailPrice: true, wholesalePrice: true, units: true } },
@@ -3443,14 +3184,7 @@ export async function searchReturnableBills(query: string): Promise<
           });
         }
       }
-      const returned = new Map<string, number>();
-      for (const record of bill.returns) {
-        for (const item of record.items) {
-          returned.set(item.productId, (returned.get(item.productId) ?? 0) + item.quantity);
-        }
-      }
-      const gross = bill.totalAmount + bill.discountAmount;
-      const ratio = gross > 0 ? bill.totalAmount / gross : 0;
+      const remaining = remainingReturnPrices(bill);
       return {
         id: bill.id,
         billNumber: bill.billNumber,
@@ -3461,8 +3195,8 @@ export async function searchReturnableBills(query: string): Promise<
         paymentStatus: bill.paymentStatus,
         items: [...sold.values()].map((line) => ({
           ...line,
-          quantity: Math.max(0, round2(line.quantity - (returned.get(line.productId) ?? 0))),
-          unitPrice: line.quantity > 0 ? (line.subtotal * ratio) / line.quantity : 0,
+          quantity: round2(remaining.get(line.productId)!.quantity),
+          unitPrice: remainingUnitPrice(remaining.get(line.productId)!),
         })).filter((line) => line.quantity > 0),
       };
     });
@@ -3491,7 +3225,7 @@ export async function getRecentSalesBills(limit = 15, query = ""): Promise<Actio
       },
     });
 
-    const data: ReceiptData[] = txns.map((t) => ({
+    const data: ReceiptData[] = txns.map((t) => t.receiptSnapshot ? JSON.parse(t.receiptSnapshot) as ReceiptData : ({
       id: t.id,
       billNumber: t.billNumber,
       isPanBill: t.isPanBill,
@@ -3528,6 +3262,8 @@ export async function getRecentSalesBills(limit = 15, query = ""): Promise<Actio
   }
 }
 
+class ReturnValidationError extends Error {}
+
 export async function processReturn(
   input: ProcessReturnInput
 ): Promise<ActionResult<{ returnRecordId: string; totalRefund: number }>> {
@@ -3538,25 +3274,49 @@ export async function processReturn(
     const guard = await assertBooksUnlocked();
     if (!guard.ok) return guard;
 
-    const items = Array.isArray(input.items) ? input.items : [];
-    if (items.length === 0) throw new Error("Select at least one item to return.");
+    const items = Array.isArray(input.items) ? input.items.map(item => ({ ...item })) : [];
+    if (items.length === 0) throw new ReturnValidationError("Select at least one item to return.");
 
     if (!["CASH", "KHATA", "FONEPAY", "ESEWA", "KHALTI", "CARD", "BANK"].includes(input.refundMethod)) {
-      throw new Error("Choose a refund method.");
+      throw new ReturnValidationError("Choose a refund method.");
     }
-    if (input.refundMethod === "KHATA" && !input.customerId) throw new Error("Choose a customer for a khata refund.");
+    if (input.refundMethod === "KHATA" && !input.customerId) throw new ReturnValidationError("Choose a customer for a khata refund.");
 
     const quantities = new Map<string, number>();
     let totalRefund = 0;
     for (const item of items) {
-      if (!Number.isFinite(item.quantity) || round2(item.quantity) <= 0) throw new Error("Return quantities must be greater than zero.");
-      if (!Number.isFinite(item.unitPrice) || item.unitPrice < 0) throw new Error("Enter a valid refund rate.");
+      if (!Number.isFinite(item.quantity) || round2(item.quantity) <= 0) throw new ReturnValidationError("Return quantities must be greater than zero.");
+      if (Math.abs(item.quantity - round2(item.quantity)) > 1e-9) throw new ReturnValidationError("Enter return quantities to at most two decimal places.");
+      item.quantity = round2(item.quantity);
+      if (!Number.isFinite(item.unitPrice) || item.unitPrice < 0) throw new ReturnValidationError("Enter a valid refund rate.");
       quantities.set(item.productId, round2((quantities.get(item.productId) ?? 0) + item.quantity));
       totalRefund += round2(item.quantity * item.unitPrice);
     }
     totalRefund = round2(totalRefund);
 
+    const { operationId } = input;
+    if (operationId !== undefined && !/^[a-f0-9]{32}$/.test(operationId)) throw new ReturnValidationError("Invalid return reference.");
+    const fingerprint = operationId && createHash("sha256").update(JSON.stringify([
+      input.transactionId ?? null, input.customerId ?? null, input.refundMethod, input.reason?.trim() || null,
+      items.map(i => [i.productId, i.quantity, i.unitPrice, i.restock !== false]),
+    ])).digest("hex");
+
     const record = await prisma.$transaction(async (tx) => {
+      if (operationId && fingerprint) {
+        // Take the writer lock before reading stock or refund balances. The
+        // provisional record is visible only if the entire refund commits.
+        const claimed = await tx.$executeRaw`
+          INSERT INTO "ReturnRecord" ("id", "requestFingerprint", "refundMethod", "totalRefund", "createdAt")
+          VALUES (${operationId}, ${fingerprint}, ${input.refundMethod}, 0, ${Date.now()})
+          ON CONFLICT ("id") DO NOTHING`;
+        if (!claimed) {
+          await requireBillingOperator(tx);
+          const saved = await tx.returnRecord.findUniqueOrThrow({ where: { id: operationId } });
+          if (saved.requestFingerprint !== fingerprint) throw new ReturnValidationError("This reference belongs to a different return.");
+          return saved;
+        }
+      }
+      const operator = await requireBillingOperator(tx);
       // Validate original bill and return quantities if returning against a specific transaction
       if (input.transactionId) {
         const origTx = await tx.transaction.findUnique({
@@ -3566,46 +3326,62 @@ export async function processReturn(
             returns: { include: { items: true } },
           },
         });
-        if (!origTx) {
-          throw new Error("This bill was not found or was already voided — returns cannot be accepted.");
+        if (!origTx || origTx.cancelledAt) {
+          throw new ReturnValidationError("This bill was not found or was already voided — returns cannot be accepted.");
         }
 
-        if (input.customerId && input.customerId !== origTx.customerId) throw new Error("Choose the customer on the original bill.");
+        if (input.customerId && input.customerId !== origTx.customerId) throw new ReturnValidationError("Choose the customer on the original bill.");
+        const remaining = remainingReturnPrices(origTx);
         for (const [productId, quantity] of quantities) {
-          const sold = origTx.items.filter((item) => item.productId === productId)
-            .reduce((total, item) => total + item.quantity, 0);
-          const returned = origTx.returns.flatMap((record) => record.items)
-            .filter((item) => item.productId === productId)
-            .reduce((total, item) => total + item.quantity, 0);
-          if (round2(returned + quantity) > round2(sold)) {
-            throw new Error(`Cannot return more than purchased. Sold: ${sold}, already returned: ${returned}, requested: ${quantity}.`);
+          const entry = remaining.get(productId);
+          if (!entry || quantity > round2(entry.quantity)) {
+            throw new ReturnValidationError(`Cannot return more than purchased. Available: ${entry?.quantity ?? 0}, requested: ${quantity}.`);
           }
+        }
+        // Reprice against the same transaction snapshot as the stock and khata writes.
+        totalRefund = 0;
+        for (const item of items) {
+          const entry = remaining.get(item.productId)!;
+          const rate = remainingUnitPrice(entry);
+          const subtotal = round2(item.quantity * rate);
+          if (round2(item.quantity * item.unitPrice) !== subtotal) {
+            throw new ReturnValidationError("Refund amount differs from the remaining value on this bill. Reopen the bill to refresh the refund.");
+          }
+          item.unitPrice = rate;
+          totalRefund = round2(totalRefund + subtotal);
+          entry.quantity = round2(entry.quantity - item.quantity);
+          entry.paisa -= Math.round(subtotal * 100);
         }
         const refunded = origTx.returns.reduce((total, record) => total + record.totalRefund, 0);
         if (round2(refunded + totalRefund) > round2(origTx.totalAmount)) {
-          throw new Error("The total refund cannot exceed the amount on the original bill.");
+          throw new ReturnValidationError("The total refund cannot exceed the amount on the original bill.");
         }
       }
 
-      // 1. Create ReturnRecord
-      const ret = await tx.returnRecord.create({
-        data: {
-          transactionId: input.transactionId ?? null,
-          customerId: input.customerId ?? null,
-          totalRefund,
-          refundMethod: input.refundMethod,
-          reason: input.reason?.trim() || null,
-          items: {
-            create: items.map((i) => ({
-              productId: i.productId,
-              quantity: i.quantity,
-              unitPrice: i.unitPrice,
-              subtotal: round2(i.quantity * i.unitPrice),
-              restock: i.restock !== false,
-            })),
-          },
+      const cashShift = input.refundMethod === "CASH" ? await tx.cashierShift.findFirst({
+        where: { status: "OPEN" }, orderBy: { openedAt: "desc" }, select: { id: true },
+      }) : null;
+      const data = {
+        cashShiftRecorded: input.refundMethod === "CASH",
+        cashShiftId: cashShift?.id ?? null,
+        transactionId: input.transactionId ?? null,
+        customerId: input.customerId ?? null,
+        totalRefund,
+        refundMethod: input.refundMethod,
+        reason: input.reason?.trim() || null,
+        items: {
+          create: items.map((i) => ({
+            productId: i.productId,
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+            subtotal: round2(i.quantity * i.unitPrice),
+            restock: i.restock !== false,
+          })),
         },
-      });
+      };
+      const ret = operationId
+        ? await tx.returnRecord.update({ where: { id: operationId }, data })
+        : await tx.returnRecord.create({ data });
 
       // 2. Restock items into inventory if enabled
       for (const item of items) {
@@ -3638,7 +3414,7 @@ export async function processReturn(
 
       // 4. Audit Log
       await writeAuditTx(tx, "return", `Return: Rs. ${totalRefund} (${input.refundMethod})`, {
-        returnRecordId: ret.id,
+        returnRecordId: ret.id, operator,
         transactionId: input.transactionId ?? null,
         itemsCount: items.length,
         totalRefund,
@@ -3649,9 +3425,14 @@ export async function processReturn(
       return ret;
     });
 
-    refreshShopPaths(["/", "/khata", "/inventory", "/reports"]);
-    return { ok: true, data: { returnRecordId: record.id, totalRefund } };
+    try {
+      refreshShopPaths(["/", "/khata", "/inventory", "/reports", "/reports/register/returns"]);
+    } catch (error) {
+      console.error("Could not refresh shop views after saving a return", error);
+    }
+    return { ok: true, data: { returnRecordId: record.id, totalRefund: record.totalRefund } };
   } catch (error) {
+    if (error instanceof ReturnValidationError) return { ok: false, error: error.message, code: "RETURN_REFUSED" };
     return { ok: false, error: errorMessage(error) };
   }
 }

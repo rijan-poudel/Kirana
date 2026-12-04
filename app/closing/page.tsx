@@ -4,7 +4,9 @@ import { getCurrentShift } from "@/actions/shift-actions";
 import { PageHeader } from "@/components/page-header";
 import { getPinStatus } from "@/lib/pin";
 import { getLang, tFor } from "@/lib/server-lang";
-import { formatDateTime, formatNPR, round2 } from "@/lib/format";
+import { nepalDateKey, nepalTime } from "@/lib/nepal-billing-date";
+import { formatCalendarDate } from "@/lib/calendar-date";
+import { formatNPR, round2 } from "@/lib/format";
 import prisma from "@/lib/prisma";
 import PinLockScreen from "../reports/pin-lock-screen";
 import { ShiftAction } from "./shift-action";
@@ -49,7 +51,7 @@ export default async function ClosingPage() {
           <section className="surface-card p-4 sm:p-5">
             <h2 className="font-heading text-lg font-bold">{t("Last closed shift", "अन्तिम बन्द सिफ्ट")}</h2>
             <p className="mt-1 text-sm text-ink-muted">
-              {last.cashierName}{last.closedAt && ` · ${formatDateTime(last.closedAt.toISOString())}`}
+              {last.cashierName}{last.closedAt && ` · ${formatCalendarDate(nepalDateKey(last.closedAt))} ${nepalTime(last.closedAt)}`}
             </p>
             <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
               {[

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 
 /**
@@ -18,7 +18,7 @@ export default function ReceiptPrintPortal({
   /** Paper width of the shop's receipt printer (58/76/80). */
   widthMm?: number;
 }) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.body.classList.add("print-receipt");
     return () => document.body.classList.remove("print-receipt");
   }, []);

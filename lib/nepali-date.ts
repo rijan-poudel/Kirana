@@ -106,7 +106,7 @@ const BS_CALENDAR_DATA: Record<number, BsYearData> = {
     startDateAd: "2025-04-14",
   },
   2083: {
-    days: [31, 31, 31, 32, 31, 31, 30, 29, 30, 29, 30, 30],
+    days: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
     startDateAd: "2026-04-14",
   },
   2084: {

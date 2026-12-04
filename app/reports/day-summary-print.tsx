@@ -5,7 +5,8 @@ import { createPortal } from "react-dom";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useShopProfile } from "@/components/shop-profile";
-import { formatDate, formatNPR, formatTime } from "@/lib/format";
+import { nepalTime } from "@/lib/nepal-billing-date";
+import { formatDate, formatNPR } from "@/lib/format";
 import { adToBs } from "@/lib/nepali-date";
 import type { ReportRowData } from "@/lib/types";
 
@@ -114,7 +115,7 @@ function DaySummarySheet({ summary, rows }: { summary: DaySummaryData; rows: Rep
       <p className="text-xs">
         {summary.bills} bill{summary.bills === 1 ? "" : "s"} • sales worth {formatNPR(summary.salesTotal)}
         {summary.profitToday !== null ? ` • profit after cost ≈ ${formatNPR(summary.profitToday)}` : ""} • printed{" "}
-        {formatTime(new Date())}
+        {nepalTime(new Date())}
       </p>
 
       <table className="mt-3 w-full border-collapse text-xs">
@@ -132,13 +133,11 @@ function DaySummarySheet({ summary, rows }: { summary: DaySummaryData; rows: Rep
         <tbody>
           {rows.map((row) => (
             <tr key={row.id} className="border-b border-paper-ink/20 align-top">
-              <td className="py-1 whitespace-nowrap">{formatTime(row.time)}</td>
+              <td className="py-1 whitespace-nowrap">{nepalTime(row.time)}</td>
               <td className="py-1">{["RETAIL", "WHOLESALE"].includes(row.typeLabel) ? "Sale" : row.typeLabel}</td>
               <td className="py-1">{row.customerName ?? "Cash walk-in"}</td>
               <td className="py-1">
-                {row.items
-                  .map((i) => `${Number.isInteger(i.quantity) ? i.quantity : i.quantity.toFixed(2)} ${i.name}`)
-                  .join(", ") || "—"}
+                {row.itemSummary || "—"}
               </td>
               <td className="py-1 text-right whitespace-nowrap">{formatNPR(row.totalAmount)}</td>
               <td className="py-1 text-right whitespace-nowrap">{formatNPR(row.paidAmount)}</td>

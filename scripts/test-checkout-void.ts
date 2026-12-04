@@ -160,9 +160,11 @@ try {
   // ── 6. Void reverses stock, khata and the record together ──
   console.log("void — reversal");
   const beforeVoidStock = (await prisma.product.findUnique({ where: { id: product.id } }))?.stockQuantity ?? 0;
-  const voided = await voidTransaction((overpay as { ok: true; data: { transactionId: string } }).data.transactionId);
+  if (!overpay.ok) throw new Error(overpay.error);
+  eq("blank cancellation reason refused", (await voidTransaction(overpay.data.transactionId)).ok, false);
+  const voided = await voidTransaction(overpay.data.transactionId, "Wrong customer");
   eq("void succeeds", voided.ok, true);
-  eq("void deletes the record", await prisma.transaction.count({ where: { id: (overpay as { ok: true; data: { transactionId: string } }).data.transactionId } }), 0);
+  eq("cancel preserves the record", await prisma.transaction.count({ where: { id: (overpay as { ok: true; data: { transactionId: string } }).data.transactionId, cancelledAt: { not: null } } }), 1);
   eq("void restocks the shelf", (await prisma.product.findUnique({ where: { id: product.id } }))?.stockQuantity, beforeVoidStock + 1);
   eq("void reverses the khata charge", (await prisma.customer.findUnique({ where: { id: customer.id } }))?.currentBalance, 20);
   check("void wrote an audit row", (await prisma.auditLog.findFirst({ where: { action: "void", summary: { contains: "wholesale bill" } } })) !== null);
@@ -171,7 +173,7 @@ try {
   await recordPayment({ customerId: customer.id, amount: 20 });
   eq("payment clears the khata", (await prisma.customer.findUnique({ where: { id: customer.id } }))?.currentBalance, 0);
   const paymentRow = await prisma.transaction.findFirst({ where: { customerId: customer.id, type: "PAYMENT" } });
-  await voidTransaction(paymentRow!.id);
+  await voidTransaction(paymentRow!.id, "Incorrect entry");
   eq("voided payment restores the due", (await prisma.customer.findUnique({ where: { id: customer.id } }))?.currentBalance, 20);
 
   // ── 8. Editing a bill re-prices in place and moves stock by the delta ──
@@ -191,7 +193,7 @@ try {
     customerId: customer.id,
     discount: null,
   });
-  check("a below-cost edit is rejected", !belowCostEdit.ok && belowCostEdit.error.includes("below cost"));
+  check("a below-cost edit is rejected", !belowCostEdit.ok && belowCostEdit.error.includes("read-only"));
   eq("rejected edit leaves stock untouched", (await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity, stockBeforeEdit);
   const edited = await editTransaction({
     transactionId: billId,
@@ -199,12 +201,9 @@ try {
     customerId: customer.id,
     discount: null,
   });
-  eq("edited bill re-prices", edited.ok && edited.data.totalAmount, 40);
-  eq("edited bill draws the extra stock", (await prisma.product.findUnique({ where: { id: product.id } }))?.stockQuantity, stockBeforeEdit - 2);
-  // Balance was Rs. 20 before this bill; the edited bill (Rs. 40, unpaid)
-  // brings the khata to Rs. 60.
-  eq("edited bill adds the new due to khata", (await prisma.customer.findUnique({ where: { id: customer.id } }))?.currentBalance, 60);
-  check("edit wrote an audit row", (await prisma.auditLog.findFirst({ where: { action: "edit_bill" } })) !== null);
+  eq("saved sale is read-only", edited.ok, false);
+  eq("refused edit preserves stock", (await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity, stockBeforeEdit);
+  eq("original due is preserved", (await prisma.customer.findUniqueOrThrow({ where: { id: customer.id } })).currentBalance, 40);
 
   console.log("delivery settlement and drawer reconciliation");
   const shift = await openShift({ cashierName: "Test cashier", openingFloat: 100 });
@@ -278,7 +277,7 @@ try {
   eq("a duplicate request returns the same bill", original.data.billNumber, repeated.data.billNumber);
   eq("a duplicate request deducts stock once", (await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity, stockBeforeRetry - 1);
   eq("the same reference cannot submit altered tender", (await checkout({ ...retryInput, paidAmount: 12 })).ok, false);
-  eq("the saved sale can still be voided", (await voidTransaction(original.data.transactionId)).ok, true);
+  eq("the saved sale can still be voided", (await voidTransaction(original.data.transactionId, "Incorrect entry")).ok, true);
   const afterVoid = await checkout(retryInput);
   eq("retry after void does not recreate the sale", !afterVoid.ok && afterVoid.code, "SALE_VOIDED");
   eq("retry after void leaves stock restored", (await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity, stockBeforeRetry);
@@ -331,7 +330,7 @@ try {
   const vatRounded = await checkout({
     ...sale, items: [{ productId: vatProduct.id, quantity: 0.01 }], isPanBill: true, paidAmount: 0.05,
   });
-  check("booked VAT rounding cannot take a sale below cost", !vatRounded.ok && vatRounded.error.includes("After VAT"));
+  check("new tax invoice requests are rejected", !vatRounded.ok && vatRounded.error.includes("Tax invoicing is unavailable"));
 
   console.log("bulk entry — required phone and shared pack stock");
   const noPhone = await createCustomer({ name: "Missing phone", phone: "", address: "" });
@@ -359,7 +358,7 @@ try {
   eq("duplicate barcode rolls back earlier new products", await prisma.product.count({ where: { barcode: "1000003" } }), 0);
   const retailPack = await checkout({ ...sale, items: [{ productId: kitkat.id, quantity: 1, unitName: "Box" }], paidAmount: 500 });
   eq("an older client can sell a box at the single shop price", retailPack.ok, true);
-  if (retailPack.ok) await voidTransaction(retailPack.data.transactionId);
+  if (retailPack.ok) await voidTransaction(retailPack.data.transactionId, "Incorrect entry");
   const fractionalPack = await checkout({
     ...sale, type: "WHOLESALE", items: [{ productId: kitkat.id, quantity: 0.5, unitName: "Box" }], paidAmount: 250,
   });

@@ -57,7 +57,6 @@ export default function CounterClient({
 
   // One shop, one selling price. Historical mode fields remain readable.
   const mode: PriceMode = "wholesale";
-  const [panMode, setPanMode] = useState(false);
   const [previewBillNo, setPreviewBillNo] = useState<string | null>(null);
 
   // Quick-add mid-scan product state
@@ -94,7 +93,6 @@ export default function CounterClient({
     const attempt = readPendingCheckout();
     if (!attempt) return;
     setPendingCheckout(attempt);
-    setPanMode(attempt.input.isPanBill ?? false);
     const discount = attempt.input.discount;
     if (discount) setCartDiscount({ type: discount.type, value: discount.value, note: discount.note ?? undefined });
     setMobileTab("bill");
@@ -155,7 +153,6 @@ export default function CounterClient({
       const raw = localStorage.getItem("kirana:counter-bill-options");
       if (!raw) return;
       const saved = JSON.parse(raw);
-      if (saved.pan === true) setPanMode(true);
       const discount = saved.discount;
       if (discount && ["none", "flat", "percent"].includes(discount.type) &&
           Number.isFinite(discount.value) && discount.value >= 0) {
@@ -170,12 +167,12 @@ export default function CounterClient({
   useEffect(() => {
     if (!cartHydrated) return;
     try {
-      if (cart.length) localStorage.setItem("kirana:counter-bill-options", JSON.stringify({ mode, pan: panMode, discount: cartDiscount }));
+      if (cart.length) localStorage.setItem("kirana:counter-bill-options", JSON.stringify({ mode, discount: cartDiscount }));
       else localStorage.removeItem("kirana:counter-bill-options");
     } catch {}
-  }, [cartHydrated, cart.length, mode, panMode, cartDiscount]);
+  }, [cartHydrated, cart.length, mode, cartDiscount]);
 
-  const pricing = useCartPricing(cart, products, pinnedCustomerId, mode, panMode);
+  const pricing = useCartPricing(cart, products, pinnedCustomerId, mode, false);
   const subtotal = pricing.subtotal;
   const mobileDiscount = cartDiscount.type === "flat" ? round2(cartDiscount.value)
     : cartDiscount.type === "percent" ? round2(subtotal * cartDiscount.value / 100) : 0;
@@ -599,8 +596,6 @@ export default function CounterClient({
               customers={customers}
               pinnedCustomerId={pinnedCustomerId}
               mode={mode}
-              panMode={panMode}
-              onPanModeChange={setPanMode}
               isOpen={checkoutOpen}
               onClose={() => setCheckoutOpen(false)}
               pendingCheckout={pendingCheckout}
@@ -623,7 +618,6 @@ export default function CounterClient({
               onCustomerChange={setPinnedCustomerId}
               onCustomerCreated={(customer) => setLocalCustomers((previous) => [customer, ...previous])}
               onSaleComplete={() => {
-                setPanMode(false);
                 setPinnedCustomerId(null);
                 setMobileTab("shelf");
                 setCartDiscount({ type: "none", value: 0 });
@@ -634,7 +628,6 @@ export default function CounterClient({
               onDiscountChange={setCartDiscount}
               paymentQrDataUrl={paymentQrDataUrl}
               receiptWidthMm={receiptWidthMm}
-              receiptLogoUrl={receiptLogoUrl}
             />
           </div>
         )}
@@ -668,7 +661,7 @@ export default function CounterClient({
                   void recordDiscardedPricing({
                     items: pricing.lines.map(({ productId, quantity, unitName }) => ({ productId, quantity, unitName })),
                     tokens: pricing.lines.map((line) => line.quote!.token),
-                    customerId: pinnedCustomerId, type: mode === "wholesale" ? "WHOLESALE" : "RETAIL", vat: panMode,
+                    customerId: pinnedCustomerId, type: mode === "wholesale" ? "WHOLESALE" : "RETAIL", vat: false,
                   }).catch(() => {});
                 }
                 billRevision.current += 1;

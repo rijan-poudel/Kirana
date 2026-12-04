@@ -63,8 +63,9 @@ test("billing round-trip: sell, see the receipt, void from Reports", async ({ pa
       if (await voidItem.isVisible()) {
         await voidItem.click();
         await expect(page.getByText(/Void this/i)).toBeVisible();
+        await page.getByLabel("Reason for cancellation").fill("Incorrect entry");
         await page.getByRole("button", { name: /Void bill/i }).last().click();
-        await expect(page.getByText(/removed|voided/i).first()).toBeVisible();
+        await expect(page.getByText(/Cancellation recorded/i).first()).toBeVisible();
       }
     }
   }
@@ -489,6 +490,7 @@ test("cashiers can find a sale by amount and review a return or void from the co
   await expect(confirm.getByText("Back to stock")).toBeVisible();
   await expect(confirm.getByText("Cash removed from recorded sales")).toBeVisible();
   await expect(confirm.getByText("Change to customer balance")).toBeVisible();
+  await confirm.getByLabel("Reason for cancellation").fill("Incorrect entry");
   await confirm.getByRole("button", { name: "Confirm void" }).click();
   await expect(finder.getByText(`#${number}`, { exact: true })).toHaveCount(0);
 });

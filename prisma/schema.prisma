@@ -141,6 +141,7 @@ model SupplierPayment {
 }
 
 model Customer {
+  pan            String?
   id             String        @id @default(cuid())
   name           String
   phone          String?
@@ -170,6 +171,15 @@ model Transaction {
   isPanBill      Boolean           @default(false) // issued as a tax invoice (PAN bill)
   taxableAmount  Float?            @default(0) // net taxable sales before 13% VAT
   vatAmount      Float?            @default(0) // 13% output VAT
+  operatorVerified Boolean @default(false)
+  printOperatorVerified Boolean @default(false)
+  cancelledBy    String?
+  cancelledAt    DateTime?
+  cancelReason   String?
+  lastPrintAt    DateTime?
+  lastPrintedBy  String?
+  receiptSnapshot String? // immutable seller, buyer, item labels and amounts at checkout
+  printCount     Int @default(0) // app-authorized print requests
   operatorName   String?           // Cashier / operator name who issued the bill
   shiftId        String?           // Link to CashierShift if issued during a shift
   createdAt      DateTime          @default(now())
@@ -320,6 +330,9 @@ model Payment {
 
 /// Quick return / exchange record for items returned at the counter
 model ReturnRecord {
+  cashShiftId String?
+  cashShiftRecorded Boolean @default(false)
+  requestFingerprint String?
   id            String       @id @default(cuid())
   transactionId String?
   transaction   Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
@@ -331,6 +344,7 @@ model ReturnRecord {
   createdAt     DateTime     @default(now())
   items         ReturnItem[]
 
+  @@index([cashShiftId])
   @@index([transactionId])
   @@index([customerId])
   @@index([createdAt])
@@ -371,4 +385,23 @@ model CheckoutAttempt {
   fingerprint String
   result      String?
   createdAt   DateTime @default(now())
+}
+
+model BillingOperator {
+  id          String @id @default(cuid())
+  name        String @unique
+  pinHash     String
+  salt        String
+  failures    Int @default(0)
+  lockedUntil DateTime?
+  disabled    Boolean @default(false)
+  sessions    BillingSession[]
+}
+
+model BillingSession {
+  tokenHash  String @id
+  operatorId String
+  expiresAt  DateTime
+  operator   BillingOperator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  @@index([operatorId])
 }

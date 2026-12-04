@@ -1,6 +1,6 @@
 import { LEGACY_SHOP_PROFILE, type ShopProfile } from "@/lib/shop-profile";
 import { formatDate, formatNPR, formatQuantity, round2 } from "@/lib/format";
-import { asciiPhoneDigits } from "@/lib/phone-digits";
+import { asciiDigits } from "@/lib/ascii-digits";
 import { isMoneyIn, isMoneyOut, isSaleType } from "@/lib/transaction-types";
 import type { CustomerOption, DeliveryLogData, HistoryEntry } from "@/lib/types";
 
@@ -15,7 +15,7 @@ const NEPAL_FIXED_LINE = /^[1-8]\d{7}$/;
  */
 export function normalizePhone(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  const formatted = asciiPhoneDigits(raw.trim());
+  const formatted = asciiDigits(raw.trim());
   if (!/^\+?[0-9 ()-]+$/.test(formatted)) return null;
   const digits = formatted.replace(/[^0-9]/g, "");
   // Treat a bare 977 as country-coded. A ten-digit value starting that way

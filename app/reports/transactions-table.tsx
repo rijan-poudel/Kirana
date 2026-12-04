@@ -1,16 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useHorizontalWheel } from "@/hooks/use-horizontal-wheel";
 import { useRouter } from "next/navigation";
-import dynamic from "next/dynamic";
 import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
   Loader2,
   MoreHorizontal,
-  Pencil,
   Printer,
   Search,
   Undo2,
@@ -38,15 +36,18 @@ import {
 import { VoidImpact } from "@/components/counter/void-impact";
 import { voidTransaction } from "@/actions/shop-actions";
 import { useBooksAction } from "@/components/use-books-action";
-import { formatNPR, formatQuantity, formatTime } from "@/lib/format";
+import { nepalTime } from "@/lib/nepal-billing-date";
+import { formatNPR } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
+import { asciiDigits } from "@/lib/ascii-digits";
 import { receiptLabel } from "@/lib/bill-number";
 import { useLanguage } from "@/components/language";
-import type { CustomerOption, ProductCardData, ReportRowData, ReceiptData } from "@/lib/types";
+import type { ReportRowData, ReceiptData } from "@/lib/types";
 import { isMoneyIn, isMoneyMovement, isMoneyOut, isSaleType } from "@/lib/transaction-types";
 import Receipt from "../receipt";
-import ReceiptPrintPortal from "../receipt-print";
-const EditBillDialog = dynamic(() => import("./edit-bill-dialog"));
+import { ReceiptPrintButton } from "@/components/receipt-print-button";
+
+const normalizeSearch = (value: string) => asciiDigits(value.toLowerCase());
 
 const moneyBadgeVariant = (typeLabel: string) =>
   isMoneyOut(typeLabel) ? "info" : isMoneyIn(typeLabel) ? "success" : typeLabel === "WHOLESALE" ? "wholesale" : "muted";
@@ -61,15 +62,11 @@ const moneyRowNoun = (typeLabel: string) =>
  */
 export default function TransactionsTable({
   rows,
-  products,
-  customers,
   paymentQrDataUrl,
   receiptWidthMm,
   receiptLogoUrl,
 }: {
   rows: ReportRowData[];
-  products: ProductCardData[];
-  customers: CustomerOption[];
   paymentQrDataUrl?: string | null;
   receiptWidthMm?: number;
   receiptLogoUrl?: string | null;
@@ -77,9 +74,10 @@ export default function TransactionsTable({
   const { t } = useLanguage();
   const router = useRouter();
   const books = useBooksAction();
+  const [reason, setReason] = useState("");
   const [voidTarget, setVoidTarget] = useState<ReportRowData | null>(null);
+  useEffect(() => { setReason(""); }, [voidTarget]);
   const [printTarget, setPrintTarget] = useState<ReportRowData | null>(null);
-  const [editTarget, setEditTarget] = useState<ReportRowData | null>(null);
   const [busy, setBusy] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -97,10 +95,10 @@ export default function TransactionsTable({
   );
 
   const transactionSearch = useMemo(() => new Map(rows.map((row) => [row.id, {
-    text: [row.customerName, row.typeLabel, ...row.items.map((item) => item.name), String(row.totalAmount), formatNPR(row.totalAmount)].join("\n").toLowerCase(),
-    bill: row.billNumber?.toLowerCase() ?? "",
+    text: normalizeSearch([row.customerName, row.typeLabel, row.itemSummary, String(row.totalAmount), formatNPR(row.totalAmount)].join("\n")),
+    bill: normalizeSearch(receiptLabel(row.billNumber, row.id)),
   }])), [rows]);
-  const q = searchQuery.trim().toLowerCase();
+  const q = normalizeSearch(useDeferredValue(searchQuery).trim());
   const billTerm = q.replace(/^#\s*/, "");
   const visibleRows = useMemo(() => {
     return rows.filter((row) => {
@@ -121,7 +119,7 @@ export default function TransactionsTable({
 
   useEffect(() => { setDisplayLimit(60); }, [searchQuery, typeFilter, rows]);
   const displayedRows = useMemo(() => visibleRows.slice(0, displayLimit), [visibleRows, displayLimit]);
-  const receiptData: ReceiptData | null = printTarget ? {
+  const receiptData: ReceiptData | null = printTarget ? printTarget.savedReceipt ?? {
     id: printTarget.id, billNumber: printTarget.billNumber,
     isPanBill: printTarget.isPanBill, taxableAmount: printTarget.taxableAmount,
     vatAmount: printTarget.vatAmount, operatorName: printTarget.operatorName,
@@ -162,22 +160,22 @@ export default function TransactionsTable({
   }, [printTarget, printIndex, hasPrev, hasNext, visibleRows]);
 
   function receiptButton(row: ReportRowData, mobile = false) {
-    const reference = row.billNumber ? `#${row.billNumber}` : formatTime(row.time);
+    const reference = `#${receiptLabel(row.billNumber, row.id)}`;
     return <button type="button"
       aria-label={t(`View receipt ${reference}`, `${reference} को रसिद हेर्नुहोस्`)}
       onClick={(event) => { event.stopPropagation(); setPrintTarget(row); }}
       className={`rounded-md font-semibold text-brand-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring  ${mobile ? "min-h-10 text-xs" : "py-1 text-xs coarse:min-h-11"}`}>
-      {mobile ? t("View receipt", "रसिद हेर्नुहोस्") : row.billNumber ?? t("View receipt", "रसिद हेर्नुहोस्")}
+      {mobile ? t("View receipt", "रसिद हेर्नुहोस्") : reference}
     </button>;
   }
 
   async function handleVoid() {
     if (!voidTarget) return;
     setBusy(true);
-    const response = await books.run(() => voidTransaction(voidTarget.id), {
+    const response = await books.run(() => voidTransaction(voidTarget.id, reason), {
       what: "Voiding this bill",
       onDone: () => {
-        toast.success(t("Bill removed — stock and khata were rolled back.", "बिल हटाइयो — स्टक र उधारो फर्काइयो।"));
+        toast.success(t("Cancellation recorded. Stock and khata updated.", "रद्द गरिएको विवरण सुरक्षित भयो। स्टक र खाता मिलाइयो।"));
         setVoidTarget(null);
         router.refresh();
       },
@@ -280,10 +278,8 @@ export default function TransactionsTable({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-semibold text-muted-foreground">{formatTime(row.time)}</span>
-                    {row.billNumber && (
-                      <span className="font-mono text-xs font-bold text-foreground">#{row.billNumber}</span>
-                    )}
+                    <span className="text-xs font-semibold text-muted-foreground">{nepalTime(row.time)}</span>
+                    <span className="font-mono text-xs font-bold text-foreground">#{receiptLabel(row.billNumber, row.id)}</span>
                     <Badge variant={moneyBadgeVariant(row.typeLabel)} className="text-xs">
                       {row.typeLabel}
                     </Badge>
@@ -296,22 +292,17 @@ export default function TransactionsTable({
                             variant="ghost"
                             size="icon-sm"
                             className="coarse:min-h-10 coarse:min-w-10"
-                            aria-label={`Actions for bill at ${row.time}`}
+                            aria-label={t(`Actions for bill #${receiptLabel(row.billNumber, row.id)}`, `बिल #${receiptLabel(row.billNumber, row.id)} का विकल्प`)}
                           >
                             <MoreHorizontal />
                           </Button>
                         }
                       />
                       <DropdownMenuContent align="end">
-                        {isSaleType(row.typeLabel) && (
-                          <DropdownMenuItem onClick={() => setEditTarget(row)}>
-                            <Pencil /> Edit bill (fix lines)
-                          </DropdownMenuItem>
-                        )}
                         <DropdownMenuItem onClick={() => setPrintTarget(row)}>
                           <Printer /> Print receipt again
                         </DropdownMenuItem>
-                        <DropdownMenuItem variant="destructive" onClick={() => setVoidTarget(row)}>
+                        <DropdownMenuItem disabled={row.isPanBill} variant="destructive" onClick={() => setVoidTarget(row)}>
                           <Undo2 /> {t("Void bill (fix mistake)", "बिल रद्द (गलत सच्याउन)")}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -323,9 +314,9 @@ export default function TransactionsTable({
                   <p className="font-bold text-foreground text-sm">
                     {row.customerName ?? <span className="text-muted-foreground font-normal">{t("Cash walk-in", "नगद ग्राहक")}</span>}
                   </p>
-                  {row.items.length > 0 && (
+                  {row.itemSummary && (
                     <p className="text-muted-foreground truncate mt-0.5">
-                      {row.items.map((item) => `${formatQuantity(item.quantity)} ${item.name}`).join(", ")}
+                      {row.itemSummary}
                     </p>
                   )}
                 </div>
@@ -380,7 +371,7 @@ export default function TransactionsTable({
                     className="border-b border-border/40 last:border-0 hover:bg-brand-soft cursor-pointer transition-colors"
                     title={t("View receipt", "रसिद हेर्नुहोस्")}
                   >
-                    <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">{formatTime(row.time)}</td>
+                    <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">{nepalTime(row.time)}</td>
                     <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap text-muted-foreground">
                       {receiptButton(row)}
                     </td>
@@ -395,7 +386,7 @@ export default function TransactionsTable({
                     <td className="max-w-[240px] truncate px-4 py-2.5 text-muted-foreground">
                       {row.typeLabel === "PAYMENT"
                         ? `Credit payment${row.customerName ? ` from ${row.customerName}` : ""}`
-                        : row.items.map((item) => `${formatQuantity(item.quantity)} ${item.name}`).join(", ") || "—"}
+                        : row.itemSummary || "—"}
                     </td>
                     <td className="px-4 py-2.5 text-right whitespace-nowrap">
                       <Amount value={row.totalAmount} size="md" color="default" weight="bold" />
@@ -430,22 +421,17 @@ export default function TransactionsTable({
                               variant="ghost"
                               size="icon-sm"
                               className="coarse:min-h-10 coarse:min-w-10"
-                              aria-label={`Actions for bill at ${row.time}`}
+                              aria-label={t(`Actions for bill #${receiptLabel(row.billNumber, row.id)}`, `बिल #${receiptLabel(row.billNumber, row.id)} का विकल्प`)}
                             >
                               <MoreHorizontal />
                             </Button>
                           }
                         />
                         <DropdownMenuContent align="end">
-                          {isSaleType(row.typeLabel) && (
-                            <DropdownMenuItem onClick={() => setEditTarget(row)}>
-                              <Pencil /> Edit bill (fix lines)
-                            </DropdownMenuItem>
-                          )}
                           <DropdownMenuItem onClick={() => setPrintTarget(row)}>
                             <Printer /> Print receipt again
                           </DropdownMenuItem>
-                          <DropdownMenuItem variant="destructive" onClick={() => setVoidTarget(row)}>
+                          <DropdownMenuItem disabled={row.isPanBill} variant="destructive" onClick={() => setVoidTarget(row)}>
                             <Undo2 /> {t("Void bill (fix mistake)", "बिल रद्द (गलत सच्याउन)")}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -464,18 +450,7 @@ export default function TransactionsTable({
         <Button variant="outline" onClick={() => setDisplayLimit((limit) => limit + 60)}>{t(`Show more transactions (${visibleRows.length - displayedRows.length} remaining)`, `थप कारोबार देखाउनुहोस् (${visibleRows.length - displayedRows.length} बाँकी)`)}</Button>
       </div>}
 
-      {editTarget && <EditBillDialog
-        open={!!editTarget}
-        bill={editTarget}
-        products={products}
-        customers={customers}
-        onOpenChange={(next) => !next && setEditTarget(null)}
-        onSaved={() => {
-          setEditTarget(null);
-          router.refresh();
-        }}
-        run={books.run}
-      />}
+
 
       {/* Void confirmation */}
       <Dialog open={!!voidTarget} onOpenChange={(next) => !next && setVoidTarget(null)}>
@@ -485,9 +460,9 @@ export default function TransactionsTable({
             <DialogDescription>
               {voidTarget && isMoneyMovement(voidTarget.typeLabel)
                 ? isMoneyOut(voidTarget.typeLabel)
-                  ? t("The refunded amount goes back onto the customer's advance and the record is removed.", "फिर्ता गरिएको रकम ग्राहकको अग्रिममा फर्किन्छ र अभिलेख हटाइन्छ।")
-                  : t("The payment amount goes back onto the customer's khata and the record is removed.", "भुक्तानीको रकम ग्राहकको खातामा फर्किन्छ र अभिलेख हटाइन्छ।")
-                : t("Review the changes before voiding the bill. The correction is recorded in change history.", "सबै फर्किन्छ: सामान सेल्फमा जान्छ, उधारो खाताबाट घट्छ, र अभिलेख हटाइन्छ। गलत बिलका लागि प्रयोग गर्नुहोस्।")}
+                  ? t("The refunded amount goes back onto the customer's advance and the cancellation stays on record.", "फिर्ता गरिएको रकम ग्राहकको अग्रिममा फर्किन्छ र रद्दको अभिलेख सुरक्षित रहन्छ।")
+                  : t("The payment amount goes back onto the customer's khata and the cancellation stays on record.", "भुक्तानीको रकम ग्राहकको खातामा फर्किन्छ र रद्दको अभिलेख सुरक्षित रहन्छ।")
+                : t("Review the changes before voiding the bill. The correction is recorded in change history.", "सबै फर्किन्छ: सामान सेल्फमा जान्छ, उधारो खाताबाट घट्छ, र रद्दको अभिलेख सुरक्षित रहन्छ। गलत बिलका लागि प्रयोग गर्नुहोस्।")}
             </DialogDescription>
           </DialogHeader>
           {voidTarget && isSaleType(voidTarget.typeLabel) ? (
@@ -497,11 +472,14 @@ export default function TransactionsTable({
               {voidTarget.customerName} · {formatNPR(voidTarget.totalAmount)}
             </p>
           )}
+          <label className="grid gap-1 text-sm">{t("Reason for cancellation", "रद्द गर्नुको कारण")}
+            <input className="rounded-control border border-border p-2" value={reason} maxLength={300} onChange={event => setReason(event.target.value)} />
+          </label>
           <DialogFooter>
             <Button variant="outline" onClick={() => setVoidTarget(null)}>
               {t("Keep it", "राख्नुहोस्")}
             </Button>
-            <Button variant="destructive" onClick={handleVoid} disabled={busy}>
+            <Button variant="destructive" onClick={handleVoid} disabled={busy || !reason.trim()}>
               {busy ? <Loader2 className="animate-spin" /> : <AlertTriangle />} {t("Void bill", "बिल रद्द")}
             </Button>
           </DialogFooter>
@@ -545,7 +523,7 @@ export default function TransactionsTable({
               )}
             </div>
             <DialogDescription>
-              {t("Print this saved bill or edit lines.", "सुरक्षित बिलको रसिद छाप्नुहोस् वा सम्पादन गर्नुहोस्.")}
+              {t("Print a registered copy of the saved bill.", "सुरक्षित बिलको अभिलेखित प्रति छाप्नुहोस्।")}
             </DialogDescription>
           </DialogHeader>
           {printTarget && receiptData && (
@@ -557,29 +535,13 @@ export default function TransactionsTable({
                   <Receipt paymentQrDataUrl={paymentQrDataUrl} data={receiptData} />
                 </div>
               </div>
-              <ReceiptPrintPortal widthMm={receiptWidthMm}>
-                <Receipt paymentQrDataUrl={paymentQrDataUrl} data={receiptData} />
-              </ReceiptPrintPortal>
+
               <DialogFooter className="flex-wrap gap-2 sm:justify-between">
                 <div className="flex items-center gap-1.5">
-                  {isSaleType(printTarget.typeLabel) && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        const target = printTarget;
-                        setPrintTarget(null);
-                        setEditTarget(target);
-                      }}
-                      className="gap-1 text-xs cursor-pointer"
-                    >
-                      <Pencil size={13} />
-                      <span>{t("Edit", "सम्पादन")}</span>
-                    </Button>
-                  )}
                   <Button
                     size="sm"
                     variant="ghost"
+                    disabled={printTarget.isPanBill}
                     onClick={() => {
                       const target = printTarget;
                       setPrintTarget(null);
@@ -596,10 +558,7 @@ export default function TransactionsTable({
                   <Button variant="outline" size="sm" onClick={() => setPrintTarget(null)} className="cursor-pointer">
                     {t("Close", "बन्द")}
                   </Button>
-                  <Button size="sm" onClick={() => window.print()} className="cursor-pointer">
-                    <Printer size={14} />
-                    <span>{t("Print", "छाप्नुहोस्")}</span>
-                  </Button>
+                  <ReceiptPrintButton id={printTarget.id} widthMm={receiptWidthMm} paymentQrDataUrl={paymentQrDataUrl} />
                 </div>
               </DialogFooter>
             </>

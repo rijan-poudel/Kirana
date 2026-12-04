@@ -18,7 +18,7 @@ export default async function CounterPage() {
       by: ["productId"],
       where: {
         transaction: {
-          type: { in: ["RETAIL", "WHOLESALE"] },
+          cancelledAt: null, type: { in: ["RETAIL", "WHOLESALE"] },
           createdAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
         },
       },

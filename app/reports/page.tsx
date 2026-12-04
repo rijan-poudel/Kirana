@@ -27,14 +27,16 @@ import { saleCashAmount } from "@/lib/sale-cash";
 import { parseCalendarDate } from "@/lib/calendar-date";
 import { formatNPR, formatPercentage, formatQuantity, round2 } from "@/lib/format";
 import { Amount } from "@/components/ui/amount";
-import { cn, describeRange, startOfDay, startOfToday, toDateKey } from "@/lib/utils";
+import { nepalDateKey, nepalDateRange } from "@/lib/nepal-billing-date";
+import { cn, describeRange } from "@/lib/utils";
 import DateNav, { type ReportsView } from "./date-nav";
 import DaySummaryPrint, { type DaySummaryData } from "./day-summary-print";
 import PinLockScreen from "./pin-lock-screen";
 import RangeSummaryPrint, { type RangeSummaryData } from "./range-summary-print";
 import { CategoryPieChart, ReportsTabs, SalesTrendChart } from "./reports-tabs";
 import TransactionsTable from "./transactions-table";
-import type { ProductSalesRow, RangeDayRow, ReportRowData, ProductCardData, CustomerOption, SplitPaymentMethod } from "@/lib/types";
+import { describeReportSale } from "@/lib/report-sale";
+import type { ProductSalesRow, RangeDayRow, ReportRowData, SplitPaymentMethod } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -68,11 +70,12 @@ export default async function ReportsPage({
     }
   }
 
+  const today = nepalDateKey(new Date());
   const from = validDate(params.from);
   const to = validDate(params.to);
   const view: ReportsView = from && to
     ? { mode: "range", fromKey: from <= to ? from : to, toKey: from <= to ? to : from }
-    : { mode: "day", dateKey: validDate(params.date) ?? toDateKey(startOfToday()) };
+    : { mode: "day", dateKey: validDate(params.date) ?? today };
 
   // The PIN gate comes before any numbers are fetched or rendered — a locked
   // visitor gets the wall, not the day's cash.
@@ -81,13 +84,13 @@ export default async function ReportsPage({
     return <PinLockScreen />;
   }
 
-  const rangeStart = view.mode === "range" ? startOfDay(view.fromKey) : startOfDay(view.dateKey);
-  const rangeEndExclusive = new Date(rangeStart);
-  if (view.mode === "range") {
-    rangeEndExclusive.setTime(startOfDay(view.toKey).getTime() + DAY_MS);
-  } else {
-    rangeEndExclusive.setTime(rangeStart.getTime() + DAY_MS);
-  }
+  const fromKey = view.mode === "range" ? view.fromKey : view.dateKey;
+  const toKey = view.mode === "range" ? view.toKey : view.dateKey;
+  const period = nepalDateRange(fromKey, toKey);
+  const todayRange = nepalDateRange(today, today);
+  if (!period || !todayRange) throw new Error("Unsupported Nepal reporting date.");
+  const { gte: rangeStart, lt: rangeEndExclusive } = period;
+  const weekStart = todayRange.gte.getTime() - 6 * DAY_MS;
 
   // Start the daily backup without blocking the report.
   void autoBackupIfNeeded();
@@ -98,17 +101,16 @@ export default async function ReportsPage({
     payouts,
     outstanding,
     products,
-    allCustomers,
     purchases,
     supplierPayments,
     paymentQrDataUrl,
     receiptWidthMm,
     receiptLogoUrl,
-    returnsList,
+    cashReturns,
     lastSevenDaysTxns,
   ] = await Promise.all([
     prisma.transaction.findMany({
-      where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, type: { in: ["RETAIL", "WHOLESALE"] } },
+      where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, cancelledAt: null, type: { in: ["RETAIL", "WHOLESALE"] } },
       orderBy: { createdAt: "desc" },
       include: {
         customer: { select: { name: true } },
@@ -117,14 +119,14 @@ export default async function ReportsPage({
       },
     }),
     prisma.transaction.findMany({
-      where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, type: MONEY_IN_TYPE },
+      where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, cancelledAt: null, type: MONEY_IN_TYPE },
       orderBy: { createdAt: "desc" },
       include: { customer: { select: { name: true } } },
     }),
     // Cash handed back out to customers who were sitting on an advance. Kept
     // apart from payments so a refund can never inflate the day's cash-in.
     prisma.transaction.findMany({
-      where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, type: MONEY_OUT_TYPE },
+      where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive }, cancelledAt: null, type: MONEY_OUT_TYPE },
       orderBy: { createdAt: "desc" },
       include: { customer: { select: { name: true } } },
     }),
@@ -148,7 +150,6 @@ export default async function ReportsPage({
       },
       orderBy: { stockQuantity: "asc" },
     }),
-    prisma.customer.findMany({ orderBy: [{ currentBalance: "desc" }, { name: "asc" }] }),
     // Vendor bills recorded in this window — the "how much did we buy" side.
     prisma.purchaseBill.aggregate({
       _sum: { totalAmount: true, vatAmount: true },
@@ -162,16 +163,16 @@ export default async function ReportsPage({
     getPaymentQrDataUrl(),
     getReceiptWidthMm(),
     getReceiptLogoUrl(),
-    prisma.returnRecord.findMany({
-      where: { createdAt: { gte: rangeStart, lt: rangeEndExclusive } },
-      include: { items: true },
-    }).catch(() => []),
+    prisma.returnRecord.aggregate({
+      where: { createdAt: period, refundMethod: "CASH" },
+      _sum: { totalRefund: true },
+    }),
     // Last-7-days sales for the analytics charts — independent of the selected
     // day/range so the trend is always the week just gone. Day-aligned.
     prisma.transaction.findMany({
       where: {
-        createdAt: { gte: new Date(startOfToday().getTime() - 6 * DAY_MS) },
-        type: { in: ["RETAIL", "WHOLESALE"] },
+        createdAt: { gte: new Date(weekStart), lt: todayRange.lt },
+        cancelledAt: null, type: { in: ["RETAIL", "WHOLESALE"] },
         paymentStatus: { not: "VOID" },
       },
       select: {
@@ -189,32 +190,6 @@ export default async function ReportsPage({
       },
     }).catch(() => []),
   ]);
-
-  const productData: ProductCardData[] = products.map((p) => ({
-    id: p.id,
-    name: p.name,
-    category: p.category,
-    barcode: p.barcode,
-    retailPrice: p.retailPrice,
-    wholesalePrice: p.wholesalePrice,
-    costPrice: p.costPrice,
-    sellAs: p.sellAs as ProductCardData["sellAs"],
-    stockQuantity: p.stockQuantity,
-    baseUnit: p.baseUnit,
-    lowStockAt: p.lowStockAt,
-    manufacturingDate: p.manufacturingDate?.toISOString() ?? null,
-    expiryDate: p.expiryDate?.toISOString() ?? null,
-    units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor, wholesaleOnly: u.wholesaleOnly, wholesalePrice: u.wholesalePrice, usage: u.usage, retailPrice: u.retailPrice })),
-  }));
-
-  const customerData: CustomerOption[] = allCustomers.map((c) => ({
-    id: c.id,
-    name: c.name,
-    phone: c.phone,
-    address: c.address,
-    currentBalance: c.currentBalance,
-    isFavorite: c.isFavorite,
-  }));
 
   // Method breakdown (Cash, Fonepay, eSewa, Khalti, Card, Bank, Udharo)
   const methodTotals = {
@@ -249,9 +224,7 @@ export default async function ReportsPage({
   }
 
   // Cash refunds given back to customers from returns
-  const cashRefundsFromReturns = round2(
-    returnsList.filter((r) => r.refundMethod === "CASH").reduce((sum, r) => sum + r.totalRefund, 0)
-  );
+  const cashRefundsFromReturns = round2(cashReturns._sum.totalRefund ?? 0);
 
   const cashFromSales = methodTotals.CASH;
   const udharoAdded = methodTotals.UDHARO;
@@ -279,6 +252,7 @@ export default async function ReportsPage({
   const rows: ReportRowData[] = [];
   for (const t of sales) {
     rows.push({
+      ...describeReportSale(t),
       id: t.id,
       billNumber: t.billNumber,
       isPanBill: t.isPanBill,
@@ -287,13 +261,12 @@ export default async function ReportsPage({
       operatorName: t.operatorName,
       time: t.createdAt.toISOString(),
       typeLabel: t.type,
-      customerName: t.customer?.name ?? null,
       customerId: t.customerId,
       items: t.items.map((i) => ({
         productId: i.productId,
         name: i.product.name,
         quantity: i.quantity,
-        unitName: i.unitName,
+        unitName: i.product.baseUnit,
         baseUnit: i.product.baseUnit,
         unitPrice: i.unitPrice,
         subtotal: i.subtotal,
@@ -321,6 +294,7 @@ export default async function ReportsPage({
       time: p.createdAt.toISOString(),
       typeLabel: p.type,
       customerName: p.customer?.name ?? null,
+      itemSummary: "",
       customerId: p.customerId,
       items: [],
       totalAmount: p.totalAmount,
@@ -344,7 +318,7 @@ export default async function ReportsPage({
   if (isRange) {
     const byDay = new Map<string, { bills: number; sales: number; disc: number; cash: number; udharo: number }>();
     for (const t of sales) {
-      const dayKey = toDateKey(t.createdAt);
+      const dayKey = nepalDateKey(t.createdAt);
       const acc = byDay.get(dayKey) ?? { bills: 0, sales: 0, disc: 0, cash: 0, udharo: 0 };
       acc.bills += 1;
       acc.sales += t.totalAmount;
@@ -355,15 +329,15 @@ export default async function ReportsPage({
     }
     const paymentByDay = new Map<string, number>();
     for (const p of payments) {
-      const dayKey = toDateKey(p.createdAt);
+      const dayKey = nepalDateKey(p.createdAt);
       paymentByDay.set(dayKey, (paymentByDay.get(dayKey) ?? 0) + p.totalAmount);
     }
     for (const p of payouts) {
-      const dayKey = toDateKey(p.createdAt);
+      const dayKey = nepalDateKey(p.createdAt);
       paymentByDay.set(dayKey, (paymentByDay.get(dayKey) ?? 0) - p.totalAmount);
     }
-    for (let time = rangeStart.getTime(); time < rangeEndExclusive.getTime(); time += DAY_MS) {
-      const dayKey = toDateKey(new Date(time));
+    const activeDates = new Set([...byDay.keys(), ...paymentByDay.keys()]);
+    for (const dayKey of [...activeDates].sort()) {
       const acc = byDay.get(dayKey);
       const credit = paymentByDay.get(dayKey) ?? 0;
       if (!acc && credit === 0) continue; // skip silent days in the breakdown
@@ -436,13 +410,12 @@ export default async function ReportsPage({
     profitToday: sales.length > 0 ? profit : null,
     purchasesTotal: purchasesCount > 0 ? purchasesTotal : null,
     outstandingTotal,
-    days: shownDays,
-    daysOmitted,
+    days: dayRows,
   };
 
   const daySummary: DaySummaryData = {
     dateKey: view.mode === "day" ? view.dateKey : view.fromKey,
-    weekday: WEEKDAYS[rangeStart.getDay()],
+    weekday: WEEKDAYS[new Date(fromKey).getUTCDay()],
     bills: sales.length,
     salesTotal,
     discountsGiven,
@@ -549,20 +522,21 @@ export default async function ReportsPage({
   ];
 
   // ── Last 7 Days analytics (the charts the owner checks after close) ──
-  const weekStart = startOfToday().getTime() - 6 * DAY_MS;
   const trend: { date: string; dayLabel: string; sales: number; profit: number | null; bills: number }[] = [];
   for (let i = 0; i < 7; i++) {
     const dayStart = new Date(weekStart + i * DAY_MS);
+    const dayKey = nepalDateKey(dayStart);
+    const weekday = new Date(dayKey).getUTCDay();
     const dayEnd = new Date(dayStart.getTime() + DAY_MS);
     const dayTxns = lastSevenDaysTxns.filter((tx) => tx.createdAt >= dayStart && tx.createdAt < dayEnd);
     const daySales = dayTxns.reduce((acc, tx) => acc + tx.totalAmount, 0);
     const dayCosts = dayTxns.map(saleCost);
     const dayCogs = dayCosts.reduce<number>((sum, cost) => sum + (cost ?? 0), 0);
     trend.push({
-      date: `${dayStart.getFullYear()}-${String(dayStart.getMonth() + 1).padStart(2, "0")}-${String(dayStart.getDate()).padStart(2, "0")}`,
+      date: dayKey,
       dayLabel: lang === "ne"
-        ? WEEKDAYS_SHORT_NE[dayStart.getDay()]
-        : WEEKDAYS[dayStart.getDay()].slice(0, 3),
+        ? WEEKDAYS_SHORT_NE[weekday]
+        : WEEKDAYS[weekday].slice(0, 3),
       sales: Math.round(daySales),
       profit: dayCosts.some((cost) => cost === null) ? null : Math.round(daySales - dayCogs),
       bills: dayTxns.length,
@@ -583,10 +557,10 @@ export default async function ReportsPage({
         revenue: 0,
       };
       curr.quantity = Math.round((curr.quantity + item.quantity) * 100) / 100;
-      curr.revenue = Math.round(curr.revenue + item.subtotal);
+      curr.revenue = round2(curr.revenue + item.subtotal);
       weekProductAgg.set(prod.id, curr);
       const cat = prod.category || "General";
-      weekCategoryAgg.set(cat, Math.round((weekCategoryAgg.get(cat) ?? 0) + item.subtotal));
+      weekCategoryAgg.set(cat, round2((weekCategoryAgg.get(cat) ?? 0) + item.subtotal));
     }
   }
   const weekTopProducts = Array.from(weekProductAgg.values()).sort((a, b) => b.revenue - a.revenue).slice(0, 5);
@@ -678,7 +652,7 @@ export default async function ReportsPage({
             <div>
               <p className="text-sm font-semibold text-foreground">
                 {t("Purchases recorded in this range:", "यो अवधिका खरिद:")} {formatNPR(purchasesTotal)}
-                {purchasesVat > 0 ? <span className="font-normal text-muted-foreground"> ({t("input VAT", "भ्याट")} {formatNPR(purchasesVat)})</span> : null}
+                {purchasesVat > 0 ? <span className="font-normal text-muted-foreground"> ({t("VAT charged by suppliers", "आपूर्तिकर्ताले लिएको भ्याट")} {formatNPR(purchasesVat)})</span> : null}
               </p>
               <p className="text-xs text-muted-foreground">
                 {purchasesCount > 0
@@ -807,11 +781,12 @@ export default async function ReportsPage({
           <h2 className="text-lg font-bold text-foreground">{isRange ? t("Transactions in the range", "अवधिका कारोबार") : t("Transactions of the day", "आजका कारोबार")}</h2>
           <p className="text-xs text-muted-foreground">
             {rows.length} {t("records", "अभिलेख")} • {t("sales worth", "बिक्री")} {formatNPR(salesTotal)}
-            {discountsGiven > 0 ? ` • ${formatNPR(discountsGiven)} ${t("bhaansi given", "छूट दिइयो")}` : ""} • {t("use the ⋯ menu to edit a bill's lines, print a receipt again, or void a wrong bill.", "⋯ मेनुबाट बिल सच्याउन, रसिद फेरि छाप्न वा गलत बिल रद्द गर्न मिल्छ।")}
+            {discountsGiven > 0 ? ` • ${formatNPR(discountsGiven)} ${t("bhaansi given", "छूट दिइयो")}` : ""} • {t("Use the ⋯ menu to reprint or cancel a bill with a reason.", "⋯ मेनुबाट प्रतिलिपि छाप्न वा कारणसहित बिल रद्द गर्न सकिन्छ।")}
             {isRange && rows.length > visibleRows.length ? ` ${t("Showing the newest", "नयाँ")} ${RANGE_ROW_CAP} — CSV ${t("has all", "मा सबै")} ${rows.length}.` : ""}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" nativeButton={false} render={<a href={`/reports/register?from=${exportFrom}&to=${exportTo}`} />}>{t("PAN sales register", "प्यान बिक्री अभिलेख")}</Button>
           <Button variant="outline" nativeButton={false} render={<a href={csvHref} download />}>
             <Download /> {t("Transactions CSV", "कारोबार CSV")}
           </Button>
@@ -824,8 +799,6 @@ export default async function ReportsPage({
       </div>
       <TransactionsTable
         rows={visibleRows}
-        products={productData}
-        customers={customerData}
         paymentQrDataUrl={paymentQrDataUrl}
         receiptWidthMm={receiptWidthMm}
         receiptLogoUrl={receiptLogoUrl}
@@ -868,7 +841,7 @@ export default async function ReportsPage({
                         prefetch={false}
                         className="font-semibold text-foreground underline-offset-4 hover:underline"
                       >
-                        {formatQuantity(Number(day.dateKey.slice(8, 10)))} {WEEKDAYS[new Date(day.dateKey + "T00:00:00").getDay()].slice(0, 3)}
+                        {formatQuantity(Number(day.dateKey.slice(8, 10)))} {WEEKDAYS[new Date(day.dateKey).getUTCDay()].slice(0, 3)}
                       </Link>
                     </td>
                     <td className="px-4 py-2.5 text-right">{day.bills}</td>
@@ -986,7 +959,7 @@ export default async function ReportsPage({
             : t("Day-by-day record of entered sales, purchases and payments — match the cash numbers against the drawer.", "दर्ता गरिएका बिक्री, खरिद र भुक्तानीको दैनिक अभिलेख — नगद रकम दराजसँग मिलाउनुहोस्।")
         }
         icon={<BarChart3 size={22} />}
-        actions={<DateNav view={view} />}
+        actions={<DateNav view={view} todayKey={today} />}
       />
       <div id="backup" className="mb-3 flex flex-wrap justify-end gap-4">
         <Link href="/closing" className="text-sm font-semibold text-brand-ink underline-offset-4 hover:underline">

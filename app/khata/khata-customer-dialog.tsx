@@ -45,6 +45,7 @@ function EntryForm({
   const customer = target.mode === "edit" ? target.customer : null;
   const initial = {
     name: customer?.name ?? "", phone: customer?.phone ?? "", address: customer?.address ?? "",
+    pan: customer?.pan ?? "",
     creditLimitStr: customer?.creditLimit == null ? "" : String(customer.creditLimit),
   };
   const draft = useEntryDraft(`khata-customer:${customer?.id ?? "new"}`, initial);
@@ -83,6 +84,7 @@ function EntryForm({
         name: name.trim(),
         phone: phone.trim(),
         address: address.trim(),
+        pan: draft.value.pan,
         creditLimit: limit.value,
       };
       const result = await run(
@@ -145,6 +147,9 @@ function EntryForm({
             <FormField htmlFor={`${fieldId}-address`} label={t("Address (optional)", "ठेगाना (वैकल्पिक)")}>
               <Input id={`${fieldId}-address`} autoComplete="street-address" value={address}
                 onChange={(event) => draft.set("address", event.target.value)} placeholder={t("e.g. Gaindakot Ward No. 1, Milan Chowk", "जस्तै गैँडाकोट वडा नं. १, मिलन चोक")} />
+            </FormField>
+            <FormField htmlFor={`${fieldId}-pan`} label={t("Buyer PAN (optional)", "खरिदकर्ताको प्यान (ऐच्छिक)")}>
+              <Input id={`${fieldId}-pan`} maxLength={9} inputMode="numeric" value={draft.value.pan ?? ""} onChange={event => draft.set("pan", event.target.value)} />
             </FormField>
             <FormField className="sm:col-span-2" htmlFor={`${fieldId}-limit`} label={t("Credit limit (Rs.)", "उधारो सीमा (रु.)")} error={errors.limit}
               hint={t("Optional. Set the maximum credit for this customer, or leave blank for no limit.", "वैकल्पिक। यो ग्राहकको अधिकतम उधारो सीमा राख्नुहोस् वा सीमा नराख्न खाली छोड्नुहोस्।")}>

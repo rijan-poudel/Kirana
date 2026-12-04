@@ -15,6 +15,7 @@ export default async function KhataPage() {
     id: c.id,
     name: c.name,
     phone: c.phone,
+    pan: c.pan,
     address: c.address,
     currentBalance: c.currentBalance,
     creditLimit: c.creditLimit,

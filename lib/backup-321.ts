@@ -10,6 +10,7 @@ import {
   getBillPhotosDir,
   getProductUploadsDir,
 } from "./paths";
+import { APP_VERSION } from "./constants";
 import { packTarGz, unpackTarGz } from "./tar-archive";
 import { verifyDatabaseIntegrity } from "./migrate";
 
@@ -42,7 +43,7 @@ export interface Backup321Result {
 
 export interface Restore321Result {
   ok: boolean;
-  quarantinePath?: string;
+  recoveredDirectory?: string;
   restoredManifest?: BackupManifest;
   error?: string;
 }
@@ -149,7 +150,7 @@ export async function create321BackupArchive(
   const manifest: BackupManifest = {
     version: "1.0",
     timestamp: now.toISOString(),
-    appVersion: "1.0.0",
+    appVersion: APP_VERSION,
     database: {
       fileName: "shop.db",
       sizeBytes: dbBuffer.length,
@@ -197,104 +198,58 @@ export async function create321BackupArchive(
   };
 }
 
-/**
- * Restores a full 3-2-1 backup archive.
- * Quarantines current live state before overwriting so no data is permanently lost.
- */
-export async function restore321BackupArchive(
-  archivePath: string
-): Promise<Restore321Result> {
-  if (!fs.existsSync(archivePath)) {
-    return { ok: false, error: `Backup archive file not found: ${archivePath}` };
-  }
-
-  const dataDir = getDataDir();
-  const tempExtractDir = path.join(dataDir, `restore-staging-${Date.now()}`);
-
+/** Materialize a verified copy beside the active installation for reconciliation. */
+export async function restore321BackupArchive(archivePath: string): Promise<Restore321Result> {
+  let staging: string | undefined;
+  let destination: string | undefined;
   try {
-    // 1. Unpack into staging directory
-    unpackTarGz(archivePath, tempExtractDir);
-
-    const manifestPath = path.join(tempExtractDir, "backup-manifest.json");
-    if (!fs.existsSync(manifestPath)) {
-      throw new Error("Invalid backup archive: missing backup-manifest.json");
+    const parent = path.join(getDataDir(), "recovery");
+    fs.mkdirSync(parent, { recursive: true });
+    staging = fs.mkdtempSync(path.join(parent, ".staging-"));
+    const entries = unpackTarGz(archivePath, staging).map(name => name.split(path.sep).join("/"));
+    const photos = entries.filter(name => /^data\/bill-photos\/[^/]+$/.test(name));
+    const uploads = entries.filter(name => /^uploads\/products\/[^/]+$/.test(name));
+    if (!entries.includes("backup-manifest.json") || !entries.includes("db/shop.db") ||
+        new Set(entries).size !== entries.length || entries.length !== photos.length + uploads.length + 2) {
+      throw new Error("Invalid recovery archive contents.");
     }
 
-    const manifest: BackupManifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
-
-    const stagedDbPath = path.join(tempExtractDir, "db", "shop.db");
-    if (!fs.existsSync(stagedDbPath)) {
-      throw new Error("Invalid backup archive: missing db/shop.db");
+    const manifest: BackupManifest = JSON.parse(fs.readFileSync(path.join(staging, "backup-manifest.json"), "utf8"));
+    const stagedDb = path.join(staging, "db", "shop.db");
+    const bytes = fs.readFileSync(stagedDb);
+    if (manifest.database.sizeBytes !== bytes.length || calculateSha256(bytes) !== manifest.database.sha256) {
+      throw new Error("Archived database size or checksum differs from its manifest.");
     }
-
-    // 2. Validate database integrity of the staged DB
-    const validation = verifyDatabaseIntegrity(stagedDbPath);
-    if (!validation.ok) {
-      throw new Error(`Database inside backup failed integrity check: ${validation.message}`);
+    if (photos.length !== manifest.billPhotosCount || uploads.length !== manifest.productUploadsCount) {
+      throw new Error("Archived photo or product image count differs from its manifest.");
     }
-
-    // 3. Checksum verification
-    const stagedDbSha256 = calculateSha256(fs.readFileSync(stagedDbPath));
-    if (stagedDbSha256 !== manifest.database.sha256) {
-      throw new Error(`Database checksum mismatch! Expected ${manifest.database.sha256}, got ${stagedDbSha256}`);
-    }
-
-    // 4. Quarantine current live state
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const quarantinePath = path.join(dataDir, "quarantine", `live-state-${stamp}`);
-    fs.mkdirSync(quarantinePath, { recursive: true });
-
-    const liveDbPath = getDatabasePath();
-    if (fs.existsSync(liveDbPath)) {
-      fs.copyFileSync(liveDbPath, path.join(quarantinePath, "shop.db"));
-      if (fs.existsSync(`${liveDbPath}-wal`)) fs.copyFileSync(`${liveDbPath}-wal`, path.join(quarantinePath, "shop.db-wal"));
-      if (fs.existsSync(`${liveDbPath}-shm`)) fs.copyFileSync(`${liveDbPath}-shm`, path.join(quarantinePath, "shop.db-shm"));
-    }
-
-    // 5. Clean up live sidecars and swap in new database
-    if (fs.existsSync(`${liveDbPath}-wal`)) fs.unlinkSync(`${liveDbPath}-wal`);
-    if (fs.existsSync(`${liveDbPath}-shm`)) fs.unlinkSync(`${liveDbPath}-shm`);
-    fs.copyFileSync(stagedDbPath, liveDbPath);
-
-    // 6. Restore bill photos
-    const stagedPhotosDir = path.join(tempExtractDir, "data", "bill-photos");
-    const livePhotosDir = getBillPhotosDir();
-    if (fs.existsSync(stagedPhotosDir)) {
-      if (!fs.existsSync(livePhotosDir)) fs.mkdirSync(livePhotosDir, { recursive: true });
-      for (const file of fs.readdirSync(stagedPhotosDir)) {
-        fs.copyFileSync(path.join(stagedPhotosDir, file), path.join(livePhotosDir, file));
-      }
-    }
-
-    // 7. Restore product uploads
-    const stagedUploadsDir = path.join(tempExtractDir, "uploads", "products");
-    const liveUploadsDir = getProductUploadsDir();
-    if (fs.existsSync(stagedUploadsDir)) {
-      if (!fs.existsSync(liveUploadsDir)) fs.mkdirSync(liveUploadsDir, { recursive: true });
-      for (const file of fs.readdirSync(stagedUploadsDir)) {
-        fs.copyFileSync(path.join(stagedUploadsDir, file), path.join(liveUploadsDir, file));
-      }
-    }
-
-    return {
-      ok: true,
-      quarantinePath,
-      restoredManifest: manifest,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: (err as Error)?.message || String(err),
-    };
-  } finally {
-    // Clean up temporary extraction directory
+    const integrity = verifyDatabaseIntegrity(stagedDb);
+    if (!integrity.ok) throw new Error(`Database integrity check failed: ${integrity.message}`);
+    const snapshot = new DatabaseSync(stagedDb, { readOnly: true });
     try {
-      if (fs.existsSync(tempExtractDir)) {
-        fs.rmSync(tempExtractDir, { recursive: true, force: true });
+      for (const [table, expected] of [
+        ["Product", manifest.database.productCount], ["Customer", manifest.database.customerCount],
+        ["Transaction", manifest.database.transactionCount], ["StockMove", manifest.database.stockMoveCount],
+      ] as const) {
+        if (snapshot.prepare(`SELECT COUNT(*) AS count FROM "${table}"`).get()?.count !== expected) {
+          throw new Error(`Archived ${table} count differs from its manifest.`);
+        }
       }
-    } catch {
-      // Non-critical cleanup
+    } finally { snapshot.close(); }
+
+    destination = fs.mkdtempSync(path.join(parent, "restored-"));
+    for (const folder of ["data", "uploads"]) {
+      const source = path.join(staging, folder);
+      if (fs.existsSync(source)) fs.renameSync(source, path.join(destination, folder));
     }
+    // Publish the database only after its accompanying files are in place.
+    fs.renameSync(stagedDb, path.join(destination, "shop.db"));
+    return { ok: true, recoveredDirectory: destination, restoredManifest: manifest };
+  } catch (error) {
+    if (destination) fs.rmSync(destination, { recursive: true, force: true });
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    if (staging) fs.rmSync(staging, { recursive: true, force: true });
   }
 }
 

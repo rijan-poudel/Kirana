@@ -19,6 +19,8 @@ const testSuites = [
   { name: "Saved Cart Draft Recovery", file: "scripts/test-cart-draft.ts", alias: false },
   { name: "Offline Service Worker Recovery", file: "scripts/test-service-worker.mjs", alias: false },
   { name: "Wholesale Purchase & Sales Workflow", file: "scripts/test-wholesale-workflow.ts", alias: true },
+  { name: "PAN sales register", file: "scripts/test-sales-register.ts", alias: true },
+  { name: "Named counter operators", file: "scripts/test-billing-operators.ts", alias: true },
   { name: "First-time Shop Setup & Identity", file: "scripts/test-shop-setup.ts", alias: true },
   { name: "Steady Counter Price Display", file: "scripts/test-cart-price-display.ts", alias: true },
   { name: "Complete Supplier Order History", file: "scripts/test-supplier-order-history.ts", alias: true },
