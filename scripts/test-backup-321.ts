@@ -11,12 +11,13 @@ import { getDatabasePath, getBillPhotosDir, getProductUploadsDir } from "../lib/
 const TEST_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "kirana-backup321-tests-"));
 
 process.env.KIRANA_DATA_DIR = TEST_DIR;
-process.env.DATABASE_URL = `file:${path.join(TEST_DIR, "shop.db")}`;
+const dbPath = path.join(TEST_DIR, "custom ledger.db");
+process.env.DATABASE_URL = `file:${dbPath}?connection_limit=1`;
 
 console.log("=== Testing Kirana 3-2-1 Backup & Disaster Recovery Engine ===");
 
 // 1. Create a test SQLite database
-const dbPath = getDatabasePath();
+assert.strictEqual(getDatabasePath(), dbPath, "Full backups must follow the database used by the shop");
 const db = new DatabaseSync(dbPath);
 db.exec(`
   CREATE TABLE "Product" ("id" TEXT PRIMARY KEY, "name" TEXT NOT NULL, "retailPrice" REAL NOT NULL);

@@ -68,7 +68,15 @@ export function getNextCacheDir(): string {
 
 /** Resolved filesystem path to the primary SQLite database */
 export function getDatabasePath(): string {
-  // If an explicit data directory is configured (e.g., tests or Electron host), respect it.
+  // Prisma resolves a relative local URL against the schema directory. A source
+  // install may keep attachments in KIRANA_DATA_DIR and its ledger elsewhere.
+  const url = process.env.DATABASE_URL;
+  if (url?.startsWith("file:")) {
+    const filename = url.slice("file:".length).split("?")[0];
+    if (filename) return path.resolve(process.cwd(), "prisma", filename);
+  }
+
+  // Without a datasource override, Electron and isolated test runs use shop.db.
   if (process.env.KIRANA_DATA_DIR && process.env.KIRANA_DATA_DIR.trim().length > 0) {
     return path.join(getDataDir(), "shop.db");
   }

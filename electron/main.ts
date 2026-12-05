@@ -7,6 +7,7 @@ import { totalmem } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { spawn, ChildProcess } from "node:child_process";
 import { createUpdateSnapshot, runPreFlightMigrations } from "../lib/migrate";
+import { formatSqliteUrl } from "../lib/paths";
 import { create321BackupArchive } from "../lib/backup-321";
 import { checkDesktopUpdate, downloadDesktopUpdate, isNewerVersion, prepareWindowsUpdateFile, updateAssetName, UpdateAccessError, verifyStagedUpdate, type StagedUpdate, type UpdatePlatform } from "./desktop-update";
 import { stageMacApplication, launchMacUpdate } from "./mac-update";
@@ -185,6 +186,8 @@ async function startDesktopApp(): Promise<void> {
   adoptExistingDatabaseIfPresent(dataDir);
 
   const dbPath = path.join(dataDir, "shop.db");
+  // USB backups run in this process; the local server inherits the same ledger.
+  process.env.DATABASE_URL = formatSqliteUrl(dbPath);
   const migrationsDir = resolveMigrationsPath();
 
   // 2. Run pre-flight versioned database migrations with writer blocking & snapshot gate
@@ -232,7 +235,6 @@ async function startDesktopApp(): Promise<void> {
     HOSTNAME: "127.0.0.1",
     KIRANA_DATA_DIR: dataDir,
     KIRANA_LOW_MEMORY: process.platform === "win32" && totalmem() <= 4 * 1024 ** 3 ? "1" : "0",
-    DATABASE_URL: `file:${dbPath}?connection_limit=1`,
     NEXT_CACHE_DIR: path.join(dataDir, "cache"),
     NODE_ENV: "production",
   };
