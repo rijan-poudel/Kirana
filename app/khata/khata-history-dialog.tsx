@@ -75,25 +75,6 @@ export function KhataHistoryDialog({
     return () => { active = false; };
   }, [customer, lang, reload]);
 
-  useEffect(() => {
-    if (!embedded || !customer) return;
-    // Remember the event's original popup before its own Escape handler
-    // unmounts it; inspect defaultPrevented only after child handlers run.
-    const nested = new WeakSet<KeyboardEvent>();
-    const capture = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      const target = event.target instanceof Element ? event.target : null;
-      const dialog = target?.closest('[role="dialog"], [role="alertdialog"]');
-      if ((dialog && dialog !== panelRef.current) || target?.closest('[role="menu"]') || document.querySelector('[aria-modal="true"]')) nested.add(event);
-    };
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !nested.has(event)) onClose();
-    };
-    window.addEventListener("keydown", capture, true);
-    window.addEventListener("keydown", key);
-    return () => { window.removeEventListener("keydown", capture, true); window.removeEventListener("keydown", key); };
-  }, [embedded, customer, onClose]);
-
   useLayoutEffect(() => {
     if (embedded) panelRef.current?.focus({ preventScroll: true });
   }, [embedded, customer?.id]);
@@ -149,7 +130,6 @@ export function KhataHistoryDialog({
               size="sm"
               variant="default"
               onClick={() => {
-                if (!embedded) onClose();
                 onOpenPayment(customer);
               }}
               className="gap-1.5 rounded-full shadow-2xs cursor-pointer"
@@ -164,7 +144,6 @@ export function KhataHistoryDialog({
               size="sm"
               variant="default"
               onClick={() => {
-                if (!embedded) onClose();
                 onOpenPayout(customer);
               }}
               className="gap-1.5 rounded-full cursor-pointer"
@@ -176,7 +155,7 @@ export function KhataHistoryDialog({
           <details className="min-w-0 flex-1 open:basis-full open:flex-none">
             <summary className="w-fit cursor-pointer rounded-full px-3 py-2 text-xs font-semibold text-ink hover:bg-brand-soft">{t("Statement tools", "खाताका उपकरण")}</summary>
             <div className="mt-2 flex flex-wrap gap-2">
-          {customer.currentBalance < -0.01 && onOpenPayment && <Button size="sm" variant="outline" onClick={() => { if (!embedded) onClose(); onOpenPayment(customer); }}>{t("Add advance", "अग्रिम दाखिला")}</Button>}
+          {customer.currentBalance < -0.01 && onOpenPayment && <Button size="sm" variant="outline" onClick={() => { onOpenPayment(customer); }}>{t("Add advance", "अग्रिम दाखिला")}</Button>}
           {customer.currentBalance > 0 && customer.phone && (
             <Button size="sm" variant="outline" onClick={openWhatsApp} className="cursor-pointer">
               <MessageCircle className="h-3.5 w-3.5" />
@@ -275,7 +254,12 @@ export function KhataHistoryDialog({
         </aside>
         </div>
       </>;
-  if (embedded) return <section ref={panelRef} tabIndex={-1} role="dialog" aria-modal="false" aria-label={customer.name} className="khata-statement khata-preview fixed right-4 top-[calc(var(--app-header-bottom)+1rem)] z-40 flex h-[min(44rem,calc(100dvh-var(--app-header-bottom)-2rem))] w-[26rem] max-w-[calc(50vw-2rem)] min-w-0 flex-col overflow-hidden rounded-panel border border-border bg-surface shadow-float outline-none motion-safe:animate-in motion-safe:fade-in-0 duration-150">
+  if (embedded) return <section onKeyDown={(event) => {
+    if (event.key === "Escape" && !event.defaultPrevented && (event.target as Element).closest('[role="dialog"], [role="menu"]') === event.currentTarget) {
+      event.stopPropagation();
+      onClose();
+    }
+  }} ref={panelRef} tabIndex={-1} role="dialog" aria-modal="false" aria-label={customer.name} className="khata-statement khata-preview fixed right-4 top-[calc(var(--app-header-bottom)+1rem)] z-40 flex h-[min(44rem,calc(100dvh-var(--app-header-bottom)-2rem))] w-[26rem] max-w-[calc(50vw-2rem)] min-w-0 flex-col overflow-hidden rounded-panel border border-border bg-surface shadow-float outline-none motion-safe:animate-in motion-safe:fade-in-0 duration-150">
     <Button type="button" variant="ghost" size="icon" aria-label={t("Close statement", "खाता विवरण बन्द गर्नुहोस्")} onClick={onClose} className="absolute right-3 top-3"><X /></Button>
     {content}
   </section>;

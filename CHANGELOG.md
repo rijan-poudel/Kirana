@@ -1,5 +1,9 @@
 # Release notes
 
+## v1.1.8 — Customer statement navigation
+
+- Keep the selected customer statement available after recording a payment or dismissing the payment dialog with Escape.
+
 ## v1.1.7 — Verified desktop upgrades and billing records
 
 - Include the platform-specific database driver in the installer and verify it during packaging.
