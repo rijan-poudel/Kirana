@@ -154,8 +154,7 @@ First-time setup:
 4. Deploy from Vercel. Production builds upgrade the existing billing schema in a write transaction before promotion. Preview builds skip the upgrade. `GET /api/health` answers **204** when the hosted
    database is reachable, 503 when it is not.
 
-Locally, both variables also accept a `file:` URL, which is how the hosted
-mode is tested without a Turso account.
+For a local hosted-mode test, set `TURSO_DATABASE_URL` to a `file:` URL. The local file connection does not require a Turso token.
 
 ## Data and backups
 
@@ -184,6 +183,7 @@ sudo loginctl enable-linger $USER   # optional: start even before anyone logs in
 ```
 
 `bash scripts/install-service.sh --remove` undoes it. Logs: `journalctl --user -u milan-grocery`.
+The installer records the current checkout and Node executable. Run it again if either path changes. The optional backup timer has its own install command below.
 For phone camera access alongside it, run `npm run start:phone` (HTTPS proxy on :3443).
 
 ### Backups even when the PC was off (optional timer)
@@ -193,9 +193,8 @@ If the shop PC might be off at closing time, add the nightly timer as a second
 net (21:30, catches up on the next boot if missed):
 
 ```bash
-cp scripts/milan-grocery-backup.{service,timer} ~/.config/systemd/system/
-systemctl --user daemon-reload
-systemctl --user enable --now milan-grocery-backup.timer
+bash scripts/install-service.sh --backup-timer
+systemctl --user list-timers milan-grocery-backup.timer
 ```
 
 ## Updating the app

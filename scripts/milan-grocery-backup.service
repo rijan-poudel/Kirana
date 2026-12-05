@@ -6,6 +6,7 @@ Description=Milan Grocery daily database snapshot
 
 [Service]
 Type=oneshot
-# If the app does not live at ~/projects/KIrana on this PC, fix both paths.
-WorkingDirectory=%h/projects/KIrana
-ExecStart=/usr/bin/node --import ./scripts/register-alias.mjs scripts/backup-cli.mjs
+WorkingDirectory=@CHECKOUT@
+Environment=NODE_ENV=production
+Environment=TZ=Asia/Kathmandu
+ExecStart=@NODE@ --env-file-if-exists=.env --import ./scripts/register-alias.mjs scripts/backup-cli.mjs

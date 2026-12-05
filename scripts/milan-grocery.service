@@ -3,8 +3,8 @@ Description=Milan Grocery shop app (Next.js production server)
 After=network.target
 
 [Service]
-WorkingDirectory=%h/projects/KIrana
-ExecStart=/usr/bin/env npx next start -p 3000 -H 0.0.0.0
+WorkingDirectory=@CHECKOUT@
+ExecStart=@NODE@ node_modules/next/dist/bin/next start -p 3000 -H 0.0.0.0
 Restart=always
 RestartSec=5
 Environment=NODE_ENV=production
