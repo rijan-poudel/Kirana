@@ -23,6 +23,29 @@ test("a backup check persists across reloads without replacing the books", async
   await expect(check).toBeVisible();
 });
 
+test("checking a saved snapshot marks only the selected row", async ({ page }) => {
+  await page.goto("/settings");
+  const rows = page.getByRole("list", { name: "Saved backups" }).getByRole("listitem");
+  await page.getByRole("button", { name: "Save backup", exact: true }).click();
+  await expect(rows.nth(1)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save backup", exact: true })).toBeEnabled();
+
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/settings", async (route) => {
+    if (route.request().method() === "POST") await gate;
+    await route.continue();
+  });
+  await rows.nth(1).getByRole("button", { name: "Check backup" }).click();
+  try {
+    await expect(rows.nth(1).getByRole("button", { name: "Checking…" })).toBeDisabled();
+    await expect(rows.first().getByRole("button", { name: "Check backup", exact: true })).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(rows.nth(1).getByRole("button", { name: "Check backup" })).toBeEnabled();
+});
+
 test("database and full downloads are valid files and never leave page progress running", async ({ page }) => {
   await page.goto("/settings");
   for (const [name, extension] of [["Download database", ".db"], ["Download full backup", ".kirana"]]) {
@@ -94,7 +117,7 @@ test("repeated full downloads keep the live shop database available", async ({ p
   }
 });
 
-test("a failed save releases the controls and restore can be canceled without changing records", async ({ page }) => {
+test("a failed save releases the backup controls", async ({ page }) => {
   await page.goto("/settings");
   await page.route("**/settings", async (route) => {
     if (route.request().method() === "POST") await route.abort("connectionfailed");

@@ -1,14 +1,14 @@
 # Milan Grocery — Offline Shop Management (Gaindakot)
 
-A 100% offline web app for a family-run Kirana & Wholesale shop in Gaindakot,
+An offline-first app for a family-run Kirana & Wholesale shop in Gaindakot,
 Nepal. It replaces the paper workflow: counter bills, wholesale deliveries, and
 the nightly khata (credit ledger) closing.
 
 The current workflow treats the shop as one wholesale business: record supplier purchase bills and sales of whole packets, boxes and cartons. Small piece sales handled outside the app are not part of these books. See [Wholesale workflow](WHOLESALE_WORKFLOW.md) for product setup, purchases, payments and upgrade details.
 
-Runs entirely on one computer. **No internet connection is ever needed** — all
-data lives in a single local SQLite file (`prisma/shop.db`). Phones on the same
-WiFi can use it too (see *Using from a phone* below).
+The shop computer can bill offline. Phones on the same WiFi use its database. The optional hosted deployment has independent books.
+
+For printer setup, backups and recovery, see the [shop operator guide](CLIENT_SETUP_GUIDE.md). Contributors can start with [AGENTS.md](AGENTS.md).
 
 ## Stable desktop release — v1.1.8
 
@@ -65,7 +65,7 @@ The workflow checks include automated accessibility checks in light and dark mod
 | **Purchases** (`/bills`) | Whenever goods arrive from a supplier | **Record purchase** saves the invoice, received goods, costs, supplier payment and remaining balance together. QR scanning can fill supported invoice fields without AI or internet. **File bill only** archives a document without changing stock. Includes fiscal-year VAT totals, search, CSV export, duplicate-bill checks and optional compressed photos. |
 | **Reports** (`/reports`) | End of day | Today's cash from sales, udharo added, credit payments received, total cash in hand, full transaction list, stock health, and exports. Shop configuration lives in Settings. |
 | **Closing** (`/closing`) | Closing time | Count the cash drawer, compare it with the expected amount, and print the closing summary. |
-| **Settings** (`/settings`) | Owner setup & maintenance | Backups and restore, receipt printing, payment QR, pricing, owner PIN, updates, and phone setup. Open it from the profile menu. |
+| **Settings** (`/settings`) | Owner setup & maintenance | Backup downloads and checks, receipt printing, payment QR, pricing, owner PIN, updates, and phone setup. Open it from the profile menu. |
 
 
 ## Phone navigation
@@ -82,19 +82,9 @@ Supplier orders keep open deliveries visible and load closed history in pages of
 
 ## Adding products and stock
 
-Start with how the customer buys the product: **By item** for sealed packets, bottles and pieces; **By weight** for loose goods in kg; or **By volume** for loose liquids in liters. Keep different sealed sizes as separate products and include the size in the name. A sealed 500 g packet counts as one item.
+Choose the smallest pack the shop records, such as a packet, box or sack. For a product counted in packets, a box of 12 has a conversion factor of 12. Two boxes received add 24 packets to stock. A whole box can have its own selling price. Existing books may use older stock units.
 
-Define a buying pack only if you need it. Enter its actual contents; carton and sack sizes are specific to each product. You can enter current stock as whole buying packs plus loose stock and enter purchase cost per buying pack. The form calculates the stock-unit cost and shows a summary before saving.
-
-| Product | Current stock entered | Stock saved | Purchase cost entered | Calculated cost |
-|---|---|---|---|---|
-| Sealed packets | 2 cartons of 24 + 3 loose packets | 51 items | Rs. 960 per carton | Rs. 40 per item |
-| Loose rice | 2 bags of 25 kg + 3 loose kg | 53 kg | Rs. 2,500 per bag | Rs. 100 per kg |
-| Loose oil | 6 bottles of 0.5 liter + 0.25 loose liter | 3.25 liters | Rs. 50 per bottle | Rs. 100 per liter |
-
-Buying packs are receiving-only by default. If you also sell a full pack, choose its selling use and optionally enter a price for that whole pack. Wholesale options, category, barcode, photo and expiry are available without filling them for every ordinary product. Drafts retain pack quantities and the original purchase price.
-
-After creating a product, use **Receive stock** for purchases or **Count stock** for a shelf count. Editing product details preserves its stock unit and does not alter stock. The distinction between stock units and buying/selling conversions follows the approach described by [Odoo](https://www.odoo.com/documentation/19.0/applications/inventory_and_mrp/inventory/product_management/configure/uom.html) and [Zoho Inventory](https://www.zoho.com/en-fr/inventory/help/settings/uom.html).
+Use **Record purchase** for incoming supplier goods and **Count stock** for a shelf count. See the [wholesale workflow](WHOLESALE_WORKFLOW.md) for selling packs, purchase costs, supplier balances and existing products.
 
 ## Bills & VAT records (why this stays small)
 
@@ -119,20 +109,6 @@ database, so backups stay small), and **auto-pruned** on a retention setting
 **For the accountant:** one-click **CSV export** of any fiscal-year slice with
 fiscal year, BS/AD dates, vendor, PAN, bill number, taxable, VAT, total.
 
-## Units: base units and packs
-
-Stock is always counted in one **base unit** per product — `pcs`, `kg`, or
-`liter`. Anything else is a **sell unit** with a conversion factor, configured
-per product in Stock → Edit:
-
-- Wai Wai Noodles: base `pcs`, sells in `Pack ×12` and `Carton ×30`
-- Rice (Mansuli): base `kg`, sells in `Bora (25kg) ×25`
-- Mustard Oil: base `liter`, sells in `Tin (15L) ×15`
-
-Selling 1 Carton decrements 30 pcs of stock; prices are per base unit, so the
-math always stays exact. Stock can also be *added* in packs (buy 2 Bora →
-+50 kg).
-
 ## Barcode support
 
 - **USB / Bluetooth scanner**: the counter search box is always focused — scan
@@ -154,8 +130,7 @@ math always stays exact. Stock can also be *added* in packs (buy 2 Bora →
 | `npm run start:phone` | Same HTTPS proxy for the production build (`npm run build` first). |
 
 Settings → Phone setup shows a QR code with the LAN address — scan it from the phone
-and open the counter there. The cart, stock and khata are shared live with the
-PC (same database).
+and open the counter there. Stock and khata use the shop computer’s database. Each browser keeps its own active cart.
 
 ## Hosted deployment (Vercel + Turso)
 
@@ -182,20 +157,11 @@ First-time setup:
 Locally, both variables also accept a `file:` URL, which is how the hosted
 mode is tested without a Turso account.
 
-## Data & Backups
+## Data and backups
 
-- All data lives in **`prisma/shop.db`** (single SQLite file).
-- **Automatic daily backup**: opening the Reports page takes a safety snapshot
-  if the last one is older than ~20 hours (the newest 30 backups are kept).
-- **Settings → Backups → "Save backup to backups/ folder"** writes a timestamped,
-  consistent snapshot (`VACUUM INTO`) into **`backups/`** — even mid-sale.
-- **"Download database backup"** saves a copy into `backups/` *and* downloads
-  it to the browser (API route `GET /api/backup`).
-- Copy the whole project folder (or at least `prisma/shop.db` + `backups/`) to
-  a pen drive at least once a week.
+Open **Shop settings → Backups** on the shop computer. A database snapshot contains shop records. A full `.kirana` archive also contains saved bill photos and product images. Desktop users can export the full archive directly to USB.
 
-**Restore from a backup:** close the app, replace `prisma/shop.db` with a
-backup file (rename it to `shop.db`), start the app again.
+Use **Check backup** to verify a saved database snapshot. For recovery, open a copy on a separate test installation and reconcile receipts, cancellations, print numbers, stock and khata before resuming sales. The [shop operator guide](CLIENT_SETUP_GUIDE.md) includes the recovery command and the checks to perform.
 
 ## How a Sale Works (under the hood)
 
@@ -231,11 +197,6 @@ cp scripts/milan-grocery-backup.{service,timer} ~/.config/systemd/system/
 systemctl --user daemon-reload
 systemctl --user enable --now milan-grocery-backup.timer
 ```
-
-Restoring: Settings → Backups → **Restore** on any snapshot. It verifies the
-file, keeps a `pre-restore-…` copy of the live books, swaps the snapshot in,
-and asks for one restart. To bring a copy from a pen drive, drop the `.db`
-file into the `backups/` folder first — it appears in the list.
 
 ## Updating the app
 
@@ -299,5 +260,5 @@ anything looks off. The version constant lives in `lib/constants.ts`
 
 Next.js 15 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui
 (Base UI) · Prisma 6 · SQLite · lucide-react icons · html5-qrcode · qrcode.
-Server Actions for all mutations. Zero runtime network dependencies. Plus Jakarta Sans
+Server Actions for all mutations. The local shop workflow works offline. Plus Jakarta Sans
 and Noto Sans Devanagari are bundled locally, with their licenses in `app/fonts/`.

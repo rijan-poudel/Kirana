@@ -1,6 +1,6 @@
 # Kirana POS — Client Operations & Hardware Setup Guide
 
-> **Welcome to Kirana POS** — an offline-first retail counter billing, inventory, and customer khata management system designed specifically for grocery and retail stores.
+Use this guide to install Kirana POS on the shop computer, set up a scanner and receipt printer, and recover the shop’s wholesale records.
 
 ## Nepal electronic billing and IRD enlistment
 
@@ -52,17 +52,11 @@ Use the [IRD Electronic Billing Procedure](https://ird.gov.np/content/5490/tax-l
 
 Kirana automatically uses a smaller database cache on Windows computers with 4 GB of RAM or less. Pricing and checkout run on the shop computer and work offline.
 
-### macOS (Apple Silicon M1/M2/M3/M4 or Intel)
-1. Download the installer matching your Mac model:
-   * **Apple Silicon (M1, M2, M3, M4):** `Kirana-POS-vX.X.X-macOS-AppleSilicon-M1-M2-M3.dmg`
-   * **Intel Mac (Older Macs):** `Kirana-POS-vX.X.X-macOS-Intel.dmg`
-2. Open the `.dmg` file and drag **Kirana POS** into your **Applications** folder.
-3. Launch **Kirana POS** from Applications or Spotlight (`Cmd + Space`).
-   *(On macOS Sequoia / modern macOS, Apple blocks unnotarized apps without an "Open Anyway" button. Simply run this 1-liner in Terminal to authorize it permanently:*
-   ```bash
-   xattr -cr "/Applications/Kirana POS.app" && codesign --force --deep --sign - "/Applications/Kirana POS.app"
-   ```
-   *)*
+### macOS on Apple Silicon
+
+1. Download the file ending in `-macOS-AppleSilicon.dmg` from the [Kirana release](https://github.com/rijan-poudel/Kirana/releases/latest). The release lists the version and includes `SHA256SUMS.txt`.
+2. Open the disk image, drag **Kirana POS** into **Applications**, then open it from there. The current release supports M-series Macs.
+3. If macOS blocks the app, check the download against the release checksum and contact the person who maintains the shop computer before continuing.
 
 ---
 
@@ -70,14 +64,14 @@ Kirana automatically uses a smaller database cache on Windows computers with 4 G
 
 ### 1. USB Barcode Scanner
 * **Setup:** Simply plug the USB cable of your handheld barcode scanner into any USB port on your computer.
-* **Compatibility:** All standard USB/Bluetooth handheld barcode scanners (such as Honeywell, Zebra, TVS, Datalogic, or generic 1D/2D laser scanners) work immediately out-of-the-box in keyboard wedge (HID) mode.
+* **Compatibility:** Use keyboard wedge (HID) mode. Test the scanner with a barcode assigned to a product in Stock.
 * **Usage:** Scan any barcode while on the counter screen. The item is instantly looked up and added to the active bill.
 
 ### 2. Thermal Receipt Printer
 * **Supported Paper Sizes:** Standard 58mm (compact rolls), 76mm, or 80mm (wide rolls) ESC/POS thermal printers.
 * **Driver Installation:** Install the manufacturer's printer driver on Windows or macOS so the printer appears in your system printer list.
-* **Paper Width Setting:** In Kirana, go to **Reports → Receipts** and choose your roll width (58mm, 76mm, or 80mm).
-* **Printing:** At checkout, clicking **Charge & Print Receipt** (`F4`) prints directly to your thermal printer.
+* **Paper Width Setting:** In Kirana, go to **Shop settings → Receipts & payment QR** and choose your roll width (58mm, 76mm, or 80mm).
+* **Printing:** At checkout, use the receipt print action and select the installed printer if prompted.
 
 ---
 
@@ -96,7 +90,7 @@ Your store data is completely separate from the application program files so tha
 
 ### How to Export a 3-2-1 Backup to a USB Drive
 1. Insert a USB flash drive into your shop computer.
-2. In Kirana, open **Reports → Backup** (enter your owner PIN if locked).
+2. In Kirana, open **Shop settings → Backups** (enter your owner PIN if locked).
 3. Click **Export to USB Drive**.
 4. Select your USB drive folder and click **Export Backup Here**.
 5. Kirana creates a verified `.kirana` archive bundling:
@@ -114,10 +108,10 @@ If a computer hard drive fails, is replaced, or you move to a new machine:
 ### Rehearse recovery on a spare Windows PC or test VM
 1. At closing, record a recent receipt number and total, one stock quantity, and one khata balance. Export a fresh `.kirana` archive to USB.
 2. Install the same Kirana version on a spare PC or test VM. With Kirana closed there, have a technician restore the USB archive using the command below. It writes into a new folder under `recovery/` and prints the recovered database path.
-3. Point the test instance at the recovered directory and open Kirana. Match the receipt in **Reports**, the quantity in **Stock**, and the balance in **Khata** against the values recorded at export. Open a vendor bill photo if the backup includes one.
+3. Point the test instance at the recovered directory and open Kirana. Reconcile the latest issued bill number, cancellations and print counts. Match the receipt in **Reports**, the quantity in **Stock**, and the balance in **Khata** against the values recorded at export. Open a vendor bill photo if the backup includes one.
 
 ### Standalone Emergency Recovery CLI (Without Starting App)
-If the operating system or browser cannot start, a technician can restore the store data with one terminal command:
+On a working recovery computer, a technician can extract and verify a full archive without starting Kirana:
 ```bash
 node --import ./scripts/register-alias.mjs scripts/recover-db.mjs "/path/to/your/kirana-321-backup-YYYY-MM-DD.kirana"
 ```

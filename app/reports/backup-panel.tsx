@@ -16,7 +16,7 @@ import type { BackupInfo } from "@/lib/types";
 export default function BackupPanel({ backups, lastCheck }: { backups: BackupInfo[]; lastCheck?: string }) {
   const { t } = useLanguage();
   const router = useRouter();
-  const [operation, setOperation] = useState<"save" | "export" | "verify" | null>(null);
+  const [operation, setOperation] = useState<"save" | "export" | { filename: string } | null>(null);
   const busyRef = useRef(false);
   const busy = operation !== null;
   const saving = operation === "save";
@@ -81,7 +81,7 @@ export default function BackupPanel({ backups, lastCheck }: { backups: BackupInf
   });
 
   async function onVerify(filename: string) {
-    if (!begin("verify")) return;
+    if (!begin({ filename })) return;
     try {
       const result = await verifyBackup(filename);
       if (result.ok) setVerification({ filename, checkedAt: result.data.checkedAt });
@@ -128,6 +128,7 @@ export default function BackupPanel({ backups, lastCheck }: { backups: BackupInf
         <div className="mt-4 min-w-0">
           <ul aria-label={t("Saved backups", "सुरक्षित ब्याकअपहरू")} className="divide-y divide-border rounded-xl border border-border">
             {backups.map((backup) => {
+              const checking = typeof operation === "object" && operation?.filename === backup.filename;
               return (
                 <li key={backup.filename} className="flex min-w-0 flex-wrap items-center justify-between gap-2 p-3">
                   <div className="min-w-0 flex-1 basis-44">
@@ -136,12 +137,10 @@ export default function BackupPanel({ backups, lastCheck }: { backups: BackupInf
                       {formatDateTime(backup.createdAt)} · {formatBytes(backup.sizeBytes)}
                     </p>
                   </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button variant="outline" size="sm" disabled={busy} onClick={() => void onVerify(backup.filename)}>
-                        {operation === "verify" && <Loader2 className="animate-spin" />}
-                        {t("Check backup", "ब्याकअप जाँच गर्नुहोस्")}
-                      </Button>
-                    </div>
+                  <Button variant="outline" size="sm" disabled={busy} onClick={() => void onVerify(backup.filename)}>
+                    {checking && <Loader2 className="animate-spin" />}
+                    {checking ? t("Checking…", "जाँच हुँदैछ…") : t("Check backup", "ब्याकअप जाँच गर्नुहोस्")}
+                  </Button>
                 </li>
               );
             })}

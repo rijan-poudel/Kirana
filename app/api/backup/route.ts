@@ -1,4 +1,5 @@
-import fs from "fs";
+import { open } from "node:fs/promises";
+import { Readable } from "node:stream";
 import path from "path";
 import { NextResponse } from "next/server";
 import { BACKUPS_DIR, createBackupFile } from "@/lib/backup";
@@ -7,6 +8,21 @@ import { errorMessage } from "@/lib/utils";
 import { getPinStatus } from "@/lib/pin";
 
 export const dynamic = "force-dynamic";
+
+async function downloadBackup(filePath: string, filename: string, sizeBytes: number) {
+  const file = await open(filePath, "r");
+  const stream = file.createReadStream();
+  return new NextResponse(Readable.toWeb(stream, {
+    strategy: { highWaterMark: stream.readableHighWaterMark, size: (chunk: Buffer) => chunk.byteLength },
+  }) as ReadableStream<Uint8Array>, {
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Content-Length": String(sizeBytes),
+      "Cache-Control": "no-store",
+    },
+  });
+}
 
 /**
  * GET /api/backup
@@ -27,27 +43,11 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     if (searchParams.get("full") === "true") {
       const fullArchive = await create321BackupArchive();
-      const buffer = fs.readFileSync(fullArchive.filePath);
-      return new NextResponse(new Uint8Array(buffer), {
-        headers: {
-          "Content-Type": "application/octet-stream",
-          "Content-Disposition": `attachment; filename="${fullArchive.fileName}"`,
-          "Content-Length": String(fullArchive.sizeBytes),
-          "Cache-Control": "no-store",
-        },
-      });
+      return await downloadBackup(fullArchive.filePath, fullArchive.fileName, fullArchive.sizeBytes);
     }
 
     const backup = await createBackupFile();
-    const buffer = fs.readFileSync(path.join(BACKUPS_DIR, backup.filename));
-    return new NextResponse(new Uint8Array(buffer), {
-      headers: {
-        "Content-Type": "application/octet-stream",
-        "Content-Disposition": `attachment; filename="${backup.filename}"`,
-        "Content-Length": String(backup.sizeBytes),
-        "Cache-Control": "no-store",
-      },
-    });
+    return await downloadBackup(path.join(BACKUPS_DIR, backup.filename), backup.filename, backup.sizeBytes);
   } catch (error) {
     return NextResponse.json({ error: `Backup failed: ${errorMessage(error)}` }, { status: 500 });
   }
