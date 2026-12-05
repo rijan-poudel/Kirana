@@ -71,6 +71,23 @@ try {
   assert.ok(csv.includes(`2083/84-previous,2026-11-29,${previousSale.id},KHATA,10,"Seal, broken"`));
   assert.ok(csv.includes("2026-11-30,,,,CASH,1,"));
   assert.equal((await readSalesRegister(range, "", "all")).active._sum.totalAmount, 1000);
+  const customer = await prisma.customer.create({ data: { name: "Test shop", address: "Market" } });
+  await prisma.transaction.createMany({ data: ["WHOLESALE", "RETAIL", "PAYMENT", "PAYOUT"].map(type =>
+    ({ ...base, type, customerId: customer.id })) });
+  const report = (query: string) => GET({ nextUrl: new URL("http://localhost/api/export?" + query) } as Parameters<typeof GET>[0]);
+  const khata = await report("kind=khata");
+  assert.equal(khata.headers.get("cache-control"), "no-store");
+  assert.equal((await khata.text()).split("\r\n")[1].split(",")[7], "2", "Payments and payouts are not bills");
+
+  for (const [name, costs] of [["Loss", [12]], ["Partial cost", [7, 0, 8]]] as const) {
+    const product = await prisma.product.create({ data: { name, category: "Test", retailPrice: 10, wholesalePrice: 10, stockQuantity: 0 } });
+    await prisma.transactionItem.createMany({ data: costs.map(costAtSale => ({
+      transactionId: numbered.bills[0].id, productId: product.id, quantity: 1, unitPrice: 10, subtotal: 10, costAtSale,
+    })) });
+  }
+  const products = await (await report("kind=products&from=2026-11-30&to=2026-11-30")).text();
+  assert.ok(products.includes("Loss,Test,1,10.00,12,-2\r\n"), "A loss exports as a spreadsheet number");
+  assert.ok(products.includes("Partial cost,Test,3,30.00,,\r\n"), "One missing cost makes the aggregate cost and profit unknown");
   console.log("Register lookup, period totals, pagination and Nepal midnight boundaries passed.");
 } finally {
   await prisma.$disconnect();

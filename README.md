@@ -68,6 +68,8 @@ The workflow checks include automated accessibility checks in light and dark mod
 | **Settings** (`/settings`) | Owner setup & maintenance | Backup downloads and checks, receipt printing, payment QR, pricing, owner PIN, updates, and phone setup. Open it from the profile menu. |
 
 
+The khata CSV counts sales bills for each customer. Payments received and advances refunded are separate ledger entries. In the product sales CSV, a blank cost or gross profit means at least one sale line has no usable cost. A negative gross profit is a recorded loss.
+
 ## Phone navigation
 
 Phones use four bottom tabs: **Sales**, **Khata**, **Stock**, and **More**. The selected tab has an icon indicator and a short label. More opens a bottom sheet for purchasing, deliveries, reports, closing, settings and the phone scanner. The scanner is also available from the top bar and uses the shared light theme. Choose **Price check only** to look up an item without sending anything, or **Send to counter** while the shop counter is open. A sent status means the local scan endpoint accepted the barcode; pending and failed sends are shown separately.

@@ -4,7 +4,7 @@ import { listRegisterReturns } from "@/lib/sales-register";
 import { describeReportSale } from "@/lib/report-sale";
 import { saleCost } from "@/lib/sale-cost";
 import { receiptLabel } from "@/lib/bill-number";
-import { MONEY_IN_TYPE, MONEY_OUT_TYPE, isMoneyOut } from "@/lib/transaction-types";
+import { MONEY_IN_TYPE, MONEY_OUT_TYPE, SALE_TYPES, isMoneyOut } from "@/lib/transaction-types";
 import { formatQuantity, round2 } from "@/lib/format";
 import type { ReceiptData } from "@/lib/types";
 import { nepalDateKey, nepalDateRange, nepalTime } from "@/lib/nepal-billing-date";
@@ -42,9 +42,9 @@ export async function GET(request: NextRequest) {
 
   if (kind === "khata") {
     const customers = await prisma.customer.findMany({
-      orderBy: { currentBalance: "desc" },
+      orderBy: [{ currentBalance: "desc" }, { name: "asc" }, { id: "asc" }],
       include: {
-        _count: { select: { transactions: true } },
+        _count: { select: { transactions: { where: { type: { in: [...SALE_TYPES] } } } } },
       },
     });
 
@@ -83,6 +83,7 @@ export async function GET(request: NextRequest) {
     return new Response(csvContent, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
+        "Cache-Control": "no-store",
         "Content-Disposition": `attachment; filename="milan-khata-${nepalDateKey(new Date())}.csv"`,
       },
     });
@@ -112,7 +113,7 @@ export async function GET(request: NextRequest) {
     const createdAt = nepalDateRange(from, to);
     if (!createdAt) return new Response("Choose a valid Nepal date range.", { status: 400 });
     const sales = await prisma.transaction.findMany({
-      where: { type: { in: ["RETAIL", "WHOLESALE"] }, createdAt },
+      where: { type: { in: [...SALE_TYPES] }, createdAt },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { payments: true, customer: { select: { name: true } } },
     });
     const columns = ["Fiscal year", "Bill number", "Sale date (Nepal)", "Seller PAN", "Buyer", "Buyer PAN", "Gross",
@@ -169,7 +170,7 @@ export async function GET(request: NextRequest) {
   if (reportKind === "transactions") {
     const [sales, payments] = await Promise.all([
       prisma.transaction.findMany({
-        where: { createdAt, cancelledAt: null, type: { in: ["RETAIL", "WHOLESALE"] } },
+        where: { createdAt, cancelledAt: null, type: { in: [...SALE_TYPES] } },
         orderBy: { createdAt: "asc" },
         include: {
           customer: { select: { name: true } },
@@ -273,25 +274,25 @@ export async function GET(request: NextRequest) {
     }
   } else {
     // What-sold export: per-product totals for the range.
-    const sales = await prisma.transaction.findMany({
-      where: { createdAt, cancelledAt: null, type: { in: ["RETAIL", "WHOLESALE"] } },
-      include: { items: { include: { product: { select: { name: true, category: true, costPrice: true } } } } },
+    const items = await prisma.transactionItem.findMany({
+      where: { transaction: { createdAt, cancelledAt: null, type: { in: [...SALE_TYPES] } } },
+      select: { productId: true, quantity: true, subtotal: true, costAtSale: true,
+        product: { select: { name: true, category: true, costPrice: true } } },
     });
-    const byProduct = new Map<string, { name: string; category: string; qty: number; revenue: number; cogs: number }>();
-    for (const t of sales) {
-      for (const item of t.items) {
-        const row = byProduct.get(item.productId) ?? {
-          name: item.product.name,
-          category: item.product.category || "General",
-          qty: 0,
-          revenue: 0,
-          cogs: 0,
-        };
-        row.qty = round2(row.qty + item.quantity);
-        row.revenue = round2(row.revenue + item.subtotal);
-        row.cogs = round2(row.cogs + item.quantity * (item.costAtSale ?? item.product.costPrice));
-        byProduct.set(item.productId, row);
-      }
+    const byProduct = new Map<string, { name: string; category: string; qty: number; revenue: number; cogs: number | null }>();
+    for (const item of items) {
+      const row = byProduct.get(item.productId) ?? {
+        name: item.product.name,
+        category: item.product.category || "General",
+        qty: 0,
+        revenue: 0,
+        cogs: 0,
+      };
+      row.qty += item.quantity;
+      row.revenue += item.subtotal;
+      const unitCost = item.costAtSale ?? item.product.costPrice;
+      row.cogs = row.cogs !== null && unitCost > 0 ? row.cogs + item.quantity * unitCost : null;
+      byProduct.set(item.productId, row);
     }
     rows.push(["Product", "Category", "Qty sold", "Revenue", "Cost of goods", "Gross profit"].join(","));
     for (const row of [...byProduct.values()].sort((a, b) => b.revenue - a.revenue)) {
@@ -301,8 +302,8 @@ export async function GET(request: NextRequest) {
           row.category,
           formatQuantity(row.qty),
           row.revenue.toFixed(2),
-          row.cogs.toFixed(2),
-          round2(row.revenue - row.cogs).toFixed(2),
+          row.cogs === null ? null : round2(row.cogs),
+          row.cogs === null ? null : round2(row.revenue - row.cogs),
         ]
           .map(csvCell)
           .join(","),
@@ -312,7 +313,7 @@ export async function GET(request: NextRequest) {
 
   // BOM first so Excel opens the UTF-8 accents/barcodes correctly.
   const body = "\ufeff" + rows.join("\r\n") + "\r\n";
-  const filename = `milan-reports-${kind}-${params.get("from")}-to-${params.get("to")}.csv`;
+  const filename = `milan-reports-${reportKind}-${params.get("from")}-to-${params.get("to")}.csv`;
   return new Response(body, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
