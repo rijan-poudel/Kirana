@@ -25,16 +25,31 @@ Designed for a real shop: runs locally without an internet connection, supports 
 
 ## See the application
 
-The screenshot workflow uses a disposable, seeded catalogue rather than live shop records. Run the reproducible capture command below to generate current desktop and mobile images in `docs/screenshots/`.
+Actual application screenshots from v1.2.0, generated using a disposable demonstration catalogue. No live shop records are shown.
 
-```bash
-npm ci
-npx playwright install chromium
-npm run build
-node scripts/capture-readme.mjs
-```
+### Stock overview
 
-The generated screenshots cover the overview, catalogue, stock intake, stock count, reorder list and counter. See [screenshot instructions](docs/screenshots/README.md).
+![Stock overview with shortage indicators, shortcuts and recent movements](docs/screenshots/stock-overview.png)
+
+### Inventory and stock intake
+
+| Product catalogue | Receive stock |
+| --- | --- |
+| ![Inventory product list with stock levels and selling packs](docs/screenshots/inventory.png) | ![Physical stock intake without a purchase bill](docs/screenshots/receive-stock.png) |
+
+### Stock counts and reorder planning
+
+| Count the shelf | Plan supplier orders |
+| --- | --- |
+| ![Stock count sheet](docs/screenshots/stock-count.png) | ![Reorder planning with suggested quantities](docs/screenshots/reorder.png) |
+
+### Billing and mobile inventory
+
+| Counter billing | Mobile inventory |
+| --- | --- |
+| ![Counter billing workspace](docs/screenshots/counter.png) | <img src="docs/screenshots/inventory-mobile.png" width="220" alt="Mobile stock management interface"> |
+
+[Reproduce these screenshots](docs/screenshots/README.md).
 
 ## Daily stock workflow
 
