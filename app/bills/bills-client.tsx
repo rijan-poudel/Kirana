@@ -247,9 +247,9 @@ export default function BillsClient({
         title={t("Purchase bills", "खरिद बिल")}
         icon={<ReceiptText size={22} />}
         subtitle={t("Enter the supplier bill and the goods that arrived. Saving adds them to Stock.", "सप्लायरको बिल र आएको सामान लेख्नुहोस्। सुरक्षित गर्दा स्टक थपिन्छ।")}
-        actions={<Link href="/bills?record=1" prefetch={false} className={buttonVariants()}>
+        actions={<div className="flex flex-wrap gap-2"><Link href="/bills?record=1" prefetch={false} className={buttonVariants()}>
           {t("Record purchase", "खरिद दर्ता")}
-        </Link>}
+        </Link><Button variant="outline" onClick={() => setReview({ mode: "create", fields: null, raw: null, photoFile: null })}>{t("File existing bill (no stock change)", "स्टक नबदली बिल राख्नुहोस्")}</Button></div>}
       />
       {unavailableOrder && <p role="status" className="text-sm text-ink-muted">This order is no longer open. Check Supplier orders to see what was received.</p>}
 

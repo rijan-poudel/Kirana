@@ -17,7 +17,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 export default async function PricingSettings() {
   const [settings, products, customers] = await Promise.all([
     readPricingSettings(prisma),
-    prisma.product.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, baseUnit: true, costPrice: true } }),
+    prisma.product.findMany({ where: { archivedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, baseUnit: true, costPrice: true } }),
     prisma.customer.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, phone: true } }),
   ]);
   const productOptions = products.map((product) => <option key={product.id} value={product.id}>{product.name} ({product.baseUnit})</option>);

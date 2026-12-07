@@ -39,6 +39,8 @@ const GROUPS = [
     en: "Shop Operations",
     ne: "पसल व्यवस्थापन",
     items: [
+      { id: "stock-overview", href: "/inventory/overview", en: "Stock overview", ne: "स्टक अवस्था", hint: "Shortages and stock activity", neHint: "कम स्टक र कारोबार", icon: Package },
+      { id: "stock-movement", href: "/inventory/move", en: "Stock movement", ne: "स्टक दाखिला तथा निकासा", hint: "Receive or issue goods without a bill", neHint: "बिल बिना स्टक दाखिला वा निकासा", icon: PackagePlus },
       { id: "stock", href: "/inventory", en: "Stock & Inventory", ne: "स्टक तथा सामान", hint: "Products, purchases & levels [3]", neHint: "सामान, खरिद र मात्रा [3]", icon: Package },
       { id: "suppliers", href: "/suppliers", en: "Suppliers & Purchases", ne: "सप्लायर तथा खरिद", hint: "Vendors & payables [4]", neHint: "बिक्रेता र तिर्नु पर्ने [4]", icon: Warehouse },
       { id: "delivery", href: "/delivery", en: "Deliveries", ne: "डेलिभरी", hint: "Dispatch & track [5]", neHint: "थोक ढुवानी [5]", icon: Truck },

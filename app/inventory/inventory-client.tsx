@@ -41,7 +41,7 @@ import { formatQuantity, round2 } from "@/lib/format";
 import { formatCalendarDate } from "@/lib/calendar-date";
 import { InfoTip } from "@/components/ui/info-tip";
 import { useLanguage } from "@/components/language";
-import { deleteProduct } from "@/actions/shop-actions";
+import { deleteProduct, setProductArchived } from "@/actions/shop-actions";
 import { useBooksAction } from "@/components/use-books-action";
 import { Tag } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -52,12 +52,12 @@ const StockAdjustDialog = dynamic(() => import("./stock-adjust-dialog").then((mo
 const BarcodeLabelsDialog = dynamic(() => import("./barcode-labels-dialog").then((module) => module.BarcodeLabelsDialog));
 const ScanDialog = dynamic(() => import("@/app/scan-dialog"));
 
-const STOCK_FILTERS = ["all", "ok", "low", "out", "expiring", "restock", "setup"] as const;
+const STOCK_FILTERS = ["all", "ok", "low", "out", "expiring", "restock", "setup", "archived"] as const;
 type StockFilter = typeof STOCK_FILTERS[number];
 const PAGE_SIZE = 60;
 
 export default function InventoryClient({
-  products,
+  products: allProducts,
   initialSupplier = "",
   suppliers,
   initialFilter = "all",
@@ -74,6 +74,8 @@ export default function InventoryClient({
   const router = useRouter();
   const books = useBooksAction();
   const { lang, t } = useLanguage();
+  const products = useMemo(() => allProducts.filter(product => !product.archivedAt), [allProducts]);
+  const archivedProducts = useMemo(() => allProducts.filter(product => !!product.archivedAt), [allProducts]);
 
   const [query, setQuery] = useState(initialSearch || "");
   const [scannedBarcode, setScannedBarcode] = useState("");
@@ -93,6 +95,7 @@ export default function InventoryClient({
   const [bulkOpen, setBulkOpen] = useState(false);
   const [stockScanOpen, setStockScanOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProductCardData | null>(null);
+  const [lifecycleAction, setLifecycleAction] = useState<"delete" | "archive" | "restore">("delete");
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [productFormTarget, setProductFormTarget] = useState<"new" | ProductCardData | null>(null);
@@ -103,11 +106,11 @@ export default function InventoryClient({
   // Categories list
   const existingCategories = useMemo(() => {
     const set = new Set<string>();
-    for (const p of products) {
+    for (const p of allProducts) {
       if (p.category) set.add(p.category);
     }
     return Array.from(set).sort();
-  }, [products]);
+  }, [allProducts]);
 
   // Expiring items (within 15 days or past)
   const expiringProducts = useMemo(() => {
@@ -136,15 +139,15 @@ export default function InventoryClient({
     [products]
   );
 
-  const stockSearchText = useMemo(() => new Map(products.map((product) => [
+  const stockSearchText = useMemo(() => new Map(allProducts.map((product) => [
     product.id, [product.name, product.category, product.supplierName, product.barcode].join("\n").toLowerCase(),
-  ])), [products]);
+  ])), [allProducts]);
 
   // Filtered products list
   const filteredProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
     const in15Days = Date.now() + 15 * 86400000;
-    return products.filter((p) => {
+    return (stockFilter === "archived" ? archivedProducts : products).filter((p) => {
       if (selectedSupplier && p.supplierId !== selectedSupplier) return false;
       if (scannedBarcode && p.barcode !== scannedBarcode) return false;
       if (selectedCategory !== "all" && p.category !== selectedCategory) return false;
@@ -160,7 +163,7 @@ export default function InventoryClient({
 
       return !q || stockSearchText.get(p.id)?.includes(q);
     });
-  }, [products, scannedBarcode, selectedCategory, stockFilter, query, selectedSupplier, stockSearchText]);
+  }, [products, archivedProducts, scannedBarcode, selectedCategory, stockFilter, query, selectedSupplier, stockSearchText]);
 
   const visibleProducts = useMemo(() => filteredProducts.slice(0, displayLimit), [filteredProducts, displayLimit]);
   const hasFilters = Boolean(query || stockFilter !== "all" || selectedCategory !== "all" || selectedSupplier);
@@ -183,11 +186,11 @@ export default function InventoryClient({
     setDeleting(true);
     setDeleteError("");
     try {
-      const res = await books.run(() => deleteProduct(p.id), {
-        what: t(`Deleting ${p.name}`, `${p.name} मेटाउँदै`),
+      const res = await books.run(() => lifecycleAction === "delete" ? deleteProduct(p.id) : setProductArchived(p.id, lifecycleAction === "archive"), {
+        what: lifecycleAction === "restore" ? t("Restoring product", "सामान पुनर्स्थापना") : lifecycleAction === "archive" ? t("Archiving product", "सामान अभिलेखमा राख्दै") : t("Removing product", "सामान हटाउँदै"),
         onDone: () => {
           setDeleteTarget(null);
-          toast.success(t(`Deleted ${p.name}`, `${p.name} हटाइयो`));
+          toast.success(lifecycleAction === "restore" ? t(`Restored ${p.name}`, `${p.name} पुनर्स्थापना भयो`) : lifecycleAction === "archive" ? t(`Archived ${p.name}`, `${p.name} अभिलेखमा राखियो`) : t(`Deleted ${p.name}`, `${p.name} हटाइयो`));
           router.refresh();
         },
       });
@@ -211,7 +214,7 @@ export default function InventoryClient({
           <span className={isOut ? "text-status-danger-text" : isLow ? "text-status-warning-text" : "text-ink"}>
             {formatQuantity(p.stockQuantity)} {p.baseUnit}
           </span>
-          {isOut ? (
+          {p.archivedAt ? <span className="rounded-sm bg-surface-muted px-2 py-1 text-xs font-medium text-ink-muted">{t("Archived", "अभिलेखित")}</span> : isOut ? (
             <StatusPill status="OUT_OF_STOCK" withDot={false} />
           ) : isLow ? (
             <StatusPill status="LOW_STOCK" withDot={false} />
@@ -244,9 +247,16 @@ export default function InventoryClient({
         {productDetails(p)}
         <RowActionsMenu
           label={lang === "ne" ? `${p.name} का थप काम` : `More actions for ${p.name}`}
-          actions={[
+          actions={p.archivedAt ? [
+            { label: t("Restore product", "सामान पुनर्स्थापना"), onClick: () => { setLifecycleAction("restore"); setDeleteError(""); setDeleteTarget(p); } },
+            { label: t("View movements ledger", "कारोबार इतिहास"), onClick: () => router.push(`/inventory/history?product=${encodeURIComponent(p.id)}`) },
+          ] : [
             {
               label: lang === "ne" ? "स्टक प्राप्त गर्नुहोस्" : "Receive stock",
+              onClick: () => router.push(`/inventory/move?product=${encodeURIComponent(p.id)}`),
+            },
+            {
+              label: t("Record purchase bill", "खरिद बिल दर्ता"),
               onClick: () => router.push(`/inventory?receive=${encodeURIComponent(p.id)}`),
             },
             {
@@ -269,9 +279,13 @@ export default function InventoryClient({
               },
             },
             {
+              label: t("Archive product", "सामान अभिलेखमा राख्नुहोस्"),
+              onClick: () => { setLifecycleAction("archive"); setDeleteError(""); setDeleteTarget(p); },
+            },
+            {
               label: lang === "ne" ? "सामान मेटाउनुहोस्" : "Delete Product",
               variant: "destructive",
-              onClick: () => { setDeleteError(""); setDeleteTarget(p); },
+              onClick: () => { setLifecycleAction("delete"); setDeleteError(""); setDeleteTarget(p); },
             },
           ]}
         />
@@ -306,9 +320,11 @@ export default function InventoryClient({
         icon={<Package className="h-6 w-6" />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/bills?record=1" prefetch={false} className={cn(buttonVariants(), "min-h-11 px-3 text-xs sm:px-4 sm:text-sm")}>
-              <PackageCheck size={16} /> {lang === "ne" ? "स्टक प्राप्त गर्नुहोस्" : "Record purchase"}
+            <Link href="/inventory/move" prefetch={false} className={cn(buttonVariants(), "min-h-11 px-3 text-xs sm:px-4 sm:text-sm")}>
+              <PackageCheck size={16} /> {lang === "ne" ? "स्टक प्राप्त गर्नुहोस्" : "Receive stock"}
             </Link>
+            <Link href="/inventory/move?kind=out" className={cn(buttonVariants({variant: "outline"}), "min-h-11")}>{t("Stock out", "स्टक निकासा")}</Link>
+            <Link href="/bills?record=1" prefetch={false} className={cn(buttonVariants({variant: "outline"}), "min-h-11")}>{t("Record purchase", "खरिद बिल दर्ता")}</Link>
             <Button variant="secondary" className="min-h-11 px-3 text-xs sm:px-4 sm:text-sm" onClick={() => setProductFormTarget("new")}>
               <Plus size={16} /> {t("Add product", "सामान थप्नुहोस्")}
             </Button>
@@ -429,6 +445,9 @@ export default function InventoryClient({
             <Chip pressed={stockFilter === "all"} onClick={() => setStockFilter("all")}>
               {lang === "ne" ? "सबै" : "All"} ({products.length})
             </Chip>
+            <Chip pressed={stockFilter === "archived"} onClick={() => setStockFilter("archived")}>
+              {t("Archived", "अभिलेखित")} ({archivedProducts.length})
+            </Chip>
             {stockFilter === "restock" && <Chip pressed tone="danger" onClick={() => setStockFilter("all")}>
               {lang === "ne" ? "थप्नुपर्ने स्टक" : "Needs restock"} ({lowStockProducts + outOfStockProducts})
             </Chip>}
@@ -509,10 +528,10 @@ export default function InventoryClient({
 
       </div>
 
-      {products.length > 0 && (
+      {allProducts.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-ink-muted" role="status">
-            {lang === "ne" ? `${filteredProducts.length} मध्ये ${visibleProducts.length} सामान${hasFilters ? ` (जम्मा ${products.length})` : ""}` : `Showing ${visibleProducts.length} of ${filteredProducts.length} products${hasFilters ? ` (${products.length} in catalog)` : ""}`}
+            {lang === "ne" ? `${filteredProducts.length} मध्ये ${visibleProducts.length} सामान${hasFilters ? ` (जम्मा ${stockFilter === "archived" ? archivedProducts.length : products.length})` : ""}` : `Showing ${visibleProducts.length} of ${filteredProducts.length} products${hasFilters ? ` (${stockFilter === "archived" ? archivedProducts.length : products.length} in catalog)` : ""}`}
           </p>
           {hasFilters && <Button variant="ghost" size="sm" onClick={clearStockFilters}>
             {lang === "ne" ? "फिल्टर हटाउनुहोस्" : "Clear filters"}
@@ -548,9 +567,9 @@ export default function InventoryClient({
         <DataTable
           data={visibleProducts}
           emptyIcon={<Package />}
-          emptyTitle={products.length ? (lang === "ne" ? "मिल्ने सामान भेटिएन" : "No matching products") : (lang === "ne" ? "स्टक सूची खाली छ" : "Stock is empty")}
-          emptyDescription={products.length ? (lang === "ne" ? "खोज वा फिल्टर परिवर्तन गर्नुहोस्।" : "Try another search or clear the filters.") : (lang === "ne" ? "सुरु गर्न सामान थप्नुहोस्।" : "Add your first product or enter a batch.")}
-          emptyAction={products.length ? <Button variant="outline" onClick={clearStockFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button> : <>
+          emptyTitle={allProducts.length ? (lang === "ne" ? "मिल्ने सामान भेटिएन" : "No matching products") : (lang === "ne" ? "स्टक सूची खाली छ" : "Stock is empty")}
+          emptyDescription={allProducts.length ? (lang === "ne" ? "खोज वा फिल्टर परिवर्तन गर्नुहोस्।" : "Try another search or clear the filters.") : (lang === "ne" ? "सुरु गर्न सामान थप्नुहोस्।" : "Add your first product or enter a batch.")}
+          emptyAction={allProducts.length ? <Button variant="outline" onClick={clearStockFilters}>{t("Clear filters", "फिल्टर हटाउनुहोस्")}</Button> : <>
             <Button onClick={() => setProductFormTarget("new")}>{lang === "ne" ? "एउटा सामान थप्नुहोस्" : "Add one product"}</Button>
             <Button variant="outline" onClick={() => setBulkOpen(true)}>{lang === "ne" ? "धेरै सामान थप्नुहोस्" : "Add multiple products"}</Button>
           </>}
@@ -677,14 +696,14 @@ export default function InventoryClient({
       <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null); }}>
         <DialogContent showCloseButton={false}>
           <DialogHeader>
-            <DialogTitle>{t(`Remove ${deleteTarget?.name ?? ""}?`, `${deleteTarget?.name ?? ""} हटाउने?`)}</DialogTitle>
-            <DialogDescription>{t("Only products with zero stock and no recorded activity can be removed.", "शून्य स्टक र कुनै कारोबार नभएका सामान मात्र हटाउन सकिन्छ।")}</DialogDescription>
+            <DialogTitle>{lifecycleAction === "archive" ? t(`Archive ${deleteTarget?.name ?? ""}?`, `${deleteTarget?.name ?? ""} अभिलेखमा राख्ने?`) : lifecycleAction === "restore" ? t(`Restore ${deleteTarget?.name ?? ""}?`, `${deleteTarget?.name ?? ""} पुनर्स्थापना गर्ने?`) : t(`Remove ${deleteTarget?.name ?? ""}?`, `${deleteTarget?.name ?? ""} हटाउने?`)}</DialogTitle>
+            <DialogDescription>{lifecycleAction === "archive" ? t("Archive empty products with no pending orders or deliveries. Stock and billing history will be retained.", "शून्य स्टक र बाँकी अर्डर वा ढुवानी नभएका सामान अभिलेखमा राख्न सकिन्छ। इतिहास सुरक्षित रहन्छ।") : lifecycleAction === "restore" ? t("Return this product to the active inventory. Its history and barcode will stay the same.", "सामान सक्रिय स्टकमा फर्कन्छ। इतिहास र बारकोड उस्तै रहन्छ।") : t("Only products with zero stock and no recorded activity can be removed.", "शून्य स्टक र कुनै कारोबार नभएका सामान मात्र हटाउन सकिन्छ।")}</DialogDescription>
           </DialogHeader>
           {deleteError && <p role="alert" className="text-sm text-danger">{deleteError}</p>}
           <DialogFooter>
             <Button variant="outline" autoFocus disabled={deleting} onClick={() => setDeleteTarget(null)}>{t("Cancel", "रद्द गर्नुहोस्")}</Button>
-            <Button variant="destructive" disabled={deleting} onClick={() => { if (deleteTarget) void handleDeleteProduct(deleteTarget); }}>
-              {deleting ? t("Removing…", "हटाउँदै…") : t("Remove product", "सामान हटाउनुहोस्")}
+            <Button variant={lifecycleAction === "delete" ? "destructive" : "default"} disabled={deleting} onClick={() => { if (deleteTarget) void handleDeleteProduct(deleteTarget); }}>
+              {deleting ? t("Saving…", "सुरक्षित गर्दै…") : lifecycleAction === "archive" ? t("Archive product", "अभिलेखमा राख्नुहोस्") : lifecycleAction === "restore" ? t("Restore product", "पुनर्स्थापना गर्नुहोस्") : t("Remove product", "सामान हटाउनुहोस्")}
             </Button>
           </DialogFooter>
         </DialogContent>

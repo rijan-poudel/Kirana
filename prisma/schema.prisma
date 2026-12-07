@@ -24,6 +24,7 @@ model Product {
   lowStockAt        Float             @default(10) // per-product low-stock threshold (base units)
   manufacturingDate DateTime? // when this batch was manufactured
   expiryDate        DateTime? // when this batch expires
+  archivedAt        DateTime? // excluded from active stock workflows; historical links retained
   imageUrl          String? // optional local WebP product image path
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
@@ -35,6 +36,7 @@ model Product {
   supplierOrderLines SupplierOrderLine[]
 
   @@index([supplierId])
+  @@index([archivedAt])
 }
 
 /// A sellable pack size above/below the base unit: "Carton" ×30 pcs, "Dozen" ×12, "gram" ×0.001…

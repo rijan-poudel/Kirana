@@ -13,6 +13,7 @@ const migrations = [
   ["20261129010000_billing_operators", "BillingOperator", "id"],
   ["20261130000000_return_retry", "ReturnRecord", "requestFingerprint"],
   ["20261130010000_return_drawer", "ReturnRecord", "cashShiftRecorded"],
+  ["20261207000000_product_archive", "Product", "archivedAt"],
 ];
 try {
   const tx = await client.transaction("write");
@@ -30,6 +31,7 @@ try {
     await tx.execute('SELECT id, name, pinHash, salt, failures, lockedUntil, disabled FROM BillingOperator LIMIT 0');
     await tx.execute('SELECT tokenHash, operatorId, expiresAt FROM BillingSession LIMIT 0');
     await tx.execute('SELECT requestFingerprint, cashShiftId, cashShiftRecorded FROM ReturnRecord LIMIT 0');
+    await tx.execute('SELECT archivedAt FROM Product LIMIT 0');
     await tx.commit();
     console.log("Hosted billing schema verified.");
   } finally {

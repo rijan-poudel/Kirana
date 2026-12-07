@@ -9,7 +9,7 @@ export const metadata = { title: "Sales" };
 
 export default async function CounterPage() {
   const [products, customers, topSellers, paymentQrDataUrl, receiptWidthMm, receiptLogoUrl] = await Promise.all([
-    prisma.product.findMany({
+    prisma.product.findMany({ where: { archivedAt: null },
       orderBy: [{ category: "asc" }, { name: "asc" }],
       include: { units: { orderBy: { factor: "desc" } }, supplier: { select: { name: true } } },
     }),

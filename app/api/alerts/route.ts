@@ -12,10 +12,11 @@ export async function GET() {
 
     const [lowStockCount, expiringCount, suppliersWithDue, suppliersPayableAgg, customers] = await Promise.all([
       prisma.product.count({
-        where: { stockQuantity: { lte: prisma.product.fields.lowStockAt } },
+        where: { archivedAt: null, stockQuantity: { lte: prisma.product.fields.lowStockAt } },
       }),
       prisma.product.count({
         where: {
+          archivedAt: null,
           expiryDate: { not: null, lte: in15Days, gte: now },
         },
       }),

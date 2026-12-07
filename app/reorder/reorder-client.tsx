@@ -137,7 +137,7 @@ export default function ReorderClient({
   const lowCount = products.filter((p) => p.stockQuantity > 0 && p.stockQuantity <= p.lowStockAt).length;
 
   /**
-   * How much to order: with sales history, cover a 7-day lead time past what's
+   * How much to order: with observed sales and stock-out history, cover a 7-day lead time past what's
    * on the shelf. Without any, fall back to refilling up to the alert level.
    */
   // useCallback rather than a plain function: the memos below depend on it, and

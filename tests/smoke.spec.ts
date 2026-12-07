@@ -214,7 +214,7 @@ test("staff can receive stock, then review a physical count before saving", asyn
   const name = (await row.getByRole("heading").textContent())?.trim();
   expect(name).toBeTruthy();
   await row.getByRole("button", { name: `More actions for ${name}` }).click();
-  await page.getByRole("menuitem", { name: "Receive stock" }).click();
+  await page.getByRole("menuitem", { name: "Record purchase bill" }).click();
   await expect(page).toHaveURL(/\/bills\?record=1/);
   const receipt = page.getByRole("dialog", { name: "Record a purchase bill" });
   await expect(receipt.getByRole("combobox", { name: "Product 1" })).toHaveValue(name!);

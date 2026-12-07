@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Phone Barcode Scanner" };
 
 export default async function ScanPage() {
-  const products = await prisma.product.findMany({
+  const products = await prisma.product.findMany({ where: { archivedAt: null },
     orderBy: [{ category: "asc" }, { name: "asc" }],
     select: {
       id: true,

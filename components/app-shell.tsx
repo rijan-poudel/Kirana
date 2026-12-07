@@ -52,7 +52,7 @@ import {
 
 const ShiftDialog = dynamic(() => import("@/components/shifts/shift-dialog").then((module) => module.ShiftDialog));
 
-const PRIMARY_NAV_ITEMS = MAIN_NAV_ITEMS.slice(0, 3);
+const PRIMARY_NAV_ITEMS = [MAIN_NAV_ITEMS[2], MAIN_NAV_ITEMS[0], MAIN_NAV_ITEMS[1]];
 const navControlClass = "relative z-10 flex min-h-11 cursor-pointer select-none items-center justify-center gap-1 whitespace-nowrap rounded-full px-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:gap-2 sm:px-4";
 
 const profileActionClass = "flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm text-ink transition-colors hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring";
@@ -293,10 +293,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Shop identity */}
           <div className="flex min-w-0 items-center gap-2.5">
             <Link
-              href="/"
+              href="/inventory/overview"
               prefetch={false}
-              onPointerEnter={() => warmOnIntent("/")}
-              onFocus={() => warmOnIntent("/")}
+              onPointerEnter={() => warmOnIntent("/inventory/overview")}
+              onFocus={() => warmOnIntent("/inventory/overview")}
               className="group relative flex h-11 w-11 sm:h-10.5 sm:w-10.5 shrink-0 items-center justify-center rounded-xl bg-brand text-brand-foreground transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               title={shop.name}
               aria-label={`${shop.name} Home`}

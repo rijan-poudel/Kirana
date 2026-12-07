@@ -131,7 +131,7 @@ export default async function ReportsPage({
       include: { customer: { select: { name: true } } },
     }),
     prisma.customer.aggregate({ _sum: { currentBalance: true }, where: { currentBalance: { gt: 0 } } }),
-    prisma.product.findMany({
+    prisma.product.findMany({ where: { archivedAt: null },
       select: {
         id: true,
         name: true,
@@ -741,7 +741,7 @@ export default async function ReportsPage({
             <p className="mt-0.5 text-lg font-bold">
               {formatNPR(stockValue)}
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{t("selling value", "बिक्री मूल्य")} • {t("cost", "लागत")} {formatNPR(stockValueCost)}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t("selling value", "बिक्री मूल्य")} • {t("estimated cost", "अनुमानित लागत")} {formatNPR(stockValueCost)}</p>
           </div>
         </div>
         <div className="mt-3">

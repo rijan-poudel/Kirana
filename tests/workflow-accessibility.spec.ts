@@ -138,7 +138,7 @@ test("record stock purchases and find both receipts in history", async ({ page }
     await page.goto("/inventory");
     await page.getByRole("searchbox", { name: "Search stock", exact: true }).fill(name);
     await page.getByRole("button", { name: `More actions for ${name}`, exact: true }).filter({ visible: true }).click();
-    await page.getByRole("menuitem", { name: "Receive stock", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Record purchase bill", exact: true }).click();
     await expect(page).toHaveURL(/\/bills\?record=1/);
     return page.getByRole("dialog", { name: "Record a purchase bill", exact: true });
   };

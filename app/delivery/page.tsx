@@ -11,7 +11,7 @@ export default async function DeliveryPage() {
   const [deliveryResult, customersRaw, productsRaw] = await Promise.all([
     getDeliveries(),
     prisma.customer.findMany({ orderBy: [{ currentBalance: "desc" }, { name: "asc" }] }),
-    prisma.product.findMany({
+    prisma.product.findMany({ where: { archivedAt: null },
       orderBy: { name: "asc" },
       include: { units: true },
     }),

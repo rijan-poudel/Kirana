@@ -6,7 +6,7 @@ import type { PriceChoice } from "@/lib/pricing-types";
 /** Why an action refused. `LOCKED` means the owner PIN is on and this browser
  *  isn't unlocked — the client answers that with a PIN prompt and a retry
  *  instead of an error toast. */
-export type ActionErrorCode = "LOCKED" | "SALE_VOIDED" | "SALE_UNCERTAIN" | "RETURN_REFUSED" | "PRICING_CHANGED";
+export type ActionErrorCode = "LOCKED" | "SALE_VOIDED" | "SALE_UNCERTAIN" | "RETURN_REFUSED" | "PRICING_CHANGED" | "STOCK_MOVEMENT_REFUSED" | "STOCK_MOVEMENT_UNCERTAIN" | "STOCK_COUNT_REFUSED" | "STOCK_COUNT_UNCERTAIN";
 
 /** Standard envelope returned by every server action. */
 export type ActionResult<T = null> =
@@ -24,6 +24,7 @@ export type ProductUnitData = { id: string; name: string; factor: number; wholes
 
 /** Product fields the billing / inventory screens work with. */
 export type ProductCardData = {
+  archivedAt?: string | null;
   supplierId?: string | null;
   supplierName?: string | null;
   id: string;
@@ -58,6 +59,8 @@ export type CustomerOption = {
 export type ProductUnitInput = Omit<ProductUnitData, "id">;
 
 export type ProductInput = {
+  /** Explicit stock-only registration; selling prices may be supplied later. */
+  inventoryOnly?: boolean;
   supplierId?: string | null;
   name: string;
   category: string;

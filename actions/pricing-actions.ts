@@ -58,7 +58,7 @@ export async function savePricingSetting(_previous: FormResult, form: FormData):
         }
         case "saleCost": {
           const productId = value("productId");
-          const product = await tx.product.findUnique({ where: { id: productId }, select: { name: true } });
+          const product = await tx.product.findUnique({ where: { id: productId, archivedAt: null }, select: { name: true } });
           if (!product) throw new Error("Choose a product.");
           const amount = number("amount", "a per-unit sale cost");
           if (amount === 0) delete settings.saleCosts[productId];
@@ -110,7 +110,7 @@ export async function savePricingSetting(_previous: FormResult, form: FormData):
           const kind = value("kind") as PricingRuleKind;
           if (!Object.hasOwn(RULE_LABELS, kind)) throw new Error("Choose a pricing rule type.");
           const productId = value("productId");
-          const product = await tx.product.findUnique({ where: { id: productId } });
+          const product = await tx.product.findUnique({ where: { id: productId, archivedAt: null } });
           if (!product) throw new Error("Choose a product.");
           const targetId = kind === "category" ? value("categoryId")
             : kind === "agreement" || kind === "customer" ? value("customerId") : "";

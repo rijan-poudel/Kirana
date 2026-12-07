@@ -48,6 +48,7 @@ export default async function InventoryPage({
 
   const productData: ProductCardData[] = products.map((p) => ({
     id: p.id,
+    archivedAt: p.archivedAt?.toISOString() ?? null,
     supplierId: p.supplierId,
     supplierName: p.supplier?.name ?? null,
     name: p.name,

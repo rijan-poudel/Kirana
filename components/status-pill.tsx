@@ -34,6 +34,9 @@ const STATUS_MAP: Record<
   RETURNED: { variant: "danger", labelEn: "Returned", labelNe: "फिर्ता" },
   CANCELLED: { variant: "danger", labelEn: "Cancelled", labelNe: "रद्द" },
 
+  STOCK_IN: { variant: "success", labelEn: "Stock in", labelNe: "स्टक दाखिला" },
+  STOCK_OUT: { variant: "neutral", labelEn: "Stock out", labelNe: "स्टक निकासा" },
+  EXPIRED: { variant: "warning", labelEn: "Expired goods", labelNe: "म्याद सकिएको" },
   // Stock statuses
   IN_STOCK: { variant: "success", labelEn: "In Stock", labelNe: "स्टकमा छ" },
   LOW_STOCK: { variant: "warning", labelEn: "Low Stock", labelNe: "कम स्टक" },

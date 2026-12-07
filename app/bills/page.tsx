@@ -17,7 +17,7 @@ export default async function BillsPage({ searchParams }: {
     prisma.purchaseBill.findMany({ orderBy: { createdAt: "desc" },
       include: { stockMoves: { include: { product: { select: { name: true, baseUnit: true } } } } },
     }),
-    recording ? prisma.product.findMany({
+    recording ? prisma.product.findMany({ where: { archivedAt: null },
       orderBy: { name: "asc" }, include: { units: { orderBy: { factor: "desc" } } },
     }) : [],
     recording ? prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, balance: true } }) : [],
@@ -25,6 +25,7 @@ export default async function BillsPage({ searchParams }: {
   ]);
   const receiptProducts: ProductCardData[] = products.map((product) => ({
     ...product,
+    archivedAt: product.archivedAt?.toISOString() ?? null,
     sellAs: product.sellAs as ProductCardData["sellAs"],
     manufacturingDate: product.manufacturingDate?.toISOString() ?? null,
     expiryDate: product.expiryDate?.toISOString() ?? null,

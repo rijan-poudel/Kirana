@@ -1,5 +1,14 @@
 # Release notes
 
+## v1.2.0 — Stock management first
+
+- Make inventory the primary workspace, with stock overview, movements, counts and replenishment.
+- Record physical receipts and issues independently of billing, including products without selling prices.
+- Preserve product history when archiving or restoring products; filter and export stock history.
+- Improve stock consistency, retry safety, reorder demand and database upgrade checks.
+- Retain ordinary billing and saved receipt history; tax invoice issuance is unavailable in this release.
+- Publish installers only after workflow and packaged upgrade verification.
+
 ## v1.1.8 — Customer statement navigation
 
 - Keep the selected customer statement available after recording a payment or dismissing the payment dialog with Escape.

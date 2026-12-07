@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { loadReorderDemand } from "@/lib/reorder-demand";
 import ReorderClient from "./reorder-client";
 import type { ProductCardData } from "@/lib/types";
 
@@ -12,22 +13,13 @@ export default async function ReorderPage() {
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - LOOKBACK_DAYS);
 
-  const [products, sales, suppliers, stockMoves, outstanding] = await Promise.all([
+  const [products, velocity, suppliers, stockMoves, outstanding] = await Promise.all([
     prisma.product.findMany({
-      where: { stockQuantity: { lte: prisma.product.fields.lowStockAt } },
+      where: { archivedAt: null, stockQuantity: { lte: prisma.product.fields.lowStockAt } },
       orderBy: [{ category: "asc" }, { name: "asc" }],
       include: { units: { orderBy: { factor: "desc" } }, supplier: { select: { name: true } } },
     }),
-    prisma.transactionItem.groupBy({
-      by: ["productId"],
-      where: {
-        transaction: {
-          createdAt: { gte: cutoff },
-          cancelledAt: null, type: { in: ["RETAIL", "WHOLESALE"] },
-        },
-      },
-      _sum: { quantity: true },
-    }),
+    loadReorderDemand(prisma, cutoff),
     prisma.supplier.findMany({
       orderBy: { name: "asc" },
       select: { id: true, name: true, phone: true, balance: true },
@@ -41,7 +33,7 @@ export default async function ReorderPage() {
         LIMIT 1
       ) AS supplierId
       FROM "Product" p
-      WHERE p.stockQuantity <= p.lowStockAt
+      WHERE p.archivedAt IS NULL AND p.stockQuantity <= p.lowStockAt
     `,
     prisma.$queryRaw<{ productId: string; quantity: number }[]>`
       SELECT line.productId, SUM(line.quantity - line.receivedQuantity) AS quantity
@@ -71,11 +63,6 @@ export default async function ReorderPage() {
     units: p.units.map((u) => ({ id: u.id, name: u.name, factor: u.factor, usage: u.usage, wholesaleOnly: u.wholesaleOnly, wholesalePrice: u.wholesalePrice, retailPrice: u.retailPrice })),
     imageUrl: p.imageUrl,
   }));
-
-  const velocity = new Map<string, number>();
-  for (const item of sales) {
-    velocity.set(item.productId, item._sum.quantity ?? 0);
-  }
 
   const productSupplierMap: Record<string, string> = {};
   for (const move of stockMoves) {

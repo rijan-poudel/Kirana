@@ -11,8 +11,8 @@ import { useLanguage } from "@/components/language";
 
 export type PackDraft = { name: string; factor: string; usage: string; retailPrice: string; wholesalePrice: string };
 
-export function ProductPackFields({ units, baseUnit, names, onAdd, onChange, onRemove }: {
-  units: PackDraft[]; baseUnit: string; names: string[];
+export function ProductPackFields({ units, baseUnit, names, onAdd, onChange, onRemove, inventoryOnly = false }: {
+  inventoryOnly?: boolean; units: PackDraft[]; baseUnit: string; names: string[];
   onAdd: () => void; onChange: (index: number, changes: Partial<PackDraft>) => void; onRemove: (index: number) => void;
 }) {
   const { t } = useLanguage();
@@ -38,18 +38,18 @@ export function ProductPackFields({ units, baseUnit, names, onAdd, onChange, onR
         <Input type="number" inputMode="decimal" min="0.001" step="any" required value={unit.factor} className="w-24 bg-surface" data-after-choice={`product-pack-${index}`} aria-label={t(`${baseUnit} in one ${unit.name || "pack"}`, `एउटा ${unit.name || "प्याक"} मा ${baseUnit}`)} onChange={(event) => onChange(index, { factor: event.target.value })} placeholder="24" />
         <span className="font-semibold">{baseUnit}</span>
       </div>
-      <label className="grid gap-1.5 text-xs font-medium">
+      {!inventoryOnly && <label className="grid gap-1.5 text-xs font-medium">
         {t("How is this pack used?", "यो प्याक बेच्नु पनि हुन्छ?")}
         <NativeSelect aria-label={t("How is this pack used?", "यो प्याक बेच्नु पनि हुन्छ?")} value={unit.usage} onChange={(event) => onChange(index, { usage: event.target.value })} className="min-h-11 w-full rounded-xl border border-control-border bg-surface px-3 text-sm">
           <option value="PURCHASE">{t("No, only for buying stock", "हुँदैन, स्टक किन्न मात्र")}</option>
           <option value="WHOLESALE">{t("Yes, buy and sell this pack", "हुन्छ, यो प्याक किन्ने र बेच्ने")}</option>
         </NativeSelect>
-      </label>
+      </label>}
       {unit.name.trim() && Number(unit.factor) > 0 && Number.isFinite(Number(unit.factor)) && <p className="text-xs text-ink-muted">
         {t(`Stock conversion: 1 ${unit.name} = ${formatQuantity(Number(unit.factor))} ${baseUnit}.`, `स्टकको हिसाब: १ ${unit.name} = ${formatQuantity(Number(unit.factor))} ${baseUnit}।`)}
       </p>}
       <div className="grid gap-3 sm:grid-cols-2">
-        {(unit.usage === "WHOLESALE" || unit.usage === "BOTH" || unit.usage === "") && <label className="grid gap-1.5 text-xs font-medium">
+        {!inventoryOnly && (unit.usage === "WHOLESALE" || unit.usage === "BOTH" || unit.usage === "") && <label className="grid gap-1.5 text-xs font-medium">
           {t(`Selling price for 1 ${unit.name || "pack"} (Rs.)`, `१ ${unit.name || "प्याक"} को बिक्री मूल्य (रु.)`)}
           <Input aria-label={t(`Selling price for 1 ${unit.name || "pack"} (Rs.)`, `१ ${unit.name || "प्याक"} को बिक्री मूल्य (रु.)`)} type="number" inputMode="decimal" min="0.01" step="0.01" value={unit.wholesalePrice} placeholder={t("Optional: calculate from pack unit price", "वैकल्पिक: सामानकै दर")} onChange={(event) => onChange(index, { wholesalePrice: event.target.value })} />
           {Number(unit.wholesalePrice) > 0 && Number(unit.factor) > 0 && Number.isFinite(Number(unit.wholesalePrice) / Number(unit.factor)) && <span className="font-normal text-ink-muted">{formatNPR(Number(unit.wholesalePrice) / Number(unit.factor))} / {baseUnit}</span>}

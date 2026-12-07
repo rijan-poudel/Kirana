@@ -1,5 +1,7 @@
 "use server";
 
+import { changeStockBalance, postStockDelta } from "@/lib/stock-balance";
+
 import { remainingReturnPrices, remainingUnitPrice } from "@/lib/return-pricing";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
@@ -67,7 +69,7 @@ function toActionError(error: unknown): string {
 }
 
 function refreshShopPaths(paths: string[]) {
-  for (const p of paths) revalidatePath(p);
+  for (const p of new Set([...paths, "/inventory/overview"])) revalidatePath(p);
 }
 
 /** Raised when the owner lock refuses a money write that happens inside a
@@ -176,6 +178,8 @@ function parseProductInput(input: ProductInput) {
   const expiryDate = parseBatchDate(input.expiryDate);
 
   const sellAs = "WHOLESALE" as const;
+  const inventoryOnly = input.inventoryOnly === true;
+  if (inventoryOnly && wholesalePrice !== 0) throw new Error("Stock-only registration cannot include a selling price.");
 
   if (expiryDate && manufacturingDate && expiryDate < manufacturingDate) {
     throw new Error("Expiry date cannot be before the manufacturing date.");
@@ -204,7 +208,7 @@ function parseProductInput(input: ProductInput) {
     }
     const usage = PACK_USES.find((value) => value === u.usage) ?? null;
     if (u.usage != null && !usage) throw new Error(`Choose how "${unitName}" is used.`);
-    const effectiveUse = usage === "PURCHASE" ? "PURCHASE" : "WHOLESALE";
+    const effectiveUse = usage === "PURCHASE" || inventoryOnly ? "PURCHASE" : "WHOLESALE";
     const retailPackPrice = u.retailPrice == null ? null : round2(Number(u.retailPrice));
     const wholesalePackPrice = u.wholesalePrice == null ? (u.retailPrice == null ? null : round2(Number(u.retailPrice))) : round2(Number(u.wholesalePrice));
     if ([retailPackPrice, wholesalePackPrice].some((price) => price !== null && (!Number.isFinite(price) || price <= 0))) {
@@ -245,11 +249,12 @@ function parseProductInput(input: ProductInput) {
     units,
     imageUrl,
     supplierId: input.supplierId?.trim() || null,
+    inventoryOnly,
   };
 }
 
 function writeProduct(tx: Prisma.TransactionClient, data: ReturnType<typeof parseProductInput>) {
-  if (isPieceUnit(data.baseUnit) && !data.units.some((unit) => unit.usage !== "PURCHASE" && unit.factor > 1)) {
+  if (!data.inventoryOnly && isPieceUnit(data.baseUnit) && !data.units.some((unit) => unit.usage !== "PURCHASE" && unit.factor > 1)) {
     throw new Error("Choose a packet, box or carton as the stock unit, or define a full selling pack. Individual pieces are not recorded.");
   }
   return tx.product.create({
@@ -307,9 +312,9 @@ export async function updateProduct(id: string, input: ProductInput): Promise<Ac
       // not a side effect of an edit.
       const existing = await tx.product.findUnique({
         where: { id },
-        select: { baseUnit: true, wholesalePrice: true, stockQuantity: true, _count: { select: { stockMoves: true, supplierOrderLines: true } } },
+        select: { archivedAt: true, baseUnit: true, wholesalePrice: true, stockQuantity: true, _count: { select: { stockMoves: true, supplierOrderLines: true } } },
       });
-      if (!existing) throw new Error("Product not found — it may have been removed.");
+      if (!existing || existing.archivedAt) throw new Error("Product is unavailable. Restore it before editing.");
       if (data.baseUnit.toLowerCase() !== existing.baseUnit.toLowerCase() && existing._count.supplierOrderLines > 0) {
         throw new Error("This product’s base unit is used in supplier order history. Create a product for the new unit.");
       }
@@ -358,7 +363,7 @@ export async function updateProductPrices(
 ): Promise<ActionResult<{ id: string }>> {
   try {
     const product = await prisma.product.findUnique({ where: { id } });
-    if (!product) throw new Error("Product not found — it may have been removed.");
+    if (!product || product.archivedAt) throw new Error("Product is unavailable. Restore it before editing.");
 
     const data: { retailPrice?: number; wholesalePrice?: number; sellAs?: string } = {};
     const wholesalePrice = round2(Number(prices.wholesalePrice ?? prices.retailPrice ?? product.wholesalePrice));
@@ -368,7 +373,8 @@ export async function updateProductPrices(
     data.wholesalePrice = wholesalePrice;
     data.sellAs = "WHOLESALE";
 
-    await prisma.product.update({ where: { id }, data });
+    const changed = await prisma.product.updateMany({ where: { id, archivedAt: null }, data });
+    if (!changed.count) throw new Error("Product is unavailable. Restore it before editing.");
     await writeAudit(
       "price_change",
       `${product.name}: selling price ${formatNPR(product.wholesalePrice)} → ${formatNPR(wholesalePrice)}`,
@@ -385,6 +391,33 @@ export async function updateProductPrices(
   } catch (error) {
     return { ok: false, error: toActionError(error) };
   }
+}
+
+/** Archive only empty, uncommitted products; preserve every historical relation. */
+export async function setProductArchived(id: string, archive: boolean): Promise<ActionResult<null>> {
+  try {
+    if (typeof id !== "string" || !id.trim() || typeof archive !== "boolean") throw new Error("Choose a product and archive action.");
+    const guard = await assertBooksUnlocked();
+    if (!guard.ok) return guard;
+    await prisma.$transaction(async tx => {
+      const locked = await assertBooksUnlockedWith(tx);
+      if (!locked.ok) throw new LockedError(locked.error);
+      const product = await tx.product.findUniqueOrThrow({ where: { id } });
+      if (Boolean(product.archivedAt) === archive) return;
+      const changed = await tx.product.updateMany({
+        where: { id, archivedAt: product.archivedAt, ...(archive ? {
+          stockQuantity: 0,
+          deliveryItems: { none: { deliveryLog: { status: { notIn: ["RETURNED", "CANCELLED", "SETTLED"] } } } },
+          supplierOrderLines: { none: { order: { status: "OPEN" }, receivedQuantity: { lt: tx.supplierOrderLine.fields.quantity } } },
+        } : {}) },
+        data: { archivedAt: archive ? new Date() : null },
+      });
+      if (!changed.count) throw new Error("Only products with zero stock and no outstanding orders or deliveries can be archived.");
+      await writeAuditTx(tx, archive ? "product_archive" : "product_restore", `${archive ? "Archived" : "Restored"} ${product.name}`, { productId: id });
+    });
+    refreshShopPaths(["/", "/inventory", "/inventory/move", "/count", "/scan", "/delivery", "/bills", "/reports", "/reorder", "/settings"]);
+    return { ok: true, data: null };
+  } catch (error) { return { ok: false, error: toActionError(error), ...(error instanceof LockedError ? { code: "LOCKED" as const } : {}) }; }
 }
 
 export async function deleteProduct(id: string): Promise<ActionResult<null>> {
@@ -414,7 +447,7 @@ export async function deleteProduct(id: string): Promise<ActionResult<null>> {
     }
 
     const deleted = await prisma.product.deleteMany({ where: {
-      id, stockQuantity: 0, stockMoves: { none: {} }, transactionItems: { none: {} },
+      id, archivedAt: null, stockQuantity: 0, stockMoves: { none: {} }, transactionItems: { none: {} },
       deliveryItems: { none: {} }, supplierOrderLines: { none: {} },
     } });
     if (!deleted.count) throw new Error("This product changed. Refresh Stock before trying again.");
@@ -430,7 +463,7 @@ export async function deleteProduct(id: string): Promise<ActionResult<null>> {
 /* Stock ledger (purchases, damage, counts)                            */
 /* ------------------------------------------------------------------ */
 
-export type CountLine = { productId: string; counted: number; expected?: number };
+export type CountLine = { productId: string; counted: number; expected?: number; pack?: { name: string; factor: number } };
 
 /**
  * Apply a whole shop walk in one go: the shopkeeper walks the shelves typing
@@ -445,88 +478,106 @@ export type CountLine = { productId: string; counted: number; expected?: number 
  * written as zero-delta moves, so a re-count of a correct shelf does not fill
  * the ledger with noise.
  */
+class CountRefusal extends Error {}
+
 export async function countStock(
   lines: CountLine[],
   note?: string | null,
+  operationId?: string,
 ): Promise<ActionResult<{ applied: number; unchanged: number }>> {
   try {
-    if (!Array.isArray(lines) || lines.length === 0) throw new Error("Enter at least one counted quantity.");
-    if (lines.length > 500) throw new Error("Count up to 500 products at a time.");
+    if (operationId !== undefined && !/^[a-f0-9]{32}$/.test(operationId)) throw new CountRefusal("Invalid count reference.");
+    if (!Array.isArray(lines) || lines.length === 0) throw new CountRefusal("Enter at least one counted quantity.");
+    if (lines.length > 500) throw new CountRefusal("Count up to 500 products at a time.");
 
     const seen = new Set<string>();
     const cleaned = lines.map((line, index) => {
       const productId = (line?.productId ?? "").trim();
-      if (!productId) throw new Error(`Line ${index + 1} is missing a product.`);
-      if (seen.has(productId)) throw new Error("The same product was listed twice.");
+      if (!productId) throw new CountRefusal(`Line ${index + 1} is missing a product.`);
+      if (seen.has(productId)) throw new CountRefusal("The same product was listed twice.");
       seen.add(productId);
       const counted = Number(line.counted);
-      if (!Number.isFinite(counted) || counted < 0) {
-        throw new Error("A counted quantity must be zero or more.");
+      if (!Number.isFinite(counted) || counted < 0 || !Number.isSafeInteger(Math.round(counted * 100))) {
+        throw new CountRefusal("A counted quantity must be zero or more.");
       }
-      if (line.expected !== undefined && !Number.isFinite(line.expected)) {
-        throw new Error("Reload the count sheet before saving.");
+      if (operationId && Math.abs(counted - round2(counted)) > 1e-8) {
+        throw new CountRefusal("Counted quantities support up to two decimal places.");
       }
-      return { productId, counted: round2(counted), enteredCount: counted, expected: line.expected };
+      if ((operationId !== undefined || line.expected !== undefined) && !Number.isFinite(line.expected)) {
+        throw new CountRefusal("Reload the count sheet before saving.");
+      }
+      if (line.pack && (typeof line.pack.name !== "string" || !Number.isFinite(line.pack.factor) || line.pack.factor <= 0)) throw new CountRefusal("Invalid count pack.");
+      return { productId, counted: round2(counted), enteredCount: counted, expected: line.expected, pack: line.pack };
     });
 
     const sharedNote = (note ?? "").trim() || null;
+    if (sharedNote && sharedNote.length > 500) throw new CountRefusal("Keep the count note under 500 characters.");
+    const fingerprint = createHash("sha256").update(JSON.stringify([cleaned, sharedNote])).digest("hex");
+    const receiptId = operationId ? `count-${operationId}` : undefined;
     const result = await prisma.$transaction(async (tx) => {
+      if (receiptId) {
+        const receipt = await tx.auditLog.findUnique({ where: { id: receiptId } });
+        if (receipt) {
+          const detail = JSON.parse(receipt.detail ?? "{}");
+          if (receipt.action !== "stock_count" || detail.fingerprint !== fingerprint) throw new CountRefusal("This reference belongs to another count.");
+          return { applied: Number(detail.applied), unchanged: Number(detail.unchanged) };
+        }
+      }
       const products = await tx.product.findMany({
         where: { id: { in: cleaned.map((l) => l.productId) } },
-        select: { id: true, name: true, baseUnit: true, stockQuantity: true },
+        select: { id: true, name: true, baseUnit: true, stockQuantity: true, archivedAt: true, units: { select: { name: true, factor: true } } },
       });
       const byId = new Map(products.map((p) => [p.id, p]));
-      const missing = cleaned.find((l) => !byId.has(l.productId));
-      if (missing) throw new Error("One of the products no longer exists — reload the sheet.");
+      const missing = cleaned.find((l) => !byId.has(l.productId) || byId.get(l.productId)?.archivedAt);
+      if (missing) throw new CountRefusal("One of the products no longer exists — reload the sheet.");
+      const stalePack = cleaned.find(line => line.pack && !byId.get(line.productId)!.units.some(unit => unit.name === line.pack!.name && unit.factor === line.pack!.factor));
+      if (stalePack) throw new CountRefusal(`Stock changed for ${byId.get(stalePack.productId)!.name}: pack size changed. Recount this item.`);
       const splitPack = cleaned.find((line) => requiresWholeQuantity(byId.get(line.productId)!.baseUnit) && !Number.isSafeInteger(line.enteredCount));
-      if (splitPack) throw new Error(`Enter a whole number of ${byId.get(splitPack.productId)!.baseUnit} for ${byId.get(splitPack.productId)!.name}.`);
+      if (splitPack) throw new CountRefusal(`Enter a whole number of ${byId.get(splitPack.productId)!.baseUnit} for ${byId.get(splitPack.productId)!.name}.`);
 
 
       const stale = cleaned.find((line) => {
         const current = round2(byId.get(line.productId)!.stockQuantity);
-        return line.expected !== undefined && current !== round2(line.expected) && current !== line.counted;
+        return line.expected !== undefined && (operationId ? byId.get(line.productId)!.stockQuantity !== line.expected : current !== round2(line.expected) && current !== line.counted);
       });
       if (stale) {
-        throw new Error(`Stock changed for ${byId.get(stale.productId)!.name} while you were counting. Check that item again before saving.`);
+        throw new CountRefusal(`Stock changed for ${byId.get(stale.productId)!.name} while you were counting. Check that item again before saving.`);
       }
 
       let applied = 0;
       let unchanged = 0;
       for (const line of cleaned) {
         const product = byId.get(line.productId)!;
-        const delta = round2(line.counted - product.stockQuantity);
+        const delta = line.counted - product.stockQuantity;
         if (delta === 0) {
           unchanged += 1;
           continue;
         }
-        await tx.product.update({
-          where: { id: product.id },
-          data: { stockQuantity: line.counted },
-        });
-        await tx.stockMove.create({
-          data: {
-            productId: product.id,
-            delta,
-            reason: "COUNT",
-            note: sharedNote ?? `Counted ${formatQuantity(line.counted)} ${product.baseUnit} on shelf`,
-            unitName: product.baseUnit,
-            quantity: line.counted,
-          },
-        });
+        await postStockDelta(tx, {
+          productId: product.id,
+          delta,
+          reason: "COUNT",
+          note: sharedNote ?? `Counted ${formatQuantity(line.counted)} ${product.baseUnit} on shelf`,
+          unitName: product.baseUnit,
+          quantity: line.counted,
+          ...(receiptId ? { refType: "STOCK_COUNT", refId: receiptId } : {}),
+        }, { expected: product.stockQuantity, counted: line.counted });
         applied += 1;
       }
+      await tx.auditLog.create({ data: {
+        ...(receiptId ? { id: receiptId } : {}),
+        action: "stock_count",
+        summary: `Stock count sheet saved — ${applied} product(s) corrected`,
+        detail: JSON.stringify({ applied, unchanged, note: sharedNote, fingerprint, operationId }),
+      } });
       return { applied, unchanged };
     });
 
-    await writeAudit(
-      "stock_count",
-      `Stock count sheet saved — ${result.applied} product${result.applied === 1 ? "" : "s"} corrected${sharedNote ? ` — ${sharedNote}` : ""}`,
-      { applied: result.applied, unchanged: result.unchanged, note: sharedNote },
-    );
-    refreshShopPaths(["/", "/count", "/inventory", "/inventory/history", "/reports", "/reorder"]);
+    try { refreshShopPaths(["/", "/count", "/inventory", "/inventory/history", "/reports", "/reorder"]); }
+    catch (error) { console.error("Count cache refresh failed", error); }
     return { ok: true, data: result };
   } catch (error) {
-    return { ok: false, error: toActionError(error) };
+    return { ok: false, error: toActionError(error), code: error instanceof CountRefusal ? "STOCK_COUNT_REFUSED" : "STOCK_COUNT_UNCERTAIN" };
   }
 }
 
@@ -611,7 +662,7 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
       if (mode === "COUNT") {
         const counted = round2(quantity);
         if (counted < 0) throw new Error("Counted stock cannot be negative.");
-        delta = round2(counted - product.stockQuantity);
+        delta = counted - product.stockQuantity;
         moveQuantity = counted;
         moveUnit = product.baseUnit;
       } else {
@@ -679,17 +730,7 @@ export async function adjustStock(input: StockAdjustInput): Promise<ActionResult
         orderSupplierId = line.order.supplierId;
       }
 
-      const updated = await tx.product.update({
-        where: { id: product.id },
-        data: { stockQuantity: { increment: delta } },
-      });
-      // Damage/return/adjust never drive the shelf negative — a negative stock
-      // poisons every average-cost and profit figure downstream.
-      if (mode !== "PURCHASE" && updated.stockQuantity < 0) {
-        throw new Error(
-          `${product.name} would go to ${updated.stockQuantity} ${product.baseUnit} — stock can't go below zero.`,
-        );
-      }
+      const updated = await changeStockBalance(tx, product.id, delta, { expected: product.stockQuantity, ...(mode === "COUNT" ? { counted: moveQuantity } : {}) });
 
       // PURCHASE moves can be attributed to a vendor, so the shop's payable to
       // that supplier grows by what the lot cost. Resolved before the ledger row
@@ -1005,25 +1046,19 @@ export async function receiveStock(
             }
           }
 
-          await tx.product.update({
-            where: { id: product.id },
-            data: { stockQuantity: { increment: delta }, ...(supplierId ? { supplierId } : {}) },
-          });
-          await tx.stockMove.create({
-            data: {
-              productId: product.id,
-              delta,
-              reason: "PURCHASE",
-              note: movementNote,
-              unitName,
-              quantity,
-              supplierId: moveSupplierId,
-              supplierBillNo: moveBillNo,
-              purchaseBillId,
-              ...receiptRef,
-              costTotal: round2(costTotal) || null,
-            },
-          });
+          await postStockDelta(tx, {
+            productId: product.id,
+            delta,
+            reason: "PURCHASE",
+            note: movementNote,
+            unitName,
+            quantity,
+            supplierId: moveSupplierId,
+            supplierBillNo: moveBillNo,
+            purchaseBillId,
+            ...receiptRef,
+            costTotal: round2(costTotal) || null,
+          }, { expected: product.stockQuantity, supplierId: supplierId ?? undefined });
 
           if (round2(costTotal) > 0) {
             const newCost = product.stockQuantity > 0 && product.costPrice <= 0
@@ -1537,19 +1572,13 @@ export async function voidTransaction(transactionId: string, reason?: string): P
       } else {
         // A sale: restock every line and reverse any credit given.
         for (const item of transaction.items) {
-          await tx.product.update({
-            where: { id: item.productId },
-            data: { stockQuantity: { increment: item.quantity } },
-          });
-          await tx.stockMove.create({
-            data: {
-              productId: item.productId,
-              delta: item.quantity,
-              reason: "VOID",
-              note: `Voided sale #${receiptLabel(transaction.billNumber, transaction.id)}`,
-              refType: "TRANSACTION",
-              refId: transaction.id,
-            },
+          await postStockDelta(tx, {
+            productId: item.productId,
+            delta: item.quantity,
+            reason: "VOID",
+            note: `Voided sale #${receiptLabel(transaction.billNumber, transaction.id)}`,
+            refType: "TRANSACTION",
+            refId: transaction.id,
           });
         }
         // Checkout charged the khata with `total - cash` — advance spent + due
@@ -1774,7 +1803,7 @@ export async function getCartPrices(input: {
   try {
     const result = await prisma.$transaction(async (tx) => {
       const products = await tx.product.findMany({
-        where: { id: { in: input.items.map((item) => item.productId) } },
+        where: { archivedAt: null, id: { in: input.items.map((item) => item.productId) } },
         include: { units: true },
       });
       const productMap = new Map(products.map((product) => [product.id, product]));
@@ -1867,7 +1896,7 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
       }
 
       const products = await tx.product.findMany({
-        where: { id: { in: cartItems.map((item) => item.productId) } },
+        where: { archivedAt: null, id: { in: cartItems.map((item) => item.productId) } },
         include: { units: true },
       });
       const productMap = new Map(products.map((p) => [p.id, p]));
@@ -2151,20 +2180,14 @@ export async function checkout(input: CheckoutInput): Promise<ActionResult<Check
       });
 
       for (const line of lines) {
-        await tx.product.update({
-          where: { id: line.productId },
-          data: { stockQuantity: { decrement: line.baseQuantity } },
-        });
-        await tx.stockMove.create({
-          data: {
-            productId: line.productId,
-            delta: -line.baseQuantity,
-            reason: "SALE",
-            unitName: line.unitName,
-            quantity: line.quantity,
-            refType: "TRANSACTION",
-            refId: transaction.id,
-          },
+        await postStockDelta(tx, {
+          productId: line.productId,
+          delta: -line.baseQuantity,
+          reason: "SALE",
+          unitName: line.unitName,
+          quantity: line.quantity,
+          refType: "TRANSACTION",
+          refId: transaction.id,
         });
       }
 
@@ -2531,7 +2554,7 @@ export async function createDeliveryLog(
     const log = await prisma.$transaction(async (tx) => {
       const deliveryProductIds = [...new Set(items.map((item) => item.productId).filter(Boolean))];
       const deliveryProducts = await tx.product.findMany({
-        where: { id: { in: deliveryProductIds } },
+        where: { archivedAt: null, id: { in: deliveryProductIds } },
         include: { units: true },
       });
       const deliveryProductMap = new Map(deliveryProducts.map((p) => [p.id, p]));
@@ -2617,21 +2640,15 @@ export async function createDeliveryLog(
         if (product.stockQuantity < item.quantity) {
           throw new Error(`Not enough stock for ${product.name}. Available: ${product.stockQuantity} ${product.baseUnit}.`);
         }
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { stockQuantity: { decrement: item.quantity } },
-        });
-        await tx.stockMove.create({
-          data: {
-            productId: item.productId,
-            delta: -item.quantity,
-            reason: "DELIVERY",
-            note: `Reserved for delivery to ${destinationClient}`,
-            unitName: item.unitName,
-            quantity: item.quantity,
-            refType: "DELIVERY",
-            refId: delivery.id,
-          },
+        await postStockDelta(tx, {
+          productId: item.productId,
+          delta: -item.quantity,
+          reason: "DELIVERY",
+          note: `Reserved for delivery to ${destinationClient}`,
+          unitName: item.unitName,
+          quantity: item.quantity,
+          refType: "DELIVERY",
+          refId: delivery.id,
         });
       }
 
@@ -2894,21 +2911,15 @@ export async function returnDelivery(id: string, notes: string): Promise<ActionR
 
       // Return stock
       for (const item of log.items) {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { stockQuantity: { increment: item.quantity } },
-        });
-        await tx.stockMove.create({
-          data: {
-            productId: item.productId,
-            delta: item.quantity,
-            reason: "RETURN",
-            note: `Returned from delivery to ${log.destinationClient}: ${notes}`,
-            unitName: item.unitName,
-            quantity: item.quantity,
-            refType: "DELIVERY",
-            refId: log.id,
-          },
+        await postStockDelta(tx, {
+          productId: item.productId,
+          delta: item.quantity,
+          reason: "RETURN",
+          note: `Returned from delivery to ${log.destinationClient}: ${notes}`,
+          unitName: item.unitName,
+          quantity: item.quantity,
+          refType: "DELIVERY",
+          refId: log.id,
         });
       }
       await tx.deliveryLog.update({
@@ -2952,21 +2963,15 @@ export async function cancelDelivery(id: string): Promise<ActionResult<null>> {
 
       // Return stock
       for (const item of log.items) {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { stockQuantity: { increment: item.quantity } },
-        });
-        await tx.stockMove.create({
-          data: {
-            productId: item.productId,
-            delta: item.quantity,
-            reason: "RETURN",
-            note: `Cancelled delivery to ${log.destinationClient}`,
-            unitName: item.unitName,
-            quantity: item.quantity,
-            refType: "DELIVERY",
-            refId: log.id,
-          },
+        await postStockDelta(tx, {
+          productId: item.productId,
+          delta: item.quantity,
+          reason: "RETURN",
+          note: `Cancelled delivery to ${log.destinationClient}`,
+          unitName: item.unitName,
+          quantity: item.quantity,
+          refType: "DELIVERY",
+          refId: log.id,
         });
       }
     });
@@ -2999,21 +3004,15 @@ export async function deleteDeliveryLog(id: string): Promise<ActionResult<null>>
       // Return stock if not already settled/returned
       if (!["SETTLED", "RETURNED", "CANCELLED"].includes(log.status)) {
         for (const item of log.items) {
-          await tx.product.update({
-            where: { id: item.productId },
-            data: { stockQuantity: { increment: item.quantity } },
-          });
-          await tx.stockMove.create({
-            data: {
-              productId: item.productId,
-              delta: item.quantity,
-              reason: "RETURN",
-              note: `Deleted delivery to ${log.destinationClient} - stock returned`,
-              unitName: item.unitName,
-              quantity: item.quantity,
-              refType: "DELIVERY",
-              refId: log.id,
-            },
+          await postStockDelta(tx, {
+            productId: item.productId,
+            delta: item.quantity,
+            reason: "RETURN",
+            note: `Deleted delivery to ${log.destinationClient} - stock returned`,
+            unitName: item.unitName,
+            quantity: item.quantity,
+            refType: "DELIVERY",
+            refId: log.id,
           });
         }
       }
@@ -3386,20 +3385,13 @@ export async function processReturn(
       // 2. Restock items into inventory if enabled
       for (const item of items) {
         if (item.restock !== false) {
-          await tx.product.update({
-            where: { id: item.productId },
-            data: { stockQuantity: { increment: item.quantity } },
-          });
-
-          await tx.stockMove.create({
-            data: {
-              productId: item.productId,
-              delta: item.quantity,
-              reason: "RETURN",
-              note: input.reason?.trim() ? `Return: ${input.reason.trim()}` : "Counter return",
-              refType: "RETURN",
-              refId: ret.id,
-            },
+          await postStockDelta(tx, {
+            productId: item.productId,
+            delta: item.quantity,
+            reason: "RETURN",
+            note: input.reason?.trim() ? `Return: ${input.reason.trim()}` : "Counter return",
+            refType: "RETURN",
+            refId: ret.id,
           });
         }
       }

@@ -71,7 +71,7 @@ for (const item of cases) {
     await expect(edit.getByLabel(`Cost of 1 ${item.pack} (Rs.)`, { exact: true })).toHaveValue(item.cost);
     await page.keyboard.press("Escape");
     await tableRow.getByRole("button", { name: `More actions for ${item.name}`, exact: true }).click();
-    await page.getByRole("menuitem", { name: "Receive stock", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Record purchase bill", exact: true }).click();
     await expect(page).toHaveURL(/\/bills\?record=1/);
     const receiving = page.getByRole("dialog", { name: "Record a purchase bill", exact: true });
     await expect(receiving.getByLabel("Buying pack", { exact: true })).toHaveValue(item.pack);
@@ -223,7 +223,7 @@ for (const width of [320, 1440]) {
     await page.goto("/inventory");
     await page.getByRole("searchbox", { name: "Search stock", exact: true }).fill("Eggs");
     await page.getByRole("button", { name: "More actions for Eggs", exact: true }).filter({ visible: true }).click();
-    await page.getByRole("menuitem", { name: "Receive stock", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Record purchase bill", exact: true }).click();
     await expect(page).toHaveURL(/\/bills\?record=1/);
     const dialog = page.getByRole("dialog", { name: "Record a purchase bill", exact: true });
     await dialog.getByLabel("Buying pack", { exact: true }).selectOption("pcs");
@@ -331,3 +331,28 @@ for (const width of [320, 1440]) {
     expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   });
 }
+
+test("archive and restore empty products without deleting the catalogue record", async ({ page }) => {
+  const name = "Lifecycle test packet";
+  const dialog = await openProduct(page);
+  await dialog.getByLabel("Product Name *", { exact: true }).fill(name);
+  await dialog.getByRole("checkbox", { name: "Track stock only — set selling prices later" }).check();
+  await dialog.getByLabel("Number of packet", { exact: true }).fill("0");
+  await dialog.getByRole("button", { name: "Save Product", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const search = page.getByRole("searchbox", { name: "Search stock", exact: true });
+  await search.fill(name);
+  const actions = page.getByRole("button", { name: `More actions for ${name}`, exact: true }).filter({ visible: true });
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Archive product", exact: true }).click();
+  await page.getByRole("dialog", { name: `Archive ${name}?` }).getByRole("button", { name: "Archive product", exact: true }).click();
+  await expect(actions).toHaveCount(0);
+  await page.getByRole("button", { name: /^Archived \(/ }).click();
+  await expect(actions).toBeVisible();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Restore product", exact: true }).click();
+  await page.getByRole("dialog", { name: `Restore ${name}?` }).getByRole("button", { name: "Restore product", exact: true }).click();
+  await expect(actions).toHaveCount(0);
+  await page.getByRole("button", { name: /^All \(/ }).click();
+  await expect(actions).toBeVisible();
+});

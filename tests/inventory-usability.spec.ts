@@ -135,3 +135,41 @@ test("count scanner and save shortcuts stay out of the profile dialog", async ({
   await search.fill("Salt (1kg Packet)");
   await expect(page.getByRole("textbox", { name: "Counted quantity for Salt (1kg Packet)", exact: true })).toHaveValue("24");
 });
+
+test("a recovered pending count is locked until its original save is confirmed", async ({ page }) => {
+  await page.goto("/count");
+  const quantity = page.getByRole("textbox", { name: "Counted quantity for Salt (1kg Packet)", exact: true });
+  await quantity.fill("1");
+  await page.evaluate(() => {
+    const key = "kirana:draft:stock-count";
+    const draft = JSON.parse(localStorage.getItem(key)!);
+    const id = Object.keys(draft.entries)[0];
+    draft.pending = {
+      id: "d".repeat(32),
+      lines: [{ productId: id, counted: draft.expected[id], expected: draft.expected[id] }],
+      note: "Browser recovery check",
+    };
+    localStorage.setItem(key, JSON.stringify(draft));
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue count", exact: true }).click();
+  await expect(quantity).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Review count", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Retry count save", exact: true }).click();
+  await expect(page.getByText("Every count matched what was already recorded — nothing to change.")).toBeVisible();
+  await expect(quantity).toBeEnabled();
+  await expect(quantity).toHaveValue("");
+});
+
+test("stock history date filters are preserved in ledger exports", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/inventory/history");
+  await page.getByLabel("From (AD)", { exact: true }).fill("2026-12-01");
+  await page.getByLabel("To (AD)", { exact: true }).fill("2026-12-07");
+  await page.getByLabel("Movement type", { exact: true }).selectOption("STOCK_IN");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL(/from=2026-12-01/);
+  const link = page.getByRole("link", { name: "Export CSV", exact: true });
+  await expect(link).toHaveAttribute("href", /kind=stock-history.*reason=STOCK_IN.*from=2026-12-01.*to=2026-12-07/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

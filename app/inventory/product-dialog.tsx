@@ -69,8 +69,9 @@ function ProductEditor({
     expiryDate: product?.expiryDate?.split("T")[0] ?? "",
     imageUrl: product?.imageUrl ?? "",
   };
-  const draft = useEntryDraft<typeof initial & { stockEntry?: StockEntry; costEntry?: PurchaseCostEntry }>(`product:${product?.id ?? "new"}`, initial);
+  const draft = useEntryDraft<typeof initial & { stockEntry?: StockEntry; costEntry?: PurchaseCostEntry; inventoryOnly?: boolean }>(`product:${product?.id ?? "new"}`, initial);
   const { name, category, barcode, baseUnit, wholesalePrice, costPrice, stockQuantity, lowStockAt, sellAs, units, expiryDate, imageUrl } = draft.value;
+  const inventoryOnly = draft.value.inventoryOnly ?? false;
   function set<K extends keyof typeof initial>(key: K, value: (typeof initial)[K]) {
     draft.update((current) => ({ ...current, [key]: value }));
     const fieldId = ({ name: "product-name-input", wholesalePrice: "product-sellingPrice", lowStockAt: "product-lowStockAt", costPrice: "product-costPrice" } as Partial<Record<keyof typeof initial, string>>)[key];
@@ -150,7 +151,7 @@ function ProductEditor({
   }
 
   function addUnitRow() {
-    set("units", [...units, { name: "", factor: "", usage: "WHOLESALE", wholesalePrice: "", retailPrice: "" }]);
+    set("units", [...units, { name: "", factor: "", usage: inventoryOnly ? "PURCHASE" : "WHOLESALE", wholesalePrice: "", retailPrice: "" }]);
   }
 
   function removeUnitRow(idx: number) {
@@ -240,7 +241,7 @@ function ProductEditor({
       return;
     }
 
-    const wPrice = wholesalePrice.trim() ? parseInputNumber(wholesalePrice) : { value: 0 };
+    const wPrice = !inventoryOnly && wholesalePrice.trim() ? parseInputNumber(wholesalePrice) : { value: 0 };
     if ("error" in wPrice) {
       setFormError(wPrice.error);
       return;
@@ -279,6 +280,7 @@ function ProductEditor({
       }));
 
     const input: ProductInput = {
+      inventoryOnly,
       name: name.trim(),
       category: category.trim() || "General",
       barcode: barcode.trim(),
@@ -373,9 +375,10 @@ function ProductEditor({
                 <FormField htmlFor="product-name-input" label={t("Product Name *", "सामानको नाम *")} error={fieldErrors["product-name-input"]}>
                   <Input ref={nameInputRef} id="product-name-input" required autoFocus value={name} onChange={(event) => set("name", event.target.value)} placeholder={stockKind === "weight" ? t("e.g. Loose Mansuli rice", "जस्तै खुला मन्सुली चामल") : stockKind === "volume" ? t("e.g. Mustard oil (loose)", "जस्तै खुला तोरीको तेल") : t("e.g. KitKat 12-piece packet", "जस्तै वाई वाई ७५ ग्राम प्याकेट")} />
                 </FormField>
+                {!product && <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand" checked={inventoryOnly} onChange={e => { draft.update(current => ({ ...current, inventoryOnly: e.target.checked, ...(e.target.checked ? { wholesalePrice: "", units: current.units.map(u => ({ ...u, usage: "PURCHASE", wholesalePrice: "", retailPrice: "" })) } : {}) })); clearFieldError("product-sellingPrice"); }}/>{t("Track stock only — set selling prices later", "स्टक मात्र राख्नुहोस् — बिक्री मूल्य पछि राख्नुहोस्")}</label>}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="grid gap-1.5 text-xs font-medium"><label htmlFor="product-base-unit">{t("Smallest recorded pack", "सबैभन्दा सानो रेकर्ड गर्ने प्याक")}</label>
-                    <ChoiceInput id="product-base-unit" disabled={Boolean(product)} value={baseUnit} onChange={changeBaseUnit} options={["packet", "box", "carton", "bag", "sack", "bundle", "tray", "drum"]} />
+                    <ChoiceInput id="product-base-unit" disabled={Boolean(product)} value={baseUnit} onChange={changeBaseUnit} options={["packet", "box", "carton", "bag", "sack", "bundle", "tray", "drum", "kg", "liter", ...(inventoryOnly ? ["pcs"] : [])]} />
                   </div>
                   <label className="grid gap-1.5 text-xs font-medium">{t("Supplier", "सप्लायर")}
                     <NativeSelect aria-label={t("Supplier", "सप्लायर")} value={draft.value.supplierId} onChange={(event) => set("supplierId", event.target.value)} className="min-h-11 rounded-xl border border-control-border bg-surface px-3 text-sm">
@@ -390,8 +393,8 @@ function ProductEditor({
 
               <section className="space-y-4 border-t border-border pt-5" aria-labelledby="product-stock-heading">
                 <h3 id="product-stock-heading" className="font-semibold">{t("Stock and purchase cost", "स्टक र खरिद लागत")}</h3>
-                <ProductPackFields units={units} baseUnit={baseUnit} names={[...new Set([...PACK_NAMES, "Sack", "Drum", ...existingPacks])]} onAdd={addUnitRow} onChange={changePack} onRemove={removeUnitRow} />
-                {product ? <div className="rounded-xl bg-surface-muted p-3"><p className="font-semibold">{t("Current stock", "हालको स्टक")}: {formatQuantity(product.stockQuantity)} {baseUnit}</p><p className="mt-1 text-xs text-ink-muted">{t("Use Record purchase for goods received, or Count stock to correct the shelf quantity. Editing a product does not change stock.", "आएको सामानका लागि खरिद दर्ता गर्नुहोस्। गनेर मिलाउन स्टक गणना गर्नुहोस्। विवरण सम्पादन गर्दा स्टक बदलिँदैन।")}</p></div> : <div className="space-y-3">
+                <ProductPackFields inventoryOnly={inventoryOnly} units={units} baseUnit={baseUnit} names={[...new Set([...PACK_NAMES, "Sack", "Drum", ...existingPacks])]} onAdd={addUnitRow} onChange={changePack} onRemove={removeUnitRow} />
+                {product ? <div className="rounded-xl bg-surface-muted p-3"><p className="font-semibold">{t("Current stock", "हालको स्टक")}: {formatQuantity(product.stockQuantity)} {baseUnit}</p><p className="mt-1 text-xs text-ink-muted">{t("Use Receive stock for goods received, or Count stock to correct the shelf quantity. Editing a product does not change stock.", "आएको सामानका लागि खरिद दर्ता गर्नुहोस्। गनेर मिलाउन स्टक गणना गर्नुहोस्। विवरण सम्पादन गर्दा स्टक बदलिँदैन।")}</p></div> : <div className="space-y-3">
                   <p className="font-semibold">{t("Opening stock", "अहिले कति स्टक छ?")}</p>
                   <div className="grid gap-3 sm:grid-cols-3">
                     {buyingPacks.length > 0 && <label className="grid gap-1.5 text-xs font-medium">{t("Enter current stock as", "स्टक यो एकाइमा लेख्नुहोस्")}
@@ -427,7 +430,7 @@ function ProductEditor({
               <section className="space-y-4 border-t border-border pt-5" aria-labelledby="product-prices-heading">
                 <h3 id="product-prices-heading" className="font-semibold">{t("Selling prices", "बिक्री मूल्य")}</h3>
                 <FormField className="max-w-sm" htmlFor="product-sellingPrice" label={t(`Selling price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को बिक्री मूल्य (रु.)`)} error={fieldErrors["product-sellingPrice"]}>
-                  <Input id="product-sellingPrice" aria-label={t(`Selling price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को बिक्री मूल्य (रु.)`)} type="number" inputMode="decimal" min="0" step="any" required={!hasSellingPackPrice} value={wholesalePrice} onChange={(event) => set("wholesalePrice", event.target.value)} placeholder="0.00" className="h-12 text-lg font-semibold" />
+                  {inventoryOnly ? <p className="text-sm text-ink-muted">{t("Not needed for stock tracking. Add a selling price when you want to use billing.", "स्टक राख्न बिक्री मूल्य चाहिँदैन। बिल बनाउनुपर्दा मूल्य थप्नुहोस्।")}</p> : <Input id="product-sellingPrice" aria-label={t(`Selling price for 1 ${baseUnit} (Rs.)`, `१ ${baseUnit} को बिक्री मूल्य (रु.)`)} type="number" inputMode="decimal" min="0" step="any" required={!inventoryOnly && !hasSellingPackPrice} disabled={inventoryOnly} value={wholesalePrice} onChange={(event) => set("wholesalePrice", event.target.value)} placeholder="0.00" className="h-12 text-lg font-semibold" />}
                   {hasSellingPackPrice && <span className="text-xs font-normal text-ink-muted">{t("Leave this empty if you only sell the full packs priced above.", "माथि मूल्य राखिएका पूरा प्याक मात्र बेच्ने भए यो खाली छोड्नुहोस्।")}</span>}
                 </FormField>
               </section>

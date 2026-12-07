@@ -51,24 +51,26 @@ export async function saveSupplierOrder(input: {
     // A retry is compared to the saved snapshot, even if a product's pack changed since placement.
     const existing = await prisma.supplierOrder.findUnique({ where: { id: input.id }, select: selection });
     if (existing) return matches(existing) ? { ok: true, data: { id: existing.id } } : conflict;
-    const products = await prisma.product.findMany({ where: { id: { in: [...requested.keys()] } }, include: { units: true } });
-    const byId = new Map(products.map((product) => [product.id, product]));
-    const lines = [...requested.values()].map((line) => {
-      const product = byId.get(line.productId);
-      if (!product) throw new Error("An ordered product is no longer available.");
-      // Older clients supplied stored quantities. Current order forms send an explicit pack.
-      const unit = line.unitName ? purchasingUnits(product).find((unit) => unit.name.toLowerCase() === line.unitName!.toLowerCase())
-        : { name: product.baseUnit, factor: 1 };
-      if (!unit) throw new Error(`Choose an available buying pack for ${product.name}.`);
-      if (line.unitFactor !== undefined && line.unitFactor !== unit.factor) throw new Error(`The pack size for ${product.name} changed. Reopen the order review.`);
-      if (requiresWholeQuantity(unit.name) && !Number.isSafeInteger(line.quantity)) throw new Error(`Order whole ${unit.name} packs for ${product.name}.`);
-      const quantity = round2(line.quantity * unit.factor);
-      if (!Number.isFinite(quantity) || quantity <= 0) throw new Error(`Enter a valid order quantity for ${product.name}.`);
-      return { productId: product.id, quantity, unitName: line.unitName ? unit.name : "", unitFactor: unit.factor };
-    });
-    const order = await prisma.supplierOrder.upsert({
-      where: { id: input.id }, update: {},
-      create: { id: input.id, supplierId: input.supplierId, lines: { create: lines } }, select: selection,
+    const order = await prisma.$transaction(async tx => {
+      const products = await tx.product.findMany({ where: { archivedAt: null, id: { in: [...requested.keys()] } }, include: { units: true } });
+      const byId = new Map(products.map((product) => [product.id, product]));
+      const lines = [...requested.values()].map((line) => {
+        const product = byId.get(line.productId);
+        if (!product) throw new Error("An ordered product is no longer available.");
+        // Older clients supplied stored quantities. Current order forms send an explicit pack.
+        const unit = line.unitName ? purchasingUnits(product).find((unit) => unit.name.toLowerCase() === line.unitName!.toLowerCase())
+          : { name: product.baseUnit, factor: 1 };
+        if (!unit) throw new Error(`Choose an available buying pack for ${product.name}.`);
+        if (line.unitFactor !== undefined && line.unitFactor !== unit.factor) throw new Error(`The pack size for ${product.name} changed. Reopen the order review.`);
+        if (requiresWholeQuantity(unit.name) && !Number.isSafeInteger(line.quantity)) throw new Error(`Order whole ${unit.name} packs for ${product.name}.`);
+        const quantity = round2(line.quantity * unit.factor);
+        if (!Number.isFinite(quantity) || quantity <= 0) throw new Error(`Enter a valid order quantity for ${product.name}.`);
+        return { productId: product.id, quantity, unitName: line.unitName ? unit.name : "", unitFactor: unit.factor };
+      });
+      return tx.supplierOrder.upsert({
+        where: { id: input.id }, update: {},
+        create: { id: input.id, supplierId: input.supplierId, lines: { create: lines } }, select: selection,
+      });
     });
     if (!matches(order)) return conflict;
     revalidatePath("/reorder");

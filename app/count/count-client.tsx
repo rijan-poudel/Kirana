@@ -23,7 +23,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
 import { requiresWholeQuantity } from "@/lib/selling-units";
-import { countStock } from "@/actions/shop-actions";
+import { newOperationId } from "@/lib/operation-id";
+import { countStock, type CountLine } from "@/actions/shop-actions";
 import { formatNPR, formatQuantity, round2 } from "@/lib/format";
 import { cn, errorMessage } from "@/lib/utils";
 import { useEntryDraft } from "@/hooks/use-entry-draft";
@@ -56,7 +57,7 @@ function countInStockUnits(raw: string, row: CountRow): number {
 }
 
 function invalidCount(value: number, row: CountRow): boolean {
-  return !Number.isFinite(value) || value < 0 || (requiresWholeQuantity(row.baseUnit) && !Number.isSafeInteger(value));
+  return !Number.isFinite(value) || value < 0 || !Number.isSafeInteger(Math.round(value * 100)) || Math.abs(value - round2(value)) > 1e-8 || (requiresWholeQuantity(row.baseUnit) && !Number.isSafeInteger(value));
 }
 
 export default function CountClient({ products }: { products: CountRow[] }) {
@@ -64,16 +65,23 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   const router = useRouter();
   // Keyed by product id, holding the raw text so a half-typed "1" is not
   // rewritten under the shopkeeper's cursor as they type "12".
-  const empty = { entries: {} as Record<string, string>, expected: {} as Record<string, number> };
+  const empty = { entries: {} as Record<string, string>, expected: {} as Record<string, number>, packSnapshots: undefined as Record<string, { name: string; factor: number }> | undefined, pending: undefined as { id: string; lines: CountLine[]; note: string } | undefined };
   const draft = useEntryDraft("stock-count", empty);
-  const { entries, expected } = draft.value;
-  const changedRows = products.filter((product) => entries[product.id]?.trim() && expected[product.id] !== product.expected);
+  const { entries, expected, pending, packSnapshots } = draft.value;
+  const productIds = new Set(products.map(product => product.id));
+  const missingIds = Object.keys(entries).filter(id => entries[id]?.trim() && !productIds.has(id));
+  const changedRows = products.filter((product) => entries[product.id]?.trim() && (expected[product.id] !== product.expected ||
+    (entries[product.id].includes("+") && (!product.countPack || packSnapshots?.[product.id]?.name !== product.countPack.name || packSnapshots?.[product.id]?.factor !== product.countPack.factor))));
 
   function setEntries(change: Record<string, string> | ((current: Record<string, string>) => Record<string, string>)) {
     draft.update((current) => {
+      if (current.pending) return current;
       const next = typeof change === "function" ? change(current.entries) : change;
       return {
+        ...current,
         entries: next,
+        packSnapshots: Object.fromEntries(products.filter(product => next[product.id]?.includes("+") && product.countPack).map(product =>
+          [product.id, current.entries[product.id]?.includes("+") ? current.packSnapshots?.[product.id] ?? { name: "", factor: 0 } : product.countPack!])),
         expected: Object.fromEntries(products.filter((product) => next[product.id]?.trim()).map((product) =>
           [product.id, current.expected[product.id] ?? product.expected])),
       };
@@ -86,6 +94,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingFocus = useRef<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const saving = useRef(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [countReason, setCountReason] = useState("");
   const [focusedRow, setFocusedRow] = useState<string | null>(null);
@@ -189,7 +198,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
       const count = countInStockUnits(previous[product.id] ?? "", product);
       return { ...previous, [product.id]: String(Number.isFinite(count) && count >= 0 ? count + product.scanQuantity : product.scanQuantity) };
     });
-    inputs.current.get(product.id)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    inputs.current.get(product.id)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
     toast.success(t(`Counted one ${product.scanUnit} of ${product.name}`, `${product.name} एक थपियो`));
     return true;
     // setEntries is a plain function rebuilt each render, so listing it would
@@ -200,7 +209,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   // Keep scanner input out of quantity fields. The search box also accepts a
   // complete barcode followed by Enter, so repeated scans have a stable target.
   useEffect(() => {
-    if (reviewOpen) return;
+    if (reviewOpen || pending || draft.saved) return;
     let buffer = "";
     let lastTime = 0;
 
@@ -225,7 +234,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [recordScan, reviewOpen]);
+  }, [recordScan, reviewOpen, pending, draft.saved]);
 
   function acceptVisibleExpected() {
     const next: Record<string, string> = { ...entries };
@@ -242,6 +251,11 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   }
 
   function openReview() {
+    if (pending || draft.saved) return;
+    if (missingIds.length) {
+      toast.error(t("Remove unavailable products from the count before saving.", "उपलब्ध नभएका सामान हटाएर गणना सुरक्षित गर्नुहोस्।"));
+      return;
+    }
     if (changedRows.length) {
       toast.error(t("Stock changed since this count started. Recount the affected products.", "गणना सुरु भएपछि स्टक बदलियो। प्रभावित सामान फेरि गन्नुहोस्।"));
       return;
@@ -281,19 +295,26 @@ export default function CountClient({ products }: { products: CountRow[] }) {
   }
 
   async function save() {
-    if (submitting || changedRows.length) return;
+    if (saving.current || (!pending && (changedRows.length || missingIds.length)) || draft.saved) return;
+    const request = pending ?? {
+      id: newOperationId(),
+      lines: counted.map((c) => ({ productId: c.row.id, counted: c.counted, expected: expected[c.row.id], ...(entries[c.row.id].includes("+") ? { pack: packSnapshots?.[c.row.id] } : {}) })),
+      note: countReason.trim() || t(`Shop count — ${counted.length} products`, `पसल गणना — ${counted.length} सामान`),
+    };
+    saving.current = true;
+    draft.set("pending", request);
     setSubmitting(true);
     let response: Awaited<ReturnType<typeof countStock>>;
     try {
-      response = await countStock(
-        counted.map((c) => ({ productId: c.row.id, counted: c.counted, expected: expected[c.row.id] })),
-        countReason.trim() || t(`Shop count — ${counted.length} product${counted.length === 1 ? "" : "s"}`, `पसल गणना — ${counted.length} सामान`),
-      );
+      response = await countStock(request.lines, request.note, request.id);
     } catch (error) {
       toast.error(errorMessage(error));
+      setReviewOpen(false);
+      saving.current = false;
       setSubmitting(false);
       return;
     }
+    saving.current = false;
     setSubmitting(false);
     if (response.ok) {
       setCountReason("");
@@ -309,7 +330,9 @@ export default function CountClient({ products }: { products: CountRow[] }) {
       setReviewOpen(false);
       router.refresh();
     } else {
+      setReviewOpen(false);
       toast.error(response.error);
+      if (response.code === "STOCK_COUNT_REFUSED") draft.set("pending", undefined);
       if (response.error.startsWith("Stock changed for ")) {
         setReviewOpen(false);
         router.refresh();
@@ -339,7 +362,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
         icon={<ClipboardList size={22} />}
         actions={
           <>
-            <Button onClick={openReview} disabled={submitting || !Object.values(entries).some((value) => value.trim())}>
+            <Button onClick={openReview} disabled={submitting || !!pending || !!draft.saved || !Object.values(entries).some((value) => value.trim())}>
               <Save /> {t("Review count", "गणना समीक्षा")}
             </Button>
             <DropdownMenu>
@@ -347,10 +370,10 @@ export default function CountClient({ products }: { products: CountRow[] }) {
                 <Ellipsis size={16} /> {t("Count tools", "गणना उपकरण")}
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuItem onClick={acceptVisibleExpected} disabled={submitting || !visible.some((row) => !entries[row.id]?.trim())}>
+                <DropdownMenuItem onClick={acceptVisibleExpected} disabled={submitting || !!pending || !!draft.saved || !visible.some((row) => !entries[row.id]?.trim())}>
                   <CheckCircle2 /> {t("Fill visible blanks with recorded stock", "देखिएका खाली ठाउँमा दर्ता स्टक राख्नुहोस्")}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={clearAll} disabled={submitting || Object.keys(entries).length === 0}>
+                <DropdownMenuItem onClick={clearAll} disabled={submitting || !!pending || !!draft.saved || Object.keys(entries).length === 0}>
                   <Eraser /> {t("Clear entered quantities", "लेखिएका मात्रा हटाउनुहोस्")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -359,6 +382,15 @@ export default function CountClient({ products }: { products: CountRow[] }) {
         }
       />
       {draft.saved && <Button variant="outline" onClick={draft.resume}>{t("Continue count", "गणना जारी राख्नुहोस्")}</Button>}
+      {pending && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-3">
+        <p className="text-sm">{t("Count save is pending confirmation. Retry the same count to avoid changing stock twice.", "गणना सुरक्षित भएको पुष्टि बाँकी छ। उही गणना फेरि पठाउनुहोस्।")}</p>
+        <Button disabled={submitting} onClick={save}>{t("Retry count save", "गणना फेरि पठाउनुहोस्")}</Button>
+      </div>}
+      <fieldset disabled={!!pending || !!draft.saved || submitting} className="min-w-0 space-y-6">
+      {missingIds.length > 0 && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-warning-border bg-status-warning-bg p-3">
+        <p className="text-sm">{t(`${missingIds.length} counted products are no longer available.`, "गनिएका केही सामान अब उपलब्ध छैनन्।")}</p>
+        <Button variant="outline" onClick={() => setEntries(Object.fromEntries(Object.entries(entries).filter(([id]) => productIds.has(id))))}>{t("Remove unavailable counts", "उपलब्ध नभएका गणना हटाउनुहोस्")}</Button>
+      </div>}
       {changedRows.length > 0 && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg p-3">
           <p>{t(`Stock changed for ${changedRows.map((row) => row.name).join(", ")}. Recount these items before saving.`, "स्टक बदलिएका सामान बचत गर्नुअघि फेरि गन्नुहोस्।")}</p>
@@ -585,6 +617,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
         </div>
       )}
 
+      </fieldset>
       <Dialog open={reviewOpen} onOpenChange={(open) => { if (!submitting) setReviewOpen(open); }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
@@ -611,7 +644,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
           )}
           {mismatches.length > 0 && <label className="grid gap-1.5 text-sm font-medium">
             {t("Reason for the difference (optional)", "फरकको कारण (ऐच्छिक)")}
-            <select value={countReason} onChange={(event) => setCountReason(event.target.value)} className="min-h-11 w-full rounded-lg border border-control-border bg-surface px-3 text-sm">
+            <select disabled={submitting || !!pending} value={countReason} onChange={(event) => setCountReason(event.target.value)} className="min-h-11 w-full rounded-lg border border-control-border bg-surface px-3 text-sm">
               <option value="">{t("Stock count", "स्टक गणना")}</option>
               <option value="Small sales handled outside the app">{t("Small sales handled outside the app", "एप बाहिर भएका साना बिक्री")}</option>
               <option value="Damaged or missing stock">{t("Damaged or missing stock", "बिग्रेको वा हराएको स्टक")}</option>
@@ -621,7 +654,7 @@ export default function CountClient({ products }: { products: CountRow[] }) {
             <Button variant="outline" disabled={submitting} onClick={() => setReviewOpen(false)}>{t("Keep counting", "गणना जारी राख्नुहोस्")}</Button>
             <Button disabled={submitting} onClick={save}>
               {submitting && <Loader2 className="animate-spin" />}
-              {t("Save count", "गणना सुरक्षित")}
+              {pending ? t("Retry count save", "गणना फेरि पठाउनुहोस्") : t("Save count", "गणना सुरक्षित")}
             </Button>
           </DialogFooter>
         </DialogContent>

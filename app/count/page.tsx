@@ -15,7 +15,7 @@ export const metadata = { title: "Stock Count" };
  * order they already walk.
  */
 export default async function CountPage() {
-  const products = await prisma.product.findMany({
+  const products = await prisma.product.findMany({ where: { archivedAt: null },
     orderBy: [{ category: "asc" }, { name: "asc" }],
     select: {
       id: true,

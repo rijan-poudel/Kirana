@@ -38,6 +38,7 @@ const testSuites = [
   { name: "Khata Advance Balance Math", file: "scripts/test-khata-advance.ts", alias: true },
   { name: "WhatsApp Recipient Digit Preservation", file: "scripts/test-whatsapp-recipient.ts", alias: true },
   { name: "Split Tender Payment Transactions", file: "scripts/test-split-payments.ts", alias: true },
+  { name: "Physical inventory movements", file: "scripts/test-physical-stock.ts", alias: true },
   { name: "Stock Returns & Restock Ledger", file: "scripts/test-returns.ts", alias: true },
   { name: "SQLite WAL Mode & Null Barcode Hardening", file: "scripts/test-hardening.ts", alias: true },
   { name: "Live WAL Checkpoint & Disaster Recovery Restore", file: "scripts/test-backup-wal-restore.ts", alias: true },

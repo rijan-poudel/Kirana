@@ -8,6 +8,7 @@ import { MONEY_IN_TYPE, MONEY_OUT_TYPE, SALE_TYPES, isMoneyOut } from "@/lib/tra
 import { formatQuantity, round2 } from "@/lib/format";
 import type { ReceiptData } from "@/lib/types";
 import { nepalDateKey, nepalDateRange, nepalTime } from "@/lib/nepal-billing-date";
+import { stockHistoryFilter } from "@/lib/stock-history";
 import { getPinStatus } from "@/lib/pin";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ function csvCell(value: string | number | null): string {
   const text = value === null ? "" : String(value);
   // Guard spreadsheet formula injection: a leading = + - @ tab would execute
   // as a formula when the accountant opens the file. Prefix with a quote.
-  const guarded = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  const guarded = typeof value === "string" && /^(?:\s*[=+\-@]|[\t\r\n])/.test(text) ? `'${text}` : text;
   // Quote anything with a comma, quote or newline; double the quotes inside.
   return /[",\r\n]/.test(guarded) ? `"${guarded.replace(/"/g, '""')}"` : guarded;
 }
@@ -39,6 +40,25 @@ export async function GET(request: NextRequest) {
   }
   const params = request.nextUrl.searchParams;
   const kind = params.get("kind");
+
+  if (kind === "stock-history") {
+    const filter = stockHistoryFilter(Object.fromEntries(params));
+    if (!filter.valid) return new Response("Choose a valid Nepal date range.", { status: 400 });
+    const rows = await prisma.stockMove.findMany({
+      where: filter.where, take: 10001,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      include: { product: { select: { name: true, baseUnit: true, barcode: true } } },
+    });
+    if (rows.length > 10000) return new Response("More than 10,000 movements match. Choose a smaller date range and export again.", { status: 413 });
+    const csv = ["Movement ID,Date (Nepal),Time (Nepal),Product ID,Product,Barcode,Base unit,Stock change,Entered quantity,Entered unit,Reason,Note,Reference type,Reference ID",
+      ...rows.map(row => [row.id, nepalDateKey(row.createdAt), nepalTime(row.createdAt), row.productId,
+        row.product.name, row.product.barcode, row.product.baseUnit, row.delta, row.quantity, row.unitName,
+        row.reason, row.note, row.refType, row.refId].map(csvCell).join(","))];
+    return new Response("\ufeff" + csv.join("\r\n"), { headers: {
+      "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store",
+      "Content-Disposition": `attachment; filename="stock-history-${nepalDateKey(new Date())}.csv"`,
+    } });
+  }
 
   if (kind === "khata") {
     const customers = await prisma.customer.findMany({

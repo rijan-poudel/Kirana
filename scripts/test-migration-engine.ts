@@ -27,6 +27,14 @@ try {
   assert.equal(refunds.prepare("SELECT sum(totalRefund) AS total FROM ReturnRecord").get()?.total, 120);
 } finally { refunds.close(); }
 
+// Archive migration is additive: an existing catalogue remains active and retains its keys.
+const catalogue = new DatabaseSync(":memory:");
+try {
+  catalogue.exec('CREATE TABLE Product (id TEXT PRIMARY KEY, barcode TEXT UNIQUE, stockQuantity REAL); INSERT INTO Product VALUES (\'old\', \'123\', 5);');
+  catalogue.exec(fs.readFileSync(new URL("../prisma/migrations/20261207000000_product_archive/migration.sql", import.meta.url), "utf8"));
+  assert.deepEqual({ ...catalogue.prepare("SELECT * FROM Product").get() }, { id: "old", barcode: "123", stockQuantity: 5, archivedAt: null });
+} finally { catalogue.close(); }
+
 // 1. Setup mock migrations directory
 const mockMigrationsDir = path.join(TEST_DIR, "migrations");
 fs.mkdirSync(mockMigrationsDir, { recursive: true });

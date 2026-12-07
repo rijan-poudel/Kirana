@@ -132,7 +132,8 @@ export function ShopSetup({ initial, firstRun = false, onComplete }: { initial: 
       <h1 ref={heading} tabIndex={-1} className="text-3xl font-bold outline-none">{firstRun ? t("Your shop is ready!", "तपाईंको पसल तयार छ!") : t("Shop details saved", "पसलको विवरण सुरक्षित भयो")}</h1>
       <p className="text-ink-muted">{profile.name} · {t("You can change these details anytime in Shop settings.", "यी विवरण पसलको सेटिङमा पछि पनि बदल्न सकिन्छ।")}</p>
       <div className="flex flex-wrap justify-center gap-3">
-        <Button size="lg" onClick={() => { onComplete?.(); router.push("/"); router.refresh(); }}>{t("Open counter", "काउन्टर खोल्नुहोस्")} <ArrowRight /></Button>
+        <Button size="lg" onClick={() => { onComplete?.(); router.push("/inventory/overview"); router.refresh(); }}>{t("Open stock overview", "स्टक अवस्था खोल्नुहोस्")} <ArrowRight /></Button>
+        <Button variant="outline" size="lg" onClick={() => { onComplete?.(); router.push("/"); router.refresh(); }}>{t("Open counter", "काउन्टर खोल्नुहोस्")}</Button>
         <Button variant="outline" size="lg" onClick={() => { onComplete?.(); router.push("/inventory"); router.refresh(); }}>{t("Add my products", "सामान थप्नुहोस्")}</Button>
       </div>
     </section>

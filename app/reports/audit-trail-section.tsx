@@ -17,6 +17,8 @@ const ACTION_LABEL: Record<string, { en: string; ne: string; variant: "destructi
   pricing_sale: { en: "Sale pricing", ne: "बिक्री मूल्य", variant: "info" },
   pricing_discarded: { en: "Cleared cart", ne: "खाली बिल", variant: "muted" },
   price_change: { en: "Prices", ne: "दर", variant: "warning" },
+  product_archive: { en: "Archived", ne: "अभिलेखित", variant: "muted" },
+  product_restore: { en: "Restored", ne: "पुनर्स्थापना", variant: "info" },
   product_update: { en: "Product", ne: "सामान", variant: "muted" },
   stock_adjust: { en: "Stock", ne: "स्टक", variant: "muted" },
   stock_count: { en: "Count", ne: "गणना", variant: "muted" },

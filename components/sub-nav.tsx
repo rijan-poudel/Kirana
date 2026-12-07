@@ -74,7 +74,9 @@ export function InventorySubNav() {
   return (
     <SubNav
       items={[
+        { href: "/inventory/overview", labelEn: "Overview", labelNe: "स्टक अवस्था" },
         { href: "/inventory", labelEn: "View stock", labelNe: "सामान तथा मौज्दात" },
+        { href: "/inventory/move", labelEn: "Stock movement", labelNe: "दाखिला तथा निकासा" },
         { href: "/inventory/history", labelEn: "Stock history", labelNe: "स्टक इतिहास" },
         { href: "/count", labelEn: "Count stock", labelNe: "भौतिक गणना" },
         ...(planning ? [
