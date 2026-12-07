@@ -8,6 +8,8 @@ Designed for a real shop: runs locally without an internet connection, supports 
 
 [Download the desktop app](https://github.com/rijan-poudel/Kirana/releases/latest) · [Operator guide](CLIENT_SETUP_GUIDE.md) · [Release notes](CHANGELOG.md) · [Stock management plan](docs/STOCK_MANAGEMENT_PLAN.md)
 
+[Engineering case study — design decisions, walkthrough and verification](docs/CASE_STUDY.md)
+
 ## What you can do
 
 | Workspace | Purpose |
