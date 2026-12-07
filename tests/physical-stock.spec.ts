@@ -26,3 +26,14 @@ test("stock-first receipt and issue work independently of purchase billing", asy
   await page.goto("/bills?record=1");
   await expect(page.getByRole("dialog", {name:"Record a purchase bill"})).toBeVisible();
 });
+
+test("the billing counter remains directly available on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/inventory/overview");
+  await page.getByRole("link", { name: "Open billing counter" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('button:not([disabled])[title^="Add 1 "]').first()).toBeVisible();
+  await page.goto("/billing");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("navigation", { name: "Shop navigation" }).getByRole("link", { name: "Sales", exact: true })).toBeVisible();
+});

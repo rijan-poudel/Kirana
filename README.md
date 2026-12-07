@@ -1,8 +1,8 @@
 # Kirana
 
-**Offline-first stock management for small retailers and wholesalers in Nepal.**
+**Offline-first stock management and counter billing for small retailers and wholesalers in Nepal.**
 
-Know what is on the shelf, what came in, what went out and what needs ordering. Kirana brings physical inventory, purchases, supplier orders and stock counts into one workspace, while retaining counter billing, khata (customer credit), deliveries and reporting.
+Know what is on the shelf, what came in, what went out and what needs ordering. Kirana brings physical inventory, purchases, supplier orders and stock counts into one workspace, alongside a full sales counter, khata (customer credit), deliveries and reporting. Stock management is the starting point, not a replacement for billing: sales update inventory automatically, and physical stock can be received or issued without creating a bill.
 
 Designed for a real shop: runs locally without an internet connection, supports English and Nepali, and works on a shop computer or a phone connected to the same network.
 
@@ -19,7 +19,7 @@ Designed for a real shop: runs locally without an internet connection, supports 
 | **Movement history** | Review dated stock movements and export filtered records to CSV. |
 | **Replenishment** | Review low-stock items and recent demand, group orders by supplier and track open orders. |
 | **Purchases** | Record supplier invoices, goods, costs, payments and balances; optionally archive bill documents. |
-| **Sales** | Barcode-assisted counter billing, whole-pack prices, held bills, cash, QR, credit and split payments. |
+| **Sales / billing counter** | Barcode-assisted counter billing, whole-pack prices, held bills, cash, QR, credit and split payments. |
 | **Khata and deliveries** | Record customer credit, repayments and delivery status; review customer statements. |
 | **Reports and closing** | Review sales and returns, export records, reconcile cash and inspect stock health. |
 

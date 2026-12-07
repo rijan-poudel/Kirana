@@ -12,7 +12,9 @@ import { CART_STORAGE_KEY } from "../lib/constants";
 
 test("billing round-trip: sell, see the receipt, void from Reports", async ({ page }) => {
   // ── 1. Sell: two different items off the shelf ──
-  await page.goto("/");
+  await page.goto("/inventory/overview");
+  await page.getByRole("link", { name: "Open billing counter" }).click();
+  await expect(page).toHaveURL(/\/$/);
   await page.waitForLoadState("networkidle");
 
   const tiles = page.locator('button:not([disabled])[title^="Add 1 "]');

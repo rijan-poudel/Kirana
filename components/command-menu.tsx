@@ -31,7 +31,7 @@ const GROUPS = [
     en: "Daily sales",
     ne: "दैनिक काउन्टर",
     items: [
-      { id: "counter", href: "/", en: "Sales", ne: "काउन्टर", hint: "Scan, search & checkout [1]", neHint: "स्क्यान, खोज र भुक्तानी [1]", icon: ShoppingCart },
+      { id: "counter", href: "/", en: "Sales", ne: "काउन्टर", hint: "Billing counter · scan, search & checkout [1]", neHint: "बिलिङ काउन्टर · स्क्यान, खोज र भुक्तानी [1]", icon: ShoppingCart },
       { id: "khata", href: "/khata", en: "Udharo Khata", ne: "उधारो खाता", hint: "Credit balances & customer history [2]", neHint: "उधारो बाँकी र ग्राहक खाता [2]", icon: BookUser },
     ],
   },

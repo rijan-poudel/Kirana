@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Package, ShoppingCart } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Package, ReceiptText, ShoppingCart } from "lucide-react";
 import prisma from "@/lib/prisma";
 import { getLang, tFor } from "@/lib/server-lang";
 import { formatQuantity } from "@/lib/format";
@@ -32,6 +32,7 @@ export default async function StockOverview() {
     { label: t("Stock out", "स्टक निकासा"), icon: ArrowUpFromLine, href: "/inventory/move?kind=out" },
     { label: t("Count stock", "स्टक गणना"), icon: ClipboardList, href: "/count" },
     { label: t("Plan orders", "पुनः अर्डर"), icon: ShoppingCart, href: "/reorder" },
+    { label: t("Open billing counter", "बिलिङ काउन्टर खोल्नुहोस्"), icon: ReceiptText, href: "/" },
   ];
   return <>
     <PageHeader title={t("Stock overview", "स्टक अवस्था")} subtitle={t("Check shortages, receive goods and keep stock up to date.", "स्टकको कमी हेर्नुहोस्, सामान दाखिला गर्नुहोस् र मौज्दात मिलाउनुहोस्।")} icon={<Package size={22}/>} actions={<Link href="/inventory" className={buttonVariants({variant:"outline"})}>{t("View all stock", "सबै स्टक हेर्नुहोस्")}</Link>}/>

@@ -2,6 +2,10 @@
 
 Kirana records wholesale sales, supplier purchases, stock movements and customer credit for a shop in Nepal. Follow a change from its entry screen through the server action to its effects on stock, cash, khata and the printed or exported record.
 
+## Product direction
+
+Stock management is the primary focus, but the sales counter and billing are core features, not candidates for removal. Preserve direct counter access at `/`, the `/billing` alias, the Sales navigation entry, checkout, receipts, returns, customer credit and payments. Stock operations must also work independently of billing. Verify that completing or reversing a sale updates the associated stock and financial records together. Preserve existing billing compliance safeguards.
+
 ## Find the right entry point
 
 | Work | Start here |
