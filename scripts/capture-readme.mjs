@@ -20,6 +20,8 @@ try {
   execFileSync(process.execPath, ["prisma/seed.js"], { env, stdio: "inherit" });
   const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
   try {
+    await prisma.appSetting.upsert({ where: { key: "shopName" }, update: { value: "Kirana Demo" }, create: { key: "shopName", value: "Kirana Demo" } });
+    await prisma.appSetting.upsert({ where: { key: "shopAddress" }, update: { value: "Demonstration shop" }, create: { key: "shopAddress", value: "Demonstration shop" } });
     const products = await prisma.product.findMany({ orderBy: { name: "asc" } });
     for (const [index, product] of products.entries()) {
       const quantity = index === 0 ? 0 : index < 4 ? index * 2 : product.stockQuantity;
