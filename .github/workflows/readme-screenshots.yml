@@ -21,8 +21,8 @@ jobs:
     env:
       DATABASE_URL: file:/tmp/kirana-docs-build.db
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -31,7 +31,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node scripts/capture-readme.mjs
       - name: Upload demonstration screenshots for review
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: kirana-readme-screenshots
           path: docs/screenshots/*.png
